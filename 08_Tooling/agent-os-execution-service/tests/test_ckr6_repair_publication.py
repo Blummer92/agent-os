@@ -236,3 +236,114 @@ def test_repair_publisher_rejects_invalid_owner_metadata_without_git(ready):
         ready.run(task_metadata=replace(ready.owner_meta, task_reference=" "))
     assert str(exc.value) == "ckr6-repair-publish-task-metadata-invalid"
     assert ready.state["calls"] == []
+
+@pytest.mark.parametrize("changed", [
+    {"repository": "different/repository"},
+    {"pr_number": PR + 1},
+    {"issue_number": ISSUE + 1},
+    {"head_sha": B},
+    {"assignment_id": "different-owner-assignment"},
+    {"task_id": "different-worker-task"},
+    {"request_id": "different-worker-request"},
+])
+def test_repair_publisher_refuses_each_single_mismatched_claim(ready, changed):
+    """Original owner claim fields cannot substitute for one another."""
+    with pytest.raises(PublicationBlocked):
+        ready.run(scheduler_claim={**ready.claim, **changed})
+    assert ready.state["calls"] == []
+
+
+@pytest.mark.parametrize("changed", [
+    {"task_id": "different-approved-task"},
+    {"repository": "different/repository"},
+    {"issue_number": ISSUE + 1},
+    {"pr_number": PR + 1},
+    {"head_sha": B},
+    {"attempt_id": "ci-9001-attempt-2"},
+    {"task_reference": "different owner task"},
+    {"hints": {"ecosystem_hints": ("javascript",)}},
+    {"repair_context": "failed-pr-repair"},
+])
+def test_repair_publisher_refuses_each_single_changed_failure(ready, changed):
+    ready.state["failure"] = replace(ready.failure, **changed)
+    with pytest.raises(PublicationBlocked):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+@pytest.mark.parametrize("field,wrong", [
+    ("repository", "different/repository"),
+    ("pr_number", PR + 1),
+    ("issue_number", ISSUE + 1),
+    ("head_sha", B),
+    ("task_approval_id", "wrong-approval"),
+    ("status", "denied"),
+])
+def test_repair_publisher_refuses_individual_changed_producer_receipt(
+    ready, monkeypatch, field, wrong,
+):
+    original = ready.world.host.verify_coding_head
+    def changed_proof(*args, **kwargs):
+        proof, approval = original(*args, **kwargs)
+        return replace(proof, **{field: wrong}), approval
+    monkeypatch.setattr(ready.world.host, "verify_coding_head", changed_proof)
+    with pytest.raises(PublicationBlocked):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+@pytest.mark.parametrize("changed", [
+    {"repository": "different/repository"},
+    {"base_sha": B},
+    {"issue_or_handoff_identity": "issue:999999"},
+    {"allowed_paths": ("unapproved/path.py",)},
+    {"task_id": "different-worker"},
+])
+def test_repair_publisher_refuses_individual_changed_worker_scope(ready, changed):
+    wrong = replace(ready.request, request_id="", **changed)
+    with pytest.raises(PublicationBlocked):
+        ready.run(worker_request=wrong)
+    assert ready.state["calls"] == []
+
+
+@pytest.mark.parametrize("payload", [
+    None,
+    [],
+    {"guidance_delivery": None},
+    {"guidance_delivery": {}},
+    {"guidance_delivery": {
+        "classification": "advisory",
+        "guidance_identity_sha256": "1" * 64,
+        "launch_context_sha256": "2" * 64,
+    }},
+    {"guidance_delivery": {
+        "classification": LAUNCH_BOUND,
+        "guidance_identity_sha256": "1" * 63,
+        "launch_context_sha256": "2" * 64,
+    }},
+    {"guidance_delivery": {
+        "classification": LAUNCH_BOUND,
+        "guidance_identity_sha256": "1" * 64,
+        "launch_context_sha256": "INVALID",
+    }},
+])
+def test_repair_publisher_refuses_corrupt_scheduler_guidance(ready, payload):
+    ready.state["task"].payload["result"] = payload
+    with pytest.raises(PublicationBlocked, match="guidance-unverified"):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_repair_publisher_refuses_missing_scheduler_task(ready):
+    ready.state["task"] = None
+    with pytest.raises(PublicationBlocked):
+        ready.run()
+    assert ready.state["calls"] == []
+
+
+def test_repair_publisher_rechecks_failure_before_git_write(ready):
+    assert ready.run() == "publisher-admitted"
+    admission = ready.state["calls"][0]["admission"]
+    ready.state["failure"] = None
+    with pytest.raises(PublicationBlocked):
+        admission()
