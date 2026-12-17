@@ -734,9 +734,15 @@ def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadat
             assignment.validate()
             session = trusted_host._session(assignment.task_id)
             meta = session.metadata
-            if (meta.repository != assignment.repository
-                    or meta.linked_issue_numbers != assignment.linked_issue_numbers
-                    or meta.task_reference != assignment.task_reference):
+            # The original owner-approved task ID, repository and issue are
+            # authoritative. Autonomous assignment() generates a separate
+            # descriptive task_reference, so comparing that freeform prose
+            # against the Coder task's preflight-bound reference would always
+            # reject a valid repair. Never use prose as an approval identity.
+            meta.validate()
+            if (meta.task_id != assignment.task_id
+                    or meta.repository != assignment.repository
+                    or meta.linked_issue_numbers != assignment.linked_issue_numbers):
                 return False
             result = trusted_host.on_ci_run_completed(
                 assignment.task_id, pr_number=pr_number, run_id=run_id)
