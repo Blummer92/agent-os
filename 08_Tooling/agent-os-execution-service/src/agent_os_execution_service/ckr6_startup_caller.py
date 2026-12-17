@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import operator
 import os
 import shutil
 import subprocess
@@ -178,7 +179,9 @@ def _delivery_evidence(service, *, before: int, request_comment_id: Any,
     admission is never delivery evidence.
     """
     try:
-        records = [r for r in _audit_records(service)[before:]
+        # ``before`` must be a real record count: ``operator.index`` refuses
+        # anything else (None included) instead of silently slicing from 0.
+        records = [r for r in _audit_records(service)[operator.index(before):]
                    if type(r) is dict and r.get("kind") == "ckr6-gateway"]
     except Exception:  # noqa: BLE001 - unreadable audit log proves nothing
         return {"state": "audit-unreadable", "provider_received": False,
@@ -307,9 +310,9 @@ def run_startup(
     # with the expected shape counts; anything else is a named refusal.
     try:
         parsed = json.loads(out)
+        if type(parsed) is not dict:
+            raise ValueError
     except (TypeError, ValueError):
-        parsed = None
-    if type(parsed) is not dict:
         report["worker"] = {"returncode": proc.returncode,
                             "reason": "worker-output-not-object",
                             **_stderr_evidence(err)}
