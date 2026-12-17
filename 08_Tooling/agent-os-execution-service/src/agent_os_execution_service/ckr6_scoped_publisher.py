@@ -329,7 +329,8 @@ def published_output_matches(
     if (delta.status != "ahead" or delta.total_commits != 1
             or len(delta.changed_files) != len(files)
             or any(item.status not in ("added", "modified")
-                   or files.get(item.path, ("", ""))[1] != item.blob_sha
+                   or item.path not in files
+                   or files[item.path][1] != item.blob_sha
                    for item in delta.changed_files)):
         return False
     tree = git_reader.get_tree(repository, commit.tree_sha, recursive=True)

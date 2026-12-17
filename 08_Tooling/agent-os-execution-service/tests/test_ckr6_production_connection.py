@@ -915,6 +915,21 @@ def test_the_git_client_never_retries_a_write_by_itself():
         git_objects("")
 
 
+
+def _install_connection_subject(operation, *, worker=None):
+    """One install test fixture for both protected REPAIR and IMPLEMENT paths."""
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=operation)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._repository = object()
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn._worker = worker if worker is not None else object()
+    conn._lesson_reader = object()
+    conn._metadata = object()
+    conn._receipts = object()
+    return conn
+
+
 def test_repair_connection_installs_existing_ci_callback_without_normal_launch(monkeypatch):
     """The protected REPAIR assignment must reach the original CI host callback.
 
@@ -924,15 +939,7 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
     from agent_os_execution_service.ckr6_production import autonomous_service
 
-    conn = object.__new__(AssignmentConnection)
-    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
-    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
-    conn._repository = object()
-    conn._launcher = ("/usr/local/bin/claude", "/workspace")
-    conn._worker = object()
-    conn._lesson_reader = object()
-    conn._metadata = object()
-    conn._receipts = object()
+    conn = _install_connection_subject(CodingWorkerOperation.REPAIR)
     from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
     from agent_os_execution_service.ckr6_production.factory import ProductionCkr6Service
     # Only the host's type and existing protected runner port are relevant
@@ -968,15 +975,10 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
 def test_implementation_connection_retains_original_head_callback(monkeypatch):
     from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
 
-    conn = object.__new__(AssignmentConnection)
-    conn._request = SimpleNamespace(operation=CodingWorkerOperation.IMPLEMENT)
-    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
-    conn._repository = object()
-    conn._launcher = ("/usr/local/bin/claude", "/workspace")
-    conn._worker = SimpleNamespace(trusted_scheduler_ports=lambda _: {})
-    conn._lesson_reader = object()
-    conn._metadata = object()
-    conn._receipts = object()
+    conn = _install_connection_subject(
+        CodingWorkerOperation.IMPLEMENT,
+        worker=SimpleNamespace(trusted_scheduler_ports=lambda _: {}),
+    )
     installed = {}
     invoked = []
     monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
@@ -1234,3 +1236,75 @@ def test_ci_debugging_callback_uses_original_host_and_rejects_stale_assignments(
     with pytest.raises(TypeError, match="ckr6-ci-debugging-host-untrusted"):
         bind_ci_debugging_callback(object())
 
+def test_published_output_matches_binds_exact_reader_arguments(monkeypatch):
+    """The original GitObjects fake must observe correct repo, SHAs and recursive tree."""
+    from agent_os_execution_service.ckr6_scoped_publisher import published_output_matches
+    from scripts.agent_os_github_git_objects.models import GitTreeEntry
+
+    git = GitObjects(SimpleNamespace(head=B))
+    git.parent = A
+    entry = GitTreeEntry(path="src/new.py", mode="100755", type="blob", sha="f" * 40)
+    git.entries = (entry,)
+    observed = []
+    commit, compare, tree = git.get_commit, git.compare, git.get_tree
+
+    def read_commit(repository, sha):
+        observed.append(("commit", repository, sha))
+        return commit(repository, sha)
+
+    def read_compare(repository, *, base_sha, head_sha):
+        observed.append(("compare", repository, base_sha, head_sha))
+        original = compare(repository, base_sha=base_sha, head_sha=head_sha)
+        return replace(original, changed_files=(
+            replace(original.changed_files[0], status="added"),))
+
+    def read_tree(repository, sha, *, recursive):
+        observed.append(("tree", repository, sha, recursive))
+        return tree(repository, sha, recursive=recursive)
+
+    from dataclasses import replace
+    monkeypatch.setattr(git, "get_commit", read_commit)
+    monkeypatch.setattr(git, "compare", read_compare)
+    monkeypatch.setattr(git, "get_tree", read_tree)
+    assert published_output_matches(
+        git, repository=REPO, start=A, head=B, files={
+            entry.path: (entry.mode, entry.sha)
+        },
+    ) is True
+    assert observed == [
+        ("commit", REPO, B),
+        ("compare", REPO, A, B),
+        ("tree", REPO, "2" * 40, True),
+    ]
+
+
+def test_ci_debugging_callback_rejects_wrong_owner_session_identity():
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        AssignmentMetadata, bind_ci_debugging_callback,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from test_ckr6_trusted_host import meta
+
+    owner = meta()
+    host = TrustedCoderHost(SimpleNamespace())
+    calls = []
+    host.on_ci_run_completed = lambda *a, **k: calls.append((a, k)) or SimpleNamespace(
+        admitted=True, reason="repair-stage-executed", output="pass")
+    assigned = AssignmentMetadata(
+        task_id=owner.task_id, repository=owner.repository, pr_number=PR,
+        linked_issue_numbers=owner.linked_issue_numbers, task_reference="independent description",
+        hints=owner.hints,
+    )
+    wake = bind_ci_debugging_callback(host)
+    for forged in (
+        replace(owner, task_id="other-approved-task"),
+        replace(owner, repository="other/repository"),
+        replace(owner, linked_issue_numbers=(ISSUE + 1,)),
+    ):
+        host._sessions[owner.task_id] = SimpleNamespace(metadata=forged)
+        assert wake(assigned, PR, "9001") is False
+    assert calls == []
+    with pytest.raises(TypeError) as exc:
+        bind_ci_debugging_callback(object())
+    assert str(exc.value) == "ckr6-ci-debugging-host-untrusted"

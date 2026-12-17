@@ -308,3 +308,56 @@ def test_publisher_reader_requires_exact_protected_service_and_transport():
     # unprotected fallback to reconstructed or generated task metadata.
     with pytest.raises(TypeError):
         source.bind_publisher_reader(service, pr_number=PR)
+
+@pytest.mark.parametrize(("overrides", "expected"), [
+    ({"id": 9002}, None),
+    ({"run_attempt": 0}, None),
+    ({"run_attempt": True}, None),
+    ({"path": "wrong-workflow.yml"}, None),
+    ({"event": "push"}, None),
+    ({"head_sha": HEAD_B}, None),
+    ({"status": "in_progress"}, None),
+    ({"conclusion": "success"}, None),
+    ({"pull_requests": []}, None),
+    ({"pull_requests": [{"number": PR + 1}]}, None),
+    ({"pull_requests": "not a list"}, None),
+])
+def test_ci_observer_rejects_misbound_run_metadata(overrides, expected):
+    transport = RunTransport()
+    original = transport.read_workflow_run
+    transport.read_workflow_run = lambda run: {**original(run), **overrides}
+    source = TrustedCIFailureSource(transport)
+    assert source.register(meta(), PR, "9001") is expected
+
+
+@pytest.mark.parametrize("value", [None, True, 0, -1, "4194"])
+def test_ci_observer_refuses_invalid_pr_identity_before_network_read(value):
+    transport = RunTransport()
+    with pytest.raises(ValueError) as exc:
+        TrustedCIFailureSource(transport)._observe(meta(), value, "9001")
+    assert str(exc.value) == "ci-run-identity-invalid"
+    assert transport.reads == []
+
+
+@pytest.mark.parametrize("change", [
+    {"task_id": "different-task"},
+    {"repository": "other/repository"},
+    {"linked_issue_numbers": (4026, 4027)},
+])
+def test_ci_observer_refuses_invalid_owner_identity(change):
+    transport = RunTransport()
+    metadata = replace(meta(), **change)
+    with pytest.raises(ValueError):
+        TrustedCIFailureSource(transport)._observe(metadata, PR, "9001")
+
+
+def test_ci_observer_requires_exact_run_id_for_job_read():
+    transport = RunTransport()
+    original = transport.list_run_jobs
+    seen = []
+    def jobs(run_id):
+        seen.append(run_id)
+        return original(run_id)
+    transport.list_run_jobs = jobs
+    assert TrustedCIFailureSource(transport)._observe(meta(), PR, "9001") is not None
+    assert seen == ["9001"]

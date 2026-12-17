@@ -182,7 +182,7 @@ def test_verified_failure_roundtrip_uses_current_pr_and_exact_invocation_fields(
     """The valid control must pass before negative tampering oracles are credible."""
     from test_ckr6_ci_failure_source import RunTransport
 
-    event = failure()
+    event = failure(repair_context="ci-diagnosis")
     request = invocation_for_failure(event, "Reproduce the failing test.")
     assert request.invocation_id == f"debug:{event.task_id}:{event.attempt_id}"
     assert request.operation == "failed-repair"
@@ -243,3 +243,42 @@ def test_verified_failure_rechecks_current_pr_head_even_with_matching_attempt():
     assert verify_debugging_failure(request, lambda _: event, transport.read_pull) is False
     assert verify_debugging_failure(request, lambda _: None, transport.read_pull) is False
 
+def test_debug_verification_rejects_wrong_request_type_or_operation_before_ci_read():
+    event = failure()
+    read = []
+    def reader(attempt):
+        read.append(attempt)
+        return event
+    original = invocation_for_failure(event, "Debug.")
+    assert verify_debugging_failure(object(), reader, lambda *_: {}) is False
+    assert verify_debugging_failure(
+        original.with_(operation="issue-start"), reader, lambda *_: {},
+    ) is False
+    assert verify_debugging_failure(
+        original.with_(kind="normal"), reader, lambda *_: {},
+    ) is False
+    assert read == [], "invalid operation or object must not consume the protected CI reader"
+
+
+@pytest.mark.parametrize(("changes", "reason"), [
+    ({"task_id": ""}, "debug-task-invalid"),
+    ({"task_id": None}, "debug-task-invalid"),
+    ({"task_id": "x" * 129}, "debug-task-invalid"),
+    ({"pr_number": 0}, "debug-pr-invalid"),
+    ({"pr_number": -1}, "debug-pr-invalid"),
+    ({"pr_number": True}, "debug-pr-invalid"),
+    ({"head_sha": None}, "debug-head-invalid"),
+    ({"head_sha": "not-a-git-sha"}, "debug-head-invalid"),
+    ({"hints": []}, "debug-hints-invalid"),
+    ({"hints": {"nonexistent_hint": ("foo",)}}, "debug-hints-invalid"),
+    ({"hints": {"ecosystem_hints": ["python"]}}, "debug-hints-invalid"),
+    ({"hints": {"ecosystem_hints": ("python", 9)}}, "debug-hints-invalid"),
+])
+def test_debugging_record_refuses_invalid_boundaries_with_exact_reason(changes, reason):
+    with pytest.raises(ValueError) as exc:
+        failure(**changes).validate()
+    assert str(exc.value) == reason
+
+
+def test_debugging_record_accepts_valid_boundary_lengths():
+    failure(task_id="x" * 128, pr_number=1).validate()

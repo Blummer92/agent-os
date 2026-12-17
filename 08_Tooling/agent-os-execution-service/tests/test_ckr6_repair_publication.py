@@ -203,3 +203,36 @@ def test_original_task_issue_mismatch_never_reaches_writer(ready):
     with pytest.raises(PublicationBlocked, match="binding-mismatch"):
         ready.run(task_metadata=wrong)
     assert ready.state["calls"] == []
+
+@pytest.mark.parametrize(("arg", "reason"), [
+    ({"scheduler_claim": object()}, "inputs-untrusted"),
+    ({"worker_request": object()}, "inputs-untrusted"),
+    ({"worker_result": object()}, "inputs-untrusted"),
+    ({"task_metadata": object()}, "inputs-untrusted"),
+    ({"verified_worker_readback": None}, "inputs-untrusted"),
+    ({"read_verified_file_bytes": None}, "inputs-untrusted"),
+    ({"current_publish_grant": None}, "inputs-untrusted"),
+    ({"read_verified_failure": None}, "inputs-untrusted"),
+    ({"git_transport": object()}, "inputs-untrusted"),
+])
+def test_repair_publisher_rejects_each_missing_trusted_port(ready, arg, reason):
+    with pytest.raises(PublicationBlocked) as exc:
+        ready.run(**arg)
+    assert str(exc.value) == "ckr6-repair-publish-" + reason
+    assert ready.state["calls"] == []
+
+
+def test_repair_publisher_uses_exact_current_failure_attempt(ready):
+    read_attempts = []
+    def checked(attempt):
+        read_attempts.append(attempt)
+        return ready.failure
+    assert ready.run(read_verified_failure=checked) == "publisher-admitted"
+    assert read_attempts and set(read_attempts) == {ready.failure.attempt_id}
+
+
+def test_repair_publisher_rejects_invalid_owner_metadata_without_git(ready):
+    with pytest.raises(PublicationBlocked) as exc:
+        ready.run(task_metadata=replace(ready.owner_meta, task_reference=" "))
+    assert str(exc.value) == "ckr6-repair-publish-task-metadata-invalid"
+    assert ready.state["calls"] == []

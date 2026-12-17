@@ -641,12 +641,14 @@ def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch
         "verify_current_failure": current_reader,
         "guidance_reader": guidance_reader,
     })]
-    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-task-not-approved"):
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
         run_ci_repair(object(), "untrusted prompt", guidance, proof)
+    assert str(refused.value) == "ckr6-repair-task-not-approved"
     assert len(calls) == 1
     state["binding"] = None
-    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-task-not-approved"):
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
         run_ci_repair(verified_failure, "unapproved", guidance, proof)
+    assert str(refused.value) == "ckr6-repair-task-not-approved"
     assert len(calls) == 1
 
 
@@ -660,6 +662,7 @@ def test_ci_repair_runner_requires_all_protected_ports(missing):
         "guidance_reader": lambda _: None,
     }
     ports[missing] = None
-    with pytest.raises(dispatch.CodingDispatchBlocked, match="ckr6-repair-bindings-unavailable"):
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
         dispatch.bind_ci_repair_runner(**ports)
+    assert str(refused.value) == "ckr6-repair-bindings-unavailable"
 
