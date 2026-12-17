@@ -528,18 +528,6 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
     # CKR11's exact revision/digest comparison has its own exhaustive tests.
     # Here we test the REAL Scheduler, launch-verification and Claude host.
     monkeypatch.setattr(dispatch, "_carriage", reread)
-    guided = dispatch._guided_invoke
-    diagnostic = []
-    def observe_guided(*args, **kwargs):
-        callback = guided(*args, **kwargs)
-        def observed(request):
-            try:
-                return callback(request)
-            except Exception as exc:
-                diagnostic.append((type(exc).__name__, str(exc)))
-                raise
-        return observed
-    monkeypatch.setattr(dispatch, "_guided_invoke", observe_guided)
     launched = []
     received = {}
     workspace = {"paths": ()}
@@ -591,8 +579,7 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             status = dispatch.run_verified_ci_repair_stage(
                 failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
             )
-            assert status == "pass", (status, repository.get_task(request.task_id).status,
-                                      repository.get_task(request.task_id).payload, launched, reading, diagnostic)
+            assert status == "pass"
             assert len(launched) == 1
             assert "Reproduce before editing" in launched[0][2]
             assert "verified_ci_failure" in launched[0][2]
