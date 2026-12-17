@@ -618,19 +618,13 @@ def test_dormant_create_never_trusts_only_the_first_catalog_page(terminal):
 # focused suite; it does not grant publication or mutate Notion.
 _PR4189_REQUESTS = (
     "ckr4189-workflow-owner-20261217",
-    "ckr4189-verifier-before-job-20261217",
-    "ckr4189-stale-run-early-20261217",
-    "ckr4189-exact-provider-receipt-20261217",
     "ckr4189-ca-by-descriptor-20261217",
     "ckr4189-default-off-complete-20261217",
-    "ckr4189-prepost-retry-20261217",
     "ckr4189-journal-time-20261217",
     "ckr4189-journal-write-all-20261217",
     "ckr4189-fifo-before-check-20261217",
     "ckr4189-observer-nonblocking-20261217",
-    "ckr4189-audit-write-all-20261217",
     "ckr4189-rpc-frame-size-20261217",
-    "ckr4189-strict-junit-20261217",
     "ckr4189-real-isolated-worker-20261217",
     "ckr4189-recursive-input-20261217",
 )

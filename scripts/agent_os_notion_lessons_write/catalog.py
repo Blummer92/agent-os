@@ -1220,48 +1220,6 @@ LESSONS = MappingProxyType({
         }),
     }),
     # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-verifier-before-job-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Install trusted verifiers before the CI jobs that invoke them",
-            "What Happened": "The fulfillment check started before its trusted verifier was available on main, causing a setup error instead of a real verdict.",
-            "What To Do Next Time": "Land the verifier and policy first; run positive and negative controls through the exact protected job.",
-            "Guardrail": "Do not run a candidate-owned verifier as a fallback for missing trusted code.",
-            "Supporting Cases": "Applies to checks that load verifier code from a separate protected ref; Do not apply to candidate-owned unit tests.",
-            "Area": "Testing",
-            "Learning Type": "QA feedback",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-stale-run-early-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Test rejection of stale CI runs before downstream job lookups",
-            "What Happened": "A stale-run filter mutation survived because an unrelated later job lookup also failed, hiding the filter regression.",
-            "What To Do Next Time": "Return an otherwise valid old-head run and assert the verifier makes no downstream job or artifact request for it.",
-            "Guardrail": "A final red verdict does not prove which upstream identity guard refused the evidence.",
-            "Supporting Cases": "Applies to CI run-head filters before job or artifact retrieval; Do not apply without downstream calls.",
-            "Area": "Testing",
-            "Learning Type": "Testing lesson",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-exact-provider-receipt-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Bind delivered guidance to the exact head and provider context",
-            "What Happened": "PR #4189 added head binding and a guidance identity hash but initial delivery tests used fake provider observations.",
-            "What To Do Next Time": "Recheck head and lesson revision at dispatch; compare the context digest against independent provider-received evidence.",
-            "Guardrail": "Selection, composition, invocation and actual receipt are separate claims; never substitute one for another.",
-            "Supporting Cases": "Applies when a lesson must guide a model on a specific PR head; Do not apply to retrieval-only audits.",
-            "Area": "Governance",
-            "Learning Type": "QA feedback",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
     "ckr4189-ca-by-descriptor-20261217": MappingProxyType({
         "target_lesson_id": None,
         "properties": MappingProxyType({
@@ -1290,20 +1248,6 @@ LESSONS = MappingProxyType({
         }),
     }),
     # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-prepost-retry-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Retry durable write claims only after proven pre-POST failure",
-            "What Happened": "The request journal could remain pending after identity or currentness GET failures before any GitHub POST, permanently blocking the task.",
-            "What To Do Next Time": "Distinguish typed pre-POST failures and release only the caller's fresh claim; keep ambiguous POST attempts terminal.",
-            "Guardrail": "Unknown POST outcome must never authorize another external write.",
-            "Supporting Cases": "Applies when a durable claim precedes an external POST; Do not apply when write attempt status is unknown.",
-            "Area": "Governance",
-            "Learning Type": "QA feedback",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
     "ckr4189-journal-time-20261217": MappingProxyType({
         "target_lesson_id": None,
         "properties": MappingProxyType({
@@ -1321,11 +1265,11 @@ LESSONS = MappingProxyType({
     "ckr4189-journal-write-all-20261217": MappingProxyType({
         "target_lesson_id": None,
         "properties": MappingProxyType({
-            "Lesson Learned": "Persist every byte of a journal claim before fsync and rename",
-            "What Happened": "A short os.write could leave truncated journal JSON while the process treated fsync and atomic replacement as a successful claim.",
-            "What To Do Next Time": "Loop until all bytes are written or fail; inject short writes and verify complete records from a fresh journal instance.",
+            "Lesson Learned": "Persist every byte of a journal or audit record before fsync",
+            "What Happened": "A short os.write could leave truncated journal JSON or a partial audit line while the process treated fsync and atomic replacement as a successful claim.",
+            "What To Do Next Time": "Loop until all bytes are written or fail; inject short writes and verify complete, parseable records from a fresh reader instance.",
             "Guardrail": "One successful low-level write call does not prove the record is complete.",
-            "Supporting Cases": "Applies to low-level journal persistence; Do not apply to storage interfaces with verified complete-write guarantees.",
+            "Supporting Cases": "Applies to low-level journal and audit persistence; Do not apply to storage interfaces with verified complete-write guarantees.",
             "Area": "Testing",
             "Learning Type": "QA feedback",
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
@@ -1360,42 +1304,14 @@ LESSONS = MappingProxyType({
         }),
     }),
     # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-audit-write-all-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Verify complete audit record writes rather than assuming one os.write is enough",
-            "What Happened": "Append-only audit records could be truncated after a short positive os.write despite a later fsync.",
-            "What To Do Next Time": "Loop until each serialized audit line is written and test partial writes with exact parseable readback.",
-            "Guardrail": "A successful open and fsync are not evidence that every audit byte was persisted.",
-            "Supporting Cases": "Applies to direct low-level audit appends; Do not apply to a verified complete-write storage abstraction.",
-            "Area": "Testing",
-            "Learning Type": "QA feedback",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
     "ckr4189-rpc-frame-size-20261217": MappingProxyType({
         "target_lesson_id": None,
         "properties": MappingProxyType({
             "Lesson Learned": "Enforce RPC frame limits even when a newline is already present",
-            "What Happened": "The gateway RPC size check originally rejected oversized reads only if the line lacked a newline; complete oversized lines passed parsing.",
+            "What Happened": "The gateway RPC size check originally rejected oversized reads only if the line lacked a newline; a newline-terminated frame one byte over the limit passed parsing.",
             "What To Do Next Time": "Reject bytes above the bound regardless of the terminator; test exact-limit and over-limit newline-terminated controls.",
             "Guardrail": "Framing completeness must not override a worker trust-boundary byte limit.",
             "Supporting Cases": "Applies to line-delimited worker RPC; Do not apply to externally size-enforced framed protocols.",
-            "Area": "Testing",
-            "Learning Type": "Testing lesson",
-            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
-        }),
-    }),
-    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
-    "ckr4189-strict-junit-20261217": MappingProxyType({
-        "target_lesson_id": None,
-        "properties": MappingProxyType({
-            "Lesson Learned": "Validate emitted JUnit completeness instead of trusting test exit status",
-            "What Happened": "PR #4189 showed 16 declared focused regression tests but nine emitted testcase elements; aggregate success did not establish a complete report.",
-            "What To Do Next Time": "Compare expected testcase identities and emitted JUnit, reject missing or skipped mandatory witnesses, and verify the exact CI artifact.",
-            "Guardrail": "A green job or pytest collected count cannot certify an incomplete evidence report.",
-            "Supporting Cases": "Applies to CI gates consuming JUnit evidence; Do not apply to exploratory nonqualifying local runs.",
             "Area": "Testing",
             "Learning Type": "Testing lesson",
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
