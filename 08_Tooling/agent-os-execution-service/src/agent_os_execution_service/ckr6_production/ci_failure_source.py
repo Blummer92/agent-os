@@ -129,7 +129,8 @@ class TrustedCIFailureSource:
             return None
 
 
-    def bind_publisher_reader(self, service: object, *, pr_number: int):
+    def bind_publisher_reader(self, service: object, *, pr_number: int,
+                              task_metadata: object):
         """Reconstruct CI failure evidence in a separate protected publisher.
 
         Unlike `read_verified_failed_attempt`, this read does not depend on
@@ -143,11 +144,18 @@ class TrustedCIFailureSource:
         proof, worker result or cached event cannot authorize this reader.
         """
         from .autonomous_service import Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE
+        from .host import TrustedTaskMetadata
 
         if (type(service) is not Ckr6AutonomyService
                 or type(pr_number) is not int or pr_number < 1
+                or type(task_metadata) is not TrustedTaskMetadata
                 or service._transport is not self._transport):
             raise TypeError("ckr6-ci-publisher-reader-untrusted")
+
+        try:
+            task_metadata.validate()
+        except Exception:
+            raise TypeError("ckr6-ci-publisher-task-metadata-invalid") from None
 
         def read(attempt_id: str) -> VerifiedDebuggingFailure | None:
             if type(attempt_id) is not str:
@@ -164,11 +172,19 @@ class TrustedCIFailureSource:
                 # approval against the live head before returning evidence.
                 metadata = service.assignment(GITHUB_REPOSITORY, pr_number)
                 metadata.validate()
-                if metadata.pr_number != pr_number:
+                if (metadata.pr_number != pr_number
+                        or metadata.task_id != task_metadata.task_id
+                        or metadata.repository != task_metadata.repository
+                        or metadata.linked_issue_numbers != task_metadata.linked_issue_numbers):
                     return None
                 pull = self._transport.read_pull(pr_number)
                 head = pull["head"]["sha"]
-                service.verify_coding_head(pr_number, head)
+                _proof, approved = service.verify_coding_head(pr_number, head)
+                if (approved.task_id != task_metadata.task_id
+                        or approved.repository != task_metadata.repository
+                        or approved.issue_number != task_metadata.linked_issue_numbers[0]
+                        or approved.pr_number != pr_number):
+                    return None
                 latest = service._latest_run(pull, VALIDATION_WORKFLOW_FILE)
                 if (not isinstance(latest, Mapping)
                         or type(latest.get("id")) is not int
@@ -177,7 +193,7 @@ class TrustedCIFailureSource:
                         or str(latest["run_attempt"]) != attempt_number
                         or latest.get("head_sha") != head):
                     return None
-                observed = self._observe(metadata, pr_number, run_id)
+                observed = self._observe(task_metadata, pr_number, run_id)
                 return observed if observed is not None and observed.attempt_id == attempt_id else None
             except Exception:
                 # Authentication failures, truncated run inventory, revoked
