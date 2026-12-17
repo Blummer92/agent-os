@@ -210,3 +210,84 @@ def test_red_new_head_without_ckr6_proof_defers_to_existing_producer(monkeypatch
     result = service._reconcile_target("Blummer92/agent-os", PR, 12345)
     assert result.state == "producer-dispatched"
     assert events == ["existing-head-reconcile", "existing-producer-advance"]
+
+
+def _protected_publisher_reader():
+    """The publisher gets its own process-local CI source and trusted owner service."""
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        Ckr6AutonomyService, VALIDATION_WORKFLOW_FILE,
+    )
+
+    transport = RunTransport()
+    transport.latest_run = 9001
+    transport.owner_approved = True
+    source = TrustedCIFailureSource(transport)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = transport
+
+    def require_owner(_pr, _head):
+        if not transport.owner_approved:
+            raise ValueError("owner-approval-revoked")
+        return ("current-proof", "original-owner-approval")
+
+    service.assignment = lambda repository, pr: (
+        meta() if repository == "Blummer92/agent-os" and pr == PR else None
+    )
+    service.verify_coding_head = require_owner
+    service._latest_run = lambda pull, workflow: (
+        {
+            "id": transport.latest_run,
+            "run_attempt": transport.run_attempt,
+            "head_sha": pull["head"]["sha"],
+        }
+        if workflow == VALIDATION_WORKFLOW_FILE else None
+    )
+    return transport, source.bind_publisher_reader(service, pr_number=PR)
+
+
+def test_separate_publisher_process_recovers_failure_without_registered_cache():
+    transport, read = _protected_publisher_reader()
+    assert read("ci-9001-attempt-1") is not None
+    assert transport.reads == ["pull", "pull", "run", "jobs"]
+    # Each read independently checks current owner, PR, run and jobs. No
+    # producer's in-memory register() state and no reusable frozen receipt.
+    assert read("ci-9001-attempt-1") is not None
+    assert transport.reads == ["pull", "pull", "run", "jobs"] * 2
+
+
+@pytest.mark.parametrize("change", [
+    {"latest_run": 9002},
+    {"run_attempt": 2},
+    {"sha": HEAD_B},
+    {"job_result": "success"},
+    {"job_result": "cancelled"},
+    {"workflow_result": "success"},
+    {"owner_approved": False},
+])
+def test_separate_publisher_reader_refuses_stale_or_revoked_failure(change):
+    transport, read = _protected_publisher_reader()
+    assert read("ci-9001-attempt-1") is not None
+    for attr, value in change.items():
+        setattr(transport, attr, value)
+    assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("attempt_id", [
+    "", "ci-0-attempt-1", "ci-9001-attempt-0", "ci-9001-attempt-01",
+    "ci-9001-attempt-1/../", "ci-9002-attempt-1", None, 9001,
+])
+def test_separate_publisher_reader_refuses_wrong_attempt_identity(attempt_id):
+    _transport, read = _protected_publisher_reader()
+    assert read(attempt_id) is None
+
+
+def test_publisher_reader_requires_exact_protected_service_and_transport():
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    with pytest.raises(TypeError, match="ci-publisher-reader-untrusted"):
+        source.bind_publisher_reader(object(), pr_number=PR)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = RunTransport()
+    with pytest.raises(TypeError, match="ci-publisher-reader-untrusted"):
+        source.bind_publisher_reader(service, pr_number=PR)
