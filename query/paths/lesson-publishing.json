@@ -1,0 +1,84 @@
+{
+ "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "evidence_class": "source-defined",
+ "execution_guards": [],
+ "hops": [
+  {
+   "from_stage": "learning intake",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 258,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "target": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L258"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "lesson decision"
+  },
+  {
+   "from_stage": "lesson decision",
+   "meaning": "No static path within 8 hops from any earlier stage in the approximate graph. Unknown, not proof that no connection exists; check the source links of the stages.",
+   "relationships": [],
+   "status": "unknown",
+   "to_stage": "scoped publication"
+  }
+ ],
+ "path": "lesson-publishing",
+ "question": "How are lessons learned and published after a task?",
+ "repository": "Blummer92/agent-os",
+ "runtime_evidence": {
+  "meaning": "Nothing here proves that Coder executed, received a lesson or contacted ModelGateway. See query/workflow-observations.json for what GitHub reported running.",
+  "status": "not-connected"
+ },
+ "schema": "agent-os-architecture-query/v1",
+ "stages": [
+  {
+   "missing_from_graph": [],
+   "stage": "learning intake",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task",
+     "kind": "method",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L128"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "lesson decision",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_production.learning.lesson_decision",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L31"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "scoped publication",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L38"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "hops_found": 1,
+  "hops_unknown": 1,
+  "stages": 3,
+  "stages_missing": 0
+ }
+}

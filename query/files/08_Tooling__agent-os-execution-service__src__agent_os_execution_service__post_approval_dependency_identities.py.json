@@ -1,0 +1,85 @@
+{
+ "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py",
+   "id": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+   "incoming": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 159,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.human_approval_custody.produce_human_approval_custody",
+     "target": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L159"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "post_approval_dependency_identity_evidence",
+   "line": 43,
+   "outgoing": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+     "target": "agent_os_execution_service.ckr6_model_gateway.contract.Stats.snapshot",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py#L64"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 83,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+     "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.staged_learning_page.candidates",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py#L83"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+     "target": "agent_os_execution_service.ckr6_production.observability.Metrics.snapshot",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py#L64"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
+     "target": "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.snapshot",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py#L64"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "issue_number",
+    "issue_reader",
+    "observed_at",
+    "repository"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py#L43"
+  }
+ ]
+}

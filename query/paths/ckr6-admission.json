@@ -1,0 +1,546 @@
+{
+ "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "evidence_class": "source-defined",
+ "execution_guards": [
+  {
+   "expression": "${{ needs.prewrite-admission.result == 'success' && vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' }}",
+   "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding"
+  },
+  {
+   "expression": "github.repository == 'Blummer92/agent-os' && github.actor == 'Blummer92' && github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/agent-os begin-coding ')",
+   "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission"
+  }
+ ],
+ "hops": [
+  {
+   "from_stage": "begin-coding comment",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 10,
+     "source": "trigger::.github/workflows/agent-os-ckr6-prewrite.yml::issue_comment",
+     "target": "workflow::.github/workflows/agent-os-ckr6-prewrite.yml",
+     "type": "triggers",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L10"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 21,
+     "source": "workflow::.github/workflows/agent-os-ckr6-prewrite.yml",
+     "target": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "type": "defines-job",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L21"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "prewrite admission job"
+  },
+  {
+   "from_stage": "prewrite admission job",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L63"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "prewrite evaluator"
+  },
+  {
+   "from_stage": "prewrite evaluator",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 249,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_prewrite.main",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L249"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "prewrite decision"
+  },
+  {
+   "from_stage": "prewrite decision",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "target": "agent_os_execution_service.ckr6_actions_prewrite._request_scope",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L175"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "request scope"
+  },
+  {
+   "from_stage": "prewrite decision",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 207,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "target": "agent_os_execution_service.ckr6_mutation_gate.run_gate",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L207"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "final CKR6 gate"
+  },
+  {
+   "from_stage": "prewrite admission job",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L64"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "receipt guard"
+  },
+  {
+   "from_stage": "receipt guard",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 65,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_receipt_guard.main",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L65"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "receipt admitted"
+  },
+  {
+   "from_stage": "prewrite admission job",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "target": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+     "type": "needs",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L109"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+     "target": "agent_os_execution_service.ckr6_actions_protected_host.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L173"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 184,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
+     "target": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L82"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 365,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L365"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "claim-bound worker"
+  },
+  {
+   "from_stage": "prewrite admission job",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-definition",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "target": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+     "type": "needs",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L109"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "protected host job"
+  },
+  {
+   "from_stage": "protected host job",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "source": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+     "target": "agent_os_execution_service.ckr6_actions_protected_host.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L173"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "protected host"
+  },
+  {
+   "from_stage": "protected host",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 184,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.main",
+     "target": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L184"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L82"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "admitted coding stage"
+  },
+  {
+   "from_stage": "admitted coding stage",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 346,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L346"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "protected Scheduler store"
+  },
+  {
+   "from_stage": "admitted coding stage",
+   "relationships": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 365,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "target": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L365"
+    },
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 132,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
+     "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L132"
+    }
+   ],
+   "status": "source-path-found",
+   "to_stage": "coding worker adapter"
+  },
+  {
+   "from_stage": "coding worker adapter",
+   "meaning": "No static path within 8 hops from any earlier stage in the approximate graph. Unknown, not proof that no connection exists; check the source links of the stages.",
+   "relationships": [],
+   "status": "unknown",
+   "to_stage": "scoped publication"
+  }
+ ],
+ "path": "ckr6-admission",
+ "question": "How is a begin-coding request admitted before any coding starts?",
+ "repository": "Blummer92/agent-os",
+ "runtime_evidence": {
+  "meaning": "Nothing here proves that Coder executed, received a lesson or contacted ModelGateway. See query/workflow-observations.json for what GitHub reported running.",
+  "status": "not-connected"
+ },
+ "schema": "agent-os-architecture-query/v1",
+ "stages": [
+  {
+   "missing_from_graph": [],
+   "stage": "begin-coding comment",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "trigger::.github/workflows/agent-os-ckr6-prewrite.yml::issue_comment",
+     "kind": "workflow-trigger",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L10"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "prewrite admission job",
+   "status": "found",
+   "symbols": [
+    {
+     "guard_expression": "github.repository == 'Blummer92/agent-os' && github.actor == 'Blummer92' && github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/agent-os begin-coding ')",
+     "guard_url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L23",
+     "id": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+     "kind": "job",
+     "step_guards": [
+      {
+       "expression": "${{ success() }}",
+       "line": 72,
+       "step": "Preserve non-authorizing prewrite evidence",
+       "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L72"
+      },
+      {
+       "expression": "${{ success() }}",
+       "line": 85,
+       "step": "Build advisory architecture reuse brief",
+       "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L85"
+      },
+      {
+       "expression": "${{ success() }}",
+       "line": 98,
+       "step": "Preserve advisory architecture reuse brief",
+       "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L98"
+      }
+     ],
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L21"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "prewrite evaluator",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_prewrite.main",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L230"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "prewrite decision",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L156"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "request scope",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_prewrite._request_scope",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L115"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "final CKR6 gate",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_mutation_gate.run_gate",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L721"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "receipt guard",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_receipt_guard.main",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L53"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "receipt admitted",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L24"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "claim-bound worker",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L75"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "protected host job",
+   "status": "found",
+   "symbols": [
+    {
+     "guard_expression": "${{ needs.prewrite-admission.result == 'success' && vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true' }}",
+     "guard_url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L113",
+     "id": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+     "kind": "job",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/.github/workflows/agent-os-ckr6-prewrite.yml#L107"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "protected host",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_actions_protected_host.main",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L154"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "admitted coding stage",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L321"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "protected Scheduler store",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "coding worker adapter",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
+     "kind": "class",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
+    }
+   ]
+  },
+  {
+   "missing_from_graph": [],
+   "stage": "scoped publication",
+   "status": "found",
+   "symbols": [
+    {
+     "id": "agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result",
+     "kind": "function",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L38"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "hops_found": 13,
+  "hops_unknown": 1,
+  "stages": 15,
+  "stages_missing": 0
+ }
+}

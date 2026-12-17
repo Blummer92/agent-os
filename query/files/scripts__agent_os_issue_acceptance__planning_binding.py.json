@@ -1,0 +1,50 @@
+{
+ "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "file": "scripts/agent_os_issue_acceptance/planning_binding.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/scripts/agent_os_issue_acceptance/planning_binding.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/planning_binding.py",
+   "id": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
+   "incoming": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance",
+     "target": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/scripts/agent_os_issue_acceptance/__init__.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_planning_binding_evidence",
+   "line": 108,
+   "outgoing": [
+    {
+     "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 110,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
+     "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/scripts/agent_os_issue_acceptance/planning_binding.py#L110"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "created_at",
+    "handoff",
+    "issueplan_current_state_evidence"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/be182669dd6f25d8f252a43b9971f9510824b12c/scripts/agent_os_issue_acceptance/planning_binding.py#L108"
+  }
+ ]
+}
