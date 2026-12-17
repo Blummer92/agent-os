@@ -107,20 +107,14 @@ def qualify_unenrolled_create(
     authority. Nothing is looked up by a catalog request ID.
     """
     from .auto_publish import reviewed_entry_digest
-    from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+    from .catalog import entry_values, validate_entry
 
     try:
         if type(entry) is not dict or type(entry.get("properties")) is not dict:
             raise ValueError
-        # Journal JSON encodes validated tuples as arrays. Decode only the
-        # known collection-valued fields; the shared catalog validator
-        # rejects malformed elements and all protected properties.
-        values = {
-            k: tuple(v) if type(v) is list and (
-                k == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(k) == "multi_select"
-            ) else v
-            for k, v in entry["properties"].items()
-        }
+        # Reuse the canonical journal-JSON-to-catalog conversion; the
+        # validator still rejects unknown fields and protected properties.
+        values = entry_values(entry["properties"])
         create = validate_entry({**entry, "properties": values})
         if create["target_lesson_id"] is not None:
             raise ValueError
