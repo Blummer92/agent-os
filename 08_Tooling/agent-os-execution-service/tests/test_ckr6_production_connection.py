@@ -953,6 +953,7 @@ def test_repair_connection_installs_existing_ci_callback_without_normal_launch(m
     monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
                         lambda **_: pytest.fail("repair must not launch on green head"))
     service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
+    host._service = service
     conn.install(
         service, trusted_coder_host=host,
         read_verified_qa=lambda *_: None, read_transport=object(),
@@ -1005,6 +1006,26 @@ def test_repair_connection_refuses_missing_owner_installed_runner(monkeypatch):
     host = object.__new__(TrustedCoderHost)
     host._trusted_repair_runner = None
     with pytest.raises(ConnectionInvalid, match="ckr6-repair-runner-not-installed"):
+        conn.install(
+            SimpleNamespace(install_continuation=lambda **_: pytest.fail("cannot install")),
+            trusted_coder_host=host, read_verified_qa=lambda *_: None,
+            read_transport=object(), git_reader=object(), audit_log=object(),
+        )
+
+
+def test_repair_connection_rejects_coder_host_for_other_service(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = lambda *_: "pass"
+    host._service = object()
+    with pytest.raises(ConnectionInvalid, match="ckr6-repair-host-service-mismatch"):
         conn.install(
             SimpleNamespace(install_continuation=lambda **_: pytest.fail("cannot install")),
             trusted_coder_host=host, read_verified_qa=lambda *_: None,
