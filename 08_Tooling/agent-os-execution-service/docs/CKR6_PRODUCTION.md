@@ -228,16 +228,41 @@ publisher, a separate CI polling service or a new retry queue.
 | Verify lesson text | Existing `_admitted_prompt`, `selection_from_admitted_result`, `resolve_guidance` and `SelectedLessonRowReader` | Exact lesson identity, revision, source currentness and guidance digest |
 | Launch an approved repair | Existing `_carriage`, `_guided_invoke`, `_execute_bound_task`, `GovernedCodingWorkerTaskAdapter`, `ProtectedClaudeCodingWorkerHost.guided_launcher` | Separate pre-approved Scheduler REPAIR child, original durable claim, verified guidance in the actual native launch |
 | Restart recovery | Existing `ProtectedClaudeCodingWorkerHost.reconcile` | Original held claim token and independently verified worker receipt; never relaunch uncertain work |
-| Publish a verified patch | Existing `ckr6_scoped_publisher.publish_scoped_result` (separate trust domain) | Fresh original prewrite receipt, separate owner publish grant, independent blob verification and atomic Git ref compare-and-swap |
+| Publish a verified patch | Existing protected `publish_verified_repair_result` (CI REPAIR route) reuses `_publish_settled_result`; ordinary issue-start prewrite still uses `publish_scoped_result` | Reverify current owner assignment, exact current head/latest failed run attempt, guided Scheduler REPAIR settlement, separate current publisher grant, independent bytes, Git ref compare-and-swap |
 | Observe post-patch CI | Existing `Ckr6AutonomyService.reconcile`, `_latest_run`, `AssignmentCompletion.after_coding` | New live PR head, completed exact-head validation and independent QA evidence |
 
 **Do not bridge the publishing boundary by passing the gateway's
-`AdmissionProof` to `publish_scoped_result`.** The publisher deliberately
-requires the existing prewrite owner-selector receipt and a separate current
-publishing grant. Those are not interchangeable. A worker's `pass` means
-its scoped code stage settled; it does not mean GitHub received a commit or
-CI became green. Accordingly the reconciliation status is
-`ci-repair-output-awaiting-publication` until that independent stage runs.
+`AdmissionProof` to `publish_scoped_result`.** That route requires the
+existing prewrite owner-selector receipt. CI REPAIR instead has the narrowly
+scoped `publish_verified_repair_result` admission route. Both enter the
+same `_publish_settled_result` protected writer, which requires a separate
+live owner publishing grant and independent verified file bytes. Neither the
+model receipt nor the settled worker grants GitHub write authority. A worker's
+`pass` only means its scoped code stage settled; `ci-repair-output-awaiting-publication`
+does not mean a new head or green CI.
+
+For the **separate trusted publisher process**, the owner-installed
+`load_result_publication(service)` must return `ResultPublication`
+with the original approved `AssignmentConnection`, independent
+`current_publish_grant` and a current-attempt reader for REPAIR.
+The publisher can compose the existing `TrustedCIFailureSource` with its
+own protected Ckr6AutonomyService and its read-only transport:
+
+```python
+source = TrustedCIFailureSource(service._transport)  # host-only; never worker input
+verified_attempt = source.bind_publisher_reader(service, pr_number=approved_pr)
+return ResultPublication(connection, current_publish_grant, verified_attempt)
+```
+
+The reader rereads the original owner's current approval, exact PR head, newest
+canonical Validation run/attempt and actionable failing job **on each call**,
+including the writer's final Git ref CAS. Unlike the coding process's
+`read_verified_failed_attempt`, it needs no shared in-memory registration
+and cannot accept a stale/superseded run. The owner must supply
+`approved_pr`, `connection`, and grant from protected state rather than
+PR/event/model text. A separate publisher credential, protected worker
+installation and live red -> scoped repair -> publish -> green canary remain
+outside this repository and are **not** activated by this implementation.
 
 The protected host may opt in to `AGENT_OS_CKR6_CONTINUATION=enabled` and
 `AGENT_OS_CKR6_CI_DEBUGGING=enabled` only after its owner-installed
@@ -251,10 +276,11 @@ outside this repository; merging the PR does not activate it.
 
 **Verified by source, not by production trace:** existing CKR2/CKR11
 retrieval, exact-revision guidance, guarded Scheduler/Claude launch and
-receipt-only recovery are reused. The earlier undefined gateway method
-`_admitted_composition` was replaced with the established
-`_admitted_prompt`; the duplicate Claude repair launcher and duplicate
-guidance carriage were removed. Focused positive/negative tests have been
+receipt-only recovery are reused. The earlier undefined gateway invocation was reconciled with main's
+canonical `_admitted_composition` and provider-delivery receipt; the
+repair-only runner reuses the existing Scheduler/Claude launcher and
+guidance carriage. The compact REPAIR response contract retains the exact
+result fields without weakening the 4096-byte POSIX argument limit. Focused positive/negative tests have been
 added to the existing Scheduler and CKR6 test suites.
 
 **Still required before Ready:** confirm current-head test execution,
