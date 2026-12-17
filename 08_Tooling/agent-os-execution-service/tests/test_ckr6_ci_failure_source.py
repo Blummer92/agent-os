@@ -340,8 +340,8 @@ def test_ci_observer_refuses_invalid_pr_identity_before_network_read(value):
 
 
 @pytest.mark.parametrize("change", [
-    {"task_id": "different-task"},
     {"repository": "other/repository"},
+    {"linked_issue_numbers": ()},
     {"linked_issue_numbers": (4026, 4027)},
 ])
 def test_ci_observer_refuses_invalid_owner_identity(change):
