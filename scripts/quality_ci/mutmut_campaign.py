@@ -232,6 +232,79 @@ CAMPAIGNS = {
         },
     },
 
+    # Lesson-delivery stack #4389/#4393/#4394/#4395/#4397 (+ adapter
+    # contract). Selector (agent_memory_context_manager) is a different
+    # package: campaign_targets requires the execution-service prefix and
+    # the scratch mirror copies only that package, so selector functions
+    # need a separate lane/harness extension, not this campaign.
+    "ckr6-lesson-delivery": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_delivery_canary": ["_bounded_reason", "_stderr_evidence"],
+                PACKAGE + ".ckr6_startup_caller": [
+                    "build_metadata", "task_prompt_binding", "_delivery_evidence",
+                ],
+                PACKAGE + ".ckr6_guidance_coding_session": [
+                    "compose_advisory_context", "advisory_content_digest",
+                    "selected_guidance_digest", "guidance_delivery_binding",
+                ],
+                PACKAGE + ".ckr6_applied_evidence": [
+                    "build_applied_evidence", "qa_verdict_from_outcome",
+                ],
+                PACKAGE + ".ckr6_session_diagnostics": [
+                    "evaluate_obligation", "check_citations",
+                    "aggregate_lesson_feedback", "writer_guidance",
+                ],
+                PACKAGE + ".coding_worker_claude_adapter": [
+                    "_provider_response_contract", "_parse_result_payload",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_delivery_canary.py",
+                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+                SERVICE + "/tests/test_ckr6_startup_caller.py",
+                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
+                SERVICE + "/tests/test_ckr6_applied_evidence.py",
+                SERVICE + "/tests/test_ckr6_session_diagnostics.py",
+                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
+                SERVICE + "/tests/test_coding_worker_result_contract.py",
+            ],
+            "intent": "correct delivery, admission, guidance binding, proven evidence, diagnostics and result parsing behave as specified per stack PR",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_delivery_canary": ["run_canary", "_kill_and_reap"],
+                PACKAGE + ".ckr6_startup_caller": ["run_startup", "_bounded_reason"],
+                PACKAGE + ".ckr6_guidance_coding_session": [
+                    "_contains_relay_forgery", "_output_is_empty",
+                    "build_guidance_coding_session", "check_result_scope",
+                ],
+                PACKAGE + ".ckr6_applied_evidence": [
+                    "_normalized_producer", "_producer_is_self_attestation",
+                    "build_applied_evidence",
+                ],
+                PACKAGE + ".ckr6_session_diagnostics": [
+                    "validate_action_log", "check_files_inspected",
+                    "_normalize_feedback_record",
+                ],
+                PACKAGE + ".coding_worker_claude_adapter": [
+                    "_validate_result_payload_shape", "_extract_provider_result",
+                    "_scope_violations",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_delivery_canary.py",
+                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+                SERVICE + "/tests/test_ckr6_startup_caller.py",
+                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
+                SERVICE + "/tests/test_ckr6_applied_evidence.py",
+                SERVICE + "/tests/test_ckr6_session_diagnostics.py",
+                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
+                SERVICE + "/tests/test_coding_worker_result_contract.py",
+            ],
+            "intent": "refusals fail closed: forged delimiters, unverified delivery, self-attestation, malformed logs/results and out-of-scope changes never pass",
+        },
+    },
 }
 
 
@@ -360,7 +433,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended"}:
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"}:
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
