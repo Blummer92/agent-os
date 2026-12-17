@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
 from agent_os_execution_service.ckr6_scoped_publisher import (
     PublicationBlocked, publish_verified_repair_result,
 )
@@ -26,6 +27,11 @@ def ready(world, monkeypatch):
     approval = registered(world)
     world.cycle()
     metadata = world.host.assignment(REPO, PR)
+    owner_meta = TrustedTaskMetadata(
+        task_id=approval.task_id, repository=REPO,
+        linked_issue_numbers=(ISSUE,), task_reference=metadata.task_reference,
+        hints=dict(metadata.hints),
+    )
     request = replace(
         worker_request(), task_id="task:ci-repair",
         issue_or_handoff_identity=f"issue:{ISSUE}", base_sha=A,
@@ -82,6 +88,7 @@ def ready(world, monkeypatch):
             read_verified_file_bytes=lambda *_: {},
             current_publish_grant=lambda: {"authorized": True},
             read_verified_failure=lambda _: state["failure"],
+            task_metadata=owner_meta,
             git_transport=SimpleNamespace(create_blob=lambda *_: None),
         )
         args.update(changes)
@@ -89,7 +96,7 @@ def ready(world, monkeypatch):
 
     return SimpleNamespace(
         world=world, claim=claim, request=request, result=result,
-        failure=failure, state=state, run=run,
+        failure=failure, state=state, run=run, owner_meta=owner_meta,
     )
 
 
@@ -180,3 +187,19 @@ def test_repair_shared_writer_refuses_missing_publish_grant_before_git(ready, mo
             current_publish_grant=lambda: grant, git_transport=git,
         )
     assert git.mock_calls == [], "a missing or incomplete grant must refuse before blob upload"
+
+
+def test_original_task_reference_mismatch_never_reaches_writer(ready):
+    from dataclasses import replace
+    wrong = replace(ready.owner_meta, task_reference="unapproved repair task")
+    with pytest.raises(PublicationBlocked, match="binding-mismatch"):
+        ready.run(task_metadata=wrong)
+    assert ready.state["calls"] == []
+
+
+def test_original_task_issue_mismatch_never_reaches_writer(ready):
+    from dataclasses import replace
+    wrong = replace(ready.owner_meta, linked_issue_numbers=(ISSUE + 1,))
+    with pytest.raises(PublicationBlocked, match="binding-mismatch"):
+        ready.run(task_metadata=wrong)
+    assert ready.state["calls"] == []
