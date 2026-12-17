@@ -352,6 +352,7 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
         ResolvedGuidance, advisory_context, verify_launch_guidance,
     )
     from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
 
     old, _, _ = _host()
     repair = replace(
@@ -386,7 +387,9 @@ def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_pro
     guidance = (ResolvedGuidance(
         lesson_id="lesson-1", source_revision="rev-1",
         what_to_do_next_time="Reproduce red before editing",
-        guardrail="Do not change unrelated files", digest="a" * 64,
+        guardrail="Do not change unrelated files",
+        digest=guidance_digest("lesson-1", "rev-1",
+                               "Reproduce red before editing", "Do not change unrelated files"),
     ),)
     context = advisory_context(guidance)
     carriage = GuidanceCarriage(
