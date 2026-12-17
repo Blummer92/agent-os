@@ -1,0 +1,35 @@
+{
+ "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/evidence_ledger.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/evidence_ledger.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/evidence_ledger.py",
+   "id": "agent_os_execution_service.evidence_ledger.EvidenceLedger.entries",
+   "incoming": [
+    {
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_scoped_publisher._publish_settled_result",
+     "target": "agent_os_execution_service.evidence_ledger.EvidenceLedger.entries",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L297"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "entries",
+   "line": 243,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/evidence_ledger.py#L243"
+  }
+ ]
+}

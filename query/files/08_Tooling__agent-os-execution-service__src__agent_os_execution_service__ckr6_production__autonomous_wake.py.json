@@ -1,9 +1,9 @@
 {
- "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+ "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
    "incoming": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -33,101 +33,50 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._reconcile_target",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L294"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 42,
      "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_production.autonomous_wake.TrustedPrAssignment.validate",
-     "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L42"
-    },
-    {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 60,
-     "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L42"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 75,
+     "line": 57,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L57"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 123,
+     "line": 105,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L123"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L105"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "WakeBlocked",
-   "line": 24,
+   "line": 23,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L24"
-  },
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
-   "id": "agent_os_execution_service.ckr6_production.autonomous_wake.TrustedPrAssignment",
-   "incoming": [],
-   "incoming_not_shown": 0,
-   "kind": "class",
-   "label": "TrustedPrAssignment",
-   "line": 29,
-   "outgoing": [],
-   "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L29"
-  },
-  {
-   "fields": [],
-   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
-   "id": "agent_os_execution_service.ckr6_production.autonomous_wake.TrustedPrAssignment.validate",
-   "incoming": [],
-   "incoming_not_shown": 0,
-   "kind": "method",
-   "label": "validate",
-   "line": 35,
-   "outgoing": [
-    {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 42,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_production.autonomous_wake.TrustedPrAssignment.validate",
-     "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L42"
-    }
-   ],
-   "outgoing_not_shown": 0,
-   "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L35"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L23"
   },
   {
    "fields": [],
@@ -135,50 +84,50 @@
    "id": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
    "incoming": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 79,
+     "line": 61,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L79"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L61"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_json",
-   "line": 45,
+   "line": 27,
    "outgoing": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 60,
+     "line": 42,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L42"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 56,
+     "line": 38,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake._json.unique",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L38"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "body"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L45"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L27"
   },
   {
    "fields": [],
@@ -186,27 +135,27 @@
    "id": "agent_os_execution_service.ckr6_production.autonomous_wake._json.unique",
    "incoming": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 56,
+     "line": 38,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake._json.unique",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L38"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "unique",
-   "line": 46,
+   "line": 28,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "pairs"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L46"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L28"
   },
   {
    "fields": [],
@@ -214,7 +163,7 @@
    "id": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
    "incoming": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 226,
@@ -222,57 +171,57 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService.receive_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L226"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L226"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "receive_pr_webhook",
-   "line": 66,
+   "line": 48,
    "outgoing": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 70,
+     "line": 52,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_runner.CycleOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L70"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L52"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 102,
+     "line": 84,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_runner.enqueue_live_pr",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L102"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L84"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 75,
+     "line": 57,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L57"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 79,
+     "line": 61,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.receive_pr_webhook",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake._json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L79"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L61"
     }
    ],
    "outgoing_not_shown": 0,
@@ -285,7 +234,7 @@
     "transport",
     "webhook_secret"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L66"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L48"
   },
   {
    "fields": [],
@@ -293,7 +242,7 @@
    "id": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
    "incoming": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 291,
@@ -301,46 +250,46 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._reconcile_target",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L291"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L291"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "reconcile_known_assignments",
-   "line": 109,
+   "line": 91,
    "outgoing": [
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 112,
+     "line": 94,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
      "target": "agent_os_execution_service.ckr6_production.autonomous_runner.CycleOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L94"
     },
     {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 141,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
-     "target": "agent_os_execution_service.ckr6_production.autonomous_runner.enqueue_live_pr",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L141"
-    },
-    {
-     "commit": "401676ecb537b0b251683e249243ff7a5a67d763",
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 123,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
+     "target": "agent_os_execution_service.ckr6_production.autonomous_runner.enqueue_live_pr",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L123"
+    },
+    {
+     "commit": "86f47f93488c357afb9bc1e094da761fd135d576",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 105,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.autonomous_wake.reconcile_known_assignments",
      "target": "agent_os_execution_service.ckr6_production.autonomous_wake.WakeBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L123"
+     "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L105"
     }
    ],
    "outgoing_not_shown": 0,
@@ -350,7 +299,7 @@
     "original_assignments",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/401676ecb537b0b251683e249243ff7a5a67d763/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L109"
+   "url": "https://github.com/Blummer92/agent-os/blob/86f47f93488c357afb9bc1e094da761fd135d576/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py#L91"
   }
  ]
 }
