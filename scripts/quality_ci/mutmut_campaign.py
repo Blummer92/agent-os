@@ -34,6 +34,163 @@ LANES = {
 
 
 
+
+# Lesson-delivery stack, one entry per PR layer. Each layer names only the
+# module(s) that PR introduces (the adapter contract rides #4394) and only
+# that layer's tests, so a per-PR campaign runs on that PR's own branch
+# where upper-layer modules do not exist yet. The cumulative
+# "ckr6-lesson-delivery" campaign and the per-PR "ckr6-prNNNN" campaigns
+# are both built from this one table, so they cannot drift apart.
+# Selector (#4398, agent_memory_context_manager) is a different package:
+# campaign_targets requires the execution-service prefix and the scratch
+# mirror copies only that package, so it needs a separate harness lane.
+LESSON_DELIVERY_LAYERS = {
+    4389: {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_delivery_canary": ["_bounded_reason", "_stderr_evidence"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_delivery_canary.py",
+                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+            ],
+            "intent": "canary failures report bounded, text-free evidence instead of crashing",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_delivery_canary": ["run_canary", "_kill_and_reap"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_delivery_canary.py",
+                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+            ],
+            "intent": "refused or timed-out canary workers never spawn or leak output",
+        },
+    },
+    4393: {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_startup_caller": [
+                    "build_metadata", "task_prompt_binding", "_delivery_evidence",
+                ],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_startup_caller.py"],
+            "intent": "startup metadata, task-derived prompt binding and verified delivery evidence are exact",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_startup_caller": ["run_startup", "_bounded_reason"],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_startup_caller.py"],
+            "intent": "only a sufficient, audit-verified selection dispatches a worker",
+        },
+    },
+    4394: {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_guidance_coding_session": [
+                    "compose_advisory_context", "advisory_content_digest",
+                    "selected_guidance_digest", "guidance_delivery_binding",
+                ],
+                PACKAGE + ".coding_worker_claude_adapter": [
+                    "_provider_response_contract", "_parse_result_payload",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
+                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
+                SERVICE + "/tests/test_coding_worker_result_contract.py",
+            ],
+            "intent": "delivered guidance binds into the launch prompt by exact digest and real coder results parse",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_guidance_coding_session": [
+                    "_contains_relay_forgery", "_output_is_empty",
+                    "build_guidance_coding_session", "check_result_scope",
+                ],
+                PACKAGE + ".coding_worker_claude_adapter": [
+                    "_validate_result_payload_shape", "_extract_provider_result",
+                    "_scope_violations",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
+                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
+                SERVICE + "/tests/test_coding_worker_result_contract.py",
+            ],
+            "intent": "forged delimiters, empty output, malformed results and out-of-scope changes never pass",
+        },
+    },
+    4395: {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_applied_evidence": [
+                    "build_applied_evidence", "qa_verdict_from_outcome",
+                ],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_applied_evidence.py"],
+            "intent": "a complete delivery-session-change-QA chain is proven, link by link",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_applied_evidence": [
+                    "_normalized_producer", "_producer_is_self_attestation",
+                    "build_applied_evidence",
+                ],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_applied_evidence.py"],
+            "intent": "self-attestation and broken or mismatched links never prove application",
+        },
+    },
+    4397: {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_session_diagnostics": [
+                    "evaluate_obligation", "check_citations",
+                    "aggregate_lesson_feedback", "writer_guidance",
+                ],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_session_diagnostics.py"],
+            "intent": "obligations, citations and writer feedback describe observed behavior exactly",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_session_diagnostics": [
+                    "validate_action_log", "check_files_inspected",
+                    "_normalize_feedback_record",
+                ],
+            },
+            "tests": [SERVICE + "/tests/test_ckr6_session_diagnostics.py"],
+            "intent": "malformed logs and feedback records are refused, never read as clean",
+        },
+    },
+}
+
+
+def _lesson_delivery_campaign(pr_numbers):
+    """Build one campaign (both lanes) from the named stack layers, in order."""
+    campaign = {}
+    for lane in ("positive", "negative"):
+        targets = {}
+        tests = []
+        intents = []
+        for pr_number in pr_numbers:
+            layer = LESSON_DELIVERY_LAYERS[pr_number][lane]
+            for module, functions in layer["targets"].items():
+                targets.setdefault(module, []).extend(functions)
+            for test in layer["tests"]:
+                if test not in tests:
+                    tests.append(test)
+            intents.append(layer["intent"])
+        campaign[lane] = {
+            "targets": targets,
+            "tests": tests,
+            "intent": "; ".join(intents),
+        }
+    return campaign
+
+
 # The existing manually dispatched pilot remains the default. Other campaigns
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
@@ -232,80 +389,19 @@ CAMPAIGNS = {
         },
     },
 
-    # Lesson-delivery stack #4389/#4393/#4394/#4395/#4397 (+ adapter
-    # contract). Selector (agent_memory_context_manager) is a different
-    # package: campaign_targets requires the execution-service prefix and
-    # the scratch mirror copies only that package, so selector functions
-    # need a separate lane/harness extension, not this campaign.
-    "ckr6-lesson-delivery": {
-        "positive": {
-            "targets": {
-                PACKAGE + ".ckr6_delivery_canary": ["_bounded_reason", "_stderr_evidence"],
-                PACKAGE + ".ckr6_startup_caller": [
-                    "build_metadata", "task_prompt_binding", "_delivery_evidence",
-                ],
-                PACKAGE + ".ckr6_guidance_coding_session": [
-                    "compose_advisory_context", "advisory_content_digest",
-                    "selected_guidance_digest", "guidance_delivery_binding",
-                ],
-                PACKAGE + ".ckr6_applied_evidence": [
-                    "build_applied_evidence", "qa_verdict_from_outcome",
-                ],
-                PACKAGE + ".ckr6_session_diagnostics": [
-                    "evaluate_obligation", "check_citations",
-                    "aggregate_lesson_feedback", "writer_guidance",
-                ],
-                PACKAGE + ".coding_worker_claude_adapter": [
-                    "_provider_response_contract", "_parse_result_payload",
-                ],
-            },
-            "tests": [
-                SERVICE + "/tests/test_ckr6_delivery_canary.py",
-                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
-                SERVICE + "/tests/test_ckr6_startup_caller.py",
-                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
-                SERVICE + "/tests/test_ckr6_applied_evidence.py",
-                SERVICE + "/tests/test_ckr6_session_diagnostics.py",
-                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
-                SERVICE + "/tests/test_coding_worker_result_contract.py",
-            ],
-            "intent": "correct delivery, admission, guidance binding, proven evidence, diagnostics and result parsing behave as specified per stack PR",
-        },
-        "negative": {
-            "targets": {
-                PACKAGE + ".ckr6_delivery_canary": ["run_canary", "_kill_and_reap"],
-                PACKAGE + ".ckr6_startup_caller": ["run_startup", "_bounded_reason"],
-                PACKAGE + ".ckr6_guidance_coding_session": [
-                    "_contains_relay_forgery", "_output_is_empty",
-                    "build_guidance_coding_session", "check_result_scope",
-                ],
-                PACKAGE + ".ckr6_applied_evidence": [
-                    "_normalized_producer", "_producer_is_self_attestation",
-                    "build_applied_evidence",
-                ],
-                PACKAGE + ".ckr6_session_diagnostics": [
-                    "validate_action_log", "check_files_inspected",
-                    "_normalize_feedback_record",
-                ],
-                PACKAGE + ".coding_worker_claude_adapter": [
-                    "_validate_result_payload_shape", "_extract_provider_result",
-                    "_scope_violations",
-                ],
-            },
-            "tests": [
-                SERVICE + "/tests/test_ckr6_delivery_canary.py",
-                SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
-                SERVICE + "/tests/test_ckr6_startup_caller.py",
-                SERVICE + "/tests/test_ckr6_guidance_coding_session.py",
-                SERVICE + "/tests/test_ckr6_applied_evidence.py",
-                SERVICE + "/tests/test_ckr6_session_diagnostics.py",
-                SERVICE + "/tests/test_coding_worker_claude_adapter.py",
-                SERVICE + "/tests/test_coding_worker_result_contract.py",
-            ],
-            "intent": "refusals fail closed: forged delimiters, unverified delivery, self-attestation, malformed logs/results and out-of-scope changes never pass",
-        },
-    },
+    # Cumulative lesson-delivery campaign: every stack layer at the top
+    # head. Per-PR campaigns (ckr6-pr4389 etc.) are added below from the
+    # same LESSON_DELIVERY_LAYERS table.
+    "ckr6-lesson-delivery": _lesson_delivery_campaign(
+        sorted(LESSON_DELIVERY_LAYERS)
+    ),
 }
+
+# One campaign per stack PR, scoped to that PR's own layer so it runs on
+# that PR's branch before upper layers exist.
+for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
+    CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
+del _pr_number
 
 
 def campaign_targets(config: dict) -> dict[str, list[str]]:
@@ -433,7 +529,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"}:
+    if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
