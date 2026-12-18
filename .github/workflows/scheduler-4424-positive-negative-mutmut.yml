@@ -68,6 +68,29 @@ jobs:
           # Debug is restricted to this disposable mutation checkout. It
           # reveals the actual pytest error if mutmut stats collection fails.
           printf '\ndebug = true\n' >> "$scratch/pyproject.toml"
+          # Keep the import guard loadable from pytest's working directory,
+          # even when mutmut's stats subprocess sanitizes PYTHONPATH.
+          # This is a disposable diagnostic copy, not a production source edit.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          scratch = Path(os.environ["SCRATCH"])
+          guard = scratch / "src/qa_mutation_import_guard.py"
+          code = guard.read_text(encoding="utf-8")
+          original = '"Uninstrumented mutation import: " + module_name)'
+          replacement = ('"Uninstrumented mutation import: " + module_name '
+                         '+ " actual=" + str(Path(module.__file__).resolve()) '
+                         '+ " expected=" + str(expected.resolve()))')
+          assert original in code
+          code = code.replace(original, replacement)
+          guard.write_text(code, encoding="utf-8")
+          (scratch / "qa_mutation_import_guard.py").write_text(code, encoding="utf-8")
+          project = scratch / "pyproject.toml"
+          text = project.read_text(encoding="utf-8")
+          assert 'also_copy = [' in text
+          text = text.replace('also_copy = [', 'also_copy = ["qa_mutation_import_guard.py", ', 1)
+          project.write_text(text, encoding="utf-8")
+          PY
           cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
