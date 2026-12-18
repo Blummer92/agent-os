@@ -47,14 +47,14 @@ jobs:
           set -euo pipefail
           scratch="$RUNNER_TEMP/ckr2-4416-$LANE"
           evidence="$RUNNER_TEMP/ckr2-4416-$LANE-evidence"
-          mkdir -p "$scratch" "$evidence" "$scratch/src"
+          mkdir -p "$scratch" "$evidence"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
-          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/"
           # Keep one importable CKR2 source in scratch even for baseline.
-          test -d "$scratch/src/agent_memory_context_manager"
+          test -d "$scratch/agent_memory_context_manager"
           rm -rf -- "$scratch/$MEMORY/src"
           test ! -e "$scratch/$MEMORY/src"
           # The prior red regressions are now green and included.
@@ -87,14 +87,8 @@ jobs:
           # Preserve just the sibling packages used by the existing CKR2
           # retrieval/reader-chain regression (test_lesson_retrieval_orchestrator),
           # not the whole repository or a second copy of CKR2 source.
-          # Give pytest an explicit config INSIDE mutants/ so relative
-          # pythonpath=src resolves to mutants/src, not the scratch parent.
-          # The parent pytest.ini was discovered by previous stats runs,
-          # which then imported an uninstrumented/missing CKR2 package.
-          ini = scratch / "pytest.ini"
-          original_ini = ini.read_text()
-          assert original_ini.startswith("[pytest]\n")
-          ini.write_text(original_ini.replace("[pytest]\n", "[pytest]\npythonpath = src\n", 1))
+          # Import CKR2 from mutants/agent_memory_context_manager directly;
+          # avoid a second src root and pytest pythonpath re-resolution.
           extras = [
               "pytest.ini",
               "08_Tooling/agent-memory-context-manager/tests",
@@ -102,10 +96,10 @@ jobs:
               "08_Tooling/workflow-scheduler/src",
               "scripts",
           ]
-          source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
+          source = "agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
               f.write("\n[tool.mutmut]\n")
-              f.write('source_paths = ["src/"]\n')
+              f.write('source_paths = ["agent_memory_context_manager/"]\n')
               f.write("also_copy = " + json.dumps(extras) + "\n")
               f.write("only_mutate = " + json.dumps([source]) + "\n")
               f.write("pytest_add_cli_args_test_selection = " + json.dumps(tests) + "\n")
@@ -130,7 +124,7 @@ jobs:
           }
           (
             cd "$SCRATCH"
-            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            export PYTHONPATH="$SCRATCH"
             python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/isolated.xml" > "$EVIDENCE/isolated.log" 2>&1
           ) || { tail -n 70 "$EVIDENCE/isolated.log"; exit 1; }
           python - <<'PY'
@@ -150,27 +144,16 @@ jobs:
           mapfile -t targets < "$EVIDENCE/targets.txt"
           # The source-tree deduplication occurred before baseline verification.
           test "$SCRATCH" = "$RUNNER_TEMP/ckr2-4416-$LANE"
-          test -d "$SCRATCH/src/agent_memory_context_manager"
+          test -d "$SCRATCH/agent_memory_context_manager"
           test ! -e "$SCRATCH/$MEMORY/src"
           # Eliminate editable-site-packages fallback in the mutmut child.
           python -m pip uninstall -y agent-memory-context-manager
-          # mutmut launches its own stats subprocess, which may reset
-          # PYTHONPATH and skip project-local conftest until collection.
-          # A runner-local .pth entry installs the instrumented path at
-          # interpreter startup; it is never committed or deployed.
-          python - <<'PY'
-          import os
-          import site
-          from pathlib import Path
-          instrumented = Path(os.environ["SCRATCH"]) / "mutants" / "src"
-          pth = Path(site.getsitepackages()[0]) / "ckr2_4416_mutmut.pth"
-          pth.write_text("import sys; sys.path.insert(0, " + repr(str(instrumented)) + ")\n")
-          print("Instrumented import path:", instrumented)
-          PY
+          # With source_paths rooted at the package, mutmut's own
+          # setup_source_paths adds mutants/ to the stats process.
           cd "$SCRATCH"
           # Mutmut's stats child otherwise imports the canonical checkout's
           # installed module instead of the instrumented mutants/src copy.
-          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/src:$SCRATCH"
+          export PYTHONPATH="$SCRATCH/mutants:$SCRATCH"
           timeout --signal=INT --kill-after=20s 38m \
             mutmut run --max-children 2 "${targets[@]}" \
             > "$EVIDENCE/mutation.log" 2>&1 || {
@@ -193,13 +176,13 @@ jobs:
           # absent, so test collection must import from mutants/src.
           (
             cd "$SCRATCH/mutants"
-            export PYTHONPATH="$SCRATCH/mutants/src"
+            export PYTHONPATH="$SCRATCH/mutants"
             python - <<'PY'
           import importlib, os
           from pathlib import Path
           fn = "_strongest_case_evidence" if os.environ["LANE"] == "positive" else "_match_candidate"
           mod = importlib.import_module("agent_memory_context_manager.coding_knowledge_selection")
-          expected = Path(os.environ["SCRATCH"]) / "mutants/src/agent_memory_context_manager/coding_knowledge_selection.py"
+          expected = Path(os.environ["SCRATCH"]) / "mutants/agent_memory_context_manager/coding_knowledge_selection.py"
           assert Path(mod.__file__).resolve() == expected.resolve(), f"not mutated source: {mod.__file__}"
           assert hasattr(mod, "x_" + fn + "__mutmut_orig"), f"missing mutmut original: {fn}"
           print(f"Verified instrumented import for {fn} from {mod.__file__}")
