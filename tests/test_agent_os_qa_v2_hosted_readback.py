@@ -38,7 +38,22 @@ REF = f"https://github.com/{REPO}/pull/{PR}/commits/{HEAD}"
 
 
 def state():
-    candidate = {"evidence_refs": [REF], "reusable_rule_proven": False}
+    # Match CKR5's existing ordinary-pass producer envelope (the same
+    # authoritative semantics as the independent QA workflow's assessment).
+    # An ordinary pass proves no reusable rule and must never create a lesson.
+    candidate = {
+        "source_reference": REF,
+        "evidence_refs": [REF],
+        "signal": "ordinary-pass",
+        "failure_signature": "independent-qa-pass",
+        "ecosystem": "python",
+        "capability_kind": "full-test-suite",
+        "lesson_summary": "Synthetic independent QA pass",
+        "what_happened": "The synthetic QA suite completed without a proven reusable rule.",
+        "severity": "low",
+        "owner_agent": "independent-qa-workflow",
+        "reusable_rule_proven": False,
+    }
     return {
         "head": HEAD,
         "run": {
