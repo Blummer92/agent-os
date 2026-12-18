@@ -43,6 +43,7 @@ from ..ckr6_mutation_gate import (
     _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests,
 )
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
+from .debugging import VerifiedDebuggingFailure, invocation_for_failure
 from .config import Ckr6Mode
 from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
 from .http import HttpTransportError
@@ -151,7 +152,11 @@ class TrustedCoderHost:
     def __init__(self, service: Any, *,
                  spawn_worker: Callable[..., Any] = spawn_isolated_worker,
                  write_file: Callable[[str, bytes], None] | None = None,
-                 learning_intake: EngineeringLearningIntake | None = None) -> None:
+                 learning_intake: EngineeringLearningIntake | None = None,
+                 trusted_repair_runner: Callable[..., str] | None = None) -> None:
+        if trusted_repair_runner is not None and not callable(trusted_repair_runner):
+            raise TypeError("trusted-repair-runner-invalid")
+        self._trusted_repair_runner = trusted_repair_runner
         self._service = service
         self._spawn = spawn_worker
         self._write_file = write_file or _write_file
@@ -446,6 +451,111 @@ class TrustedCoderHost:
         return self._record_learning(
             metadata, expected_outcome=expected_outcome, trusted_no_match=trusted_no_match,
             trusted_head_proof=trusted_head_proof)
+
+    def _debug_failed_repair(
+        self, task_id: str, *, attempt_id: str, prompt_binding: str,
+    ):
+        """Trusted QA/CI failure -> CKR6 retry retrieval -> verified model guidance.
+
+        Only the protected reader supplies failed-attempt facts. The gateway
+        independently rereads that record and the live PR/head before posting
+        the CKR6 request and again before model dispatch. The returned model
+        output is advisory, never a repository mutation or retry permission.
+        """
+        session = self._session(task_id)
+        self._require_preflight(session)
+        service = self._service
+        if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
+            raise WorkerRefused("ckr6-not-enforcing")
+        if type(attempt_id) is not str or not attempt_id.strip():
+            raise WorkerRefused("failed-attempt-id-invalid")
+        if type(prompt_binding) is not str or not prompt_binding.strip():
+            raise WorkerRefused("debug-prompt-unbound")
+        reader = service.read_verified_failed_attempt
+        if reader is None:
+            raise WorkerRefused("verified-failed-attempt-reader-missing")
+        try:
+            failure = reader(attempt_id)
+            if type(failure) is not VerifiedDebuggingFailure:
+                raise ValueError
+            failure.validate()
+            meta = session.metadata
+            if (
+                failure.task_id != task_id
+                or failure.attempt_id != attempt_id
+                or failure.repository != meta.repository
+                or (failure.issue_number,) != meta.linked_issue_numbers
+                or failure.task_reference != meta.task_reference
+                or dict(failure.hints) != dict(meta.hints)
+            ):
+                raise ValueError
+            request = invocation_for_failure(failure, prompt_binding)
+        except Exception:
+            raise WorkerRefused("failed-attempt-record-not-verified") from None
+        # No direct model/backend call: the canonical gateway independently
+        # admits, consumes, rereads and injects the selected lesson text.
+        # The public CI entry must never degrade to a diagnosis-only provider
+        # call. Only the owner-installed protected Scheduler REPAIR runner
+        # receives verified guidance and can mutate a workspace.
+        runner = self._trusted_repair_runner
+        if runner is None:
+            outcome = service.gateway.invoke(request, require_guidance=True)
+        else:
+            def run_verified_repair(prompt, guidance, admission):
+                if admission.attempt_id != attempt_id or reader(attempt_id) != failure:
+                    raise WorkerRefused("repair-attempt-superseded-before-launch")
+                return runner(failure, prompt, guidance, admission)
+            outcome = service.gateway.invoke(
+                request, require_guidance=True,
+                trusted_repair_runner=run_verified_repair,
+            )
+        with self._lock:
+            self.events.append((
+                "debug-guidance-admitted" if outcome.admitted else "debug-guidance-blocked",
+                task_id,
+            ))
+        self._queue_metrics()
+        return outcome
+
+    def on_ci_run_completed(
+        self, task_id: str, *, pr_number: int, run_id: str,
+    ):
+        """CI finished -> trusted minimal evidence -> CKR6 before log diagnosis.
+
+        The host needs only the failing job names; it does NOT first inspect
+        logs or let Claude form a repair hypothesis. Each run/attempt is bound
+        to the current PR head. If a later repair also fails, the new run has
+        a new attempt ID and crosses CKR6 again.
+        """
+        session = self._session(task_id)
+        self._require_preflight(session)
+        service = self._service
+        if service.mode.current() is not Ckr6Mode.ENFORCE or service.gateway is None:
+            raise WorkerRefused("ckr6-not-enforcing")
+        if service.ci_failure_source is None:
+            raise WorkerRefused("ci-evidence-source-not-installed")
+        if self._trusted_repair_runner is None:
+            raise WorkerRefused("trusted-repair-runner-not-installed")
+        try:
+            failure = service.ci_failure_source.register(
+                session.metadata, pr_number=pr_number, run_id=run_id,
+            )
+        except Exception:
+            raise WorkerRefused("ci-failure-evidence-not-verified") from None
+        if failure is None:
+            # Missing evidence and non-code failures are not fabricated repairs.
+            return None
+        return self._debug_failed_repair(
+            task_id, attempt_id=failure.attempt_id,
+            prompt_binding=(
+                "Investigate this current CI failure. First apply the "
+                "verified lesson guidance supplied above, then inspect the "
+                "failing job logs, reproduce the red test and form a concrete "
+                "repair hypothesis. Do not change files or retry CI unless "
+                "the original Scheduler repair claim and repair admission "
+                "permit it. Retest the scoped fix and report evidence."
+            ),
+        )
 
     def _queue_metrics(self) -> None:
         service = self._service

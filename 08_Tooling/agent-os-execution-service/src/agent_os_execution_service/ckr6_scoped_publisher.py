@@ -169,6 +169,147 @@ def publish_verified_head_result(
     )
 
 
+def publish_verified_repair_result(
+    *,
+    service: Any,
+    scheduler_claim: object,
+    worker_request: object,
+    worker_result: object,
+    repository: Any,
+    verified_worker_readback: Callable[[CodingWorkerRequest, CodingWorkerResult], bool],
+    read_verified_file_bytes: Callable[[CodingWorkerRequest, CodingWorkerResult], object],
+    current_publish_grant: Callable[[], object],
+    read_verified_failure: Callable[[str], object],
+    task_metadata: object,
+    git_transport: Any,
+) -> Any:
+    """Publish one settled CI REPAIR through the existing protected Git writer.
+
+    The original owner grant, the current CKR6 head and the *current* failed
+    CI attempt are separate inputs. A ModelGateway proof, worker reply or
+    completed Scheduler row is never, on its own, publication authority.
+
+    The protected publisher independently re-reads all three immediately
+    before every mutating Git operation; failed or uncertain reads stop.
+    """
+    from .ckr6_production.autonomous_service import Ckr6AutonomyService
+    from .ckr6_production.autonomous_aggregate import AggregateReceipt
+    from .ckr6_production.task_approval import ScopedTaskApproval, task_approval_identity
+    from .ckr6_production.debugging import VerifiedDebuggingFailure
+    from .ckr6_production.host import TrustedTaskMetadata
+    from .coding_worker_contract import CodingWorkerOperation
+    from .ckr_guidance_delivery import LAUNCH_BOUND
+
+    expected_claim_keys = _CLAIM_KEYS | {"assignment_id"}
+    if (type(service) is not Ckr6AutonomyService
+            or type(scheduler_claim) is not dict
+            or set(scheduler_claim) != expected_claim_keys
+            or type(worker_request) is not CodingWorkerRequest
+            or worker_request.operation is not CodingWorkerOperation.REPAIR
+            or type(worker_result) is not CodingWorkerResult
+            or type(task_metadata) is not TrustedTaskMetadata
+            or not callable(verified_worker_readback)
+            or not callable(read_verified_file_bytes)
+            or not callable(current_publish_grant)
+            or not callable(read_verified_failure)
+            or not callable(getattr(git_transport, "create_blob", None))):
+        raise PublicationBlocked("ckr6-repair-publish-inputs-untrusted")
+
+    try:
+        task_metadata.validate()
+    except Exception:
+        raise PublicationBlocked("ckr6-repair-publish-task-metadata-invalid") from None
+
+    attempt_id = worker_request.normalized_failure_evidence_id_or_none
+    if (type(attempt_id) is not str
+            or re.fullmatch(r"ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]*", attempt_id) is None):
+        raise PublicationBlocked("ckr6-repair-publish-attempt-unbound")
+
+    def current():
+        try:
+            failure = read_verified_failure(attempt_id)
+        except Exception:
+            raise PublicationBlocked("ckr6-repair-publish-failure-unavailable") from None
+        if type(failure) is not VerifiedDebuggingFailure:
+            raise PublicationBlocked("ckr6-repair-publish-failure-unverified")
+        try:
+            failure.validate()
+            proof, approval = service.verify_coding_head(
+                scheduler_claim["pr_number"], scheduler_claim["head_sha"])
+            metadata = service.assignment(
+                scheduler_claim["repository"], scheduler_claim["pr_number"])
+        except Exception:
+            raise PublicationBlocked("ckr6-repair-publish-current-head-unverified") from None
+        if (type(proof) is not AggregateReceipt or type(approval) is not ScopedTaskApproval
+                or proof.status not in {"sufficient", "not-needed"}
+                or proof.task_approval_id != task_approval_identity(approval)
+                or approval.task_id != scheduler_claim["assignment_id"]
+                or proof.repository != approval.repository
+                or proof.issue_number != approval.issue_number
+                or proof.pr_number != approval.pr_number
+                or proof.head_sha != scheduler_claim["head_sha"]
+                or failure.repair_context != "ci-diagnosis"
+                or failure.attempt_id != attempt_id
+                or failure.task_id != approval.task_id
+                or failure.task_reference != task_metadata.task_reference
+                or dict(failure.hints) != dict(task_metadata.hints)
+                or task_metadata.task_id != approval.task_id
+                or task_metadata.repository != approval.repository
+                or task_metadata.linked_issue_numbers != (approval.issue_number,)
+                or metadata.task_id != approval.task_id
+                or metadata.linked_issue_numbers != (approval.issue_number,)
+                or failure.repository != approval.repository
+                or failure.pr_number != approval.pr_number
+                or failure.issue_number != approval.issue_number
+                or failure.head_sha != proof.head_sha
+                or scheduler_claim["repository"] != approval.repository
+                or scheduler_claim["pr_number"] != approval.pr_number
+                or scheduler_claim["issue_number"] != approval.issue_number
+                or scheduler_claim["head_sha"] != failure.head_sha
+                or scheduler_claim["task_id"] != worker_request.task_id
+                or scheduler_claim["request_id"] != worker_request.request_id
+                or worker_request.repository != approval.repository
+                or worker_request.base_sha != failure.head_sha
+                or worker_request.issue_or_handoff_identity not in {
+                    str(approval.issue_number), f"issue:{approval.issue_number}"}
+                or not set(worker_request.allowed_paths) <= set(approval.allowed_paths)):
+            raise PublicationBlocked("ckr6-repair-publish-binding-mismatch")
+
+        # Do not publish an ordinary or advisory-only model result as CI REPAIR.
+        # This is additional to the normal settled task and receipt checks
+        # in the shared publisher; it does not itself authorize a Git write.
+        task = repository.get_task(worker_request.task_id)
+        output = task.payload.get("result") if task is not None and type(task.payload) is dict else None
+        delivered = output.get("guidance_delivery") if type(output) is dict else None
+        if (task is None or task.action != "coding-worker:repair"
+                or type(delivered) is not dict
+                or delivered.get("classification") != LAUNCH_BOUND
+                or any(type(delivered.get(key)) is not str
+                       or re.fullmatch(r"[0-9a-f]{64}", delivered[key]) is None
+                       for key in ("guidance_identity_sha256", "launch_context_sha256"))):
+            raise PublicationBlocked("ckr6-repair-publish-guidance-unverified")
+        return (failure, proof, approval)
+
+    original = current()
+
+    def admission() -> None:
+        if current() != original:
+            raise PublicationBlocked("ckr6-repair-publish-admission-revoked")
+
+    return _publish_settled_result(
+        repository=repository, scheduler_claim=scheduler_claim,
+        worker_request=worker_request, worker_result=worker_result,
+        pr=scheduler_claim["pr_number"], head=scheduler_claim["head_sha"],
+        issue=scheduler_claim["issue_number"], admission=admission,
+        admission_identity={"task_approval_id": original[1].task_approval_id,
+                            "failed_attempt_id": attempt_id},
+        verified_worker_readback=verified_worker_readback,
+        read_verified_file_bytes=read_verified_file_bytes,
+        current_publish_grant=current_publish_grant,
+        branch=original[2].head_ref, git_transport=git_transport,
+    )
+
+
 def published_output_matches(
     git_reader: Any, *, repository: str, start: str, head: str,
     files: Mapping[str, tuple[str, str]],
@@ -188,7 +329,8 @@ def published_output_matches(
     if (delta.status != "ahead" or delta.total_commits != 1
             or len(delta.changed_files) != len(files)
             or any(item.status not in ("added", "modified")
-                   or files.get(item.path, ("", ""))[1] != item.blob_sha
+                   or item.path not in files
+                   or files[item.path][1] != item.blob_sha
                    for item in delta.changed_files)):
         return False
     tree = git_reader.get_tree(repository, commit.tree_sha, recursive=True)

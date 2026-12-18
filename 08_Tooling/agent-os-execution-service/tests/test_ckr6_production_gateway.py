@@ -34,7 +34,8 @@ class ProviderServer:
 
 
 @contextmanager
-def production(tmp_path, *, rows=None, mode="enforce", route=None, **config_overrides):
+def production(tmp_path, *, rows=None, mode="enforce", route=None,
+               read_verified_failed_attempt=None, **config_overrides):
     """``route(provider)`` optionally replaces the provider's default HTTP route."""
     clock = FakeClock()
     pager = PagedNotion(rows if rows is not None else [lesson()])
@@ -45,7 +46,8 @@ def production(tmp_path, *, rows=None, mode="enforce", route=None, **config_over
         logs: list[str] = []
         service = build_production_ckr6_service(
             env, github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager), clock=clock,
-            sleep=clock.sleep, monotonic=lambda: clock().timestamp(), wait=clock.sleep, log=logs.append)
+            sleep=clock.sleep, monotonic=lambda: clock().timestamp(), wait=clock.sleep, log=logs.append,
+            read_verified_failed_attempt=read_verified_failed_attempt)
         yield service, sim, provider, clock, pager, logs
 
 

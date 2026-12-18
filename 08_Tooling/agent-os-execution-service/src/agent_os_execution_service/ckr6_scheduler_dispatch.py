@@ -661,3 +661,181 @@ def _execute_bound_task(repository: Any, scheduler_claim: dict,
     # reservation, crash reconciliation and independent result verification.
     # Do not call execute_claimed(), execute(), or the worker directly.
     return Executor(adapter, repository, AuditLogger(repository)).execute(task)
+
+
+@dataclass(frozen=True, slots=True)
+class ProtectedCIRepairBindings:
+    """Owner-installed existing Scheduler claim and Claude host for one CI attempt.
+
+    This is a transport container, not an authorization. The canonical
+    Scheduler/Executor rechecks all stored task permissions at launch.
+    """
+    repository: Any
+    scheduler_claim: dict
+    worker_request: CodingWorkerRequest
+    protected_claude_host: Any
+
+
+def run_verified_ci_repair_stage(
+    failure: Any, provider_prompt: str, guidance: tuple, admission: Any, *,
+    scheduler_claim: dict, worker_request: CodingWorkerRequest,
+    repository: Any, protected_claude_host: Any,
+    verify_current_failure: Callable[[str], Any],
+    guidance_reader: Callable[[str], Any],
+) -> str:
+    """Reuse the EXISTING Scheduler REPAIR Executor and Claude guided launcher.
+
+    Called exclusively by ModelGateway's consumed, verified failed-repair
+    receipt. This does not create a new claim, Scheduler task or authorization.
+    Failures after reserved dispatch stay uncertain, never launch a second
+    repair. The protected host owns worker workspace readback and receipts.
+    """
+    from .coding_worker_contract import CodingWorkerOperation
+    from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
+    from .ckr6_production.debugging import VerifiedDebuggingFailure
+    from .ckr6_model_gateway.contract import AdmissionProof
+    from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+    from workflow_scheduler.models import TaskStatus
+
+    if (type(worker_request) is not CodingWorkerRequest
+            or worker_request.operation is not CodingWorkerOperation.REPAIR
+            or type(protected_claude_host) is not ProtectedClaudeCodingWorkerHost
+            or protected_claude_host.request is not worker_request
+            or type(admission) is not AdmissionProof
+            or admission.operation != "failed-repair"
+            or admission.result_status != "sufficient"
+            or type(provider_prompt) is not str or not provider_prompt
+            or type(guidance) is not tuple or not guidance
+            or any(type(g) is not ResolvedGuidance for g in guidance)
+            or not callable(verify_current_failure)
+            or not callable(guidance_reader)
+            or type(failure) is not VerifiedDebuggingFailure
+            or admission.attempt_id != failure.attempt_id
+            or worker_request.normalized_failure_evidence_id_or_none != failure.attempt_id
+            or worker_request.repository != failure.repository
+            or worker_request.base_sha != failure.head_sha
+            or type(scheduler_claim) is not dict
+            or scheduler_claim.get("head_sha") != failure.head_sha
+            or scheduler_claim.get("pr_number") != failure.pr_number
+            or scheduler_claim.get("issue_number") != failure.issue_number
+            or scheduler_claim.get("task_id") != worker_request.task_id
+            or scheduler_claim.get("request_id") != worker_request.request_id):
+        raise CodingDispatchBlocked("ckr6-repair-runtime-unbound")
+
+    def require_current() -> None:
+        if verify_current_failure(admission.attempt_id) != failure:
+            raise CodingDispatchBlocked("ckr6-repair-attempt-stale")
+
+    require_protected_scheduler_store(repository)
+    require_current()
+    # The Scheduler's canonical claim guard binds task, workflow, original
+    # approval, scope and one-use launch, without accepting worker assertions.
+    task = repository.get_task(worker_request.task_id)
+    if task is not None and task.status is TaskStatus.RUNNING:
+        # Existing receipt-only reconciliation settles the ORIGINAL held
+        # SQLite claim. It never launches the provider or recomputes a grant.
+        # Reuse it rather than inventing a retry queue or another executor.
+        token = repository.read_unconfirmed_coding_worker_claim(
+            worker_request.task_id, worker_request.request_id,
+            workflow_id=scheduler_claim["workflow_id"],
+            owner=scheduler_claim["owner"],
+            operation=worker_request.operation.value,
+        )
+        if token is None:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-claim-unavailable")
+        require_current()
+        if protected_claude_host.reconcile(repository, claim_token=token) is not True:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-unconfirmed")
+        require_current()
+        settled = repository.get_task(worker_request.task_id)
+        if settled is None or settled.status is not TaskStatus.COMPLETED:
+            raise CodingDispatchBlocked("ckr6-repair-reconciliation-not-complete")
+        return "pass"
+
+    # Reuse the established CKR6 Scheduler carriage, which already
+    # authenticates selected identities, independently rereads exact Notion
+    # revisions/digests, and builds the canonical text-free launch binding.
+    # The gateway's resolved objects must be identical to fresh readback.
+    if tuple(g.lesson_id for g in guidance) != admission.selected_lesson_ids:
+        raise CodingDispatchBlocked("ckr6-repair-selected-lessons-mismatch")
+    selected_result = {
+        "status": "sufficient",
+        "selected_lesson_ids": list(admission.selected_lesson_ids),
+        "selected_lessons": [
+            {"lesson_id": g.lesson_id, "source_revision": g.source_revision,
+             "guidance_sha256": g.digest} for g in guidance
+        ],
+    }
+
+    def reread_carriage() -> GuidanceCarriage:
+        require_current()
+        return _carriage("sufficient", selected_result, guidance_reader)
+
+    carriage = reread_carriage()
+    if carriage.guidance != guidance:
+        raise CodingDispatchBlocked("ckr6-repair-guidance-changed")
+    launcher = lambda bound, current: protected_claude_host.guided_launcher(
+        bound, current, failure=failure
+    )
+
+    invoke = _guided_invoke(
+        reread_carriage, carriage, launcher,
+        lambda bound, current: _record_guided_launch(
+            repository, scheduler_claim, bound, current,
+        ),
+    )
+
+    def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
+        require_current()
+        result = invoke(bound)
+        require_current()
+        return result
+
+    def guarded_verify(bound: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        require_current()
+        verified = protected_claude_host._verify(bound, result)
+        require_current()
+        return verified
+
+    adapter = GovernedCodingWorkerTaskAdapter(
+        request=worker_request,
+        workflow_id=scheduler_claim["workflow_id"],
+        expected_owner=scheduler_claim["owner"],
+        invoke=guarded_invoke,
+        verify=guarded_verify,
+        delivery_binding=carriage.binding(),
+    )
+    result = _execute_bound_task(repository, scheduler_claim, worker_request, adapter)
+    return str(getattr(result, "status", "execution-unconfirmed"))
+
+
+def bind_ci_repair_runner(
+    *, read_existing_repair: Callable[[Any], ProtectedCIRepairBindings | None],
+    verify_current_failure: Callable[[str], Any],
+    guidance_reader: Callable[[str], Any],
+) -> Callable[[Any, str, tuple, Any], str]:
+    """Bind the pre-existing protected Scheduler/Claude ports once at startup.
+
+    The owner-installed host supplies the lookup for an *already approved*
+    task, not any values from PR files, model output, or GitHub comments.
+    This is reused by the sole public CI callback on TrustedCoderHost.
+    """
+    if not all(callable(port) for port in (
+        read_existing_repair, verify_current_failure, guidance_reader
+    )):
+        raise CodingDispatchBlocked("ckr6-repair-bindings-unavailable")
+
+    def run(failure: Any, prompt: str, guidance: tuple, admission: Any) -> str:
+        binding = read_existing_repair(failure)
+        if type(binding) is not ProtectedCIRepairBindings:
+            raise CodingDispatchBlocked("ckr6-repair-task-not-approved")
+        return run_verified_ci_repair_stage(
+            failure, prompt, guidance, admission,
+            scheduler_claim=binding.scheduler_claim,
+            worker_request=binding.worker_request,
+            repository=binding.repository,
+            protected_claude_host=binding.protected_claude_host,
+            verify_current_failure=verify_current_failure,
+            guidance_reader=guidance_reader,
+        )
+    return run

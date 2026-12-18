@@ -357,3 +357,312 @@ def test_manual_reconciliation_refuses_revocation_during_readback(tmp_path, monk
         assert repo.get_task(request.task_id).status is TaskStatus.RUNNING
     finally:
         repo.close()
+
+
+def test_ci_repair_recovers_original_running_claim_without_relaunch(monkeypatch):
+    """The existing Claude receipt reconciler, not a second worker, owns recovery."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as claude_module
+    from agent_os_execution_service.ckr6_model_gateway.contract import AdmissionProof
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+    from agent_os_execution_service.ckr_guidance_delivery import ResolvedGuidance
+
+    attempt = "ci-9001-attempt-1"
+    request = replace(
+        worker_request(), operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none=attempt, request_id="",
+    )
+    claim = {
+        "workflow_id": "workflow-4267", "task_id": request.task_id,
+        "owner": "system", "request_id": request.request_id,
+        "repository": request.repository, "pr_number": 4281,
+        "head_sha": request.base_sha, "issue_number": 2425,
+    }
+    failure = VerifiedDebuggingFailure(
+        task_id=request.task_id, repository=request.repository,
+        issue_number=2425, task_reference="Current authorized CI repair",
+        pr_number=4281, head_sha=request.base_sha, attempt_id=attempt,
+        failed_hypothesis="Validation passed", result_summary="CI test failed",
+    )
+    admission = AdmissionProof(
+        identity_hash="a" * 64, operation="failed-repair",
+        repository=request.repository, issue_number=2425,
+        attempt_id=attempt, request_comment_id=1,
+        request_created_at="2026-12-15T00:00:00+00:00",
+        result_status="sufficient", result_sha256="b" * 64,
+        selected_lesson_ids=("LL-1",), expected_material=True,
+        verified_at="2026-12-15T00:00:00+00:00",
+        expires_at="2026-12-16T00:00:00+00:00",
+    )
+    guidance = (ResolvedGuidance(
+        "LL-1", "2026-12-15T00:00:00.000Z",
+        "Inspect the original failure", "Do not retry an uncertain launch",
+        "c" * 64,
+    ),)
+    events = []
+
+    class OriginalClaimRepository:
+        status = TaskStatus.RUNNING
+
+        def get_task(self, task_id):
+            assert task_id == request.task_id
+            return SimpleNamespace(status=self.status)
+
+        def read_unconfirmed_coding_worker_claim(self, task_id, request_id, **kwargs):
+            events.append("read-original-claim")
+            assert task_id == request.task_id and request_id == request.request_id
+            assert kwargs["operation"] == "repair"
+            return "existing-claim-token"
+
+    repository = OriginalClaimRepository()
+
+    class ExistingClaudeHost:
+        def __init__(self):
+            self.request = request
+
+        def reconcile(self, stored, *, claim_token):
+            assert stored is repository and claim_token == "existing-claim-token"
+            events.append("reconcile-read-only")
+            repository.status = TaskStatus.COMPLETED
+            return True
+
+    monkeypatch.setattr(claude_module, "ProtectedClaudeCodingWorkerHost", ExistingClaudeHost)
+    monkeypatch.setattr(dispatch, "require_protected_scheduler_store", lambda _: None)
+    monkeypatch.setattr(dispatch, "_guided_invoke",
+                        lambda *_: pytest.fail("never launch Claude on recovery"))
+    monkeypatch.setattr(dispatch, "_execute_bound_task",
+                        lambda *_: pytest.fail("never take a new Scheduler claim"))
+
+    output = dispatch.run_verified_ci_repair_stage(
+        failure, "Already verified advisory", guidance, admission,
+        scheduler_claim=claim, worker_request=request,
+        repository=repository, protected_claude_host=ExistingClaudeHost(),
+        verify_current_failure=lambda _: failure,
+        guidance_reader=lambda _: pytest.fail("no mutable Notion read on recovery"),
+    )
+    assert output == "pass"
+    assert events == ["read-original-claim", "reconcile-read-only"]
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
+    tmp_path, monkeypatch, approved,
+):
+    """Exercise the real reusable Scheduler/Claude paths, with mocked provider I/O."""
+    from dataclasses import replace
+    import hashlib
+
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as claude
+    from agent_os_execution_service.coding_worker_claude_scheduler_host import (
+        CodingWorkerWorkspaceReadback, ProtectedClaudeCodingWorkerHost,
+    )
+    from agent_os_execution_service.ckr6_model_gateway.contract import AdmissionProof
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, guidance_identity_sha256,
+    )
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from workflow_scheduler.models import TaskStatus
+    from test_coding_worker_claude_scheduler_host import _process_result
+
+    attempt = "ci-9001-attempt-1"
+    request = replace(
+        worker_request(), operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none=attempt, request_id="",
+    )
+    os.chmod(tmp_path, 0o700)
+    repository = SQLiteRepository(str(tmp_path / "ci-repair.sqlite"))
+    os.chmod(tmp_path / "ci-repair.sqlite", 0o600)
+    task = task_for(
+        request, action="coding-worker:repair",
+        status=TaskStatus.DRAFT, lease_lock=None,
+    )
+    plan = WorkflowPlan(
+        workflow_id=task.workflow_id, title="Original approved CI repair",
+        created_by=task.owner, mode=WorkflowMode.PRODUCTION,
+    )
+    plan.add_task(task.id)
+    plan.mark_running()
+    assert repository.create_workflow_with_tasks(plan, [task])
+    if approved:
+        repository.create_approval_request(ApprovalRequest(
+            id="ci-repair-approved", task_id=request.task_id,
+            requested_by="system", decision=ApprovalDecision.APPROVED,
+        ))
+    claim = {
+        "workflow_id": task.workflow_id, "task_id": task.id,
+        "owner": task.owner, "request_id": request.request_id,
+        "repository": request.repository, "pr_number": 4281,
+        "head_sha": request.base_sha, "issue_number": 2425,
+    }
+    failure = VerifiedDebuggingFailure(
+        task_id=request.task_id, repository=request.repository,
+        issue_number=2425, task_reference="Original approved CI repair",
+        pr_number=4281, head_sha=request.base_sha,
+        attempt_id=attempt, failed_hypothesis="Validation passed",
+        result_summary="Validation run 9001 failed: regression test",
+    )
+    digest = guidance_digest(
+        "LL-1", "2026-12-15T00:00:00.000Z",
+        "Reproduce before editing", "Never retry a speculative repair",
+    )
+    guidance = (ResolvedGuidance(
+        "LL-1", "2026-12-15T00:00:00.000Z",
+        "Reproduce before editing", "Never retry a speculative repair", digest,
+    ),)
+    context = advisory_context(guidance)
+    carriage = dispatch.GuidanceCarriage(
+        "sufficient", guidance,
+        guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest)
+                                  for g in guidance]),
+        hashlib.sha256(context.encode("utf-8")).hexdigest(), context,
+    )
+    reading = []
+    def reread(status, selected, reader):
+        reading.append("CKR11-readback")
+        assert status == "sufficient"
+        assert selected["selected_lesson_ids"] == ["LL-1"]
+        return carriage
+    # CKR11's exact revision/digest comparison has its own exhaustive tests.
+    # Here we test the REAL Scheduler, launch-verification and Claude host.
+    monkeypatch.setattr(dispatch, "_carriage", reread)
+    launched = []
+    received = {}
+    workspace = {"paths": ()}
+    expected = verified_result(request)
+
+    def invoke_native(argv, **kwargs):
+        launched.append(argv)
+        workspace["paths"] = expected.files_changed
+        return _process_result()
+
+    monkeypatch.setattr(claude, "run_bounded_posix_process", invoke_native)
+    monkeypatch.setattr(claude, "normalize_claude_coding_worker_result",
+                        lambda **kwargs: expected)
+    host = ProtectedClaudeCodingWorkerHost(
+        request=request, workflow_id=task.workflow_id,
+        expected_owner=task.owner,
+        implementation_packet={"objective": "repair failing scoped CI"},
+        packet_source_fingerprint="1" * 64,
+        source_identity_fingerprint="2" * 64,
+        executable_path="/usr/local/bin/claude",
+        observed_version="2.1.233", authenticated=True,
+        working_directory="/workspace/agent-os",
+        receipt_writer=lambda bound, result: received.__setitem__(bound.request_id, result),
+        receipt_reader=lambda bound: received.get(bound.request_id),
+        workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
+            repository=bound.repository, base_sha=bound.base_sha,
+            workspace_identity=bound.workspace_identity,
+            changed_paths=workspace["paths"],
+        ),
+    )
+    proof = AdmissionProof(
+        identity_hash="a" * 64, operation="failed-repair",
+        repository=request.repository, issue_number=2425,
+        attempt_id=attempt, request_comment_id=1,
+        request_created_at="2026-12-15T00:00:00+00:00",
+        result_status="sufficient", result_sha256="b" * 64,
+        selected_lesson_ids=("LL-1",), expected_material=True,
+        verified_at="2026-12-15T00:00:00+00:00",
+        expires_at="2026-12-16T00:00:00+00:00",
+    )
+    try:
+        kwargs = dict(
+            scheduler_claim=claim, worker_request=request,
+            repository=repository, protected_claude_host=host,
+            verify_current_failure=lambda _: failure,
+            guidance_reader=lambda _: pytest.fail("CKR11 uses the canonical carriage"),
+        )
+        if approved:
+            status = dispatch.run_verified_ci_repair_stage(
+                failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+            )
+            assert status == "pass"
+            assert len(launched) == 1
+            assert "Reproduce before editing" in launched[0][2]
+            assert "verified_ci_failure" in launched[0][2]
+            assert received[request.request_id] == expected
+            assert repository.get_task(request.task_id).status is TaskStatus.COMPLETED
+            assert len(reading) >= 2
+            with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
+                dispatch.run_verified_ci_repair_stage(
+                    failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+                )
+            assert len(launched) == 1
+        else:
+            with pytest.raises(dispatch.CodingDispatchBlocked, match="owner-approval-missing"):
+                dispatch.run_verified_ci_repair_stage(
+                    failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+                )
+            assert launched == []
+            assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
+    finally:
+        repository.close()
+
+
+def test_ci_repair_runner_passes_only_owner_installed_existing_ports(monkeypatch):
+    """Exercise the public repair binding, using the already-tested stage."""
+    verified_failure, repository, claim = object(), object(), {"task_id": "approved"}
+    request, claude_host = object(), object()
+    binding = dispatch.ProtectedCIRepairBindings(
+        repository=repository, scheduler_claim=claim,
+        worker_request=request, protected_claude_host=claude_host,
+    )
+    current_reader = lambda _: verified_failure
+    guidance_reader = lambda _: ("verified-lesson",)
+    selected = []
+    state = {"binding": binding}
+    calls = []
+
+    def stage(failure, prompt, guidance, admission, **kwargs):
+        calls.append((failure, prompt, guidance, admission, kwargs))
+        return "pass"
+
+    monkeypatch.setattr(dispatch, "run_verified_ci_repair_stage", stage)
+    def approved_owner(failure):
+        selected.append(failure)
+        return state["binding"] if failure is verified_failure else None
+
+    run_ci_repair = dispatch.bind_ci_repair_runner(
+        read_existing_repair=approved_owner,
+        verify_current_failure=current_reader,
+        guidance_reader=guidance_reader,
+    )
+    proof, guidance = object(), (object(),)
+    assert run_ci_repair(verified_failure, "verified prompt", guidance, proof) == "pass"
+    assert selected == [verified_failure]
+    assert calls == [(verified_failure, "verified prompt", guidance, proof, {
+        "scheduler_claim": claim,
+        "worker_request": request,
+        "repository": repository,
+        "protected_claude_host": claude_host,
+        "verify_current_failure": current_reader,
+        "guidance_reader": guidance_reader,
+    })]
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
+        run_ci_repair(object(), "untrusted prompt", guidance, proof)
+    assert str(refused.value) == "ckr6-repair-task-not-approved"
+    assert len(calls) == 1
+    state["binding"] = None
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
+        run_ci_repair(verified_failure, "unapproved", guidance, proof)
+    assert str(refused.value) == "ckr6-repair-task-not-approved"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("missing", [
+    "read_existing_repair", "verify_current_failure", "guidance_reader",
+])
+def test_ci_repair_runner_requires_all_protected_ports(missing):
+    ports = {
+        "read_existing_repair": lambda _: None,
+        "verify_current_failure": lambda _: None,
+        "guidance_reader": lambda _: None,
+    }
+    ports[missing] = None
+    with pytest.raises(dispatch.CodingDispatchBlocked) as refused:
+        dispatch.bind_ci_repair_runner(**ports)
+    assert str(refused.value) == "ckr6-repair-bindings-unavailable"
+
