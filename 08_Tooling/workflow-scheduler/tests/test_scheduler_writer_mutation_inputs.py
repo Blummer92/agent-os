@@ -253,3 +253,24 @@ def test_guidance_stored_bytes_are_deterministically_sorted(repo):
         ).fetchone()[0]
     assert raw == json.dumps(expected, sort_keys=True)
     assert json.loads(raw)["guidance_delivery"] == BINDING
+
+
+def test_guidance_json_canonicalization_sorts_reverse_order_binding(repo):
+    # Mutating sort_keys=True otherwise survives when fixtures happen to
+    # insert all keys alphabetically. Real callers may use any key order.
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    reverse_binding = {key: BINDING[key] for key in reversed(tuple(BINDING))}
+    assert list(reverse_binding) != sorted(reverse_binding)
+    assert repo.record_coding_worker_guidance_launch(
+        ID, REQUEST, token, reverse_binding,
+    ) is True
+    expected = {
+        "coding_worker_request_id": REQUEST,
+        "external_execution_state": "dispatch_reserved",
+        "guidance_delivery": reverse_binding,
+    }
+    with sqlite3.connect(repo.db_path) as db:
+        raw = db.execute("SELECT payload FROM tasks WHERE id=?", (ID,)).fetchone()[0]
+    assert raw == json.dumps(expected, sort_keys=True)
+    assert json.loads(raw)["guidance_delivery"] == BINDING
