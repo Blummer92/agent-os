@@ -12,7 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from scripts.quality_ci.mutmut_campaign import (
+from mutmut_campaign import (
     IMPORT_GUARD, classify_results, verify_baselines,
 )
 
