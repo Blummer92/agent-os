@@ -339,7 +339,9 @@ def test_pr_number_boundary_is_enforced(value, expected):
 @pytest.mark.parametrize("part", ["base", "head"])
 def test_each_pr_repository_must_independently_match(part):
     pr = deepcopy(PR)
-    pr[part]["repo"]["id"] = 2
+    # The baseline fixture aliases both repo dicts. Replace one independently.
+    pr[part]["repo"] = {"id": 2}
+    assert pr["head" if part == "base" else "base"]["repo"]["id"] == RUN["repository"]["id"]
     assert _inspect_variation(pr=pr) == "untrusted-or-stale-pr-head"
 
 
@@ -347,3 +349,31 @@ def test_wrong_base_branch_fails_without_changing_repository_id():
     pr = deepcopy(PR)
     pr["base"]["ref"] = "feature"
     assert _inspect_variation(pr=pr) == "untrusted-or-stale-pr-head"
+
+
+def test_malformed_head_refuses_before_protected_reader_is_touched():
+    reads = []
+
+    def reader(pr, head):
+        reads.append((pr, head))
+        return deepcopy(BASE)
+
+    result = _evaluate_input(
+        expected_head_sha="g" * 40, read_attested=reader,
+    )
+    assert result == "independent-lesson-finding-unverified"
+    assert reads == []
+
+
+def test_invalid_expected_repository_refuses_before_protected_reader():
+    reads = []
+
+    def reader(pr, head):
+        reads.append((pr, head))
+        return deepcopy(BASE)
+
+    result = _evaluate_input(
+        expected_repository="untrusted/other", read_attested=reader,
+    )
+    assert result == "independent-lesson-finding-unverified"
+    assert reads == []
