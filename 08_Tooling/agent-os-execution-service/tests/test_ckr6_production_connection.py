@@ -941,3 +941,40 @@ def test_qa_dispatch_with_pr_modified_workflow_file_never_reaches_signer(connect
     assert run.deliver_signed_qa()[0] == 1
     assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
     assert run.staged() == {}
+
+
+
+def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(connected):
+    """The CKR5 reader must recheck workflow provenance, not just stored HMAC.
+
+    A valid signed record is accepted while the live workflow matches the
+    protected main copy. After PR source drift, the exact same record cannot
+    be reused as an independently verified lesson finding.
+    """
+    run = connected()
+    run.publish_b()
+    run.reach_b()
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    task_id = run.claim["task_id"]
+    before = run.read_qa(task_id)
+    assert before is not None and before.qa_verdict == "pass"
+
+    # No record, grant or HMAC changes; only the PR-selected workflow differs.
+    run.qa["workflow_tampered"] = True
+    assert run.read_qa(task_id) is None
+    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    assert run.staged() == {}
+
+
+def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connected):
+    """A signed record from a different event topology is not reusable."""
+    run = connected()
+    run.publish_b()
+    run.reach_b()
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    task_id = run.claim["task_id"]
+    assert run.read_qa(task_id) is not None
+
+    run.qa["run"]["event"] = "pull_request_target"
+    assert run.read_qa(task_id) is None
+    assert run.staged() == {}
