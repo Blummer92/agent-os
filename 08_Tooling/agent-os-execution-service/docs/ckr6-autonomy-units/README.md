@@ -89,15 +89,30 @@ def load_result_publication(service):
 
 `/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. It is read only while publishing is switched on.
 
+`/opt/agent-os/worker/claude`, owned by root, mode 0755. Put the real Claude Code program in `/opt/agent-os/worker/bin/claude`:
+
+```python
+#!/opt/agent-os/venv/bin/python -I
+import sys
+from agent_os_execution_service.coding_worker_sandbox import main
+
+sys.exit(main(
+    sys.argv[1:],
+    executable="/opt/agent-os/worker/bin/claude",
+    workspaces="/var/lib/agent-os/workspaces"))
+```
+
+The service user can read the signing keys, so the worker must never run without this wrapper. Copy it exactly: `reconcile` compares the installed file with `coding_worker_sandbox.LAUNCHER` each time it starts, and refuses with a `coding-worker-sandbox-…` reason, before using the claim, if the file differs, if it or the program can be changed by another user, or if the sandbox could not work. The wrapper gives the worker its checkout and a new private home (read and write), the system programs and libraries (read), and outgoing TCP to port 443. Of the variables in `worker_environment`, only `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_MODEL` are passed on. It needs Linux 6.7 or later with Landlock switched on, and no root or host setup. Without that, or from any directory that is not inside `workspaces`, it exits with 126 and starts nothing.
+
 Still needed from outside this repository:
 
 - **A publication grant issuer.** The grant is an exact record plus a Git ref, `refs/heads/agent-os/ckr6-grants/<sha256 of the request id>`. GitHub compares that ref in the same atomic update that moves the PR branch, so deleting or advancing it revokes the grant.
 - **An independent QA workflow.** It must upload `agent-os-independent-qa-assessment/assessment.json` from a successful run at the exact PR head, and its definition must not be changeable by the PR it judges. Confirm that before pinning its ID: a workflow started by `pull_request` normally runs the PR's own copy of the file.
-- **A sandbox for the worker.** The worker runs as the service user. Its tool list has no shell, but that is not isolation: the service user can read the signing keys. Make `/opt/agent-os/worker/claude` a wrapper that exposes only the checkout and the model credential.
 - **A Scheduler claim, checkout and `assignment.json` for each assignment.** One connection serves one assignment.
 
 ## Limits to know first
 
+- The worker sandbox protects files, secrets and other processes' memory. It is not an egress firewall: the worker needs its model credential and could send that, or the checkout, to any HTTPS server or by UDP. Give it a credential of its own with a low spending limit. Before Landlock ABI 6 (Linux 6.12) it could also signal, and so stop, other processes of the service user.
 - The QA record uses a shared-key signature, so the process that checks it could also forge it. `reconcile` and `qa-sweep` are separate processes with separate environments, but the stores require one user for both.
 - A deleted file cannot be published. The existing Git writer supports only added and changed regular files.
 - A hard timeout leaves the claim or the branch update uncertain. The next run reads the receipt or the branch. It never launches the worker again or retries an unread write.

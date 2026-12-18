@@ -5,6 +5,7 @@ PR). Low-trust comments cannot supply content, properties, destinations, targets
 or authorization booleans; they may only name a reviewed request id and, for an
 update entry, bind the exact current revision of its reviewed target lesson.
 """
+from collections.abc import Mapping
 from types import MappingProxyType
 import re
 
@@ -839,13 +840,13 @@ LESSONS = MappingProxyType({
     "v57-ll-043-20261209": MappingProxyType({
         "target_lesson_id": "LL-43",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when a scheduler test refactor must pass a static value gate before implementation or CI work begins",
+            "Supporting Cases": "Apply before spending implementation or CI work on any refactor whose main payoff is less code or less repetition, such as folding scheduler test callers into a shared helper; for shortening names or methods, also apply LL-60",
         }),
     }),
     "v57-ll-044-20261209": MappingProxyType({
         "target_lesson_id": "LL-44",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when an immutable baseline validation is red before a planned refactor branch or feature change; Do not apply to attributing a red pre-change baseline to the planned implementation",
+            "Supporting Cases": "Apply when an immutable baseline validation is red before a planned refactor branch or feature change; Do not apply when the baseline is green and a failure first appears after the planned change",
         }),
     }),
     "v57-ll-045-20261209": MappingProxyType({
@@ -935,7 +936,7 @@ LESSONS = MappingProxyType({
     "v57-ll-060-20261209": MappingProxyType({
         "target_lesson_id": "LL-60",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when shortening long function or method names, decomposing long methods, or extracting a shared shorthand for repeated verbose call patterns",
+            "Supporting Cases": "Apply when shortening long function or method names, decomposing long methods, or extracting a shared shorthand for repeated verbose call patterns; run LL-43's value gate first, then use these naming and method-size measures",
         }),
     }),
     "v57-ll-061-20261209": MappingProxyType({
@@ -953,7 +954,7 @@ LESSONS = MappingProxyType({
     "v57-ll-063-20261209": MappingProxyType({
         "target_lesson_id": "LL-63",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply before forming an initial repair hypothesis or a materially new hypothesis after a failure, when relevant Lessons Learned have not yet been consulted",
+            "Supporting Cases": "Apply before forming the first implementation or repair hypothesis, when relevant Lessons Learned have not yet been consulted; after a failed attempt, use LL-51 instead",
         }),
     }),
     "v57-ll-064-20261209": MappingProxyType({
@@ -1246,6 +1247,13 @@ def _valid_value(name: str, value: object) -> bool:
     if kind == "select":
         return value.strip() == value and len(value) <= 100
     return True
+
+
+def entry_values(properties: Mapping) -> dict:
+    """JSON has no tuples: give each list field the type ``validate_entry`` requires."""
+    return {name: tuple(value) if type(value) is list and (
+                name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
+            for name, value in properties.items()}
 
 
 def validate_entry(entry: object) -> MappingProxyType:

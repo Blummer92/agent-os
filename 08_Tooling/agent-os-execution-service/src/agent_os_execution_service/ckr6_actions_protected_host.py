@@ -119,12 +119,8 @@ def _load_protected_host() -> Any:
     return load_owner_installed_module(_HOST_BINDINGS_FILE)
 
 
-def load_owner_installed_module(path: Path) -> Any:
-    """Load a fixed, private owner-installed module outside any checkout.
-
-    This is a deployment seam, never an automatic fallback to a PR package.
-    No protected runner or provider currently ships with this repository.
-    """
+def require_owner_installed(path: Path) -> None:
+    """A regular file that only root or the service user can change or replace."""
     root = path.parent
     try:
         parent = os.lstat(root)
@@ -138,6 +134,15 @@ def load_owner_installed_module(path: Path) -> Any:
             or stat.S_IMODE(parent.st_mode) & 0o022
             or stat.S_IMODE(file.st_mode) & 0o022):
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+
+
+def load_owner_installed_module(path: Path) -> Any:
+    """Load a fixed, private owner-installed module outside any checkout.
+
+    This is a deployment seam, never an automatic fallback to a PR package.
+    No protected runner or provider currently ships with this repository.
+    """
+    require_owner_installed(path)
     spec = importlib.util.spec_from_file_location("agent_os_protected_ckr6_bindings", path)
     if spec is None or spec.loader is None:
         raise ProtectedHostBlocked("ckr6-host-installation-invalid")

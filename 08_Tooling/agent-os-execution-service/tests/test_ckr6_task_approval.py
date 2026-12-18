@@ -255,3 +255,78 @@ def test_unavailable_protected_source_does_not_use_cached_approval(path):
     with pytest.raises(TaskApprovalBlocked, match="^ckr6-task-approval-source-unavailable$"):
         path.verify(record_reader=unavailable)
     assert path.state.reads == []
+
+
+# --- Sealed-record reads: every refusal has one exact reason ---------------
+
+def _sealed_fixture():
+    from agent_os_execution_service.ckr6_production import task_approval as ta
+    approval = ScopedTaskApproval(
+        decision_id="owner-decision:1", task_id="task:1", repository=REPO,
+        issue_number=ISSUE, issue_digest="c" * 64, pr_number=PR,
+        head_ref="ckr6/fixture", base_ref="main", base_sha="a" * 40,
+        first_head_sha="b" * 40, allowed_paths=("a",),
+        approved_at="2026-12-07T14:00:00Z", expires_at="2026-12-07T16:00:00Z",
+    )
+    payload = ta.approval_payload(approval)
+    return ta, approval, payload
+
+
+def _sealed(ta, payload, **wrapper):
+    mac = ta._tag(canonical_json_bytes(payload), KEY)
+    return canonical_json_bytes({"approval": payload, "mac": mac, **wrapper})
+
+
+def _open_refusal(ta, record):
+    with pytest.raises(TaskApprovalBlocked) as refused:
+        ta._open_record(record, KEY)
+    return refused.value.args
+
+
+def test_sealed_record_round_trips_at_exactly_the_size_bound(monkeypatch):
+    ta, approval, payload = _sealed_fixture()
+    record = _sealed(ta, payload)
+    assert ta._open_record(record, KEY) == approval
+    monkeypatch.setattr(ta, "_MAX_RECORD", len(record))
+    assert ta._open_record(record, KEY) == approval
+    monkeypatch.setattr(ta, "_MAX_RECORD", len(record) - 1)
+    assert _open_refusal(ta, record) == ("ckr6-task-approval-invalid",)
+
+
+def test_sealed_record_refusals_have_exact_reasons():
+    ta, _approval, payload = _sealed_fixture()
+    record = _sealed(ta, payload)
+    invalid = ("ckr6-task-approval-invalid",)
+    assert _open_refusal(ta, None) == ("ckr6-task-approval-missing",)
+    # Same bytes in another container, empty, oversize and unparseable.
+    assert _open_refusal(ta, bytearray(record)) == invalid
+    assert _open_refusal(ta, record.decode()) == invalid
+    assert _open_refusal(ta, b"") == invalid
+    assert _open_refusal(ta, b"{" * (ta._MAX_RECORD + 1)) == invalid
+    assert _open_refusal(ta, b"{not json") == invalid
+    # A wrapper that is not exactly {approval, mac} in canonical form.
+    assert _open_refusal(ta, b"[]") == invalid
+    assert _open_refusal(ta, _sealed(ta, payload, extra=1)) == invalid
+    spaced = json.dumps(json.loads(record), indent=1).encode()
+    assert spaced != record and _open_refusal(ta, spaced) == invalid
+    wrapped = json.loads(record)
+    assert _open_refusal(ta, canonical_json_bytes({**wrapped, "mac": "A" * 64})) == invalid
+    # A correctly MACed payload that is not exactly an approval's shape.
+    assert _open_refusal(ta, _sealed(ta, {**payload, "allowed_paths": "a"})) == invalid
+    missing = {k: v for k, v in payload.items() if k != "allowed_paths"}
+    assert _open_refusal(ta, _sealed(ta, missing)) == invalid
+    assert _open_refusal(ta, _sealed(ta, {**payload, "extra": 1})) == invalid
+    # Right shape, wrong key.
+    forged = canonical_json_bytes({**wrapped, "mac": "0" * 64})
+    assert _open_refusal(ta, forged) == ("ckr6-task-approval-unauthenticated",)
+
+
+def test_approval_payload_shape_is_exact():
+    ta, approval, payload = _sealed_fixture()
+    assert ta.approval_from_payload(payload) == approval
+    missing = {k: v for k, v in payload.items() if k != "allowed_paths"}
+    for bad in (5, None, [], missing, {**payload, "allowed_paths": "a"},
+                {**payload, "allowed_paths": ("a",)}, {**payload, "extra": 1}):
+        with pytest.raises(TaskApprovalBlocked) as refused:
+            ta.approval_from_payload(bad)
+        assert refused.value.args == ("ckr6-task-approval-invalid",)

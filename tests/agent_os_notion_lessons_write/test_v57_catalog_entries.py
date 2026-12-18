@@ -26,6 +26,27 @@ EXCLUDED_TARGETS = {
     "LL-39", "LL-65", "LL-70", "LL-78", "LL-85", "LL-111", "LL-114", "LL-124",
 }
 
+# Refined in Notion on 2026-12-12, after the batch was written. The catalog
+# follows the live text so a resent request cannot undo the refinement.
+REFINED_IN_NOTION = {
+    "v57-ll-043-20261209": (
+        "Apply before spending implementation or CI work on any refactor whose main "
+        "payoff is less code or less repetition, such as folding scheduler test callers "
+        "into a shared helper; for shortening names or methods, also apply LL-60"),
+    "v57-ll-044-20261209": (
+        "Apply when an immutable baseline validation is red before a planned refactor "
+        "branch or feature change; Do not apply when the baseline is green and a failure "
+        "first appears after the planned change"),
+    "v57-ll-060-20261209": (
+        "Apply when shortening long function or method names, decomposing long methods, or "
+        "extracting a shared shorthand for repeated verbose call patterns; run LL-43's "
+        "value gate first, then use these naming and method-size measures"),
+    "v57-ll-063-20261209": (
+        "Apply before forming the first implementation or repair hypothesis, when relevant "
+        "Lessons Learned have not yet been consulted; after a failed attempt, use LL-51 "
+        "instead"),
+}
+
 
 def v57_entries():
     return {key: LESSONS[key] for key in LESSONS if key.startswith(V57_PREFIX)}
@@ -101,6 +122,11 @@ class V57CatalogEntriesTests(unittest.TestCase):
                         ref,
                         r"^https://github\.com/Blummer92/agent-os/(?:issues|pull)/[1-9][0-9]*$",
                     )
+
+    def test_entries_refined_in_notion_match_the_live_text(self):
+        for key, text in REFINED_IN_NOTION.items():
+            with self.subTest(request_id=key):
+                self.assertEqual(dict(entry_for(key)["properties"]), {"Supporting Cases": text})
 
     def test_excluded_lessons_have_no_v57_entry(self):
         targets = {
