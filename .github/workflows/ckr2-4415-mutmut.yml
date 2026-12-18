@@ -117,7 +117,9 @@ jobs:
           export QA_MUTMUT_TARGETS_JSON="$(cat "$EVIDENCE/targets.json")"
           mapfile -t targets < "$EVIDENCE/targets.txt"
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          # Mutmut's stats child otherwise imports the canonical checkout's
+          # installed module instead of the instrumented mutants/src copy.
+          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=20s 38m \
             mutmut run --max-children 2 "${targets[@]}" \
             > "$EVIDENCE/mutation.log" 2>&1 || {
