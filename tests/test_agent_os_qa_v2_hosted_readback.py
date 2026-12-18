@@ -1,0 +1,300 @@
+"""Hosted CI-only QA-v2 issuer/store qualification.
+
+The world and key here are synthetic disposable fixtures. None of these
+tests proves a deployed independent issuer or a runner-independent store.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+from agent_os_execution_service.ckr6_production.qa_producer import (
+    ProtectedQARecordStore, attest_independent_qa, qa_outcome_reader,
+)
+from scripts.agent_os_notion_lessons_write.qa_v2_assignment_readback import (
+    resolve_verified_qa_for_pr,
+)
+
+REPO = "Blummer92/agent-os"
+HEAD = "a" * 40
+TASK = "owner-approved-qa-fixture"
+PR = 4192
+ISSUE = 4267
+WORKFLOW = 314
+JOB_NAME = "Independent QA"
+RUN = 9001
+ATTEMPT = 1
+JOB = 8001
+KEY = b"synthetic-test-only-qa-key-32-bytes!!"
+REF = f"https://github.com/{REPO}/pull/{PR}/commits/{HEAD}"
+
+
+def state():
+    candidate = {"evidence_refs": [REF], "reusable_rule_proven": False}
+    return {
+        "head": HEAD,
+        "run": {
+            "id": RUN, "workflow_id": WORKFLOW,
+            "run_attempt": ATTEMPT, "head_sha": HEAD,
+            "status": "completed", "conclusion": "success",
+            "repository": {"full_name": REPO},
+            "head_repository": {"full_name": REPO},
+        },
+        "job": {
+            "id": JOB, "run_id": RUN, "head_sha": HEAD,
+            "name": JOB_NAME, "status": "completed", "conclusion": "success",
+        },
+        "authorized": {
+            "assignment_id": TASK, "repository": REPO,
+            "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD,
+        },
+        "issue": ISSUE,
+        "assessment": {
+            "assignment_id": TASK, "repository": REPO,
+            "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD,
+            "qa_run_id": RUN, "qa_job_id": JOB,
+            "finding_candidate": candidate,
+            "qualified": True, "verdict": "pass",
+        },
+    }
+
+
+def ports(world):
+    return {
+        "read_run": lambda _: deepcopy(world["run"]),
+        "read_job": lambda _: deepcopy(world["job"]),
+        "read_current_head": lambda _: world["head"],
+        "read_authorized_task": lambda _: deepcopy(world["authorized"]),
+        "read_live_linked_issue": lambda _: world["issue"],
+    }
+
+
+def attest(store, world):
+    return attest_independent_qa(
+        store=store, task_id=TASK, repository=REPO,
+        pr_number=PR, head_sha=HEAD, qa_run_id=RUN,
+        qa_run_attempt=ATTEMPT, qa_job_id=JOB,
+        trusted_workflow_id=WORKFLOW, trusted_job_name=JOB_NAME,
+        read_assessment=lambda _: deepcopy(world["assessment"]),
+        signing_key=KEY, **ports(world),
+    )
+
+
+def reader(store, world, *, key=KEY):
+    return qa_outcome_reader(
+        store, qa_key=key, trusted_workflow_id=WORKFLOW,
+        trusted_job_name=JOB_NAME, expected_repository=REPO,
+        **ports(world),
+    )
+
+
+@pytest.fixture
+def qualified(tmp_path):
+    db_dir = tmp_path / "protected-qa"
+    db_dir.mkdir(mode=0o700)
+    store = ProtectedQARecordStore(db_dir / "qa.sqlite")
+    store.bootstrap()
+    world = state()
+    result = attest(store, world)
+    assert result.state == "qa-attested"
+    return store, world
+
+
+def _bridge(store, world, *, assignment=None, qa=None, pr=PR, head=HEAD):
+    lookup = assignment if assignment is not None else lambda _pr, _head: TASK
+    verified = qa if qa is not None else reader(store, world)
+    return resolve_verified_qa_for_pr(
+        pr, head, read_assignment_for_pr=lookup, qa_reader=verified,
+    )
+
+
+def test_positive_signed_qa_v2_reader_binds_exact_task_and_head(qualified):
+    store, world = qualified
+    result = _bridge(store, world)
+    assert result is not None
+    assert result.assignment_id == TASK
+    assert result.repository == REPO
+    assert result.issue_number == ISSUE
+    assert result.pr_number == PR
+    assert result.head_sha == HEAD
+    assert result.qa_verdict == "pass"
+    assert result.qa_evidence_id == f"qa-run:{RUN}.{ATTEMPT}:{JOB}"
+
+
+def test_positive_read_only_probe_does_not_create_a_second_signed_record(qualified):
+    store, world = qualified
+    before = store.get(TASK, HEAD)
+    assert _bridge(store, world) is not None
+    assert _bridge(store, world) is not None
+    assert store.get(TASK, HEAD) == before
+
+
+def test_positive_reopen_same_store_preserves_authentic_outcome(qualified):
+    store, world = qualified
+    # Destroying and reconstructing both ports mirrors restart at the same
+    # durable path, not separate isolated runners.
+    reopened = ProtectedQARecordStore(store._file)
+    assert reopened is not store
+    assert _bridge(reopened, world) is not None
+    assert reopened.get(TASK, HEAD) == store.get(TASK, HEAD)
+
+
+def test_positive_second_python_process_can_verify_persisted_record(qualified):
+    store, world = qualified
+    script = """
+import json, sys
+from agent_os_execution_service.ckr6_production.qa_producer import (
+    ProtectedQARecordStore, qa_outcome_reader)
+db, world_data = sys.argv[1], json.loads(sys.argv[2])
+store = ProtectedQARecordStore(db)
+outcome = qa_outcome_reader(
+    store,
+    qa_key=b"synthetic-test-only-qa-key-32-bytes!!",
+    trusted_workflow_id=314,
+    trusted_job_name="Independent QA",
+    expected_repository="Blummer92/agent-os",
+    read_run=lambda _: world_data["run"],
+    read_job=lambda _: world_data["job"],
+    read_current_head=lambda _: world_data["head"],
+    read_authorized_task=lambda _: world_data["authorized"],
+    read_live_linked_issue=lambda _: world_data["issue"],
+)("owner-approved-qa-fixture")
+assert outcome is not None and outcome.qa_verdict == "pass"
+print("independent-process-qa-v2-authenticated")
+"""
+    run = subprocess.run(
+        [sys.executable, "-c", script, str(store._file), json.dumps(world)],
+        capture_output=True, text=True, timeout=25, check=False,
+    )
+    assert run.returncode == 0, run.stderr[-3000:]
+    assert run.stdout.strip() == "independent-process-qa-v2-authenticated"
+
+
+def test_positive_identical_replay_is_insert_once(qualified):
+    store, world = qualified
+    assert attest(store, world).state == "qa-already-attested"
+    assert _bridge(store, world) is not None
+
+
+def test_negative_missing_protected_reader_always_refuses(qualified):
+    store, world = qualified
+    assert resolve_verified_qa_for_pr(PR, HEAD) is None
+    assert resolve_verified_qa_for_pr(
+        PR, HEAD, read_assignment_for_pr=lambda *_: TASK,
+    ) is None
+    assert resolve_verified_qa_for_pr(
+        PR, HEAD, qa_reader=reader(store, world),
+    ) is None
+
+
+@pytest.mark.parametrize("task", [None, "", "bad task", "other-assign", 13])
+def test_negative_untrusted_assignment_lookup_refused(qualified, task):
+    store, world = qualified
+    assert _bridge(store, world, assignment=lambda *_: task) is None
+
+
+@pytest.mark.parametrize(("pr", "head"), [
+    (0, HEAD), (True, HEAD), (10_000_000, HEAD),
+    (PR, "b" * 40), (PR, "G" * 40), (PR, 99),
+])
+def test_negative_malformed_or_wrong_head_rejected(qualified, pr, head):
+    store, world = qualified
+    assert _bridge(store, world, pr=pr, head=head) is None
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("head", "b" * 40),
+    ("issue", 9000),
+])
+def test_negative_live_currentness_or_issue_mismatch(qualified, key, value):
+    store, world = qualified
+    world[key] = value
+    assert _bridge(store, world) is None
+
+
+def test_negative_revoked_owner_grant_refused_after_signing(qualified):
+    store, world = qualified
+    world["authorized"]["issue_number"] = ISSUE + 1
+    assert _bridge(store, world) is None
+
+
+@pytest.mark.parametrize(("segment", "key", "value"), [
+    ("run", "conclusion", "failure"),
+    ("run", "run_attempt", 2),
+    ("run", "workflow_id", 1),
+    ("job", "conclusion", "cancelled"),
+    ("job", "name", "Implementation Worker"),
+    ("job", "head_sha", "b" * 40),
+])
+def test_negative_changed_qa_run_or_job_refused(qualified, segment, key, value):
+    store, world = qualified
+    world[segment][key] = value
+    assert _bridge(store, world) is None
+
+
+def test_negative_wrong_signing_secret_cannot_authenticate(qualified):
+    store, world = qualified
+    assert _bridge(store, world, qa=reader(store, world, key=b"Y" * 32)) is None
+
+
+def test_negative_tampered_signed_payload_refused_even_with_valid_storage_shape(tmp_path):
+    db_dir = tmp_path / "tampered"
+    db_dir.mkdir(mode=0o700)
+    store = ProtectedQARecordStore(db_dir / "qa.sqlite")
+    store.bootstrap()
+    world = state()
+    # A syntactically well-formed but unverifiable MAC is not independent QA.
+    from agent_os_execution_service.ckr6_production.qa_attestation import sign_independent_qa_result
+    signed = sign_independent_qa_result(
+        task_id=TASK, repository=REPO, issue_number=ISSUE, pr_number=PR,
+        head_sha=HEAD, event_id="independent-qa:9001.1:8001",
+        candidate=deepcopy(world["assessment"]["finding_candidate"]),
+        qa_run_id=RUN, qa_run_attempt=ATTEMPT, qa_job_id=JOB,
+        trusted_workflow_id=WORKFLOW, trusted_job_name=JOB_NAME,
+        read_independent_assessment=lambda _: deepcopy(world["assessment"]),
+        signing_key=KEY, **ports(world),
+    )
+    signed["mac"] = "0" * 64
+    assert store.put(signed) is True
+    assert _bridge(store, world) is None
+
+
+def test_negative_conflicting_replay_fails_without_replacing_original(qualified):
+    store, world = qualified
+    before = store.get(TASK, HEAD)
+    world["assessment"]["verdict"] = "fail"
+    with pytest.raises(ProtectedStateBlocked, match="independent-qa-record-conflict"):
+        attest(store, world)
+    assert store.get(TASK, HEAD) == before
+
+
+def test_negative_issuer_lookup_drift_is_refused(qualified):
+    store, world = qualified
+    lookups = iter((TASK, "another-task"))
+    assert _bridge(store, world, assignment=lambda *_: next(lookups)) is None
+
+
+def test_negative_reader_disappearance_is_refused(qualified):
+    store, world = qualified
+    missing = ProtectedQARecordStore(store._file.parent / "missing.sqlite")
+    assert _bridge(missing, world) is None
+
+
+def test_negative_separate_runner_local_stores_cannot_prove_global_insert_once(tmp_path):
+    world = state()
+    accepted = []
+    for side in ("runner-a", "runner-b"):
+        directory = tmp_path / side
+        directory.mkdir(mode=0o700)
+        store = ProtectedQARecordStore(directory / "qa.sqlite")
+        store.bootstrap()
+        accepted.append(attest(store, world).state)
+    assert accepted == ["qa-attested", "qa-attested"]
+    # This is the required counterexample, not a successful durable-state
+    # qualification across independent GitHub-hosted runs.
