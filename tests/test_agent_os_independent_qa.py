@@ -292,3 +292,35 @@ def test_the_assessment_matches_what_the_host_pins():
     assert Path(upload["path"]).name == ASSESSMENT_ARTIFACT_MEMBER
     downloads = [s["with"]["artifact-ids"] for s in job["steps"] if "download-artifact" in s.get("uses", "")]
     assert downloads == ["${{ needs.base.outputs.artifact_id }}", "${{ needs.head.outputs.artifact_id }}"]
+def test_pull_request_target_sha_mismatch_refuses_signed_qa():
+    """The default-branch run SHA cannot authenticate a different PR head."""
+    default_branch_head = "f" * 40
+    repository = {"full_name": REPO}
+    assessment = qa.assessment(
+        ADMISSION, "pass", {"base_tests": 1, "head_tests": 1, "lost_tests": 0},
+        run_id=RUN, job_id=JOB,
+    )
+    with pytest.raises(ValueError, match="^independent-qa-producer-evidence-unverified$"):
+        sign_independent_qa_result(
+            task_id=TASK, repository=REPO, issue_number=ISSUE, pr_number=PR,
+            head_sha=HEAD, event_id="qa-event-1",
+            candidate=assessment["finding_candidate"],
+            qa_run_id=RUN, qa_run_attempt=1, qa_job_id=JOB,
+            trusted_workflow_id=7, trusted_job_name=qa.JOB_NAME,
+            read_run=lambda _: {
+                "id": RUN, "workflow_id": 7, "run_attempt": 1,
+                "head_sha": default_branch_head, "repository": repository,
+                "head_repository": repository, "status": "completed",
+                "conclusion": "success"},
+            read_job=lambda _: {
+                "id": JOB, "run_id": RUN, "head_sha": default_branch_head,
+                "name": qa.JOB_NAME, "status": "completed",
+                "conclusion": "success"},
+            read_current_head=lambda _: HEAD,
+            read_independent_assessment=lambda _: assessment,
+            read_authorized_task=lambda _: {
+                "assignment_id": TASK, "repository": REPO,
+                "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD},
+            read_live_linked_issue=lambda _: ISSUE,
+            signing_key=b"k" * 32,
+        )
