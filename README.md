@@ -3,8 +3,8 @@
 Generated, read-only data. Do not edit by hand; the workflow
 `.github/workflows/agent-os-architecture-live.yml` replaces it.
 
-- Source commit: `64e1c453895cdfe38153d42be22f7645a7183c81` (refs/pull/4406/head)
-- Generated: 2026-12-17T22:45:11Z
+- Source commit: `5cf519d3f915328a1029d87e08fa130d5f28690e` (refs/pull/4410/head)
+- Generated: 2026-12-18T01:29:56Z
 
 ## Retrieval contract
 
@@ -23,6 +23,9 @@ Generated, read-only data. Do not edit by hand; the workflow
    - Traced paths (admission, issue to task, lesson delivery, CI to PR, publishing):
      `query/paths/*.json`. A hop marked `unknown` has no static path; never fill it in.
    - What GitHub reported running: `query/workflow-observations.json`.
+   - Verified run receipts (CKR6 requests proven answered by the canonical producer run):
+     `query/runtime-receipts.json`. Each traced path's `runtime_evidence` names only
+     the stages a receipt proves.
 5. Every relationship names its source, target, type, evidence class, commit and a
    permalink. Follow the permalink before relying on it.
 
@@ -30,8 +33,11 @@ Generated, read-only data. Do not edit by hand; the workflow
 
 - `source-defined`: present in committed code or workflow YAML. Pyan3 call edges are approximate.
 - `workflow-observed`: GitHub reported that a run or job executed or was skipped.
-- `runtime-verified`: trusted execution evidence. Not connected yet; nothing is labeled this way.
+- `runtime-verified`: an owner CKR6 request proven answered by the canonical producer run.
+  Only in `query/runtime-receipts.json` and each path's `runtime_evidence`; never on a graph edge.
+  Receipts: connected (3).
 
-A green check is never proof that Coder executed, received a lesson or contacted ModelGateway.
+A green check is never proof that Coder executed, received a lesson or contacted ModelGateway,
+and no receipt proves a stage it does not name.
 
 Raw base URL: https://raw.githubusercontent.com/Blummer92/agent-os/architecture-snapshot-preview/
