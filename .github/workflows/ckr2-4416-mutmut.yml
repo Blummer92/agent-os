@@ -89,6 +89,9 @@ jobs:
           ).replace(
               '"Uninstrumented mutation import: " + module_name',
               '"Uninstrumented mutation import: " + module_name + " from " + str(module.__file__)'
+          ).replace(
+              '"src/" + module_name.replace(".", "/") + ".py"',
+              '"08_Tooling/agent-memory-context-manager/src/" + module_name.replace(".", "/") + ".py"'
           )
           existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
           # The stats subprocess has its own sys.path, so explicitly put
@@ -96,7 +99,7 @@ jobs:
           import_path = (
               'import sys\n'
               'from pathlib import Path\n'
-              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
+              'sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))\n'
           )
           existing_conftest.write_text(
               existing_conftest.read_text() + "\n\n" + import_path + "\n" + guard
