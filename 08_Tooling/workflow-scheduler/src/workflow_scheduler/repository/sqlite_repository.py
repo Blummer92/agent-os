@@ -76,10 +76,17 @@ def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool
     """
     if row is None:
         return False
-    columns = dict(row)
-    return (columns["status"] == TaskStatus.RUNNING.value
-            and columns["execution_claim_token"] == token
-            and bool(columns["lease_lock"]))
+    # sqlite3.Row.__getitem__(str) performs case-insensitive lookup even
+    # when dict(row) is constructed. Zip the exact keys with positional
+    # values, and refuse case-fold collisions instead of accepting a
+    # conflicting STATUS/status pair or raising for missing columns.
+    names = row.keys()
+    if len(names) != len({name.casefold() for name in names}):
+        return False
+    columns = dict(zip(names, row))
+    return (columns.get("status") == TaskStatus.RUNNING.value
+            and columns.get("execution_claim_token") == token
+            and bool(columns.get("lease_lock")))
 
 
 class SQLiteRepository:
