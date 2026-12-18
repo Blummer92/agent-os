@@ -31,6 +31,41 @@ The GitHub-hosted source-only receipt has `reason=durable-scheduler-unavailable`
 
 These fixtures show why "copy the SQLite file to each Actions runner" is unsafe. A true Option B deployment requires **one authoritative live store** and authenticated access to it. A remotely hosted Scheduler controller that retains the existing database and claim methods, with tightly scoped authenticated calls, would preserve current semantics; a managed remote DB would require a separately reviewed storage implementation/migration, not a drop-in replacement for SQLite. Neither is provisioned by this PR.
 
+## Protected-host claim qualification, no public dispatch
+
+`scripts/agent_os_actions_stage2a_protected_claim.py` adds a narrow **host-side
+qualification contract**, not an HTTP endpoint or production launch path. The
+host owns both the canonical `SQLiteRepository` and the independently
+authenticated GitHub run/grant reader; the runner neither receives the claim
+token nor gains settlement rights. Only a preexisting *synthetic* `Gate` task
+with the fixed `read:actions-stage2a-qualification` action, fixed owner and
+durable exact-run binding may be claimed.
+
+A request with mismatched attempt, head, run, owner, marker, status, approval
+or mode is refused before `try_claim_execution`. Exactly one claim wins
+against a single shared database, and a restart or repeated request cannot
+recover a new claim. An uncertain claim deliberately remains fenced for
+independent recovery; no task can be released or redispatched from this seam.
+
+The host reader and grant callbacks are **injected interfaces**, not the
+authenticated transport implementation. PR code cannot demonstrate that
+they are deployed or authentic; no public network endpoint, OIDC trust
+exchange, host-installed bindings, or persistence service is created here.
+Unit tests supply synthetic callbacks, not real GitHub identity credentials.
+
+### Reuse of existing host infrastructure
+
+The repository already documents an independently scoped GitHub Actions OIDC
+→ Google WIF → GCE fixed-command transport in
+`workflow_scheduler/docs/GCE_CONTROL_PATH.md` for governed invocation. It is
+bound to a different workflow reference and GCE resource, and does **not**
+automatically authorize CKR6 protected coding or Stage 2A remote claims.
+Reusing that transport would require a separately reviewed owner-approved
+main-owned fixed entrypoint, explicit IAM/OIDC claim narrowing and an
+independently qualified protected persistent Scheduler installation. Do not
+change existing GCE authority or use the Ubuntu testing VM as a production
+Scheduler.
+
 ## Acceptance boundaries and what remains missing
 
 | Requirement | Stage 2A status |
@@ -43,7 +78,7 @@ These fixtures show why "copy the SQLite file to each Actions runner" is unsafe.
 | Provider-authenticated GitHub run record, retrieved independently | Live connector may supply it; pure binding function cannot authenticate its own input |
 | Claude, Muse, ChatGPT, Instinct execution adapters | Claude source exists; Muse and ChatGPT have connected-session surfaces; Instinct live adapter unverified |
 | Independent agent receipt/QA and publication authority | Not implemented |
-| Live coding and iterative repair | **Blocked**, distinct workstream PR #4374 |
+| Restricted single-store qualification through host-only port | Implemented, synthetic Gate tasks only; hosted tests |\n| Live coding and iterative repair | **Blocked**, distinct workstream PR #4374 |
 
 ### Required next decision
 
