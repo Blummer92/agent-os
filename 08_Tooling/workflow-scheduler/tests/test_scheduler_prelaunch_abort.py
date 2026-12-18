@@ -46,6 +46,30 @@ def test_only_unreserved_original_claim_can_be_aborted_and_is_terminal(repo):
     assert audit.count("task_governance_blocked") == 1
 
 
+def test_abort_uses_persisted_request_not_task_idempotency_key(repo):
+    task = Task(
+        id="distinct-identity", workflow_id="workflow", type="test",
+        owner="owner", action="coding-worker:fix",
+        idempotency_key="independent-idempotency-key",
+        mode=TaskMode.PRODUCTION, production_ready=True,
+        payload={"coding_worker_request_id": "request-identity"},
+    )
+    repo.create_task(task)
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token
+    assert repo.abort_unlaunched_coding_worker_claim(
+        task.id, "incorrect-request", claim_token=token,
+    ) is False
+    assert repo.abort_unlaunched_coding_worker_claim(
+        task.id, "request-identity", claim_token="incorrect-token",
+    ) is False
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    assert repo.abort_unlaunched_coding_worker_claim(
+        task.id, "request-identity", claim_token=token,
+    ) is True
+    assert repo.get_task(task.id).status is TaskStatus.GOVERNANCE_BLOCKED
+
+
 def test_reserved_claim_is_never_released_by_prelaunch_abort(repo):
     task, token = claimed(repo)
     assert repo.reserve_coding_worker_launch(task.id, task.id, token) is True
