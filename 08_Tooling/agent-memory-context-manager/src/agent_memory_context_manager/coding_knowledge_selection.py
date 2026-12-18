@@ -1531,9 +1531,16 @@ def _match_candidate(
     # text. This is relevance only, never eligibility or authorization.
     ci_request = "ckr6 mutation boundary" in capability_hints
     if ci_request:
-        lesson_text = " ".join((candidate.name, *candidate.use_when)).casefold()
-        if all(re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", lesson_text)
-               for term in ("ckr6", "mutation")):
+        # Whole-word evidence can be checked per source-owned text field:
+        # joining fields with spaces cannot create a new contiguous token.
+        lesson_segments = (candidate.name, *candidate.use_when)
+        if all(
+            any(
+                re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", part.casefold())
+                for part in lesson_segments
+            )
+            for term in ("ckr6", "mutation")
+        ):
             return 2, ("verified-ckr6-mutation-context-match",)
 
     # #4026: a specifically requested Git PR-refresh reconciliation
