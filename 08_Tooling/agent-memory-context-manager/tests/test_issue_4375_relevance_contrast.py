@@ -472,3 +472,25 @@ def test_4375_pr_refresh_without_primary_guidance_does_not_qualify():
     )
     no_guidance = replace(reviewed_candidate, use_when=())
     assert _match_candidate(reviewed_request(), no_guidance) == (0, ())
+
+
+def test_4375_fragmented_notion_readback_guardrails_remain_fail_closed():
+    """Source fields may split a negation at their boundary.
+
+    The reviewed matcher currently combines them with a separator. Preserve
+    its fail-closed behavior even if a storage record fragments "can't" into
+    "can" and "t" or "read back" into "read" and "back".
+    """
+    from test_ckr2_4026_notion_writer_readback import (
+        GUIDANCE, candidate as notion_candidate, request as notion_request,
+    )
+    fragments = (
+        {"name": "Notion writer persistence readback can",
+         "use_when": ("t. " + GUIDANCE,)},
+        {"use_when": (GUIDANCE + " can", "t happen safely.")},
+        {"avoid_when": ("Never use an independent read", "back for persistence.")},
+    )
+    for altered_fields in fragments:
+        assert _match_candidate(
+            notion_request(), notion_candidate(**altered_fields)
+        ) == (0, ())
