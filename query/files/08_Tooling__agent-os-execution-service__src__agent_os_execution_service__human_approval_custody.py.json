@@ -1,9 +1,9 @@
 {
- "commit": "6b7af8814cdac24c141e26d405b39a23876e6a85",
+ "commit": "e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/6b7af8814cdac24c141e26d405b39a23876e6a85/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 115,
    "outgoing": [
     {
-     "commit": "6b7af8814cdac24c141e26d405b39a23876e6a85",
+     "commit": "e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.human_approval_custody.produce_human_approval_custody",
      "target": "agent_os_execution_service.ckr6_task_start.observe_task_start.outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6b7af8814cdac24c141e26d405b39a23876e6a85/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L202"
     },
     {
-     "commit": "6b7af8814cdac24c141e26d405b39a23876e6a85",
+     "commit": "e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 118,
@@ -35,10 +35,10 @@
      "source": "agent_os_execution_service.human_approval_custody.produce_human_approval_custody",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6b7af8814cdac24c141e26d405b39a23876e6a85/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L118"
+     "url": "https://github.com/Blummer92/agent-os/blob/e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L118"
     },
     {
-     "commit": "6b7af8814cdac24c141e26d405b39a23876e6a85",
+     "commit": "e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 159,
@@ -46,7 +46,7 @@
      "source": "agent_os_execution_service.human_approval_custody.produce_human_approval_custody",
      "target": "agent_os_execution_service.post_approval_dependency_identities.post_approval_dependency_identity_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6b7af8814cdac24c141e26d405b39a23876e6a85/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L159"
+     "url": "https://github.com/Blummer92/agent-os/blob/e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L159"
     }
    ],
    "outgoing_not_shown": 0,
@@ -60,7 +60,7 @@
     "repository_reader",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6b7af8814cdac24c141e26d405b39a23876e6a85/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L115"
+   "url": "https://github.com/Blummer92/agent-os/blob/e18b8d2d4ebbd0f43ade5149b2fbbdb5739eca7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L115"
   }
  ]
 }
