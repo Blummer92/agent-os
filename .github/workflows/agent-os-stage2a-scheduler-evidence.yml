@@ -10,6 +10,8 @@ on:
       - "scripts/agent_os_actions_stage2a_binding.py"
       - "tests/test_agent_os_actions_stage2a_binding.py"
       - "tests/test_agent_os_actions_stage2a_storage_isolation.py"
+      - "scripts/agent_os_actions_stage2a_protected_claim.py"
+      - "tests/test_agent_os_actions_stage2a_protected_claim.py"
       - "scripts/agent_os_actions_qa_evidence.py"
       - "08_Tooling/workflow-scheduler/**"
   workflow_dispatch:
@@ -57,7 +59,8 @@ jobs:
             08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
             tests/test_agent_os_actions_qa_evidence.py \
             tests/test_agent_os_actions_stage2a_binding.py \
-            tests/test_agent_os_actions_stage2a_storage_isolation.py
+            tests/test_agent_os_actions_stage2a_storage_isolation.py \
+            tests/test_agent_os_actions_stage2a_protected_claim.py
       - name: Emit bounded nonauthorizing hosted source receipt
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
