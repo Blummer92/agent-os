@@ -159,14 +159,14 @@ class SchedulerInternalsDiagram(unittest.TestCase):
     def test_refuse_unproven_task_row_mapping(self):
         import ast
         proven = ast.parse(
-            'class SQLiteRepository:\\n'
-            '    def get_task(self):\\n'
-            '        return Task(status=TaskStatus(row["status"]))\\n'
+            'class SQLiteRepository:\n'
+            '    def get_task(self):\n'
+            '        return Task(status=TaskStatus(row["status"]))\n'
         )
         incorrect = ast.parse(
-            'class SQLiteRepository:\\n'
-            '    def get_task(self):\\n'
-            '        return Task(status=TaskStatus(row["other"]))\\n'
+            'class SQLiteRepository:\n'
+            '    def get_task(self):\n'
+            '        return Task(status=TaskStatus(row["other"]))\n'
         )
         self.assertIsNotNone(detail._row_to_task_mapping(proven, "status"))
         self.assertIsNone(detail._row_to_task_mapping(incorrect, "status"))
@@ -177,7 +177,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         import re
         edges = re.findall(
             r"^  (internal_[A-Za-z0-9_]+) -> (internal_[A-Za-z0-9_]+) ",
-            "\\n".join(elements), re.MULTILINE,
+            "\n".join(elements), re.MULTILINE,
         )
         by_name = {view[0].split()[1]: view for view in views}
         expected = {
@@ -195,7 +195,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             linked = {a for a, b in edges if a in included and b in included}
             linked.update(b for a, b in edges if a in included and b in included)
             self.assertEqual(linked, included, (view_name, included - linked))
-        overview = "\\n".join(by_name["scheduler_state_variables"])
+        overview = "\n".join(by_name["scheduler_state_variables"])
         self.assertNotIn("internal_method_", overview)
         self.assertIn("internal_object_task", overview)
         self.assertIn("internal_object_repository", overview)
