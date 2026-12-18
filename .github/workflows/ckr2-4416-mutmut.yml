@@ -110,13 +110,9 @@ jobs:
               f.write("only_mutate = " + json.dumps([source]) + "\n")
               f.write("pytest_add_cli_args_test_selection = " + json.dumps(tests) + "\n")
               f.write('pytest_add_cli_args = ["-q"]\n')
-              # Include failure trace from mutmut's stats-plugin invocation;
-              # a plain 533-test pytest pass alone does not prove that hook ran.
-              # Preserve pytest's own JUnit report even if mutmut swallows
-              # the stats collection failure detail from its captured output.
-              stats_args = ["-s", "--maxfail=10", "--tb=long",
-                            "--junitxml=" + str(evidence / "mutmut-stats.xml")]
-              f.write("pytest_add_cli_args_stats_run = " + json.dumps(stats_args) + "\n")
+              # No stats-only pytest args: mutmut 3.10 otherwise loads its
+              # xdist-worker plugin for even a serial stats run. The parent
+              # pytest.ini copied into mutants pins the instrumented src.
               f.write('mutants_dir = "mutants"\n')
               f.write('debug = true\n')
               # Pure CKR2 selection does not need the service fork server;
