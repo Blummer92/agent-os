@@ -92,8 +92,7 @@ The fixed mount and SQLite file are:
 6. Run the read-only preflight only from reviewed, installed source:
 
    ```bash
-   python3 -m scripts.agent_os_scheduler_host_storage_preflight \
-     --output /tmp/ckr6-scheduler-storage-preflight.json
+   python3 -m scripts.agent_os_scheduler_host_storage_preflight
    ```
 
    The command's *filesystem-preflight-pass* means local path, ownership,
