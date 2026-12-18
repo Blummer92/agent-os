@@ -175,3 +175,28 @@ def test_correct_request_differs_from_idempotency_and_wrong_claim_is_refused(rep
         success=True, output={"proof": True},
     ) is True
     assert repo.get_task(TASK_ID).payload["result"] == {"proof": True}
+
+
+def test_sqlite_ignored_settlement_update_never_reports_success_or_audit(repo):
+    token = claimed(repo)
+    before = state(repo)
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER ignore_settlement_update BEFORE UPDATE ON tasks "
+            "WHEN NEW.id='worker-task' "
+            "BEGIN SELECT RAISE(IGNORE); END"
+        )
+    try:
+        assert repo.settle_unconfirmed_execution(
+            TASK_ID, REQUEST, claim_token=token,
+            success=True, output={"proof": True},
+        ) is False
+        assert state(repo) == before
+        assert repo._get_connection().in_transaction is False
+        assert not any(
+            e["event_type"] == "task_completed"
+            for e in repo.get_audit_log(task_id=TASK_ID)
+        )
+    finally:
+        with sqlite3.connect(repo.db_path) as conn:
+            conn.execute("DROP TRIGGER ignore_settlement_update")
