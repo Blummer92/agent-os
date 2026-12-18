@@ -82,7 +82,16 @@ jobs:
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
           )
           existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
-          existing_conftest.write_text(existing_conftest.read_text() + "\n\n" + guard)
+          # The stats subprocess has its own sys.path, so explicitly put
+          # mutmut's instrumented root ahead of editable site-packages.
+          import_path = (
+              'import sys\n'
+              'from pathlib import Path\n'
+              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
+          )
+          existing_conftest.write_text(
+              existing_conftest.read_text() + "\n\n" + import_path + "\n" + guard
+          )
           extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
