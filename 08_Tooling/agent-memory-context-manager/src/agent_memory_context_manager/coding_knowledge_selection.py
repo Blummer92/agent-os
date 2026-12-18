@@ -1551,11 +1551,13 @@ def _match_candidate(
     # the lesson itself. Free-form task_reference and generic "testing" never
     # activate this path. This is a relevance *text match* only; it does not
     # attest to lesson applicability, currentness, provenance, or write authority.
+    # One reviewed primary guidance text serves both dedicated mechanisms.
+    primary_guidance = next(iter(candidate.use_when), "")
     canonical_refresh = _PR_REFRESH_HINTS <= capability_hints
     historical_refresh = "git" in ecosystems and _PR_REFRESH_HISTORICAL_HINTS <= capability_hints
     if canonical_refresh or historical_refresh:
         title = candidate.name.casefold()
-        guidance = _reviewed_text("".join(candidate.use_when[:1]))
+        guidance = _reviewed_text(primary_guidance)
         if (
             not _PR_REFRESH_CONTRADICTION.search(guidance)
             and (canonical_refresh or not re.search(r"\b(?:not|never|avoid|skip|cannot)\b", guidance))
@@ -1586,8 +1588,8 @@ def _match_candidate(
     ):
         title = candidate.name.casefold()
         # Primary guidance can qualify; all other guidance can only veto.
-        guidance = "".join(candidate.use_when[:1]).casefold()
-        all_guidance = " ".join(candidate.use_when).casefold()
+        guidance = primary_guidance.casefold()
+        reviewed_context = " ".join((candidate.name, *candidate.use_when)).casefold()
         avoidance = " ".join(candidate.avoid_when).casefold()
         def whole(pattern: str, text: str) -> bool:
             return bool(re.search(r"(?<![a-z0-9])(?:" + pattern + r")(?![a-z0-9])", text))
@@ -1631,7 +1633,7 @@ def _match_candidate(
                 ordered_verification.fullmatch(_reviewed_text(clause))
                 for clause in re.split(r"[.!?;]+", guidance)
             )
-            and not whole(negation, title + " " + all_guidance)
+            and not whole(negation, reviewed_context)
             and not readback_warning
         ):
             return 2, ("notion-writer-readback-text-match",)
