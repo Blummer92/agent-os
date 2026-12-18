@@ -1,6 +1,6 @@
 # PR #4416 — CKR2 positive/negative mutation and reuse ledger
 
-**Status:** OPEN — Draft, unmerged. No zero-survivor claim until complete exact-head mutmut results for both lanes are verified. Date: 2026-12-18 UTC.
+**CURRENT STATUS — INDEPENDENT QA HOLD:** Draft, unmerged. The previously green 409-mutant result applies ONLY to the superseded 8d45e4ef source. Current F1 remediation removes the unvalidated guard, but F2 has five intentionally failing semantic QA cases. The post-remediation mutation gate is NOT QUALIFIED while these required cases are red. Historical evidence below is retained with its exact head. Date: 2026-12-18 UTC.
 
 ## Ownership and immutable evidence
 
@@ -179,3 +179,23 @@ For each real survivor, preserve exact mutant identity, operator, `mutmut show` 
 - This zero-survivor report is a **source-head scoped qualification**. The present ledger-only commit changes the Git SHA, so a final exact-PR-head CI readback is required before asserting checks against that resulting head.
 - Independent blinded semantic applicability QA (#4054), unresolved shared selector ownership/reconciliation with PR #4115, and the real authorized Claude/CKR6 provider behavioral experiment remain **NOT VERIFIED**.
 - PR #4416 must stay **Draft and unmerged**. Mutation success does not grant production authority, validate general semantic accuracy, authorize Notion publication or prove that guidance changed a real Claude coding decision.
+
+
+## Independent Claude QA F1–F6 remediation — 2026-12-18 (current status)
+
+Independent read-only QA of #4416 at `8d45e4ef6cb46975af9874c1488417e390ae3705` identified two P2 semantic defects and four P3 risks. The prior 36/0 + 373/0 mutation score is a valid historical measurement, **not** a qualification of the modified selector. PR remains Draft and MUST NOT merge.
+
+| Finding | Disposition and evidence |
+| --- | --- |
+| F1 — short-case false negatives | **CODE FIXED, FINAL CI PENDING.** Removed the unsound `len(case_tokens) <= 2 and len(task_signals) > 1 and len(aggregate) >= 5` blanket rejection. Restored the original 12-token / 25%-coverage K1 restriction and kept veto behavior unchanged. Added direct positive regressions for bounded retries, exact-revision routing, empty/negated extra hints and explicit library metadata. |
+| F2 — generic matches bypass guard | **OPEN P2, policy/labels required.** The source-only lexical data cannot distinguish a generic `exact head` case from a truly relevant exact two-word case across all tasks. Removing F1's unsound heuristic restores false positives in the five independent QA probes. Five cases remain as **active failing tests** (NOT ignored, NOT excluded, NOT equivalent-marked) in `test_issue_4375_relevance_contrast.py`: selector and retrieval generic-only, merged hint, and two partial long cases. No fabricated semantic threshold/stoplist was substituted. Obtain reviewed mechanism-level positive/negative labels and ratified acceptance criteria under #4026/#4054 before designing the new gate. |
+| F3 — misleading test header | **FIXED.** Test docstring now acknowledges this Draft changes production selector behavior and that independent provider and governance evidence remains separate. |
+| F4 — one-off mutation workflow | **PARTLY CORRECTED; cleanup gated.** Corrected inaccurate job label claiming reuse of the existing import guard (the job reuses `verify_baselines` but has a CKR2-specific source bootstrap). The 285-line PR-specific workflow must remain available while code changes are requalified; its deletion or consolidation before merge requires subsequent owner approval and evidence preservation. `mutmut_campaign.py prepare` currently targets a different execution-service package and is not drop-in compatible. |
+| F5 — repeated hint parsing | **IMPLEMENTED, BOUNDARY TESTED.** `_request_applicability_signals()` is called once in `_select_coding_knowledge` and immutable positive/exclusion token tuples are passed through `_match_candidate` to `evaluate_applicability`. Direct callers retain the original public behavior. No process-global cache or retention of private request text. A dedicated test checks that four candidate rows trigger exactly two tokenization calls per hint, rather than per candidate. Full exact-head QA pending. |
+| F6 — duplicate candidate factory | **FIXED.** `_synthetic_lesson` now adapts the pre-existing `test_ckr2_negation_hints._candidate` via `dataclasses.replace`; the specialized Notion-shaped provider row remains a different, legitimate fixture boundary. |
+
+**Exact-head CI diagnostics:** https://github.com/Blummer92/agent-os/actions/runs/50373552476 on `4a74edb3ad01ad19475a0a22e3f4ae5ebda98738` reported **1160 passed, 5 xfailed** in ordinary selected pytest. The canonical mutmut baseline verifier **correctly refused to continue** (`Baseline did not pass cleanly`): this is NOT a mutant survival count and the old zero-survivor claim must not be carried forward. Subsequent commit `1f0c4362a1d261733be3aeed9574da33342706ec` deliberately removed the four `xfail` decorations so the five unresolved F2 instances remain visible as ordinary test failures rather than allowing a superficially green report.
+
+**Cross-PR #4115:** both PRs change `coding_knowledge_selection.py`. PR #4115 adds two reviewed lesson-test mechanisms after the structured-applicability fallback; PR #4416's changes in `_strongest_case_evidence` and request hint parsing act earlier. No mechanical conflict proves semantic compatibility. One selector owner must select the policy and derive a source-/test-preserving integration plan before either PR merges. Do not edit #4115 from this tab.
+
+**Next required decision:** freeze a reviewed cohort and rubric through #4054 for real short cases and generic multi-hint/merged-hint negatives. Then add a design that simultaneously passes F1 and F2 without reducing veto or provenance checks; rerun complete CI and the two mutmut lanes at the new exact head and independent Claude QA. Until then **HOLD — code cleanup is partial, semantic qualification is FAIL**.
