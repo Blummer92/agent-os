@@ -74,14 +74,14 @@ jobs:
           (evidence / "targets.json").write_text(json.dumps(targets, sort_keys=True))
           (evidence / "targets.txt").write_text(module + ".x_" + fn + "__mutmut_*\n")
           tests = (evidence / "tests.txt").read_text().splitlines()
-          # Root conftest survives mutmut test subprocess path resetting.
+          # Per-test-directory conftest is loaded by the pytest stats child.
           guard = IMPORT_GUARD.replace(
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])',
               '    if "QA_MUTMUT_TARGETS_JSON" not in os.environ:\n'
               '        return\n'
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
           )
-          (scratch / "conftest.py").write_text(guard)
+          (scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py").write_text(guard)
           extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
@@ -95,7 +95,7 @@ jobs:
               f.write('debug = true\n')
               f.write('process_isolation = "forkserver"\n')
               f.write('forkserver_warmup = "none"\n')
-          # Root conftest enforces instrumented import on every mutant child.
+          # The copied test conftest enforces instrumented imports on each child.
           PY
       - name: Verify canonical and isolated green baselines
         shell: bash
