@@ -162,6 +162,26 @@ def test_nonqualifying_task_never_claimed(tmp_path, changes):
     assert repository.get_task("qa-task").status is not TaskStatus.RUNNING
 
 
+def test_lost_confirmation_after_claim_keeps_original_fence(tmp_path, monkeypatch):
+    repo = db(tmp_path)
+    real_get = repo.get_task
+    counter = {"reads": 0}
+
+    def lost_readback(task_id):
+        counter["reads"] += 1
+        if counter["reads"] == 2:
+            raise OSError("acknowledgement lost")
+        return real_get(task_id)
+
+    monkeypatch.setattr(repo, "get_task", lost_readback)
+    with pytest.raises(QualificationBlocked, match="scheduler-claim-readback-uncertain"):
+        reserve(repo)
+    # An ambiguous response is NOT a reason to release or repeat the claim.
+    restart = SQLiteRepository(repo.db_path)
+    assert restart.get_task("qa-task").status is TaskStatus.RUNNING
+    assert restart.try_claim_execution("qa-task") is None
+
+
 def test_bad_host_ports_fail_closed_without_claim(tmp_path):
     repo = db(tmp_path)
     with pytest.raises(QualificationBlocked, match="trusted-host-ports-unavailable"):
