@@ -24,6 +24,52 @@ Before relying on a preview, verify the manifest's `source_commit` against the
 exact PR head and verify every queried file digest in `manifest.files`.
 Publication cannot silently make a static diagram a provider trace.
 
+## Guided map navigation: five focused questions
+
+The existing generated `architecture.c4` now offers **five Scheduler-related
+views**, in increasing detail, while preserving the original full `index`:
+
+| View name (select in LikeC4) | Question | Detail level |
+| --- | --- | --- |
+| `scheduler_state_options` | Which storage strategies are real versus proposed? | Decision overview |
+| `scheduler_objects` | Which class owns policy, task data, persistence and worker dispatch? | Object/class dependencies, source-verified |
+| `scheduler_method_calls` | Which functions actually name/call other functions? | AST-confirmed method call-name links |
+| `scheduler_state_variables` | Which methods reference task fields, the claim token and recovery marker? | Data dependencies; **references**, not proof of writes |
+| `scheduler_claim_recovery` | What should happen for two competing claims, one crash and subsequent reconciliation? | Seven numbered **illustrative steps**, not a live execution trace |
+
+Click any green node to open the exact GitHub source line. The new bounded
+snapshot query `query/paths/scheduler-internals.json` contains all object,
+method and field anchors, typed source links, static reference edges and the
+walkthrough steps. It is generated from the **same immutable source commit**
+as the original map, sealed by the existing snapshot manifest.
+
+### How to interpret the diagrams
+
+- `Executor.execute` checks task state/governance and calls
+  `Executor._acquire_lease`, which calls the original
+  `SQLiteRepository.try_claim_execution`.
+- `GovernedCodingWorkerTaskAdapter.execute_claimed` consumes a one-use
+  `reserve_coding_worker_launch` only after an original claim. Source calls
+  are not evidence of a real provider invocation.
+- `Task.status`, `Task.payload`, `Task.lease_lock`, and
+  `Task.idempotency_key` are class attributes; `execution_claim_token`
+  is **repository-only durable state**, not an attribute on `Task`.
+- The JSON `external_execution_state` distinguishes an unconfirmed
+  reservation from a dispatch-reserved state. A green workflow check does
+  not settle the outcome; the original token must be preserved for
+  independently verified reconciliation.
+- The walkthrough's "duplicate attempt refuses" step applies when both
+  claimants use **the same authoritative SQLite database**. Separate
+  ephemeral copies of the database can both win and are unsafe.
+- Methods that were not found at the exact commit are omitted instead
+  of being attributed nonexistent calls or fields. Dynamic relationships
+  cannot be inferred from the AST alone.
+
+**Do not refactor on diagram aesthetics alone.** Prioritize tests proving
+atomic claim fencing, no second external launch, readback after an ambiguous
+result, and terminal settlement under the original token before proposing
+any `SQLiteRepository` interface extraction or managed DB adapter.
+
 ## What is actually implemented on main
 
 The overlay resolves and pins existing code declarations by exact filename and
