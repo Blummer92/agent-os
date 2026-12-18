@@ -1,8 +1,8 @@
 {
- "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+ "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
  "counts": {
-  "edges": 6177,
-  "nodes": 4207,
+  "edges": 6202,
+  "nodes": 4217,
   "source_files": 106
  },
  "evidence_classes": {
@@ -169,7 +169,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
-   "symbols": 25
+   "symbols": 27
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py",
@@ -194,7 +194,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-   "symbols": 41
+   "symbols": 42
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
@@ -284,7 +284,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__task_approval.py.json",
-   "symbols": 22
+   "symbols": 23
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_qa_acceptance.py",

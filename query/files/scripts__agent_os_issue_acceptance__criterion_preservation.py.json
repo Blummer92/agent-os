@@ -1,9 +1,9 @@
 {
- "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+ "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
  "file": "scripts/agent_os_issue_acceptance/criterion_preservation.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/scripts/agent_os_issue_acceptance/criterion_preservation.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/scripts/agent_os_issue_acceptance/criterion_preservation.py",
  "symbols": [
   {
    "fields": [],
@@ -11,25 +11,25 @@
    "id": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
    "incoming": [
     {
-     "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+     "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.task_approval.VerifiedTaskHead",
      "target": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L256"
+     "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L259"
     },
     {
-     "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+     "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 242,
+     "line": 245,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.task_approval._read_criteria",
      "target": "scripts.agent_os_issue_acceptance.criterion_preservation.AcceptanceCriterion",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L242"
+     "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L245"
     }
    ],
    "incoming_not_shown": 0,
@@ -39,7 +39,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/scripts/agent_os_issue_acceptance/criterion_preservation.py#L55"
+   "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/scripts/agent_os_issue_acceptance/criterion_preservation.py#L55"
   },
   {
    "fields": [],
@@ -47,18 +47,18 @@
    "id": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
    "incoming": [
     {
-     "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+     "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 240,
+     "line": 243,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_production.task_approval._read_criteria",
      "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py#L243"
     },
     {
-     "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
+     "commit": "8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 220,
@@ -66,7 +66,7 @@
      "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
      "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
+     "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
     }
    ],
    "incoming_not_shown": 0,
@@ -78,7 +78,7 @@
    "parameters": [
     "issue_body"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7a30904f9a9bca86f2f8e119e5c479201151049b/scripts/agent_os_issue_acceptance/criterion_preservation.py#L114"
+   "url": "https://github.com/Blummer92/agent-os/blob/8a6b3fe7a2b86a4bcbf1e3fddeb953520aed4790/scripts/agent_os_issue_acceptance/criterion_preservation.py#L114"
   }
  ]
 }
