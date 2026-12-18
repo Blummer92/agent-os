@@ -90,9 +90,6 @@ jobs:
               '"Uninstrumented mutation import: " + module_name',
               '"Uninstrumented mutation import: " + module_name + " from " + str(module.__file__)'
           ).replace(
-              '"src/" + module_name.replace(".", "/") + ".py"',
-              '"08_Tooling/agent-memory-context-manager/src/" + module_name.replace(".", "/") + ".py"'
-          ).replace(
               '"Missing mutation instrumentation: " + module_name',
               '"Missing mutation instrumentation: " + module_name + " symbols: " + repr([n for n in dir(module) if "mutmut" in n])[:1200]'
           )
@@ -102,7 +99,7 @@ jobs:
           import_path = (
               'import sys\n'
               'from pathlib import Path\n'
-              'sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))\n'
+              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
           )
           existing_conftest.write_text(
               existing_conftest.read_text() + "\n\n" + import_path + "\n" + guard
