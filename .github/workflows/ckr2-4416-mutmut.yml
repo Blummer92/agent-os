@@ -93,8 +93,8 @@ jobs:
           # which then imported an uninstrumented/missing CKR2 package.
           ini = scratch / "pytest.ini"
           original_ini = ini.read_text()
-          assert original_ini.startswith("[pytest]\\n")
-          ini.write_text(original_ini.replace("[pytest]\\n", "[pytest]\\npythonpath = src\\n", 1))
+          assert original_ini.startswith("[pytest]\n")
+          ini.write_text(original_ini.replace("[pytest]\n", "[pytest]\npythonpath = src\n", 1))
           extras = [
               "pytest.ini",
               "08_Tooling/agent-memory-context-manager/tests",
