@@ -15,6 +15,7 @@ a deployed host.
 """
 from __future__ import annotations
 
+import base64
 from copy import deepcopy
 import hashlib
 import io
@@ -104,6 +105,20 @@ class GitHubWithQA(FakeGitHub):
         state = self.qa_state
         root = f"https://api.github.com/repos/{REPO}/actions"
         if state is not None and method == "GET":
+            content_path = (f"https://api.github.com/repos/{REPO}/contents/"
+                            ".github/workflows/agent-os-independent-qa.yml?ref=")
+            if url.startswith(content_path):
+                ref = url.removeprefix(content_path)
+                assert ref in (MAIN, B), "protected source uses immutable commits"
+                data = b"trusted independently reviewed workflow definition"
+                if ref == B and state.get("workflow_tampered"):
+                    data += b"\\npermissions: write-all\\n"
+                return self._json(200, {
+                    "type": "file",
+                    "path": ".github/workflows/agent-os-independent-qa.yml",
+                    "encoding": "base64", "size": len(data),
+                    "content": base64.b64encode(data).decode(),
+                })
             if url.startswith(f"{root}/workflows/{qa.WORKFLOW}/runs"):
                 rows = [deepcopy(state["run"])] if f"head_sha={state['run']['head_sha']}" in url else []
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
@@ -196,6 +211,8 @@ class Connected(replay.Assignment):
         self.existing, self.finding, self.monkeypatch = existing, finding, monkeypatch
         self.qa = qa.world(verdict)
         self.observe_qa_at(B)
+        self.qa["run"]["event"] = "workflow_dispatch"
+        self.qa["run"]["head_branch"] = "ckr6-work"
         world.gh.__class__ = GitHubWithQA
         self.git = GitObjects(world.gh)
         self.granted = True
@@ -913,3 +930,14 @@ def test_the_git_client_never_retries_a_write_by_itself():
     assert client.requester._Requester__retry is None
     with pytest.raises(ConnectionInvalid):
         git_objects("")
+
+
+
+def test_qa_dispatch_with_pr_modified_workflow_file_never_reaches_signer(connected):
+    run = connected()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    run.qa["workflow_tampered"] = True
+    assert run.deliver_signed_qa()[0] == 1
+    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    assert run.staged() == {}
