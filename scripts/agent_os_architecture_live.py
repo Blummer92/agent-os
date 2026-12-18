@@ -463,7 +463,7 @@ def generate_likec4(model: dict) -> str:
         f"// Projection: {len(keep)} / {len(candidates)} eligible nodes (truncated={len(candidates)>len(keep)}).",
         "specification {", "  element code", "  element workflow", "  element job", "  element configuration",
         "  element option", "  element object", "  element method",
-        "  element state", "  element scenario",
+        "  element state", "  element scenario", "  element transaction", "  element checkpoint",
         "  tag source_defined { color green }",
         "  tag candidate { color indigo }",
         "  tag illustrative { color amber }", "}",
