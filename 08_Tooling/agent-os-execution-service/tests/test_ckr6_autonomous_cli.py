@@ -225,14 +225,26 @@ def test_bootstrap_does_not_reseed_existing_runtime_state(tmp_path, monkeypatch,
     assert not witness.exists()
 
 
-def test_reconcile_intake_one_approval_and_repeat(world, monkeypatch, capsys):
-    """One owner grant enrolls and advances the existing durable queue once."""
+def _intake_host(monkeypatch, listing):
+    """Install a fake protected host; listing None means no intake binding."""
     from types import SimpleNamespace
     from agent_os_execution_service import ckr6_actions_protected_host as protected
+    host = SimpleNamespace() if listing is None else SimpleNamespace(
+        list_autonomous_intake_proposals=listing)
+    monkeypatch.setattr(protected, '_load_protected_host', lambda: host)
+
+
+def _intake_refusal(service, env=None):
+    with pytest.raises(cli.ConfigError) as refused:
+        cli._reconcile_owner_intake(service, env or {"AGENT_OS_CKR6_INTAKE": "enabled"})
+    return refused.value.args
+
+
+def test_reconcile_intake_one_approval_and_repeat(world, monkeypatch, capsys):
+    """One owner grant enrolls and advances the existing durable queue once."""
     approval = world.proposal()
     world.authorize(approval)
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
-        list_autonomous_intake_proposals=lambda: (approval,)))
+    _intake_host(monkeypatch, lambda: (approval,))
     monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
     env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
     assert cli.main(["reconcile"], env=env) == 0
@@ -246,11 +258,8 @@ def test_reconcile_intake_one_approval_and_repeat(world, monkeypatch, capsys):
 
 
 def test_reconcile_intake_absent_owner_never_registers(world, monkeypatch, capsys):
-    from types import SimpleNamespace
-    from agent_os_execution_service import ckr6_actions_protected_host as protected
     approval = world.proposal()
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
-        list_autonomous_intake_proposals=lambda: (approval,)))
+    _intake_host(monkeypatch, lambda: (approval,))
     monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
     env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
     assert cli.main(["reconcile"], env=env) == 1
@@ -260,14 +269,11 @@ def test_reconcile_intake_absent_owner_never_registers(world, monkeypatch, capsy
 
 
 def test_reconcile_intake_revoked_owner_does_not_advance(world, monkeypatch, capsys):
-    from types import SimpleNamespace
-    from agent_os_execution_service import ckr6_actions_protected_host as protected
     approval = world.proposal()
     world.authorize(approval)
     world.host.reconcile_owner_intake(approval)
     world.authorize(approval, active=False)
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
-        list_autonomous_intake_proposals=lambda: (approval,)))
+    _intake_host(monkeypatch, lambda: (approval,))
     monkeypatch.setattr(cli, 'build_service', lambda *_a, **_k: world.host)
     env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_INTAKE": "enabled"}
     assert cli.main(["reconcile"], env=env) == 1
@@ -276,13 +282,10 @@ def test_reconcile_intake_revoked_owner_does_not_advance(world, monkeypatch, cap
 
 
 def test_reconcile_intake_refuses_invalid_or_missing_host_inventory(world, monkeypatch):
-    from types import SimpleNamespace
-    from agent_os_execution_service import ckr6_actions_protected_host as protected
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace())
+    _intake_host(monkeypatch, None)
     with pytest.raises(cli.ConfigError, match="listing-not-installed"):
         cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
-        list_autonomous_intake_proposals=lambda: [dict(task_id='fake')]))
+    _intake_host(monkeypatch, lambda: [dict(task_id='fake')])
     with pytest.raises(cli.ConfigError, match="proposal-invalid"):
         cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
     assert world.gh.dispatches == []
@@ -296,12 +299,9 @@ def test_reconcile_intake_off_never_loads_bindings(world, monkeypatch):
 
 
 def test_reconcile_intake_conflicting_proposals_refuse_before_registration(world, monkeypatch):
-    from types import SimpleNamespace
-    from agent_os_execution_service import ckr6_actions_protected_host as protected
     a = world.proposal()
     b = world.proposal(allowed_paths=("src/a.py",))
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace(
-        list_autonomous_intake_proposals=lambda: (a, b)))
+    _intake_host(monkeypatch, lambda: (a, b))
     with pytest.raises(cli.ConfigError, match="proposal-conflict"):
         cli._reconcile_owner_intake(world.host, {"AGENT_OS_CKR6_INTAKE": "enabled"})
     assert world.store.active_targets() == () and world.gh.dispatches == []
@@ -321,19 +321,6 @@ def test_registered_pr_reconcile_refuses_non_positive_or_non_int_number(world, m
     assert calls == [1]
 
 
-def _intake_host(monkeypatch, listing):
-    from types import SimpleNamespace
-    from agent_os_execution_service import ckr6_actions_protected_host as protected
-    monkeypatch.setattr(protected, '_load_protected_host',
-                        lambda: SimpleNamespace(list_autonomous_intake_proposals=listing))
-
-
-def _intake_refusal(service, env=None):
-    with pytest.raises(cli.ConfigError) as refused:
-        cli._reconcile_owner_intake(service, env or {"AGENT_OS_CKR6_INTAKE": "enabled"})
-    return refused.value.args
-
-
 def test_reconcile_intake_mode_is_off_when_empty_and_exact_when_unknown(world, monkeypatch):
     from agent_os_execution_service import ckr6_actions_protected_host as protected
     monkeypatch.setattr(protected, '_load_protected_host', lambda: pytest.fail('must not load'))
@@ -345,7 +332,6 @@ def test_reconcile_intake_mode_is_off_when_empty_and_exact_when_unknown(world, m
 
 
 def test_reconcile_intake_host_failures_have_fixed_reasons(world, monkeypatch):
-    from types import SimpleNamespace
     from agent_os_execution_service import ckr6_actions_protected_host as protected
 
     def broken_install():
@@ -353,7 +339,7 @@ def test_reconcile_intake_host_failures_have_fixed_reasons(world, monkeypatch):
 
     monkeypatch.setattr(protected, '_load_protected_host', broken_install)
     assert _intake_refusal(world.host) == ("ckr6-intake-installation-unavailable",)
-    monkeypatch.setattr(protected, '_load_protected_host', lambda: SimpleNamespace())
+    _intake_host(monkeypatch, None)
     assert _intake_refusal(world.host) == ("ckr6-intake-listing-not-installed",)
 
     def broken_listing():
