@@ -158,10 +158,14 @@ def reserve_qualification_only(
         claimed = scheduler.get_task(task_id)
     except Exception:
         raise QualificationBlocked("scheduler-claim-readback-uncertain") from None
+    # Existing prearm_external_reconciliation deliberately adds one durable
+    # recovery marker to the task payload in the SAME atomic claim UPDATE.
+    expected_payload = dict(task.payload)
+    expected_payload["external_execution_state"] = "unconfirmed"
     if (claimed is None or claimed.id != task_id
             or claimed.status is not TaskStatus.RUNNING
             or claimed.lease_lock is None
-            or claimed.payload != task.payload):
+            or claimed.payload != expected_payload):
         raise QualificationBlocked("scheduler-claim-readback-uncertain")
     # Token deliberately stays inside the protected Scheduler store. Never
     # release it in response to a workflow retry, timeout or result artifact.
