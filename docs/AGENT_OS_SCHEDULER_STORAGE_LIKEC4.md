@@ -52,8 +52,11 @@ as the original map, sealed by the existing snapshot manifest.
   `reserve_coding_worker_launch` only after an original claim. Source calls
   are not evidence of a real provider invocation.
 - `Task.status`, `Task.payload`, `Task.lease_lock`, and
-  `Task.idempotency_key` are class attributes; `execution_claim_token`
-  is **repository-only durable state**, not an attribute on `Task`.
+  `Task.idempotency_key` are **in-memory class fields**. Separately,
+  `tasks.status`, `tasks.payload`, `tasks.lease_lock` and
+  `tasks.idempotency_key` are **persisted SQLite columns**, with their
+  own exact schema links. `execution_claim_token` is repository-only
+  durable state, **not** an attribute on `Task`.
 - The JSON `external_execution_state` distinguishes an unconfirmed
   reservation from a dispatch-reserved state. A green workflow check does
   not settle the outcome; the original token must be preserved for
