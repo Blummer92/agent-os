@@ -624,7 +624,8 @@ def test_owner_verified_prelaunch_crash_blocks_original_claim_without_relaunch(w
                     if x["event_type"] == "task_governance_blocked"]) == 1
         refused(
             lambda: stage(world, repository, request, claim,
-                          guidance_reader=selected_reader(rows)),
+                          guidance_reader=selected_reader(rows),
+                          guided_launcher=launcher_factory([], run_calls=never_invoked)),
             "task-unbound",
         )
     finally:
