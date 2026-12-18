@@ -104,6 +104,18 @@ def test_database_reader_requires_original_scheduler_schema(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute("CREATE TABLE tasks(id TEXT)")
         db.execute("CREATE TABLE workflows(id TEXT)")
+    # Mere table names are insufficient evidence of canonical claim columns.
+    assert _schema_exists(path) is False
+    with sqlite3.connect(path) as db:
+        db.execute("DROP TABLE tasks")
+        db.execute("DROP TABLE workflows")
+        db.execute(
+            "CREATE TABLE tasks(id TEXT, workflow_id TEXT, owner TEXT, "
+            "action TEXT, idempotency_key TEXT, status TEXT, mode TEXT, "
+            "payload TEXT, lease_lock TEXT, execution_claim_token TEXT, "
+            "approval_required INTEGER, production_ready INTEGER)"
+        )
+        db.execute("CREATE TABLE workflows(workflow_id TEXT, status TEXT, mode TEXT)")
     assert _schema_exists(path) is True
 
 
