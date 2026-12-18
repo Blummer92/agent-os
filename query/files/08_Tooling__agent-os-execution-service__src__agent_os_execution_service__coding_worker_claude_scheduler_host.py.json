@@ -1,9 +1,9 @@
 {
- "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+ "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 62,
@@ -33,10 +33,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L62"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 160,
@@ -44,10 +44,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L160"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L160"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -55,7 +55,7 @@
      "source": "agent_os_execution_service.coding_worker_workspace.GitWorkspace.__call__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py#L66"
     }
    ],
    "incoming_not_shown": 0,
@@ -65,7 +65,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L30"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L30"
   },
   {
    "fields": [
@@ -83,7 +83,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 69,
@@ -91,7 +91,7 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L69"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L69"
     }
    ],
    "incoming_not_shown": 0,
@@ -101,7 +101,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L39"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L39"
   },
   {
    "fields": [],
@@ -109,7 +109,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 69,
@@ -117,37 +117,37 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L69"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L69"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
     }
    ],
    "incoming_not_shown": 0,
@@ -156,7 +156,7 @@
    "line": 47,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 62,
@@ -164,10 +164,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L62"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L62"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -175,10 +175,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L97"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -186,10 +186,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L103"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 104,
@@ -197,10 +197,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L104"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -208,10 +208,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L50"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 60,
@@ -219,10 +219,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L60"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -230,10 +230,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -241,7 +241,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
     }
    ],
    "outgoing_not_shown": 0,
@@ -263,7 +263,7 @@
     "working_directory",
     "workspace_reader"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L47"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L47"
   },
   {
    "fields": [],
@@ -271,7 +271,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._check_native_limits",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 121,
@@ -279,7 +279,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._check_native_limits",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L121"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L121"
     }
    ],
    "incoming_not_shown": 0,
@@ -291,7 +291,7 @@
    "parameters": [
     "native"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L108"
   },
   {
    "fields": [],
@@ -299,7 +299,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -307,20 +307,20 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L97"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 136,
@@ -328,7 +328,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L136"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L136"
     }
    ],
    "incoming_not_shown": 0,
@@ -337,7 +337,7 @@
    "line": 116,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 120,
@@ -345,10 +345,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "target": "agent_os_execution_service.coding_worker_claude_adapter.build_claude_coding_worker_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L120"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L120"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 121,
@@ -356,14 +356,14 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._check_native_limits",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L121"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L121"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "advisory_context"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L116"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L116"
   },
   {
    "fields": [],
@@ -371,7 +371,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 154,
@@ -379,7 +379,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L154"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L154"
     }
    ],
    "incoming_not_shown": 0,
@@ -388,7 +388,7 @@
    "line": 124,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -396,10 +396,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L132"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 136,
@@ -407,10 +407,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L136"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L136"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 137,
@@ -418,17 +418,17 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L137"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L124"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L124"
     }
    ],
    "outgoing_not_shown": 0,
@@ -436,7 +436,7 @@
     "carriage",
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L124"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L124"
   },
   {
    "fields": [],
@@ -444,7 +444,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 89,
@@ -452,7 +452,7 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.install.on_verified_head",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L89"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L89"
     }
    ],
    "incoming_not_shown": 0,
@@ -461,7 +461,7 @@
    "line": 139,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -469,10 +469,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L150"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 151,
@@ -480,10 +480,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L151"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 154,
@@ -491,10 +491,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L154"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L154"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -502,14 +502,14 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.lesson_reader_composition.SelectedLessonRowReader",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L147"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "lesson_reader"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L139"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L139"
   },
   {
    "fields": [],
@@ -517,7 +517,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -525,10 +525,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L180"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 234,
@@ -536,7 +536,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L234"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L234"
     }
    ],
    "incoming_not_shown": 0,
@@ -545,7 +545,7 @@
    "line": 157,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 160,
@@ -553,34 +553,34 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.CodingWorkerWorkspaceReadback",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L160"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L160"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "observation"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L157"
   },
   {
    "fields": [],
@@ -588,7 +588,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -596,10 +596,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L103"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -607,7 +607,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L150"
     }
    ],
    "incoming_not_shown": 0,
@@ -616,17 +616,17 @@
    "line": 171,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._build_invocation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -634,34 +634,34 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L172"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L171"
   },
   {
    "fields": [],
@@ -669,7 +669,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -677,10 +677,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L172"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 137,
@@ -688,7 +688,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -697,7 +697,7 @@
    "line": 174,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 209,
@@ -705,20 +705,20 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_claude_adapter.normalize_claude_coding_worker_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L209"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -726,27 +726,27 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L180"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._invoke_native",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
     }
    ],
    "outgoing_not_shown": 0,
@@ -754,7 +754,7 @@
     "native",
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L174"
   },
   {
    "fields": [],
@@ -762,7 +762,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 104,
@@ -770,10 +770,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L104"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 151,
@@ -781,10 +781,10 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L151"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 240,
@@ -792,7 +792,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L240"
     }
    ],
    "incoming_not_shown": 0,
@@ -801,17 +801,17 @@
    "line": 224,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 234,
@@ -819,20 +819,20 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._readback_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L234"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L234"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 225,
@@ -840,7 +840,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L225"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L225"
     }
    ],
    "outgoing_not_shown": 0,
@@ -848,7 +848,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L224"
   },
   {
    "fields": [],
@@ -856,7 +856,7 @@
    "id": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
    "incoming": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 142,
@@ -864,7 +864,7 @@
      "source": "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L142"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L142"
     }
    ],
    "incoming_not_shown": 0,
@@ -873,7 +873,7 @@
    "line": 238,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 240,
@@ -881,27 +881,27 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
      "target": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._verify",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L240"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
     },
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.verify_settled_result",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
     }
    ],
    "outgoing_not_shown": 0,
@@ -909,7 +909,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L238"
   },
   {
    "fields": [],
@@ -922,7 +922,7 @@
    "line": 242,
    "outgoing": [
     {
-     "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+     "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 244,
@@ -930,7 +930,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L244"
     }
    ],
    "outgoing_not_shown": 0,
@@ -938,7 +938,7 @@
     "claim_token",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/1053c94a9f136dbd615201dc41eca3449a9fff78/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L242"
+   "url": "https://github.com/Blummer92/agent-os/blob/82fc52b810e99cbabd2c05346c301bbc93e28c45/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L242"
   }
  ]
 }

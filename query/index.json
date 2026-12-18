@@ -1,5 +1,5 @@
 {
- "commit": "1053c94a9f136dbd615201dc41eca3449a9fff78",
+ "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
  "counts": {
   "edges": 6202,
   "nodes": 4217,
@@ -575,6 +575,12 @@
    "file": "query/paths/lesson-publishing.json",
    "name": "lesson-publishing",
    "question": "How are lessons learned and published after a task?"
+  },
+  {
+   "file": "query/paths/scheduler-state-options.json",
+   "kind": "source-linked-design-comparison",
+   "name": "scheduler-state-options",
+   "question": "Should Agent OS preserve durable Scheduler claims on a protected host, a managed DB, or GitHub-native state?"
   }
  ],
  "repository": "Blummer92/agent-os",
