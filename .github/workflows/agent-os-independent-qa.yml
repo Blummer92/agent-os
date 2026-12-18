@@ -2,8 +2,12 @@ name: Agent OS Independent QA
 # Judges the exact head of an owner-approved assignment and uploads the
 # assessment that `autonomous_cli qa-sweep` signs on the trusted host.
 #
-# `pull_request_target` is required, not a convenience: the run must record the
-# PR head as its head_sha, and the PR must not be able to change this file.
+# IMPORTANT: pull_request_target records the DEFAULT BRANCH SHA in its
+# GitHub Actions run/job objects, NOT the evaluated PR head. The protected
+# qa_attestation signer currently requires run/job SHA == evaluated PR head,
+# so this workflow cannot presently produce an authenticated QA verdict.
+# Do not merge until the protected-QA owner approves a verified exact-head
+# binding with negative tests; do not weaken the signed reader.
 # GitHub blocks that event in public repositories until the owner adds an
 # Actions policy allowing it. Limit that policy to this workflow file.
 #
