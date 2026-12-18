@@ -317,6 +317,19 @@ def wired(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli, "build_service", build)
     monkeypatch.setattr(cli, "_read_transport", lambda env: transport)
+    # This fixture qualifies the QA signer/store, not the independently
+    # tested #4423 dispatch workflow-provenance verifier. Preserve exact
+    # signer inputs, without pretending this fake transport is a real REST
+    # source with a protected main workflow definition.
+    from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
+    def simulated_protected_dispatch(source, *, run_id, workflow_id,
+                                     pr_number, expected_head):
+        assert source is transport
+        assert (run_id, workflow_id, pr_number, expected_head) == (
+            RUN, WORKFLOW, PR, SHA)
+        return transport.read_workflow_run(str(run_id))
+    monkeypatch.setattr(qa_dispatch_provenance, "qualified_dispatch_run",
+                        simulated_protected_dispatch)
     env = _env(tmp_path)
     assert cli.main(["qa-bootstrap"], env=env) == 0
     return env, state, service, transport, seen
@@ -761,14 +774,18 @@ def test_remote_store_refuses_unprotected_bucket(shared_qa_cloud, change):
         remote_store(shared_qa_cloud).bootstrap()
 
 
-def test_remote_store_tampered_bytes_cannot_be_read(shared_qa_cloud):
+def test_remote_store_tampered_bytes_fail_authenticated_qa_reader(shared_qa_cloud):
     signed = _signed_qa_fixture_record()
     remote_store(shared_qa_cloud).put(signed)
     key = _name(TASK, SHA)
     generation, data = shared_qa_cloud.records[key]
-    shared_qa_cloud.records[key] = (generation, data.replace(b'"pass"', b'"fail"'))
-    with pytest.raises(ProtectedStateBlocked, match="record-invalid"):
-        remote_store(shared_qa_cloud).get(TASK, SHA)
+    tampered = data.replace(b'"pass"', b'"fail"')
+    assert tampered != data
+    shared_qa_cloud.records[key] = (generation, tampered)
+    # The storage layer checks canonical bytes and identity, not the secret
+    # QA MAC: the EXISTING authenticated reader must reject a changed verdict.
+    assert remote_store(shared_qa_cloud).get(TASK, SHA)["payload"]["verdict"] == "fail"
+    assert reader(remote_store(shared_qa_cloud), world())(TASK) is None
 
 
 def test_remote_store_rejects_forged_mac_at_authenticated_reader(shared_qa_cloud):
