@@ -138,6 +138,70 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         self.assertIs(self.profile["runtime_verified"], False)
         self.assertIs(self.profile["provider_delivery_verified"], False)
 
+    def test_exact_source_db_readback_connects_four_task_fields(self):
+        mappings = self.profile["db_to_task_mappings"]
+        expected = {
+            ("db_status", "task_status"),
+            ("db_lease", "task_lease"),
+            ("db_payload", "task_payload"),
+            ("db_idempotency", "task_idempotency"),
+        }
+        self.assertEqual({(m["from"], m["to"]) for m in mappings}, expected)
+        source = arch.committed_source(self.root, self.sha, detail.REPO).splitlines()
+        for mapping in mappings:
+            self.assertEqual(mapping["source_method"], "SQLiteRepository.get_task")
+            self.assertEqual(mapping["type"], "verified-db-to-task-readback")
+            self.assertTrue(mapping["url"].endswith(f'#L{mapping["source_line"]}'))
+            self.assertIn(f'/blob/{self.sha}/', mapping["url"])
+            self.assertGreater(mapping["source_line"], 0)
+            self.assertLessEqual(mapping["source_line"], len(source))
+
+    def test_refuse_unproven_task_row_mapping(self):
+        import ast
+        proven = ast.parse(
+            'class SQLiteRepository:\\n'
+            '    def get_task(self):\\n'
+            '        return Task(status=TaskStatus(row["status"]))\\n'
+        )
+        incorrect = ast.parse(
+            'class SQLiteRepository:\\n'
+            '    def get_task(self):\\n'
+            '        return Task(status=TaskStatus(row["other"]))\\n'
+        )
+        self.assertIsNotNone(detail._row_to_task_mapping(proven, "status"))
+        self.assertIsNone(detail._row_to_task_mapping(incorrect, "status"))
+        self.assertIsNone(detail._row_to_task_mapping(incorrect, "payload"))
+
+    def test_state_views_are_connected_and_overview_has_no_method_spaghetti(self):
+        elements, views = detail.render(self.profile)
+        import re
+        edges = re.findall(
+            r"^  (internal_[A-Za-z0-9_]+) -> (internal_[A-Za-z0-9_]+) ",
+            "\\n".join(elements), re.MULTILINE,
+        )
+        by_name = {view[0].split()[1]: view for view in views}
+        expected = {
+            "scheduler_state_variables": 13,
+            "scheduler_task_state": 8,
+            "scheduler_db_claim_state": 7,
+            "scheduler_worker_recovery_state": 8,
+        }
+        for view_name, count in expected.items():
+            included = {
+                line.strip().split()[-1] for line in by_name[view_name]
+                if line.strip().startswith("include ")
+            }
+            self.assertEqual(len(included), count, view_name)
+            linked = {a for a, b in edges if a in included and b in included}
+            linked.update(b for a, b in edges if a in included and b in included)
+            self.assertEqual(linked, included, (view_name, included - linked))
+        overview = "\\n".join(by_name["scheduler_state_variables"])
+        self.assertNotIn("internal_method_", overview)
+        self.assertIn("internal_object_task", overview)
+        self.assertIn("internal_object_repository", overview)
+        self.assertIn("internal_state_db_token", overview)
+        self.assertIn("internal_state_task_payload", overview)
+
     def test_task_attribute_does_not_invent_task_claim_token(self):
         states = {n["id"]: n for n in self.profile["state_fields"]}
         self.assertEqual(states["db_token"]["file"], detail.REPO)
@@ -155,7 +219,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         self.assertIn(("reserve", "external_state"), refs)
         self.assertIn(("settle", "db_token"), refs)
 
-    def test_six_focused_views_are_compiled_into_existing_model(self):
+    def test_nine_focused_views_are_compiled_into_existing_model(self):
         diagram = arch.generate_likec4({
             "head_sha": self.sha, "nodes": [], "edges": [],
             "scheduler_internals": self.profile,
