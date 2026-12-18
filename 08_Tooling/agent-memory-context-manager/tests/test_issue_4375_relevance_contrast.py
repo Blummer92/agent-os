@@ -426,3 +426,21 @@ def test_4375_notion_readback_requires_guidance_and_word_boundaries():
         request,
         notion_candidate(name="prefixnotion writer persistence readback"),
     ) == (0, ())
+
+
+def test_4375_ckr6_mutation_mechanism_matches_at_rank_two():
+    """A source-owned two-term mechanism is relevant but not an exact library."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 CKR6 mutation regression",
+        capability_keywords=("ckr6 mutation boundary",),
+        specialized_knowledge_required=True,
+    )
+    candidate = replace(
+        _synthetic_lesson("fixture-ckr6", "unrelated"),
+        name="CKR6 mutation boundary",
+        use_when=("Review the mutation boundary before editing.",),
+        applicability_cases=(),
+    )
+    assert _match_candidate(request, candidate) == (
+        2, ("verified-ckr6-mutation-context-match",)
+    )
