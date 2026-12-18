@@ -6,6 +6,8 @@ a red negative is evidence for separate policy review, not authorization to
 relax the assertion or modify the selector.
 """
 
+from dataclasses import replace
+
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeCandidate,
     CodingKnowledgeRequest,
@@ -38,6 +40,17 @@ def _synthetic_lesson(knowledge_id: str, documented_case: str) -> CodingKnowledg
     )
 
 
+def _relevance_request() -> CodingKnowledgeRequest:
+    """Reuse the same bounded task identity in direct and full-path tests."""
+    return CodingKnowledgeRequest(
+        task_reference="#4375 canonical CKR2 lesson relevance regression",
+        ecosystem_hints=("agent-os",),
+        language_hints=("python",),
+        capability_keywords=("canonical selector lesson applicability", "exact head"),
+        specialized_knowledge_required=True,
+    )
+
+
 def test_4375_specific_applicability_qualifies_but_generic_exact_head_does_not():
     """A generic workflow phrase must not establish lesson/task materiality.
 
@@ -46,16 +59,7 @@ def test_4375_specific_applicability_qualifies_but_generic_exact_head_does_not()
     Both candidate records are valid/current and have a source reference,
     so the contrast isolates applicability rather than provenance or age.
     """
-    request = CodingKnowledgeRequest(
-        task_reference="#4375 canonical CKR2 lesson relevance regression",
-        ecosystem_hints=("agent-os",),
-        language_hints=("python",),
-        capability_keywords=(
-            "canonical selector lesson applicability",
-            "exact head",
-        ),
-        specialized_knowledge_required=True,
-    )
+    request = _relevance_request()
     task_specific = _synthetic_lesson(
         "fixture-selector-applicability",
         "canonical selector lesson applicability",
@@ -98,13 +102,7 @@ def test_4375_complete_retrieval_must_not_promote_single_generic_case():
     abstention, without inventing Notion reads or bypassing the source row
     normalization. It uses a complete one-page injected read executor.
     """
-    request = CodingKnowledgeRequest(
-        task_reference="#4375 canonical CKR2 lesson relevance regression",
-        ecosystem_hints=("agent-os",),
-        language_hints=("python",),
-        capability_keywords=("canonical selector lesson applicability", "exact head"),
-        specialized_knowledge_required=True,
-    )
+    request = _relevance_request()
 
     def assessed(case: str, number: int):
         row = _synthetic_provider_row(number, case)
@@ -155,7 +153,6 @@ def test_4375_negated_exclusion_still_vetoes_specific_positive():
         "fixture-veto",
         "canonical selector lesson applicability",
     )
-    from dataclasses import replace
     lesson = replace(
         lesson,
         applicability_cases=(
