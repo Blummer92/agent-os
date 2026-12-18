@@ -55,6 +55,55 @@ and replacement of the VM. Use a reviewed machine/image profile, not an
 untrusted PR-controlled startup script or metadata command. No incoming
 Scheduler service port is opened in Step 1.
 
+### Proposed GCE operator commands (not executed by this PR)
+
+The following is an **operator-reviewed example**, not an instruction for CI or
+the unprivileged testing VM. Substitute a known approved private network and
+subnet. Do not run create commands without separately confirming billing,
+quota, existing resources and IAM authority. Fail rather than using the default
+VPC or public IP.
+
+```bash
+PROJECT=agent-os-502614
+ZONE=us-central1-a
+VM=agent-os-scheduler-control
+DISK=agent-os-scheduler-state
+SUBNET=REPLACE_WITH_APPROVED_PRIVATE_SUBNET
+
+# Read-only initial inventory.
+gcloud compute instances list --project="$PROJECT" --zones="$ZONE"
+gcloud compute disks list --project="$PROJECT" --zones="$ZONE"
+
+# Owner/admin-controlled cloud mutations ONLY after separate approval.
+gcloud compute disks create "$DISK" \\
+  --project="$PROJECT" --zone="$ZONE" --type=pd-balanced --size=20GB
+
+gcloud compute instances create "$VM" \\
+  --project="$PROJECT" --zone="$ZONE" --machine-type=e2-small \\
+  --image-project=debian-cloud --image-family=debian-12 \\
+  --subnet="$SUBNET" --no-address \\
+  --no-service-account --no-scopes \\
+  --shielded-secure-boot --deletion-protection
+
+gcloud compute instances attach-disk "$VM" \\
+  --project="$PROJECT" --zone="$ZONE" \\
+  --disk="$DISK" --device-name="$DISK"
+
+# Independent cloud readback.
+gcloud compute instances describe "$VM" \\
+  --project="$PROJECT" --zone="$ZONE"
+gcloud compute disks describe "$DISK" \\
+  --project="$PROJECT" --zone="$ZONE"
+```
+
+Do not execute the create commands if either proposed resource already exists,
+the network is not qualified, or cloud IAM/billing authority is missing.
+Debian package installation on a no-public-IP VM additionally requires a
+reviewed private package source or controlled Cloud NAT; none is provisioned
+here. Disk attachment is not formatting: leave an existing disk's contents
+untouched. Verify the non-boot disk's auto-delete policy and stable cloud
+resource ID before proceeding with guest changes.
+
 ## Guest storage contract — administrator only, after disk identity verification
 
 The fixed mount and SQLite file are:
