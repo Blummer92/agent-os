@@ -14,6 +14,7 @@ import csv
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import sys
 
@@ -80,12 +81,41 @@ def _current_assignment(source: HostGitHubReadTransport, transport: object, *,
     return found[0]
 
 
-def admit(event: Mapping[str, object], transport: object, *, now: datetime) -> dict[str, object]:
-    """Bind the event to live GitHub state and the owner's current record."""
-    pr, head = event["pull_request"]["number"], event["pull_request"]["head"]["sha"]
+def admit(event: Mapping[str, object], transport: object, *, now: datetime,
+          run_sha: str, run_ref: str) -> dict[str, object]:
+    """Admit an exact-SHA workflow_dispatch run from the *current* PR branch.
+
+    The dispatch inputs are merely requests: GitHub's actual run commit and
+    current PR ref must independently match before any owner-grant lookup.
+    This function is not the protected issuer or the signer.
+    """
+    supplied = event.get("inputs") if isinstance(event, Mapping) else None
+    if not isinstance(supplied, Mapping) or set(supplied) != {
+        "pr_number", "expected_head_sha",
+    }:
+        raise NotEligible("dispatch-inputs-invalid")
+    raw_pr = supplied.get("pr_number")
+    if type(raw_pr) is int and 0 < raw_pr < 10_000_000:
+        pr = raw_pr
+    elif (type(raw_pr) is str
+          and re.fullmatch(r"[1-9][0-9]{0,6}", raw_pr) is not None):
+        pr = int(raw_pr)
+    else:
+        raise NotEligible("dispatch-pr-invalid")
+    head = supplied.get("expected_head_sha")
+    if (type(head) is not str
+            or re.fullmatch(r"[a-f0-9]{40}", head) is None
+            or type(run_sha) is not str or run_sha != head):
+        raise NotEligible("dispatch-sha-not-current")
+    if (type(run_ref) is not str or not run_ref.startswith("refs/heads/")
+            or run_ref == "refs/heads/main"):
+        raise NotEligible("dispatch-ref-invalid")
     pull = transport.read_pull(pr)
-    if pull["state"] != "open" or pull["head"]["sha"] != head:
+    if pull.get("number") != pr or pull["state"] != "open" or pull["head"]["sha"] != head:
         raise NotEligible("head-not-current")
+    if (type(pull["head"].get("ref")) is not str
+            or run_ref != "refs/heads/" + pull["head"]["ref"]):
+        raise NotEligible("dispatch-ref-not-current")
     if (pull["head"].get("repo") or {}).get("full_name") != GITHUB_REPOSITORY:
         raise NotEligible("fork")
     if pull["base"]["ref"] != "main":
@@ -205,9 +235,14 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None,
         http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
         transport = GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
                                         token_source=env_token_source(env))
+    if (env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or env.get("GITHUB_REPOSITORY") != GITHUB_REPOSITORY):
+        raise ValueError("qa-issuer-event-not-trusted")
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     try:
-        admission = admit(event, transport, now=now)
+        admission = admit(event, transport, now=now,
+                          run_sha=env.get("GITHUB_SHA"),
+                          run_ref=env.get("GITHUB_REF"))
     except NotEligible as exc:
         print(f"not eligible: {exc}")
         if args.command == "assess":
