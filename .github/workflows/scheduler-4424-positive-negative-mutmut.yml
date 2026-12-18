@@ -89,9 +89,13 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t targets < "$EVIDENCE/targets.txt"
+          mapfile -t tests < "$EVIDENCE/tests.txt"
           export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          # Stats and test subprocesses must import the instrumented module
+          # from mutants/src first; otherwise the fail-closed import guard
+          # correctly refuses the run as uninstrumented (pytest exit 4).
+          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=25s 39m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               echo 'Real mutation run failed or timed out; no pass can be asserted.'
