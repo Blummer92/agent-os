@@ -303,7 +303,14 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         source = arch.committed_source(self.root, self.sha, detail.REPO)
         self.assertIn("execution_claim_token IS NULL", source)
         # Alter only the actual SQL guard in a synthetic, nonexecuted copy.
-        changed = source.replace("execution_claim_token IS NULL", "execution_claim_token IS NOT NULL", 1)
+        start = source.index("    def try_claim_execution(")
+        end = source.index("    def update_claimed_task(", start)
+        method = source[start:end]
+        self.assertIn("execution_claim_token IS NULL", method)
+        changed = (source[:start]
+                   + method.replace("execution_claim_token IS NULL",
+                                    "execution_claim_token IS NOT NULL", 1)
+                   + source[end:])
         self.assertNotEqual(changed, source)
         profile = detail.build(
             head=self.sha,
