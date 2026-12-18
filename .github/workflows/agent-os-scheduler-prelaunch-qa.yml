@@ -1,0 +1,23 @@
+name: Scheduler F03 F04 prelaunch claim QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py"
+      - ".github/workflows/agent-os-scheduler-prelaunch-qa.yml"
+permissions:
+  contents: read
+jobs:
+  prelaunch-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+      - run: python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+      - run: python -m pytest -q 08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py 08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py
