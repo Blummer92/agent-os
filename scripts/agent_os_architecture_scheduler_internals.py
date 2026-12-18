@@ -395,15 +395,17 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
     # Source-defined state ownership: Task class declarations and the
     # repository's SQL schema are distinct layers. Nested JSON members belong
     # to DB payload; these are ownership/membership links, NOT method calls.
+    available_objects = {x["id"] for x in profile["objects"] if x["url"] is not None}
+    available_fields = {x["id"] for x in profile["state_fields"] if x["url"] is not None}
     for field in profile["state_fields"]:
         if field["url"] is None:
             continue
         field_id = key("state", field["id"])
-        if field["id"].startswith("task_"):
+        if field["id"].startswith("task_") and "task" in available_objects:
             lines.append(f'  {key("object", "task")} -> {field_id} "declares field"')
-        elif field["id"].startswith("db_"):
+        elif field["id"].startswith("db_") and "repository" in available_objects:
             lines.append(f'  {key("object", "repository")} -> {field_id} "persisted schema"')
-        elif field["id"] in ("external_state", "worker_request"):
+        elif field["id"] in ("external_state", "worker_request") and "db_payload" in available_fields:
             lines.append(f'  {key("state", "db_payload")} -> {field_id} "JSON payload member"')
     # Exact SQLite get_task() mappings; direction is DB readback -> Task.
     for edge in profile["db_to_task_mappings"]:
