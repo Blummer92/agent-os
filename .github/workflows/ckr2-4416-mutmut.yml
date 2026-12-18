@@ -53,6 +53,10 @@ jobs:
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          # Keep one importable CKR2 source in scratch even for baseline.
+          test -d "$scratch/src/agent_memory_context_manager"
+          rm -rf -- "$scratch/$MEMORY/src"
+          test ! -e "$scratch/$MEMORY/src"
           # The prior red regressions are now green and included.
           printf '%s\n' \
             "$MEMORY/tests/test_ckr2_applicability_evidence.py" \
@@ -104,7 +108,10 @@ jobs:
           existing_conftest.write_text(
               existing_conftest.read_text() + "\n\n" + import_path + "\n" + guard
           )
-          extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
+          # Copy only the canonical CKR2 tests into mutmut, not the entire
+          # checkout. A blanket also_copy reintroduced duplicate source trees
+          # and caused stats to load non-instrumented modules.
+          extras = ["08_Tooling/agent-memory-context-manager/tests"]
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
               f.write("\n[tool.mutmut]\n")
@@ -147,19 +154,11 @@ jobs:
           set -euo pipefail
           export QA_MUTMUT_TARGETS_JSON="$(cat "$EVIDENCE/targets.json")"
           mapfile -t targets < "$EVIDENCE/targets.txt"
-          # The scratch archive contains two copies of CKR2: src/ is the
-          # only mutation target, while 08_Tooling/.../src is an ordinary
-          # duplicate pulled in by also_copy for its test directory.
-          # Remove that duplicate only in scratch AFTER both green baselines.
-          # This prevents mutmut's pytest child from importing unmutated code.
+          # The source-tree deduplication occurred before baseline verification.
           test "$SCRATCH" = "$RUNNER_TEMP/ckr2-4416-$LANE"
           test -d "$SCRATCH/src/agent_memory_context_manager"
-          test -d "$SCRATCH/$MEMORY/tests"
-          rm -rf -- "$SCRATCH/$MEMORY/src"
           test ! -e "$SCRATCH/$MEMORY/src"
-          # The canonical editable install is exclusively for baseline checks.
-          # Remove its .pth entry so mutmut's fork cannot silently import
-          # the uninstrumented runner checkout instead of mutants/src.
+          # Eliminate editable-site-packages fallback in the mutmut child.
           python -m pip uninstall -y agent-memory-context-manager
           cd "$SCRATCH"
           # Mutmut's stats child otherwise imports the canonical checkout's
@@ -169,6 +168,17 @@ jobs:
             mutmut run --max-children 2 "${targets[@]}" \
             > "$EVIDENCE/mutation.log" 2>&1 || {
               tail -n 60 "$EVIDENCE/mutation.log"
+              # Diagnose the exact mutant test tree, not the original tests,
+              # if mutmut stats fails before classifying any mutants.
+              (
+                cd "$SCRATCH/mutants"
+                mapfile -t tests < "$EVIDENCE/tests.txt"
+                QA_MUTMUT_TARGETS_JSON="" python -m pytest -q -x "${tests[@]}" \
+                  > "$EVIDENCE/mutant-pytest-repro.log" 2>&1
+              ) || true
+              if test -f "$EVIDENCE/mutant-pytest-repro.log"; then
+                tail -n 85 "$EVIDENCE/mutant-pytest-repro.log"
+              fi
               exit 1
             }
       - name: Report every mutant and preserve every survivor diff
