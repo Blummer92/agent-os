@@ -1,0 +1,308 @@
+"""Exact-commit Scheduler object, method, state and failure-scenario LikeC4 views.
+
+Extends the existing architecture map, not a new call graph, Scheduler or runtime.
+Only AST-confirmed method calls are labelled calls; curated state references are
+static observations; scenario arrows are illustrative and never runtime evidence.
+"""
+from __future__ import annotations
+
+import ast
+from hashlib import sha256
+import json
+import re
+import subprocess
+from typing import Callable
+
+from scripts import agent_os_architecture_live as live
+
+SCHEMA = "agent-os-scheduler-internals/v1"
+EXEC = "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+TASK = "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py"
+REPO = "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+BASE = "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py"
+WORKER = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+
+# Stable identifiers, exact source class/member, and readable role labels.
+CLASSES = {
+    "executor": (EXEC, "Executor", "Executor: policy, claim, settlement"),
+    "task": (TASK, "Task", "Task: local lifecycle state"),
+    "repository": (REPO, "SQLiteRepository", "SQLiteRepository: durable state"),
+    "adapter": (BASE, "TaskAdapter", "TaskAdapter: execution interface"),
+    "worker": (WORKER, "GovernedCodingWorkerTaskAdapter", "Governed coding worker adapter"),
+}
+METHODS = {
+    "execute": (EXEC, "Executor.execute", "execute(): preflight then claim"),
+    "acquire": (EXEC, "Executor._acquire_lease", "_acquire_lease(): claim + readback"),
+    "run_claimed": (EXEC, "Executor._execute_claimed", "_execute_claimed(): adapter invocation"),
+    "persist": (EXEC, "Executor._persist_task", "_persist_task(): fenced persistence"),
+    "claim": (REPO, "SQLiteRepository.try_claim_execution", "try_claim_execution(): atomic one-winner"),
+    "reserve": (REPO, "SQLiteRepository.reserve_coding_worker_launch", "reserve_coding_worker_launch(): one-use"),
+    "recover": (REPO, "SQLiteRepository.read_unconfirmed_coding_worker_claim", "read_unconfirmed_coding_worker_claim()"),
+    "settle": (REPO, "SQLiteRepository.settle_unconfirmed_execution", "settle_unconfirmed_execution(): fenced terminal"),
+    "update": (REPO, "SQLiteRepository.update_claimed_task", "update_claimed_task(): token-fenced write"),
+    "task_lease": (TASK, "Task.acquire_lease", "Task.acquire_lease(): local state only"),
+    "task_release": (TASK, "Task.release_lease", "Task.release_lease(): local state only"),
+    "adapter_execute": (BASE, "TaskAdapter.execute", "TaskAdapter.execute(): abstract contract"),
+    "worker_claimed": (WORKER, "GovernedCodingWorkerTaskAdapter.execute_claimed", "execute_claimed(): protected adapter"),
+}
+# A Task attribute is not automatically a persisted column. Explicit location.
+STATES = {
+    "task_status": (TASK, "Task.status", "Task.status: lifecycle enum", "task-attribute"),
+    "task_lease": (TASK, "Task.lease_lock", "Task.lease_lock: local lease mirror", "task-attribute"),
+    "task_payload": (TASK, "Task.payload", "Task.payload: task data", "task-attribute"),
+    "task_idempotency": (TASK, "Task.idempotency_key", "Task.idempotency_key: request identity", "task-attribute"),
+    "db_token": (REPO, "execution_claim_token", "DB execution_claim_token: durable fence", "sql-column"),
+    "external_state": (REPO, "external_execution_state", "payload.external_execution_state", "json-key"),
+    "worker_request": (REPO, "coding_worker_request_id", "payload.coding_worker_request_id", "json-key"),
+}
+
+# Source-call edges must be proven from AST Call expressions inside the caller.
+CALLS = (
+    ("execute", "acquire"),
+    ("execute", "run_claimed"),
+    ("acquire", "claim"),
+    ("acquire", "task_release"),  # usually absent; never invent
+    ("persist", "update"),
+)
+# Curated static field references; the analyzer checks the actual method text.
+REFERENCES = (
+    ("execute", "task_status"), ("execute", "task_lease"),
+    ("claim", "task_status"), ("claim", "task_lease"),
+    ("claim", "db_token"), ("claim", "external_state"),
+    ("reserve", "task_status"), ("reserve", "task_lease"),
+    ("reserve", "db_token"), ("reserve", "external_state"),
+    ("reserve", "worker_request"),
+    ("recover", "task_status"), ("recover", "task_lease"),
+    ("recover", "db_token"), ("recover", "external_state"),
+    ("recover", "worker_request"),
+    ("settle", "task_status"), ("settle", "task_lease"),
+    ("settle", "db_token"), ("settle", "external_state"),
+    ("settle", "worker_request"),
+    ("update", "task_status"), ("update", "db_token"),
+    ("task_lease", "task_status"), ("task_lease", "task_lease"),
+    ("task_release", "task_lease"),
+)
+# Not actual distributed runs: illustrative scenario to clarify safety.
+SCENARIO = (
+    ("01", "Trusted admission and original task", "execute",
+     "Original owner and CKR6 admission must occur before the real task"),
+    ("02", "Atomic claim on one shared DB", "claim",
+     "Only one writer acquires the durable claim; independent local copies are unsafe"),
+    ("03", "Duplicate attempt refuses", "claim",
+     "The same store rejects a competing claim; no second launch"),
+    ("04", "Consume one-use worker reservation", "reserve",
+     "A successful reservation is not provider delivery"),
+    ("05", "External outcome becomes uncertain", "execute",
+     "Retain the running claim; never infer success from a lost response"),
+    ("06", "Read original held claim", "recover",
+     "Requires independent grant and exact-head revalidation"),
+    ("07", "Independently verify then settle", "settle",
+     "Settle once under the original token, no fresh dispatch"),
+)
+
+
+def _parse(source: str) -> ast.Module:
+    if type(source) is not str or len(source.encode("utf-8")) > live.MAX_SOURCE_BYTES:
+        raise ValueError("internals-source-invalid")
+    return ast.parse(source)
+
+
+def _node(tree: ast.Module, qualified: str) -> ast.AST | None:
+    parts = qualified.split(".")
+    members = tree.body
+    selected = None
+    for pos, name in enumerate(parts):
+        found = [x for x in members if isinstance(x, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                 and x.name == name]
+        if len(found) != 1:
+            return None
+        selected = found[0]
+        members = selected.body if isinstance(selected, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else []
+    return selected
+
+
+def _location(tree: ast.Module, source: str, symbol: str, kind: str) -> int | None:
+    if kind in ("class", "method"):
+        found = _node(tree, symbol)
+        return getattr(found, "lineno", None) if found is not None else None
+    if kind == "task-attribute":
+        owner, attr = symbol.split(".")
+        found = _node(tree, owner)
+        if not isinstance(found, ast.ClassDef):
+            return None
+        declared = [x.lineno for x in found.body if isinstance(x, ast.AnnAssign)
+                    and isinstance(x.target, ast.Name) and x.target.id == attr]
+        return declared[0] if len(declared) == 1 else None
+    # These names are durable SQL/JSON members, not Task attributes.
+    if kind in ("sql-column", "json-key"):
+        matches = [i for i, line in enumerate(source.splitlines(), 1) if symbol in line]
+        return matches[0] if matches else None
+    raise ValueError("internals-anchor-kind-invalid")
+
+
+def _call_line(caller: ast.AST | None, target: str) -> int | None:
+    if not isinstance(caller, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    name = target.rsplit(".", 1)[-1]
+    calls = [n.lineno for n in ast.walk(caller)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+             and n.func.attr == name]
+    return min(calls) if calls else None
+
+
+def build(*, head: str, read_committed: Callable[[str], str],
+          repo: str = live.REPO) -> dict[str, object]:
+    if (type(head) is not str or live.HEAD.fullmatch(head) is None or repo != live.REPO
+            or not callable(read_committed)):
+        raise ValueError("internals-identity-invalid")
+    trees: dict[str, ast.Module | None] = {}
+    sources: dict[str, str] = {}
+    for path in sorted(set(x[0] for x in [*CLASSES.values(), *METHODS.values(), *STATES.values()])):
+        try:
+            body = read_committed(path)
+            sources[path] = body
+            trees[path] = _parse(body)
+        except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError):
+            trees[path] = None
+    def anchor(key: str, path: str, symbol: str, label: str, kind: str) -> dict:
+        tree = trees.get(path)
+        line = _location(tree, sources[path], symbol, kind) if tree is not None else None
+        return {"id": key, "label": label, "symbol": symbol, "file": path,
+                "line": line, "status": "source-defined" if line else "unverified",
+                "url": live.permalink(repo, head, path, line) if line else None}
+    objects = [anchor(key, path, name, label, "class")
+               for key, (path, name, label) in CLASSES.items()]
+    methods = [anchor(key, path, name, label, "method")
+               for key, (path, name, label) in METHODS.items()]
+    fields = [anchor(key, path, name, label, kind)
+              for key, (path, name, label, kind) in STATES.items()]
+    methods_by_id = {x["id"]: x for x in methods}
+    fields_by_id = {x["id"]: x for x in fields}
+    links = []
+    for caller_id, callee_id in CALLS:
+        caller, callee = methods_by_id[caller_id], methods_by_id[callee_id]
+        if caller["line"] is None or callee["line"] is None:
+            continue
+        tree = trees[caller["file"]]
+        line = _call_line(_node(tree, caller["symbol"]), callee["symbol"]) if tree else None
+        if line is not None:
+            links.append({"from": caller_id, "to": callee_id, "type": "ast-call-name",
+                          "source_line": line, "url": live.permalink(repo, head, caller["file"], line)})
+    refs = []
+    for method_id, field_id in REFERENCES:
+        method, field = methods_by_id[method_id], fields_by_id[field_id]
+        if method["line"] is None or field["line"] is None:
+            continue
+        tree = trees[method["file"]]
+        node = _node(tree, method["symbol"]) if tree else None
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        # Includes SQL and JSON member names in string literals; these are
+        # *references*, not proof that the method reads or writes this field.
+        token = field["symbol"].split(".")[-1]
+        matches = [n.lineno for n in ast.walk(node)
+                   if ((isinstance(n, ast.Attribute) and n.attr == token)
+                       or (isinstance(n, ast.Constant) and type(n.value) is str
+                           and re.search(r"\b" + re.escape(token) + r"\b", n.value)))]
+        if matches:
+            line = min(matches)
+            refs.append({"from": method_id, "to": field_id, "type": "static-reference",
+                         "source_line": line, "url": live.permalink(repo, head, method["file"], line)})
+    sequence = []
+    for ordinal, title, method, meaning in SCENARIO:
+        row = methods_by_id[method]
+        sequence.append({"id": "s" + ordinal, "label": ordinal + "  " + title,
+                         "source_method": method, "meaning": meaning,
+                         "status": "illustrative-not-runtime",
+                         "url": row["url"]})
+    result: dict[str, object] = {
+        "schema": SCHEMA, "repository": repo, "commit": head,
+        "objects": objects, "methods": methods, "state_fields": fields,
+        "verified_static_calls": links, "static_state_references": refs,
+        "illustrative_claim_recovery": sequence,
+        "views": [
+            "scheduler_objects", "scheduler_method_calls",
+            "scheduler_state_variables", "scheduler_claim_recovery",
+        ],
+        "runtime_verified": False, "cross_runner_claim_verified": False,
+        "provider_delivery_verified": False, "execution_authorized": False,
+        "limitations": [
+            "AST name-based calls and field references are static approximations, not runtime invocations.",
+            "Task lifecycle fields and SQLite-only execution_claim_token are separate objects.",
+            "The seven-step walkthrough is an illustrative sequence, not an observed distributed run.",
+            "No managed DB or GitHub-native claim backend is implemented or deployed.",
+        ],
+    }
+    canonical = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
+    result["evidence_sha256"] = sha256(canonical).hexdigest()
+    return result
+
+
+def render(profile: dict) -> tuple[list[str], list[list[str]]]:
+    """Return LikeC4 elements/edges and four dedicated, bounded views."""
+    def key(kind: str, ident: str) -> str:
+        return "internal_" + kind + "_" + ident
+    lines: list[str] = []
+    selected: dict[str, list[str]] = {"objects": [], "methods": [], "fields": [], "scenario": []}
+    for slot, kind in (("objects", "object"), ("methods", "method"), ("state_fields", "state")):
+        group = "fields" if slot == "state_fields" else slot
+        for item in profile[slot]:
+            if item["url"] is None:
+                continue
+            name = key(kind, item["id"])
+            selected[group].append(name)
+            lines.extend([
+                f'  {name} = {kind} {json.dumps(item["label"])} {{',
+                "    #source_defined",
+                f'    link {item["url"]} "Exact-commit code"',
+                "  }",
+            ])
+    # Class ownership / declarations only. No runtime edges manufactured.
+    for meth in profile["methods"]:
+        if meth["url"] is None:
+            continue
+        owner = next((x for x in profile["objects"]
+                      if x["file"] == meth["file"]
+                      and meth["symbol"].startswith(x["symbol"] + ".")), None)
+        if owner is not None and owner["url"] is not None:
+            lines.append(
+                f'  {key("object", owner["id"])} -> {key("method", meth["id"])} "declares method"'
+            )
+    for call in profile["verified_static_calls"]:
+        lines.append(f'  {key("method", call["from"])} -> {key("method", call["to"])} "AST call-name only"')
+    for ref in profile["static_state_references"]:
+        lines.append(f'  {key("method", ref["from"])} -> {key("state", ref["to"])} "references (static)"')
+    for item in profile["illustrative_claim_recovery"]:
+        name = key("scenario", item["id"])
+        selected["scenario"].append(name)
+        lines.extend([
+            f'  {name} = scenario {json.dumps(item["label"])} {{',
+            "    #illustrative",
+            f'    description {json.dumps(item["meaning"])}',
+            *([f'    link {item["url"]} "Source for this step"'] if item["url"] else []),
+            "  }",
+        ])
+    for left, right in zip(selected["scenario"], selected["scenario"][1:]):
+        lines.append(f'  {left} -> {right} "ILLUSTRATIVE order - not a runtime trace"')
+    # Define each diagram around ONE question. Avoid 1000-node overview clutter.
+    views: list[list[str]] = []
+    for name, title, groups, direction in (
+        ("scheduler_objects", "1 / Object ownership: who owns durable state?",
+         ("objects",), "LeftRight"),
+        ("scheduler_method_calls", "2 / Methods: which source calls are proven?",
+         ("methods",), "LeftRight"),
+        ("scheduler_state_variables", "3 / State fields: referenced, not inferred writes",
+         ("fields", "methods"), "TopBottom"),
+        ("scheduler_claim_recovery", "4 / Claim to crash recovery - illustrative",
+         ("scenario",), "TopBottom"),
+    ):
+        lines_for_view = [
+            f"  view {name} {{",
+            f"    title {json.dumps(title)}",
+            "    // All links are pinned to source; scenario arrows are NOT observed runs.",
+        ]
+        for group in groups:
+            lines_for_view.extend(f"    include {x}" for x in selected[group])
+        lines_for_view.extend([f"    autoLayout {direction}", "  }"])
+        views.append(lines_for_view)
+    return lines, views
