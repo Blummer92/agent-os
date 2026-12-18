@@ -92,3 +92,13 @@ Negative:
 ## Outcome
 
 **Architectural source choice:** reuse the existing QA-v2 issuer, store, reader and CKR5 intake, with only a protected assignment-ID lookup adapter. **Source/hosted simulation can pass while real activation stays BLOCKED.** This distinction is an acceptance result, not an implementation failure.
+
+## First hosted qualification result — 2026-12-18
+
+**Head tested:** `7d8ecf5a8ab2a6f019a670a084b58008768a8a0a`.  
+**GitHub-hosted run:** [50361891371](https://github.com/Blummer92/agent-os/actions/runs/50361891371); both scoped jobs **SUCCESS**.  
+**Positive lane:** 5 passed, 27 deselected, JUnit [17254209930](https://github.com/Blummer92/agent-os/actions/runs/50361891371/artifacts/17254209930).  
+**Negative lane:** 27 passed, 5 deselected, JUnit [17254723516](https://github.com/Blummer92/agent-os/actions/runs/50361891371/artifacts/17254723516).  
+**Totals:** 32 selected tests passing; no production readbacks, storage deployment, OIDC identity, secret or Notion write. `pytest -k positive` and `pytest -k negative` were separate hosted jobs. Exact tested code head is recorded above; a later documentation-only commit requires its own exact-head validation.
+
+**Observed architecture result:** the existing signed QA-v2 protocol authenticated the positive fixture; the same protected SQLite file survived a fresh Python interpreter; repeated identical attestation did not create a second record; conflicting attestation and fake MAC were refused. Most importantly, two **different** runner-local SQLite stores both accepted the record as first insertion. This **disproves** any claim that ephemeral GitHub-hosted local SQLite alone guarantees cross-run uniqueness. Live trusted storage remains unqualified and blocked.
