@@ -67,6 +67,28 @@ def _write_stamp(obj, old_stamp: str | None) -> str:
     return utc_storage_string(value)
 
 
+def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
+    """Require canonical column identities; SQL CAS stays in each writer.
+
+    sqlite3.Row accepts uppercase aliases for lowercase column names. That
+    permissiveness would hide a malformed SELECT or altered claim binding.
+    Materialize exact keys before checking the original RUNNING claim.
+    """
+    if row is None:
+        return False
+    # sqlite3.Row.__getitem__(str) performs case-insensitive lookup even
+    # when dict(row) is constructed. Zip the exact keys with positional
+    # values, and refuse case-fold collisions instead of accepting a
+    # conflicting STATUS/status pair or raising for missing columns.
+    names = row.keys()
+    if len(names) != len({name.casefold() for name in names}):
+        return False
+    columns = dict(zip(names, row))
+    return (columns.get("status") == TaskStatus.RUNNING.value
+            and columns.get("execution_claim_token") == token
+            and bool(columns.get("lease_lock")))
+
+
 class SQLiteRepository:
     """SQLite-backed persistence layer for workflows, tasks, and audit events."""
 
@@ -724,8 +746,7 @@ class SQLiteRepository:
                     "SELECT status, payload, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if (row is None or row["status"] != TaskStatus.RUNNING.value
-                        or row["execution_claim_token"] != claim_token or not row["lease_lock"]):
+                if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
                 payload = json.loads(row["payload"])
@@ -740,9 +761,10 @@ class SQLiteRepository:
                     "UPDATE tasks SET payload = ?, updated_at = ? "
                     "WHERE id = ? AND status = ? AND execution_claim_token = ? "
                     "AND lease_lock IS NOT NULL "
-                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed'",
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' " 
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ?",
                     (json.dumps(payload), utc_storage_string(utc_now()), task_id,
-                     TaskStatus.RUNNING.value, claim_token),
+                     TaskStatus.RUNNING.value, claim_token, request_id),
                 )
                 if changed.rowcount != 1:
                     conn.rollback()
@@ -832,9 +854,7 @@ class SQLiteRepository:
                     "FROM tasks WHERE id=? AND idempotency_key=?",
                     (task_id, request_id),
                 ).fetchone()
-                if (row is None or row["status"] != TaskStatus.RUNNING.value
-                        or row["execution_claim_token"] != claim_token
-                        or not row["lease_lock"]):
+                if not _holds_original_execution_claim(row, claim_token):
                     con.rollback()
                     return False
                 payload = json.loads(row["payload"])
@@ -928,11 +948,7 @@ class SQLiteRepository:
                     "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if (
-                    row is None or row["status"] != TaskStatus.RUNNING.value
-                    or row["execution_claim_token"] != claim_token
-                    or not row["lease_lock"]
-                ):
+                if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
                 payload = json.loads(row["payload"])
@@ -954,9 +970,10 @@ class SQLiteRepository:
                     "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
                     "lease_lock = NULL, execution_claim_token = NULL "
                     "WHERE id = ? AND status = ? AND execution_claim_token = ? "
-                    "AND lease_lock IS NOT NULL",
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ?",
                     (status.value, json.dumps(payload), updated, task_id,
-                     TaskStatus.RUNNING.value, row["execution_claim_token"]),
+                     TaskStatus.RUNNING.value, row["execution_claim_token"], request_id),
                 )
                 if changed.rowcount != 1:
                     conn.rollback()
