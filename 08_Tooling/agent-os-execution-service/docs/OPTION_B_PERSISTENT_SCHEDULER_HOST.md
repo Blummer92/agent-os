@@ -75,24 +75,24 @@ gcloud compute instances list --project="$PROJECT" --zones="$ZONE"
 gcloud compute disks list --project="$PROJECT" --zones="$ZONE"
 
 # Owner/admin-controlled cloud mutations ONLY after separate approval.
-gcloud compute disks create "$DISK" \\
+gcloud compute disks create "$DISK" \
   --project="$PROJECT" --zone="$ZONE" --type=pd-balanced --size=20GB
 
-gcloud compute instances create "$VM" \\
-  --project="$PROJECT" --zone="$ZONE" --machine-type=e2-small \\
-  --image-project=debian-cloud --image-family=debian-12 \\
-  --subnet="$SUBNET" --no-address \\
-  --no-service-account --no-scopes \\
+gcloud compute instances create "$VM" \
+  --project="$PROJECT" --zone="$ZONE" --machine-type=e2-small \
+  --image-project=debian-cloud --image-family=debian-12 \
+  --subnet="$SUBNET" --no-address \
+  --no-service-account --no-scopes \
   --shielded-secure-boot --deletion-protection
 
-gcloud compute instances attach-disk "$VM" \\
-  --project="$PROJECT" --zone="$ZONE" \\
+gcloud compute instances attach-disk "$VM" \
+  --project="$PROJECT" --zone="$ZONE" \
   --disk="$DISK" --device-name="$DISK"
 
 # Independent cloud readback.
-gcloud compute instances describe "$VM" \\
+gcloud compute instances describe "$VM" \
   --project="$PROJECT" --zone="$ZONE"
-gcloud compute disks describe "$DISK" \\
+gcloud compute disks describe "$DISK" \
   --project="$PROJECT" --zone="$ZONE"
 ```
 
