@@ -1,0 +1,59 @@
+name: Option B Scheduler Host Storage Preflight QA (tests only)
+
+# This workflow does not mount disks or create cloud resources.
+# The hosted runner is NOT the persistent Scheduler host.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-os-scheduler-host-storage-qa.yml"
+      - "scripts/agent_os_scheduler_host_storage_preflight.py"
+      - "tests/test_agent_os_scheduler_host_storage_preflight.py"
+      - "08_Tooling/agent-os-execution-service/docs/OPTION_B_PERSISTENT_SCHEDULER_HOST.md"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Exact reviewed commit to qualify"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: option-b-host-storage-qa-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  source-preflight:
+    name: Stage 1 host storage positive/negative QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout immutable source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Refuse stale checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install bounded test dependency
+        run: python -m pip install --disable-pip-version-check "pytest>=8,<10"
+      - name: Run storage positive and negative fixtures
+        run: |
+          set -euo pipefail
+          python -m pytest -q \
+            tests/test_agent_os_scheduler_host_storage_preflight.py \
+            --junitxml="$RUNNER_TEMP/option-b-storage-tests.xml"
+      - name: Keep test artifact separate from deployment evidence
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: option-b-storage-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/option-b-storage-tests.xml
+          if-no-files-found: error
+          retention-days: 30
