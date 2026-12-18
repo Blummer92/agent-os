@@ -80,3 +80,7 @@ prelaunch abort caller; F03 extra-payload stranded claims; F07 custom
 composition and noncompletion events; F06 equivalence policy;
 F08 CKR6 failed gate; shared, atomic GitHub-native cross-run state.
 No merge or live agent deployment, no Google Cloud.
+
+## F03 protected readback compatibility
+
+The attempted idempotency-decoupling query was reverted after checking Muse's original negative cases. `read_unconfirmed_coding_worker_claim` remains strictly bound to the task's idempotency key and persisted coding-worker request ID. This preserves the original protected-token disclosure boundary; mismatched identities remain fail-closed. Supporting different request and idempotency values for recovery requires an independently authorized contract change, not an implicit policy relaxation.

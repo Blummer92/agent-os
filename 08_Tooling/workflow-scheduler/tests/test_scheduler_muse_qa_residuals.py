@@ -139,27 +139,37 @@ def test_concurrent_schema_initialization_rolls_back_and_releases_lock(tmp_path,
         resumed.close()
 
 
-def test_trusted_readback_uses_persisted_request_not_unrelated_idempotency(store):
-    """Recovery token discovery is scoped by trusted owner + external request.
-
-    The repository primitive itself is NOT an owner-grant verifier. A
-    separately authenticated controller remains required before any abort.
-    """
-    task, original_token = claimed_worker(store, task_id="readback-id")
+def test_readback_preserves_distinct_idempotency_and_request_refusal(store):
+    """Never relax the protected original-token readback without owner policy."""
+    task, token = claimed_worker(store, task_id="readback-id")
     assert task.idempotency_key != "request-protected"
     assert store.read_unconfirmed_coding_worker_claim(
         task.id, "request-protected", workflow_id="parent",
         owner="owner", operation="fix",
-    ) == original_token
+    ) is None
+    assert store.get_task(task.id).status is TaskStatus.RUNNING
+    assert store.reserve_coding_worker_launch(
+        task.id, "request-protected", token,
+    ) is True
+
+def test_authorized_binding_readback_requires_matching_idempotency(store):
+    """Verify the original identity predicate remains separately restrictive."""
+    task = Task(
+        id="bound", workflow_id="parent", type="test", owner="owner",
+        action="coding-worker:fix", idempotency_key="bound-request",
+        mode=TaskMode.PRODUCTION, production_ready=True,
+        payload={"coding_worker_request_id": "bound-request"},
+    )
+    store.create_task(task)
+    token = store.try_claim_execution(
+        task.id, prearm_external_reconciliation=True,
+    )
+    assert token
     assert store.read_unconfirmed_coding_worker_claim(
-        task.id, "request-protected", workflow_id="parent",
+        task.id, "bound-request", workflow_id="parent",
+        owner="owner", operation="fix",
+    ) == token
+    assert store.read_unconfirmed_coding_worker_claim(
+        task.id, "bound-request", workflow_id="parent",
         owner="other-owner", operation="fix",
-    ) is None
-    assert store.read_unconfirmed_coding_worker_claim(
-        task.id, "wrong-request", workflow_id="parent",
-        owner="owner", operation="fix",
-    ) is None
-    assert store.read_unconfirmed_coding_worker_claim(
-        task.id, "request-protected", workflow_id="other-parent",
-        owner="owner", operation="fix",
     ) is None
