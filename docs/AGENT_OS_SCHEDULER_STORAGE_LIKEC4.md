@@ -24,54 +24,92 @@ Before relying on a preview, verify the manifest's `source_commit` against the
 exact PR head and verify every queried file digest in `manifest.files`.
 Publication cannot silently make a static diagram a provider trace.
 
-## Guided map navigation: five focused questions
+## Guided map navigation: focused, connected views
 
-The existing generated `architecture.c4` now offers **five Scheduler-related
-views**, in increasing detail, while preserving the original full `index`:
+The original **Agent OS overview** and `scheduler_state_options` decision view
+remain in the same `architecture.c4`. The Scheduler internals are divided
+by *execution phase* instead of showing every method in one disconnected view.
 
-| View name (select in LikeC4) | Question | Detail level |
+| Select this LikeC4 view | What it answers | Included source evidence |
 | --- | --- | --- |
-| `scheduler_state_options` | Which storage strategies are real versus proposed? | Decision overview |
-| `scheduler_objects` | Which class owns policy, task data, persistence and worker dispatch? | Object/class dependencies, source-verified |
-| `scheduler_method_calls` | Which functions actually name/call other functions? | AST-confirmed method call-name links |
-| `scheduler_state_variables` | Which methods reference task fields, the claim token and recovery marker? | Data dependencies; **references**, not proof of writes |
-| `scheduler_claim_recovery` | What should happen for two competing claims, one crash and subsequent reconciliation? | Seven numbered **illustrative steps**, not a live execution trace |
+| `scheduler_objects` | Who owns policy, task data, persistence and adapter contracts? | Five classes plus three local/abstract API methods |
+| `scheduler_method_calls` | How does one approved task reach one claim-bound worker launch? | Seven connected methods; no local Task helpers or settlement functions |
+| `scheduler_normal_settlement` | How is a verified ordinary result persisted and fenced? | Six connected methods, including `_settle`, `_persist_task` and `update_claimed_task` |
+| `scheduler_interrupted_recovery` | How does the original held claim get reconciled without relaunch? | Four connected methods including CKR6 `_run_claimed_stage` |
+| `scheduler_state_variables` | Which methods reference the in-memory Task fields versus durable DB/JSON state? | Only nodes with independently detected static references |
+| `scheduler_claim_recovery` | What should happen across claim contention, a crash, and recovery? | Seven **illustrative**, explicitly non-runtime steps |
 
-Click any green node to open the exact GitHub source line. The new bounded
-snapshot query `query/paths/scheduler-internals.json` contains all object,
-method and field anchors, typed source links, static reference edges and the
-walkthrough steps. It is generated from the **same immutable source commit**
-as the original map, sealed by the existing snapshot manifest.
+The linked source evidence is available in
+`query/paths/scheduler-internals.json`. Each source link is pinned to the
+same exact commit as the sealed snapshot manifest. If a method or state
+field cannot be found at that commit, the generator omits its diagram node
+rather than fabricating a call or location. Method edges now require **both
+the expected method name and exact AST receiver** (for example,
+`repository.read_unconfirmed_coding_worker_claim`), so an unrelated object
+with a similarly named method is not treated as a caller.
 
-### How to interpret the diagrams
+### Connected execution paths
 
-- `Executor.execute` checks task state/governance and calls
-  `Executor._acquire_lease`, which calls the original
-  `SQLiteRepository.try_claim_execution`.
-- `GovernedCodingWorkerTaskAdapter.execute_claimed` consumes a one-use
-  `reserve_coding_worker_launch` only after an original claim. Source calls
-  are not evidence of a real provider invocation.
-- `Task.status`, `Task.payload`, `Task.lease_lock`, and
-  `Task.idempotency_key` are **in-memory class fields**. Separately,
-  `tasks.status`, `tasks.payload`, `tasks.lease_lock` and
-  `tasks.idempotency_key` are **persisted SQLite columns**, with their
-  own exact schema links. `execution_claim_token` is repository-only
-  durable state, **not** an attribute on `Task`.
-- The JSON `external_execution_state` distinguishes an unconfirmed
-  reservation from a dispatch-reserved state. A green workflow check does
-  not settle the outcome; the original token must be preserved for
-  independently verified reconciliation.
-- The walkthrough's "duplicate attempt refuses" step applies when both
-  claimants use **the same authoritative SQLite database**. Separate
-  ephemeral copies of the database can both win and are unsafe.
-- Methods that were not found at the exact commit are omitted instead
-  of being attributed nonexistent calls or fields. Dynamic relationships
-  cannot be inferred from the AST alone.
+**A. Claim-bound dispatch** — `Executor.execute` calls both
+`_acquire_lease` and (only after a successful claim)
+`_execute_claimed`. The first calls `try_claim_execution`; the second
+calls `GovernedCodingWorkerTaskAdapter.execute_claimed`, which in turn
+calls `reserve_coding_worker_launch` and then
+`_execute_worker_stage`. The diagram's arrows indicate **actual AST
+call sites**, not an assertion of live execution or a direct call from
+the claim method to the worker.
 
-**Do not refactor on diagram aesthetics alone.** Prioritize tests proving
-atomic claim fencing, no second external launch, readback after an ambiguous
-result, and terminal settlement under the original token before proposing
-any `SQLiteRepository` interface extraction or managed DB adapter.
+**B. Ordinary result settlement** — `_execute_claimed` routes results
+through `_complete` or `_fail` (among other status-specific handlers).
+These converge on `_settle`, which calls `_persist_task`; the
+claim-bound persistence branch uses `update_claimed_task`. These
+arrows do not imply a retry is always permitted.
+
+**C. Interrupted-result recovery** — the existing
+`ckr6_scheduler_dispatch._run_claimed_stage` checks a running task
+and calls both the original `read_unconfirmed_coding_worker_claim`
+and `adapter.reconcile`. The adapter independently verifies evidence
+before calling `settle_unconfirmed_execution`. No provider relaunch,
+fresh claim or artifact-based authorization is inferred. The two calls
+out of the CKR6 controller are **call edges**, not a direct method call
+from `read_unconfirmed_coding_worker_claim` to `reconcile`.
+
+**D. Local state/contracts** — `Task.acquire_lease`,
+`Task.release_lease` and the abstract `TaskAdapter.execute` are
+kept with class/state documentation, outside the dispatch view.
+These are not duplicate replacements for the canonical database claim
+or protected `execute_claimed`.
+
+### State ownership and migration caution
+
+- In-memory `Task.status`, `Task.lease_lock`, `Task.payload`
+  and `Task.idempotency_key` are distinct from the corresponding
+  persisted SQLite `tasks` columns.
+- `execution_claim_token` is **durable repository-only state**,
+  not a `Task` field. JSON keys `external_execution_state`
+  and `coding_worker_request_id` are another distinct layer.
+- The state view includes only confirmed static references to avoid
+  unconnected nodes; the full anchored field catalog remains in the
+  JSON query for subsequent migration analysis.
+- A **receiver-matched source call** and a **static field reference**
+  are not proof of actual runtime invocation, read/write direction,
+  independent authorization or correct distributed recovery.
+- Two ephemeral runners with separate SQLite copies can each claim
+  the same logical task; no diagram fixes that architecture problem.
+
+### Code-reduction conclusion
+
+The review found no exact duplicate method nodes and no safe deletion
+of `Task.acquire_lease`, `Executor._acquire_lease`,
+`reserve_coding_worker_launch`, `read_unconfirmed_coding_worker_claim`
+or `settle_unconfirmed_execution`. Their responsibilities overlap
+in vocabulary but protect different boundaries. The LikeC4 **views**
+are simplified; the production Scheduler is untouched.
+
+To consider extracting a storage protocol for a managed database, first
+preserve atomic one-winner claims, one-use external launch, original-token
+settlement, uncertain-outcome readback, and authorization revocation
+through independent contract and mutation evidence.
 
 ## What is actually implemented on main
 
