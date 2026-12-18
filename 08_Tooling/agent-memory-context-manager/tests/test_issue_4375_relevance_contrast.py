@@ -17,6 +17,7 @@ from agent_memory_context_manager.coding_knowledge_selection import (
     KnowledgeCurrentness,
     SufficiencyStatus,
     select_coding_knowledge,
+    evaluate_applicability,
     _strongest_case_evidence,
     _match_candidate,
 )
@@ -628,3 +629,17 @@ def test_4416_f5_hint_tokenization_once_for_bounded_candidate_pool():
     assert token_reader.call_count == 2 * len(request.capability_keywords)
     assert all(score == 2 for score, _ in direct)
     assert result.sufficiency_status is SufficiencyStatus.SUFFICIENT
+
+
+def test_4416_f5_public_applicability_does_not_accept_fabricated_signals():
+    """Only the validated request, never caller-supplied token tuples, is evidence."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 private evidence override",
+        capability_keywords=("unrelated task",),
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson("fixture-no-injection", "bounded retry")
+    assert not evaluate_applicability(request, lesson).matched
+    fabricated = ((frozenset(("bounded", "retry")),), ())
+    with pytest.raises(TypeError):
+        evaluate_applicability(request, lesson, _request_signals=fabricated)
