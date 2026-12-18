@@ -65,11 +65,14 @@ LESSON_DELIVERY_LAYERS = {
                 PACKAGE + ".ckr6_worker_process": [
                     "sha256_bytes", "bounded_reason",
                     "stderr_evidence", "text_evidence",
+                    "stage_gateway_worker", "parse_hints",
+                    "gateway_records_since", "worker_reply", "worker_claim",
                 ],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+                SERVICE + "/tests/test_ckr6_worker_process.py",
             ],
             "intent": "canary staging, audit lookup and bounded text-free evidence are exact",
         },
@@ -78,12 +81,13 @@ LESSON_DELIVERY_LAYERS = {
                 PACKAGE + ".ckr6_delivery_canary": [
                     "preflight", "run_canary", "main",
                 ],
-                PACKAGE + ".ckr6_worker_process": ["kill_and_reap"],
+                PACKAGE + ".ckr6_worker_process": ["kill_and_reap", "run_gateway_worker"],
                 PACKAGE + ".ckr6_refused": ["Ckr6Refused.reason"],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+                SERVICE + "/tests/test_ckr6_worker_process.py",
             ],
             "intent": "preflight, refused or timed-out canary workers and CLI refusal never spawn or leak output",
         },
@@ -444,6 +448,40 @@ CAMPAIGNS = {
 for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
     CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
 del _pr_number
+
+# PR #4409 is a follow-up, not a stack layer: it moves the worker
+# staging, spawn/wait, reply parsing, hint parsing and audit lookup the
+# canary and startup caller both duplicated into ckr6_worker_process.
+# Its campaign mutates exactly what it touched in all three modules.
+_STARTUP_FOLLOWUP_TESTS = [
+    SERVICE + "/tests/test_ckr6_worker_process.py",
+    SERVICE + "/tests/test_ckr6_startup_caller.py",
+    SERVICE + "/tests/test_ckr6_delivery_canary.py",
+    SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+]
+CAMPAIGNS["ckr6-pr4409"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_worker_process": [
+                "stage_gateway_worker", "parse_hints",
+                "gateway_records_since", "worker_reply", "worker_claim",
+            ],
+            PACKAGE + ".ckr6_startup_caller": ["stage_startup_worker", "_delivery_evidence"],
+            PACKAGE + ".ckr6_delivery_canary": ["stage_worker"],
+        },
+        "tests": list(_STARTUP_FOLLOWUP_TESTS),
+        "intent": "shared worker staging, hint parsing, audit lookup and reply reading are exact for both callers",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_worker_process": ["run_gateway_worker"],
+            PACKAGE + ".ckr6_startup_caller": ["run_startup", "main"],
+            PACKAGE + ".ckr6_delivery_canary": ["run_canary", "main"],
+        },
+        "tests": list(_STARTUP_FOLLOWUP_TESTS),
+        "intent": "refused, timed-out or malformed workers never admit, through either caller or CLI",
+    },
+}
 
 
 def campaign_targets(config: dict) -> dict[str, list[str]]:

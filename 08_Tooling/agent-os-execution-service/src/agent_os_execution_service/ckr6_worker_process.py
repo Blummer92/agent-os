@@ -10,11 +10,18 @@ never copies worker, lesson, prompt, or model text into evidence.
 from __future__ import annotations
 
 import hashlib
+import json
+import operator
 import os
 import re
+import shutil
 import signal
 import subprocess
-from typing import Any
+import sys
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from .ckr6_model_gateway import worker_client
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -119,3 +126,85 @@ def text_evidence(text: str | None) -> dict[str, Any]:
         return {"output_bytes": 0, "output_sha256": None}
     raw = text.encode("utf-8")
     return {"output_bytes": len(raw), "output_sha256": sha256_bytes(raw)}
+
+
+def stage_gateway_worker(directory: Path, *, script_name: str, source: str) -> list[str]:
+    """Stage a one-invoke gateway worker and return its argv.
+
+    The worker directory holds a copy of ``worker_client`` and the
+    caller's tiny script; the worker holds only the gateway RPC fd.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    shutil.copy(worker_client.__file__, directory / "worker_client.py")
+    script = directory / script_name
+    script.write_text(source)
+    return [sys.executable, "-I", str(script)]
+
+
+def parse_hints(items: Iterable[str]) -> dict[str, list[str]]:
+    """``FIELD=VALUE`` CLI hints grouped by field, in order given.
+
+    Only the first ``=`` splits; an item without one is a field with an
+    empty value. Field names are validated by ``TrustedTaskMetadata``.
+    """
+    hints: dict[str, list[str]] = {}
+    for item in items:
+        name, _sep, value = item.partition("=")
+        hints.setdefault(name, []).append(value)
+    return hints
+
+
+def gateway_records_since(records: Sequence[Any], before: int) -> list[dict[str, Any]]:
+    """Gateway audit records appended after the first ``before`` entries.
+
+    ``before`` must be a real record count (``operator.index``): an
+    unknown start is refused, never silently read as "from the start".
+    Anything that is not a ``ckr6-gateway`` dict is ignored.
+    """
+    return [r for r in records[operator.index(before):]
+            if type(r) is dict and r.get("kind") == "ckr6-gateway"]
+
+
+def worker_reply(out: Any) -> dict[str, Any] | None:
+    """The worker's stdout as a JSON object, or ``None`` for anything else."""
+    try:
+        parsed = json.loads(out)
+    except (TypeError, ValueError):
+        return None
+    return parsed if type(parsed) is dict else None
+
+
+def worker_claim(reply: Mapping[str, Any]) -> tuple[bool, str]:
+    """``(claims_admitted, bounded_reason)`` from a worker reply.
+
+    A worker claims admission only with ``admitted: true`` and a reason
+    already in the finite vocabulary; an unknown or malformed reason is
+    sanitized and never admitted. A claim is not delivery evidence.
+    """
+    raw_reason = reply.get("reason")
+    reason = bounded_reason(raw_reason)
+    return reply.get("admitted") is True and raw_reason == reason, reason
+
+
+def run_gateway_worker(host, task_id: str, argv: Sequence[str], *,
+                       prompt_binding: str, timeout: float,
+                       refused: tuple[type[BaseException], ...]):
+    """Spawn the one-shot worker and wait with a deadline.
+
+    Returns ``(proc, out, err, failure)``. ``failure`` is ``None`` when
+    the worker ran to completion; otherwise it is the text-free worker
+    report for a refused spawn (``proc`` is ``None``) or a timeout (the
+    worker is killed and reaped, never leaked).
+    """
+    try:
+        proc, _server = host.spawn_worker(task_id, list(argv), prompt_binding=prompt_binding)
+    except refused as exc:
+        reason = bounded_reason(str(exc))
+        return None, None, None, {"returncode": None, "reason": reason}
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        out, err = kill_and_reap(proc)
+        return proc, out, err, {"returncode": proc.returncode, "reason": "worker-timeout",
+                                **stderr_evidence(err)}
+    return proc, out, err, None
