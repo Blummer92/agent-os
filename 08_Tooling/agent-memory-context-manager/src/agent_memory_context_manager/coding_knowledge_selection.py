@@ -1551,13 +1551,11 @@ def _match_candidate(
     # the lesson itself. Free-form task_reference and generic "testing" never
     # activate this path. This is a relevance *text match* only; it does not
     # attest to lesson applicability, currentness, provenance, or write authority.
-    # One reviewed primary guidance text serves both dedicated mechanisms.
-    primary_guidance = next(iter(candidate.use_when), "")
     canonical_refresh = _PR_REFRESH_HINTS <= capability_hints
     historical_refresh = "git" in ecosystems and _PR_REFRESH_HISTORICAL_HINTS <= capability_hints
-    if canonical_refresh or historical_refresh:
+    if (canonical_refresh or historical_refresh) and candidate.use_when:
         title = candidate.name.casefold()
-        guidance = _reviewed_text(primary_guidance)
+        guidance = _reviewed_text(candidate.use_when[0])
         if (
             not _PR_REFRESH_CONTRADICTION.search(guidance)
             and (canonical_refresh or not re.search(r"\b(?:not|never|avoid|skip|cannot)\b", guidance))
@@ -1585,10 +1583,11 @@ def _match_candidate(
         and ecosystem_match
         and candidate.source_system == "notion-lessons-learned"
         and "notion" in {_norm(tag) for tag in candidate.keywords}
+        and candidate.use_when
     ):
         title = candidate.name.casefold()
         # Primary guidance can qualify; all other guidance can only veto.
-        guidance = primary_guidance.casefold()
+        guidance = candidate.use_when[0].casefold()
         reviewed_context = " ".join((candidate.name, *candidate.use_when)).casefold()
         avoidance = " ".join(candidate.avoid_when).casefold()
         def whole(pattern: str, text: str) -> bool:
