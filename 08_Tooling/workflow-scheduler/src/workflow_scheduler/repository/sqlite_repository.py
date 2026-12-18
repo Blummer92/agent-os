@@ -35,6 +35,7 @@ import json
 import sqlite3
 import uuid
 import threading
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -69,6 +70,21 @@ def _write_stamp(obj, old_stamp: str | None) -> str:
 
 class SQLiteRepository:
     """SQLite-backed persistence layer for workflows, tasks, and audit events."""
+
+    @contextmanager
+    def _write_transaction(self):
+        """Begin write immediately; roll back on all exceptions and lock timeouts.
+
+        Callers hold self._lock. This is not an execution-authorization grant.
+        """
+        conn = self._get_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
     def __init__(self, db_path: str = ":memory:"):
         """Initialize repository with SQLite database."""
@@ -228,7 +244,7 @@ class SQLiteRepository:
 
     def create_workflow(self, workflow: WorkflowPlan) -> None:
         """Store workflow in database."""
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
 
@@ -415,7 +431,7 @@ class SQLiteRepository:
 
     def create_task(self, task: Task) -> None:
         """Store task in database."""
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
 
@@ -520,7 +536,7 @@ class SQLiteRepository:
         """
         if approval_request is not None and approval_request.task_id != task.id:
             raise ValueError("Approval request belongs to a different task")
-        with self._lock:
+        with self._lock, self._write_transaction():
             old_status, old_stamp = getattr(task, "_repository_snapshot", (None, None))
             new_stamp = _write_stamp(task, old_stamp)
             conn = self._get_connection()
@@ -608,7 +624,7 @@ class SQLiteRepository:
         token = uuid.uuid4().hex
         now = utc_storage_string(utc_now())
         old_status, old_stamp = snapshot or (None, None)
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET status = ?, lease_lock = ?, "
@@ -655,7 +671,7 @@ class SQLiteRepository:
             or approval_request.decision != ApprovalDecision.PENDING
         ):
             raise ValueError("Claimed approval does not match the pending task")
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             new_stamp = utc_storage_string(task.updated_at)
             # A settled (non-RUNNING) result releases the claim in the same
@@ -990,7 +1006,7 @@ class SQLiteRepository:
 
     def release_execution_claim(self, task_id: str, token: str) -> bool:
         """A different or superseded worker cannot release this claim."""
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET lease_lock = NULL, "
@@ -1043,7 +1059,7 @@ class SQLiteRepository:
 
     def create_approval_request(self, approval: ApprovalRequest) -> None:
         """Store approval request in database."""
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
             self._insert_approval_request(cursor, approval)
@@ -1142,7 +1158,7 @@ class SQLiteRepository:
         value while still holding self._lock. Safe only because
         self._lock is an RLock -- a plain Lock would deadlock here.
         """
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
 

@@ -1,0 +1,47 @@
+name: Scheduler F01 F02 SQLite rollback QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_write_transaction.py"
+      - ".github/workflows/agent-os-scheduler-lock-rollback-qa.yml"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        type: string
+        required: true
+        description: Exact reviewed commit
+permissions:
+  contents: read
+jobs:
+  hosted-lock-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify pinned source
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install and test
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+          python -m pytest -q 08_Tooling/workflow-scheduler/tests/test_scheduler_write_transaction.py 08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            --junitxml="$RUNNER_TEMP/scheduler-lock-rollback-junit.xml"
+      - name: Upload non-authoritative JUnit
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: scheduler-lock-rollback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scheduler-lock-rollback-junit.xml
+          retention-days: 14
+          if-no-files-found: warn
