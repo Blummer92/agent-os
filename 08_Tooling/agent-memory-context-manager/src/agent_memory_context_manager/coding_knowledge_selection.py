@@ -491,11 +491,20 @@ def _select_coding_knowledge(
     ranked = []
     traces = {}
     match_tokens = {}
+    # Parse and scope untrusted request hints once per selection, never once
+    # per lesson. These immutable token sets are safe to share across
+    # candidates; no process-wide cache retains potentially private hints.
+    request_signals = (
+        _request_applicability_signals(request)
+        if any(candidate.applicability_cases for candidate in deduped)
+        else None
+    )
     for candidate in deduped:
         trace: list[tuple[int, tuple[str, ...]]] = []
         evidence: list[tuple[str, ...]] = []
         bucket, reasons = _match_candidate(
-            request, candidate, applicability_trace=trace, matched_task_cases=evidence,
+            request, candidate, applicability_trace=trace,
+            matched_task_cases=evidence, _request_signals=request_signals,
         )
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
@@ -1279,9 +1288,23 @@ def _path_case_satisfied(case: str, request: CodingKnowledgeRequest) -> bool:
     )
 
 
+def _request_applicability_signals(
+    request: CodingKnowledgeRequest,
+) -> tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]]:
+    """Compute positive and veto tokens once without retaining private hints."""
+    return (
+        tuple(_hint_tokens(hint) for hint in request.capability_keywords),
+        tuple(_hint_tokens(hint, exclusion=True) for hint in request.capability_keywords),
+    )
+
+
 def evaluate_applicability(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
+    *,
+    _request_signals: tuple[
+        tuple[frozenset[str], ...], tuple[frozenset[str], ...]
+    ] | None = None,
 ) -> ApplicabilityEvaluation:
     """Evaluate source-owned applicability cases against finite task signals.
 
@@ -1323,10 +1346,10 @@ def evaluate_applicability(
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
     kinds = [_applicability_case_kind(case) for case in cases]
-    task_signals = tuple(_hint_tokens(hint) for hint in request.capability_keywords)
-    # As for positives, only one coherent task hint may evidence an exclusion.
-    exclusion_signals = tuple(
-        _hint_tokens(hint, exclusion=True) for hint in request.capability_keywords
+    # As for positives, one coherent task hint is required for a veto.
+    task_signals, exclusion_signals = (
+        _request_applicability_signals(request)
+        if _request_signals is None else _request_signals
     )
     # An exclusion may only fire on tokens distinctive to it. Tokens it
     # shares with a positive case describe the positive condition itself;
@@ -1450,6 +1473,9 @@ def _match_candidate(
     *,
     applicability_trace: list[tuple[int, tuple[str, ...]]] | None = None,
     matched_task_cases: list[tuple[str, ...]] | None = None,
+    _request_signals: tuple[
+        tuple[frozenset[str], ...], tuple[frozenset[str], ...]
+    ] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1458,7 +1484,9 @@ def _match_candidate(
     # reviewed branches below have had their chance to decide.
     fallback = (0, ())
     if candidate.applicability_cases:
-        applicability = evaluate_applicability(request, candidate)
+        applicability = evaluate_applicability(
+            request, candidate, _request_signals=_request_signals
+        )
         if not applicability.matched:
             return 0, applicability.reason_codes
         if applicability_trace is not None or matched_task_cases is not None:
