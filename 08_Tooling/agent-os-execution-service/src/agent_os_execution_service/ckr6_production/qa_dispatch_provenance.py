@@ -52,6 +52,7 @@ def qualified_dispatch_run(
     workflow_id: int,
     pr_number: int,
     expected_head: str,
+    allow_merged_pr: bool = False,
 ) -> dict:
     """Return the *real* run only if approved code and PR subject were bound.
 
@@ -63,7 +64,8 @@ def qualified_dispatch_run(
             or type(run_id) is not int or run_id < 1
             or type(workflow_id) is not int or workflow_id < 1
             or type(pr_number) is not int or not 0 < pr_number < 10_000_000
-            or type(expected_head) is not str or _SHA.fullmatch(expected_head) is None):
+            or type(expected_head) is not str or _SHA.fullmatch(expected_head) is None
+            or type(allow_merged_pr) is not bool):
         raise ValueError("independent-qa-dispatch-invalid")
 
     first = transport.read_workflow_run(str(run_id))
@@ -79,7 +81,10 @@ def qualified_dispatch_run(
             or not isinstance(first.get("head_repository"), Mapping)
             or first["head_repository"].get("full_name") != _REPOSITORY
             or type(first.get("head_branch")) is not str
-            or pull.get("number") != pr_number or pull.get("state") != "open"
+            or pull.get("number") != pr_number
+            or not (pull.get("state") == "open"
+                    or (allow_merged_pr and pull.get("state") == "closed"
+                        and pull.get("merged") is True))
             or not isinstance(pull.get("head"), Mapping)
             or pull["head"].get("sha") != expected_head
             or pull["head"].get("ref") != first["head_branch"]
