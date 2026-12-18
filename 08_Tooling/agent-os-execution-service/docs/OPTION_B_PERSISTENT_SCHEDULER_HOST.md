@@ -89,10 +89,17 @@ The fixed mount and SQLite file are:
    `SQLiteRepository`, running as the service UID with `umask 077`.
    Never use `:memory:`, truncate an existing DB, delete `-wal`/`-shm`
    files manually, or copy an active SQLite database to independent runners.
-6. Run the read-only preflight only from reviewed, installed source:
+6. After review/merge, an approved administrator may install the **exact
+   reviewed main-source** read-only verifier in a trusted root-owned location
+   (not from a PR checkout or untrusted mount). Run it as the service UID;
+   the script emits JSON to stdout and does not write the database:
 
    ```bash
-   python3 -m scripts.agent_os_scheduler_host_storage_preflight
+   sudo install -o root -g root -m 0755 \\
+     scripts/agent_os_scheduler_host_storage_preflight.py \\
+     /usr/local/libexec/agent-os-scheduler-storage-preflight
+   sudo -u agent-os-scheduler /usr/bin/python3 \\
+     /usr/local/libexec/agent-os-scheduler-storage-preflight
    ```
 
    The command's *filesystem-preflight-pass* means local path, ownership,
