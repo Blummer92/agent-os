@@ -25,7 +25,7 @@ jobs:
         lane: [positive, negative]
     env:
       EXPECTED_HEAD: ${{ github.sha }}
-      CAMPAIGN: scheduler-4431-writers-held-claim
+      CAMPAIGN: scheduler-4431-writers
       LANE: ${{ matrix.lane }}
       SERVICE: 08_Tooling/workflow-scheduler
     steps:
