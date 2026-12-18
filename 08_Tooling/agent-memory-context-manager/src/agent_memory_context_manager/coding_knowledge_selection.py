@@ -1171,7 +1171,7 @@ def _strongest_case_evidence(
     matches = [tuple(sorted(case_tokens & signal)) for signal in task_signals]
     if veto:
         return max(matches, key=lambda match: (len(match), match), default=())
-    aggregate = frozenset().union(*task_signals) if task_signals else frozenset()
+    aggregate = frozenset().union(*task_signals)
 
     def _specific(match: tuple[str, ...]) -> bool:
         # #4375 / #4026: a two-word case can incidentally repeat a short,
