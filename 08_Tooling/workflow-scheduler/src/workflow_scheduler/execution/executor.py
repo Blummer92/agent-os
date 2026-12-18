@@ -455,6 +455,35 @@ class Executor:
             # An independently verified terminal result releases the recovery
             # marker together with the original claim; it is never a new attempt.
             next_task.payload.pop("external_execution_state", None)
+        if (type(self.repository) is SQLiteRepository
+                and type(self.audit_logger) is AuditLogger
+                and self.audit_logger.repository is self.repository):
+            # The canonical SQLite path persists BOTH the task transition and
+            # all associated audit records in one transaction, with no event
+            # committed or advertised in memory before the database commit.
+            try:
+                events = self.audit_logger.prepare_events(audit) if audit else ()
+                if token is None:
+                    accepted = self.repository.update_task(
+                        next_task, approval_request=approval_request,
+                        settlement_audits=events,
+                    )
+                else:
+                    accepted = self.repository.update_claimed_task(
+                        next_task, token, approval_request=approval_request,
+                        settlement_audits=events,
+                    )
+            except _STORE_ERRORS + (ValueError,):
+                return _blocked("audit_persistence_failed", "Task audit could not be confirmed")
+            if accepted is not True:
+                return self._task_state_conflict()
+            self.audit_logger.events.extend(events)
+            if token is not None and next_task.status is not TaskStatus.RUNNING:
+                next_task.release_lease()
+            vars(task).update(vars(next_task))
+            return outcome
+        # Noncanonical adapter/repository integrations have not been
+        # qualified as atomic and must not be cited as F07 success.
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None

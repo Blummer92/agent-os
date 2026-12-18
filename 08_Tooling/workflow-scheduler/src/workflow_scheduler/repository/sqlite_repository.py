@@ -548,7 +548,33 @@ class SQLiteRepository:
             _remember(task, row["status"], row["updated_at"])
             return task
 
-    def update_task(self, task: Task, *, approval_request: ApprovalRequest | None = None) -> bool:
+    @staticmethod
+    def _validate_settlement_audits(
+        task: Task, events: tuple[AuditEvent, ...],
+    ) -> None:
+        if (type(events) is not tuple or len(events) > 4
+                or any(
+                    type(event) is not AuditEvent
+                    or event.task_id != task.id
+                    or event.workflow_id != task.workflow_id
+                    or event.status_after != task.status.value
+                    for event in events
+                )):
+            raise ValueError("Settlement audit identity or status mismatch")
+
+    def _insert_settlement_audits(
+        self, conn: sqlite3.Connection, events: tuple[AuditEvent, ...],
+    ) -> None:
+        for event in events:
+            self._insert_event(
+                conn.cursor(), event.event_type, event.task_id,
+                event.workflow_id, event.to_record_details(),
+            )
+
+    def update_task(
+        self, task: Task, *, approval_request: ApprovalRequest | None = None,
+        settlement_audits: tuple[AuditEvent, ...] = (),
+    ) -> bool:
         """Update task in database.
 
         Conditional transition guard (Repair B): the write is a single
@@ -572,6 +598,7 @@ class SQLiteRepository:
         """
         if approval_request is not None and approval_request.task_id != task.id:
             raise ValueError("Approval request belongs to a different task")
+        self._validate_settlement_audits(task, settlement_audits)
         with self._lock, self._write_transaction():
             old_status, old_stamp = getattr(task, "_repository_snapshot", (None, None))
             new_stamp = _write_stamp(task, old_stamp)
@@ -634,6 +661,7 @@ class SQLiteRepository:
                     if result.rowcount != 1:
                         conn.rollback()
                         return False
+                self._insert_settlement_audits(conn, settlement_audits)
                 conn.commit()
             except BaseException:
                 conn.rollback()
@@ -691,6 +719,7 @@ class SQLiteRepository:
     def update_claimed_task(
         self, task: Task, token: str, *, approval_request: ApprovalRequest | None = None,
         completion_audit: AuditEvent | None = None,
+        settlement_audits: tuple[AuditEvent, ...] = (),
     ) -> bool:
         """Only the execution claim holder can persist its result.
 
@@ -708,6 +737,9 @@ class SQLiteRepository:
             or approval_request.decision != ApprovalDecision.PENDING
         ):
             raise ValueError("Claimed approval does not match the pending task")
+        self._validate_settlement_audits(task, settlement_audits)
+        if completion_audit is not None and settlement_audits:
+            raise ValueError("Completion audit and settlement audits cannot be combined")
         if completion_audit is not None:
             if (
                 type(completion_audit) is not AuditEvent
@@ -774,6 +806,7 @@ class SQLiteRepository:
                         completion_audit.task_id, completion_audit.workflow_id,
                         completion_audit.to_record_details(),
                     )
+                self._insert_settlement_audits(conn, settlement_audits)
                 conn.commit()
             except BaseException:
                 conn.rollback()

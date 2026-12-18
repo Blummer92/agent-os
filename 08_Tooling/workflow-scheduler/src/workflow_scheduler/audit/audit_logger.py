@@ -1,6 +1,8 @@
 """Audit logger for task and workflow state transitions."""
 
 from copy import deepcopy
+from threading import local
+from typing import Callable
 from dataclasses import dataclass, asdict
 import json
 from typing import Any, Dict, List, Optional
@@ -109,6 +111,24 @@ class AuditLogger:
         """
         self.repository = repository
         self.events: List[AuditEvent] = []
+        self._capture_local = local()
+
+    def prepare_events(self, write: Callable[[], None]) -> tuple[AuditEvent, ...]:
+        """Prepare audit events without side effects for one atomic settlement.
+
+        Per-thread buffering prevents events escaping into durable or in-memory
+        history until the associated task transition commits. Nested captures
+        are refused rather than silently overwriting their outer boundary.
+        """
+        if getattr(self._capture_local, "pending", None) is not None:
+            raise ValueError("Nested audit capture is not permitted")
+        prepared: list[AuditEvent] = []
+        self._capture_local.pending = prepared
+        try:
+            write()
+            return tuple(prepared)
+        finally:
+            del self._capture_local.pending
 
     def _log(
         self,
@@ -137,6 +157,10 @@ class AuditLogger:
             status_after=status_after,
             details=deepcopy(details) if details is not None else {},
         )
+        pending = getattr(self._capture_local, "pending", None)
+        if pending is not None:
+            pending.append(event)
+            return
         if self.repository is not None:
             self.repository.log_event(
                 event_type=event_type,
