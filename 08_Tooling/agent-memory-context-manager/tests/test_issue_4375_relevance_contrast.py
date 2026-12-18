@@ -462,3 +462,13 @@ def test_4375_missing_library_field_never_matches_arbitrary_library_hint(
         library_name=None, applicability_cases=(),
     )
     assert _match_candidate(request, candidate) == (0, ())
+
+
+def test_4375_pr_refresh_without_primary_guidance_does_not_qualify():
+    """Reuse the reviewed PR-refresh fixture; no source guidance means no match."""
+    from test_coding_knowledge_selection import (
+        _LL61_REFRESH as reviewed_candidate,
+        _pr_refresh_request as reviewed_request,
+    )
+    no_guidance = replace(reviewed_candidate, use_when=())
+    assert _match_candidate(reviewed_request(), no_guidance) == (0, ())
