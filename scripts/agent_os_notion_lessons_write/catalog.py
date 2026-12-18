@@ -1205,6 +1205,15 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # Dec 18 evidence intake (Test 6): LL-39 is Applied + Surface YES with
+    # empty Supporting Cases, so it selects through the legacy generic
+    # keyword fallback. These cases make applicability authoritative.
+    "ckr6-ll39-supporting-cases-20261218": MappingProxyType({
+        "target_lesson_id": "LL-39",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when a verified record is present and only ranking order is disputed",
+        }),
+    }),
 })
 
 
