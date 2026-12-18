@@ -75,11 +75,20 @@ jobs:
           (evidence / "targets.txt").write_text(module + ".x_" + fn + "__mutmut_*\n")
           tests = (evidence / "tests.txt").read_text().splitlines()
           # Per-test-directory conftest is loaded by the pytest stats child.
+          # Rebind before pytest collects any test modules, rather than
+          # accepting an editable-site-packages cache from mutmut's child.
           guard = IMPORT_GUARD.replace(
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])',
               '    if "QA_MUTMUT_TARGETS_JSON" not in os.environ:\n'
               '        return\n'
+              '    import sys\n'
+              '    for key in tuple(sys.modules):\n'
+              '        if key == "agent_memory_context_manager" or key.startswith("agent_memory_context_manager."):\n'
+              '            del sys.modules[key]\n'
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
+          ).replace(
+              '"Uninstrumented mutation import: " + module_name',
+              '"Uninstrumented mutation import: " + module_name + " from " + str(module.__file__)'
           )
           existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
           # The stats subprocess has its own sys.path, so explicitly put
