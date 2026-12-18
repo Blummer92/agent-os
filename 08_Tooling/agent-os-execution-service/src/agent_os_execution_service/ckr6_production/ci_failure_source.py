@@ -71,7 +71,8 @@ class TrustedCIFailureSource:
             return None
         failed: list[str] = []
         for job in jobs:
-            if (type(job.get("name")) is not str
+            if (not isinstance(job, Mapping)
+                    or type(job.get("name")) is not str
                     or job.get("conclusion") not in {"success", "skipped", "failure", "cancelled", None}):
                 raise ValueError("ci-job-evidence-invalid")
             if job.get("name") in _ACTIONABLE_JOBS and job.get("conclusion") == "failure":
@@ -88,7 +89,9 @@ class TrustedCIFailureSource:
                              and 0 < len(step["name"]) <= 100]
                     if names:
                         detail += " (failed step: " + ", ".join(names[:2]) + ")"
-                failed.append(detail[:260])
+                # Job names are allowlisted and at most two 100-character
+                # step names are admitted; the detail is always below 260.
+                failed.append(detail)
         # The mutation boundary gate, missing owner request, or a cancelled
         # runner alone does NOT prove a code repair failure.
         if not failed:

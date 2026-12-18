@@ -586,3 +586,42 @@ def test_verified_debugging_hints_reach_existing_canonical_composer(monkeypatch)
     failure = TrustedCIFailureSource(transport)._observe(owner, PR, "9001")
     assert failure is not None
     assert observed == [["python"]]
+@pytest.mark.parametrize("job", [None, False, 0, [], "not-a-job"])
+def test_ci_reader_rejects_nonmapping_job_payloads_with_stable_reason(job):
+    transport = RunTransport()
+    transport.list_run_jobs = lambda _run_id: [job]
+    with pytest.raises(ValueError, match="^ci-job-evidence-invalid$"):
+        TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+
+
+def test_ci_failure_does_not_truncate_bounded_100_character_step_names():
+    transport = RunTransport()
+    steps = [{"name": "A" * 100, "conclusion": "failure"},
+             {"name": "B" * 100, "conclusion": "failure"}]
+    transport.list_run_jobs = lambda _run_id: [
+        {"name": "Run aggregate validation", "conclusion": "failure", "steps": steps},
+    ]
+    failure = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert failure is not None
+    assert failure.result_summary == (
+        "Validation run 9001 failed: Run aggregate validation (failed step: "
+        + "A" * 100 + ", " + "B" * 100 + ")"
+    )
+
+
+@pytest.mark.parametrize("bad_latest", [None, False, "invalid", [], 1, {"run_attempt": 1}])
+def test_protected_publisher_reader_rejects_invalid_latest_run_structure(bad_latest):
+    _transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    service._latest_run = lambda *_args: bad_latest
+    assert read("ci-9001-attempt-1") is None
+
+
+def test_publisher_reader_rejects_live_failure_from_another_attempt(monkeypatch):
+    transport, read, _service, _owner = _protected_publisher_reader(with_service=True)
+    actual = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert actual is not None
+    monkeypatch.setattr(
+        TrustedCIFailureSource, "_observe",
+        lambda self, metadata, pr, run: replace(actual, attempt_id="ci-9001-attempt-2"),
+    )
+    assert read("ci-9001-attempt-1") is None
