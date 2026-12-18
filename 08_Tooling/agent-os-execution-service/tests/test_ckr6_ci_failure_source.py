@@ -321,6 +321,45 @@ def test_executed_repair_record_rejects_a_different_prompt_for_the_same_attempt(
             again.record_ci_repair_once("ci-9001-attempt-1", bad)
 
 
+@pytest.mark.parametrize("corrupt", [
+    "version", "key", "state", "payload-type", "payload-extra", "payload-attempt",
+    "extra-field", "noncanonical",
+])
+def test_executed_repair_record_refuses_each_corrupted_field_on_read(tmp_path, corrupt):
+    import json
+    import os
+
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal, JournalUnavailable,
+    )
+    journal = FileTaskRequestJournal(str(tmp_path / "journal"), task_id="task-1")
+    record = {"attempt_id": "ci-9001-attempt-1", "prompt_sha256": "a" * 64,
+              "reason": "repair-stage-executed", "output": "pass"}
+    assert journal.record_ci_repair_once("ci-9001-attempt-1", record) is True
+    path = journal._path(journal._ci_repair_slot("ci-9001-attempt-1"))
+    with open(path, encoding="utf-8") as handle:
+        saved = json.load(handle)
+    changed = {
+        "version": {**saved, "version": 2},
+        "key": {**saved, "key": journal._ci_repair_slot("ci-9001-attempt-2")},
+        "state": {**saved, "state": "staged"},
+        "payload-type": {**saved, "payload": [sorted(record.items())]},
+        "payload-extra": {**saved, "payload": {**record, "extra": "x"}},
+        "payload-attempt": {**saved, "payload": {**record, "attempt_id": "ci-9001-attempt-2"}},
+        "extra-field": {**saved, "extra": "x"},
+        "noncanonical": saved,
+    }[corrupt]
+    # Same owner-only regular file as the journal writes; only the content differs.
+    data = (json.dumps(changed, indent=1) if corrupt == "noncanonical"
+            else json.dumps(changed, sort_keys=True, separators=(",", ":")))
+    os.unlink(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(data)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        journal.read_ci_repair("ci-9001-attempt-1")
+
+
 def test_missing_trusted_repair_runner_fails_before_ci_read(tmp_path):
     from test_ckr6_production_gateway import production
     with production(tmp_path) as (service, sim, provider, *_):
@@ -439,6 +478,18 @@ def test_separate_publisher_reader_refuses_stale_or_revoked_failure(change):
     assert read("ci-9001-attempt-1") is not None
     for attr, value in change.items():
         setattr(transport, attr, value)
+    assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("field,value", [
+    ("id", "9001"), ("id", None), ("run_attempt", "1"), ("run_attempt", None),
+])
+def test_separate_publisher_reader_refuses_latest_run_ids_that_only_look_right(field, value):
+    """A string id that prints the same as the run id is still not that run."""
+    transport, read, service, _owner = _protected_publisher_reader(with_service=True)
+    assert read("ci-9001-attempt-1") is not None
+    current = service._latest_run
+    service._latest_run = lambda pull, workflow: {**current(pull, workflow), field: value}
     assert read("ci-9001-attempt-1") is None
 
 
