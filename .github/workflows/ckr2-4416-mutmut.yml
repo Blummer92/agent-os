@@ -93,17 +93,6 @@ jobs:
               "08_Tooling/workflow-scheduler/src",
               "scripts",
           ]
-          # Keep the instrumented source on sys.path in mutmut's stats
-          # subprocess. It does not preserve the caller's PYTHONPATH, but
-          # pytest loads each selected test directory's conftest first.
-          # Add only the import path, not a pytest_sessionstart hook.
-          conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
-          preamble = (
-              'import sys\n'
-              'from pathlib import Path\n'
-              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
-          )
-          conftest.write_text(preamble + conftest.read_text())
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
               f.write("\n[tool.mutmut]\n")
@@ -158,6 +147,19 @@ jobs:
           test ! -e "$SCRATCH/$MEMORY/src"
           # Eliminate editable-site-packages fallback in the mutmut child.
           python -m pip uninstall -y agent-memory-context-manager
+          # mutmut launches its own stats subprocess, which may reset
+          # PYTHONPATH and skip project-local conftest until collection.
+          # A runner-local .pth entry installs the instrumented path at
+          # interpreter startup; it is never committed or deployed.
+          python - <<'PY'
+          import os
+          import site
+          from pathlib import Path
+          instrumented = Path(os.environ["SCRATCH"]) / "mutants" / "src"
+          pth = Path(site.getsitepackages()[0]) / "ckr2_4416_mutmut.pth"
+          pth.write_text("import sys; sys.path.insert(0, " + repr(str(instrumented)) + ")\n")
+          print("Instrumented import path:", instrumented)
+          PY
           cd "$SCRATCH"
           # Mutmut's stats child otherwise imports the canonical checkout's
           # installed module instead of the instrumented mutants/src copy.
