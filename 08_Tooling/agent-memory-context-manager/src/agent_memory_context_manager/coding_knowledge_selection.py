@@ -491,11 +491,20 @@ def _select_coding_knowledge(
     ranked = []
     traces = {}
     match_tokens = {}
+    # Parse and scope untrusted request hints once per selection, never once
+    # per lesson. These immutable token sets are safe to share across
+    # candidates; no process-wide cache retains potentially private hints.
+    request_signals = (
+        _request_applicability_signals(request)
+        if any(candidate.applicability_cases for candidate in deduped)
+        else None
+    )
     for candidate in deduped:
         trace: list[tuple[int, tuple[str, ...]]] = []
         evidence: list[tuple[str, ...]] = []
         bucket, reasons = _match_candidate(
-            request, candidate, applicability_trace=trace, matched_task_cases=evidence,
+            request, candidate, applicability_trace=trace,
+            matched_task_cases=evidence, _request_signals=request_signals,
         )
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
@@ -1171,9 +1180,14 @@ def _strongest_case_evidence(
     matches = [tuple(sorted(case_tokens & signal)) for signal in task_signals]
     if veto:
         return max(matches, key=lambda match: (len(match), match), default=())
-    aggregate = frozenset().union(*task_signals) if task_signals else frozenset()
+    aggregate = frozenset().union(*task_signals)
 
     def _specific(match: tuple[str, ...]) -> bool:
+        # Independent #4416 QA F1: never reject a fully evidenced short case
+        # merely because another (possibly empty/negated) task hint exists.
+        # Preserve the pre-existing K1 stuffed-hint budget and veto exemption.
+        # The open #4026/F2 semantic-distinctiveness problem cannot be solved
+        # by counting hint fields; qualification requires #4054 labels.
         return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
 
     return max(
@@ -1268,19 +1282,40 @@ def _path_case_satisfied(case: str, request: CodingKnowledgeRequest) -> bool:
     )
 
 
+def _request_applicability_signals(
+    request: CodingKnowledgeRequest,
+) -> tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]]:
+    """Compute positive and veto tokens once without retaining private hints."""
+    return (
+        tuple(_hint_tokens(hint) for hint in request.capability_keywords),
+        tuple(_hint_tokens(hint, exclusion=True) for hint in request.capability_keywords),
+    )
+
+
 def evaluate_applicability(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
 ) -> ApplicabilityEvaluation:
-    """Evaluate source-owned applicability cases against finite task signals.
+    """Validate caller inputs and evaluate source-owned applicability cases.
 
-    Pure and deterministic. Only verified-shaped inputs are accepted;
-    malformed caller data raises, as elsewhere in this module.
+    Caller-controlled hint text is always tokenized here; no public override
+    can supply fabricated precomputed positive/veto evidence.
     """
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
     if type(candidate) is not CodingKnowledgeCandidate:
         raise TypeError("candidate must be a CodingKnowledgeCandidate")
+    return _evaluate_applicability_with_signals(
+        request, candidate, _request_applicability_signals(request)
+    )
+
+
+def _evaluate_applicability_with_signals(
+    request: CodingKnowledgeRequest,
+    candidate: CodingKnowledgeCandidate,
+    signals: tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]],
+) -> ApplicabilityEvaluation:
+    """Private fast path for selector-validated, immutable request signals."""
     cases = candidate.applicability_cases
 
     def _result(matched, reasons, satisfied, unsatisfied, fired, contradicted, evidence,
@@ -1312,11 +1347,8 @@ def evaluate_applicability(
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
     kinds = [_applicability_case_kind(case) for case in cases]
-    task_signals = tuple(_hint_tokens(hint) for hint in request.capability_keywords)
-    # As for positives, only one coherent task hint may evidence an exclusion.
-    exclusion_signals = tuple(
-        _hint_tokens(hint, exclusion=True) for hint in request.capability_keywords
-    )
+    # As for positives, one coherent task hint is required for a veto.
+    task_signals, exclusion_signals = signals
     # An exclusion may only fire on tokens distinctive to it. Tokens it
     # shares with a positive case describe the positive condition itself;
     # counting them lets the exclusion veto every genuine match whose
@@ -1439,6 +1471,9 @@ def _match_candidate(
     *,
     applicability_trace: list[tuple[int, tuple[str, ...]]] | None = None,
     matched_task_cases: list[tuple[str, ...]] | None = None,
+    _request_signals: tuple[
+        tuple[frozenset[str], ...], tuple[frozenset[str], ...]
+    ] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1447,7 +1482,11 @@ def _match_candidate(
     # reviewed branches below have had their chance to decide.
     fallback = (0, ())
     if candidate.applicability_cases:
-        applicability = evaluate_applicability(request, candidate)
+        applicability = (
+            evaluate_applicability(request, candidate)
+            if _request_signals is None
+            else _evaluate_applicability_with_signals(request, candidate, _request_signals)
+        )
         if not applicability.matched:
             return 0, applicability.reason_codes
         if applicability_trace is not None or matched_task_cases is not None:
@@ -1470,7 +1509,7 @@ def _match_candidate(
             fallback = (2, (_APPLICABILITY_REASON, "definition-case-matched"))
 
     library_hints = {_norm(value) for value in request.library_hints}
-    candidate_library = _norm(candidate.library_name) if candidate.library_name else ""
+    candidate_library = _norm(candidate.library_name or "")
     candidate_name = _norm(candidate.name)
     exact_library = candidate_library in library_hints or candidate_name in library_hints
 
@@ -1483,9 +1522,9 @@ def _match_candidate(
     }
     capability_overlap = capability_hints & capability_terms
 
-    path_match = False
-    if candidate_library:
-        path_match = any(candidate_library in _norm(path) for path in request.target_path_hints)
+    path_match = bool(candidate_library) and any(
+        candidate_library in _norm(path) for path in request.target_path_hints
+    )
 
     exact_revision_request = "agent-os" in ecosystems and _EXECUTED_REVISION_HINTS <= capability_hints
     exact_revision_title = _EXECUTED_REVISION_TITLE.fullmatch(_reviewed_text(candidate.name).removesuffix("."))
@@ -1520,9 +1559,16 @@ def _match_candidate(
     # text. This is relevance only, never eligibility or authorization.
     ci_request = "ckr6 mutation boundary" in capability_hints
     if ci_request:
-        lesson_text = " ".join((candidate.name, *candidate.use_when)).casefold()
-        if all(re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", lesson_text)
-               for term in ("ckr6", "mutation")):
+        # Whole-word evidence can be checked per source-owned text field:
+        # joining fields with spaces cannot create a new contiguous token.
+        lesson_segments = (candidate.name, *candidate.use_when)
+        if all(
+            any(
+                re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", part.casefold())
+                for part in lesson_segments
+            )
+            for term in ("ckr6", "mutation")
+        ):
             return 2, ("verified-ckr6-mutation-context-match",)
 
     # #4026: a specifically requested Git PR-refresh reconciliation
@@ -1535,9 +1581,9 @@ def _match_candidate(
     # attest to lesson applicability, currentness, provenance, or write authority.
     canonical_refresh = _PR_REFRESH_HINTS <= capability_hints
     historical_refresh = "git" in ecosystems and _PR_REFRESH_HISTORICAL_HINTS <= capability_hints
-    if canonical_refresh or historical_refresh:
+    if (canonical_refresh or historical_refresh) and candidate.use_when:
         title = candidate.name.casefold()
-        guidance = _reviewed_text(candidate.use_when[0]) if candidate.use_when else ""
+        guidance = _reviewed_text(candidate.use_when[0])
         if (
             not _PR_REFRESH_CONTRADICTION.search(guidance)
             and (canonical_refresh or not re.search(r"\b(?:not|never|avoid|skip|cannot)\b", guidance))
@@ -1565,11 +1611,12 @@ def _match_candidate(
         and ecosystem_match
         and candidate.source_system == "notion-lessons-learned"
         and "notion" in {_norm(tag) for tag in candidate.keywords}
+        and candidate.use_when
     ):
         title = candidate.name.casefold()
         # Primary guidance can qualify; all other guidance can only veto.
-        guidance = candidate.use_when[0].casefold() if candidate.use_when else ""
-        all_guidance = " ".join(candidate.use_when).casefold()
+        guidance = candidate.use_when[0].casefold()
+        reviewed_context = " ".join((candidate.name, *candidate.use_when)).casefold()
         avoidance = " ".join(candidate.avoid_when).casefold()
         def whole(pattern: str, text: str) -> bool:
             return bool(re.search(r"(?<![a-z0-9])(?:" + pattern + r")(?![a-z0-9])", text))
@@ -1613,7 +1660,7 @@ def _match_candidate(
                 ordered_verification.fullmatch(_reviewed_text(clause))
                 for clause in re.split(r"[.!?;]+", guidance)
             )
-            and not whole(negation, title + " " + all_guidance)
+            and not whole(negation, reviewed_context)
             and not readback_warning
         ):
             return 2, ("notion-writer-readback-text-match",)
