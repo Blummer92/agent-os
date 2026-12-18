@@ -30,7 +30,7 @@ def test_workflow_preflights_then_runs_focused_tests_and_pilot():
     assert "--preflight-only" in text
     assert "pytest -q runner-source/tests/rc6_technical_pilot" in text
     assert "runner-source/scripts/agent_os_rc6_technical_pilot.py" in text
-    assert "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" in text
+    assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in text
     assert "rc6-technical-pilot.json" in text
     assert "rc6-technical-pilot.md" in text
     assert "SHA256SUMS" in text
