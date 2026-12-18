@@ -241,7 +241,7 @@ Code commit `7841d67ca206ec7ed83073760d56e95a09135c4a`, based on `4e4c82d847f6a7
 **F2 rules tried and rejected**
 
 - *Catalog word-pair frequency list:* substitutes frequency for semantic evidence. At a cutoff of more than three lessons one F2 case still fails; a cutoff of three passes only by being chosen to fit it.
-- *Defer two-token overlaps that cover only part of a longer case:* fixes the two long-case probes but breaks 45 existing tests outside the F2 file, including genuine LL-102 matches. The three `exact head` probes still fail.
+- *Defer two-token overlaps that cover only part of a longer case:* fixes the two long-case probes but breaks 44 existing tests outside the F2 file, including genuine LL-102 matches. The three `exact head` probes still fail.
 - The F1 positive `bounded retry` and the F2 negative `exact head` have the same structure and differ only in which words they use. Hint counts, sizes, coverage and order cannot separate them. The missing input is trusted task-mechanism evidence or ratified labels.
 
 **Local evidence (host run, not hosted CI)**
