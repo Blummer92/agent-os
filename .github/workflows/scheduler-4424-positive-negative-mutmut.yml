@@ -84,6 +84,27 @@ jobs:
                          '+ " expected=" + str(expected.resolve()))')
           assert original in code
           code = code.replace(original, replacement)
+          # Pytest's mutmut subprocess may import the installed wheel even
+          # when an outer PYTHONPATH prioritizes mutants/src. Rebuild the
+          # package path on pytest_sessionstart, before test collection.
+          # Verify the exact expected mutated source is present and retain
+          # the canonical guard's exact __file__ and __mutmut_orig checks.
+          marker = "def pytest_sessionstart(session):\n"
+          bootstrap = (
+              "    import sys\n"
+              "    from pathlib import Path\n"
+              "    mutant_package_root = Path(os.environ['SCRATCH']) / 'mutants/src'\n"
+              "    expected = mutant_package_root / 'workflow_scheduler/repository/sqlite_repository.py'\n"
+              "    if not expected.is_file():\n"
+              "        raise pytest.UsageError('Missing instrumented Scheduler source')\n"
+              "    sys.path.insert(0, str(mutant_package_root))\n"
+              "    for loaded in tuple(sys.modules):\n"
+              "        if loaded == 'workflow_scheduler' or loaded.startswith('workflow_scheduler.'):\n"
+              "            sys.modules.pop(loaded, None)\n"
+              "    importlib.invalidate_caches()\n"
+          )
+          assert code.count(marker) == 1
+          code = code.replace(marker, marker + bootstrap, 1)
           guard.write_text(code, encoding="utf-8")
           (scratch / "qa_mutation_import_guard.py").write_text(code, encoding="utf-8")
           project = scratch / "pyproject.toml"
