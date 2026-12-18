@@ -8,7 +8,7 @@
    "line": 154,
    "status": "source-defined",
    "symbol": "Executor.execute",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
   },
   {
    "evidence_class": "source-defined",
@@ -18,7 +18,7 @@
    "line": 70,
    "status": "source-defined",
    "symbol": "SQLiteRepository",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L70"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L70"
   },
   {
    "evidence_class": "source-defined",
@@ -28,7 +28,7 @@
    "line": 594,
    "status": "source-defined",
    "symbol": "SQLiteRepository.try_claim_execution",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
   },
   {
    "evidence_class": "source-defined",
@@ -38,7 +38,7 @@
    "line": 710,
    "status": "source-defined",
    "symbol": "SQLiteRepository.reserve_coding_worker_launch",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
   },
   {
    "evidence_class": "source-defined",
@@ -48,7 +48,7 @@
    "line": 756,
    "status": "source-defined",
    "symbol": "SQLiteRepository.read_unconfirmed_coding_worker_claim",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
   },
   {
    "evidence_class": "source-defined",
@@ -58,7 +58,7 @@
    "line": 897,
    "status": "source-defined",
    "symbol": "SQLiteRepository.settle_unconfirmed_execution",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
   },
   {
    "evidence_class": "source-defined",
@@ -68,7 +68,7 @@
    "line": 32,
    "status": "source-defined",
    "symbol": "require_protected_scheduler_store",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32"
   },
   {
    "evidence_class": "source-defined",
@@ -78,7 +78,7 @@
    "line": 42,
    "status": "source-defined",
    "symbol": "runs-on: ubuntu-latest",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/.github/workflows/agent-os-actions-qa-runner.yml#L42"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/.github/workflows/agent-os-actions-qa-runner.yml#L42"
   },
   {
    "evidence_class": "source-defined",
@@ -88,7 +88,7 @@
    "line": 116,
    "status": "source-defined",
    "symbol": "runs-on: [self-hosted, agent-os-ckr6-protected]",
-   "url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/.github/workflows/agent-os-ckr6-prewrite.yml#L116"
+   "url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/.github/workflows/agent-os-ckr6-prewrite.yml#L116"
   }
  ],
  "choices": [
@@ -151,13 +151,13 @@
    "tradeoff": "GitHub workflow concurrency is not durable Scheduler ownership; API protocols need adversarial proof."
   }
  ],
- "commit": "63808e796713622ece717bb834a45c6cae3619bc",
+ "commit": "1dfc2b5864d22c03a5508c260087fea9c6582bfe",
  "cross_runner_claim_verified": false,
  "decision_status": "open-investigation",
- "decision_url": "https://github.com/Blummer92/agent-os/blob/63808e796713622ece717bb834a45c6cae3619bc/docs/AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md",
+ "decision_url": "https://github.com/Blummer92/agent-os/blob/1dfc2b5864d22c03a5508c260087fea9c6582bfe/docs/AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md",
  "deployed_host_verified": false,
  "evidence_scope": "exact-commit source anchors only; design alternatives are NOT source/runtime implementations",
- "evidence_sha256": "ecb6b485ab28c5871722016b73291c7841106c7f4ceed7296d1a57692232d487",
+ "evidence_sha256": "17a2078018fb2796a82db678d5beb968c713c9752a7f1514a6de206eee26c05a",
  "execution_authorized": false,
  "github_native_claim_verified": false,
  "limitations": [
