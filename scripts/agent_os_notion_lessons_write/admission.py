@@ -62,7 +62,7 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     # #3417: the request surface is any ordinary (non-PR) issue in this
     # repository. Issue open/closed state is not an authorization signal: the
     # reviewed catalog entry authorizes content, the owner comment the write.
-    issue = event.get("issue", {})
+    issue = event.get("issue")  # absent: not a dict, refused below
     if (not isinstance(issue, dict) or type(issue.get("number")) is not int
             or issue["number"] < 1 or "pull_request" in issue):
         raise WriteBlocked("ordinary-issue-request-required")
@@ -104,7 +104,8 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z", revision):
         raise WriteBlocked("exact-update-binding-required")
     try:
-        datetime.fromisoformat(revision.replace("Z", "+00:00"))
+        # Python 3.11+ (requires-python) reads the Z suffix directly.
+        datetime.fromisoformat(revision)
     except ValueError:
         raise WriteBlocked("exact-update-binding-required") from None
     return AdmittedRequest(comment["id"], lesson_id, revision, request_id, issue["number"])
