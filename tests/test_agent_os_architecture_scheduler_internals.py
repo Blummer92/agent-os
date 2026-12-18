@@ -21,6 +21,11 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             read_committed=lambda path: arch.committed_source(cls.root, cls.sha, path),
         )
 
+    def test_curated_reference_shapes_are_distinct(self):
+        self.assertTrue(all(len(edge) == 3 for edge in detail.CLASS_REFERENCES))
+        self.assertTrue(all(len(edge) == 2 for edge in detail.REFERENCES))
+        self.assertIn(("executor", "repository", "SQLiteRepository"), detail.CLASS_REFERENCES)
+
     def test_all_classes_and_critical_methods_resolve_against_real_commit(self):
         for collection in ("objects", "methods", "state_fields"):
             unresolved = [n["id"] for n in self.profile[collection] if n["status"] != "source-defined"]
