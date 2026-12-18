@@ -44,7 +44,7 @@ def test_snapshot_bounds(rows, reason):
 
 
 def test_complete_200_row_snapshot_includes_last_duplicate_without_writes():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     duplicate, = client.rows
     client.rows = [
         scan.row(n, scan.OTHER, 1000 + n) for n in range(100, 299)

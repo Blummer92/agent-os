@@ -681,11 +681,8 @@ def direct_duplicate_candidate(*, changed_guidance=False, extra_source=False):
 class DirectDuplicateReuseTests(unittest.TestCase):
     """Identical lesson => follow canonical ID, no Notion mutation or fake use."""
 
-    def _candidate(self, *, changed_guidance=False, extra_source=False):
-        return direct_duplicate_candidate(changed_guidance=changed_guidance, extra_source=extra_source)
-
     def test_exact_substance_and_evidence_reuses_ll82_without_write(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual((result["status"], result["reason_code"]),
                          ("unchanged", "direct-duplicate-reused"))
@@ -698,7 +695,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertNotIn("write", client.calls)
 
     def test_reuse_reads_back_the_scanned_page_and_reports_its_activation_gaps(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         reads = []
         get_page = client.get_page
         client.get_page = lambda page_id: reads.append(page_id) or get_page(page_id)
@@ -712,7 +709,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         })
 
     def test_reuse_refuses_a_readback_of_another_page(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         other = deepcopy(client.page)
         other["id"] = "00000000-0000-0000-0000-000000000003"
         client.get_page = lambda _page_id: deepcopy(other)
@@ -722,7 +719,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
 
     def test_stable_readback_needs_a_canonical_lesson_id(self):
         from scripts.agent_os_notion_lessons_write.writer import _read_stable_duplicate
-        client, _request_id = self._candidate()
+        client, _request_id = direct_duplicate_candidate()
         self.assertEqual(_read_stable_duplicate(client, SOURCE_ID, client.page)[::2], (PAGE_ID, "LL-82"))
         for number in (0, None):
             with self.subTest(number=number):
@@ -736,7 +733,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
 
     def test_reuse_compares_a_reviewed_source_link_and_needs_one_on_the_row(self):
         from scripts.agent_os_notion_lessons_write.writer import _direct_duplicate
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         reviewed = dict(lesson_for(request_id))
         self.assertTrue(_direct_duplicate(client.page, reviewed))
         unlinked = {name: value for name, value in reviewed.items() if name != "Source Link"}
@@ -747,12 +744,12 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertFalse(_direct_duplicate(client.page, unlinked))
 
     def test_regular_route_reports_the_admitted_comment(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         result = execute(AdmittedRequest(4242, request_id=request_id), client)
         self.assertEqual(result["comment_id"], 4242)
 
     def test_changed_guardrail_cannot_be_auto_reused(self):
-        client, request_id = self._candidate(changed_guidance=True)
+        client, request_id = direct_duplicate_candidate(changed_guidance=True)
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual((result["status"], result["reason_code"]),
                          ("blocked", "possible-semantic-duplicate"))
@@ -760,7 +757,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertNotIn("write", client.calls)
 
     def test_new_source_cannot_be_mistaken_for_direct_duplicate(self):
-        client, request_id = self._candidate(extra_source=True)
+        client, request_id = direct_duplicate_candidate(extra_source=True)
         result = execute(AdmittedRequest(100, request_id=request_id), client)
         self.assertEqual(result["status"], "blocked")
         self.assertEqual((result.get("duplicate_evidence_reviews") or [{}])[0]["source_comparison"], "complete")
@@ -770,7 +767,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertNotIn("write", client.calls)
 
     def test_reuse_refuses_changed_revision_between_scan_and_readback(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         client.stale = True
         client.reads = 1
         result = execute(AdmittedRequest(100, request_id=request_id), client)
@@ -781,7 +778,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
 
 
     def _exact_candidate(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         reviewed = lesson_for(request_id)
         client.page["properties"]["Lesson Learned"] = _prop(
             "Lesson Learned", reviewed["Lesson Learned"])
@@ -826,7 +823,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
 
     def test_exact_title_does_not_hide_second_potential_duplicate(self):
         client, request_id = self._exact_candidate()
-        second, _ = self._candidate()
+        second, _ = direct_duplicate_candidate()
         sibling = second.page
         sibling["id"] = "00000000-0000-0000-0000-000000000003"
         sibling["properties"]["Lesson ID"]["unique_id"]["number"] = 83
@@ -843,7 +840,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
         self.assertNotIn("write", client.calls)
 
     def test_reviewed_primary_evidence_must_not_be_confused_with_support(self):
-        client, request_id = self._candidate(extra_source=True)
+        client, request_id = direct_duplicate_candidate(extra_source=True)
         approved_primary = lesson_for(request_id)["Source Link"]
         client.page["properties"]["Supporting Source Links"] = _prop(
             "Supporting Source Links", approved_primary)
@@ -857,7 +854,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
     def test_noncanonical_supporting_ref_does_not_authorize_direct_reuse(self):
         for exact_title in (False, True):
             with self.subTest(exact_title=exact_title):
-                fixture = self._exact_candidate if exact_title else self._candidate
+                fixture = self._exact_candidate if exact_title else direct_duplicate_candidate
                 client, request_id = fixture()
                 client.page["properties"][SUPPORTING_SOURCE_LINKS] = _prop(
                     SUPPORTING_SOURCE_LINKS, "unreviewed placeholder")
@@ -873,7 +870,7 @@ class DirectDuplicateReuseTests(unittest.TestCase):
                                      "unavailable")
 
     def test_canonical_supporting_ref_preserves_read_only_reuse(self):
-        client, request_id = self._candidate()
+        client, request_id = direct_duplicate_candidate()
         client.page["properties"][SUPPORTING_SOURCE_LINKS] = _prop(
             SUPPORTING_SOURCE_LINKS, "https://github.com/Blummer92/agent-os/issues/3485")
         client.rows = [deepcopy(client.page)]

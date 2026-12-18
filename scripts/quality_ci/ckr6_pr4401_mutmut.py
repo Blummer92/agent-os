@@ -90,9 +90,9 @@ CAMPAIGNS = {
     ("positive", "writer"): {
         "targets": {
             WRITER: [
-                "_lesson_properties", "_values", "_read_stable_duplicate",
-                "_reuse_scanned_duplicate", "_direct_duplicate",
-                "execute",
+                "properties", "_lesson_properties", "_text", "_values",
+                "_read_stable_duplicate", "_reuse_scanned_duplicate",
+                "_direct_duplicate", "execute",
             ],
         },
         "tests": WRITER_TESTS,
@@ -102,7 +102,8 @@ CAMPAIGNS = {
             WRITER: [
                 "_find_semantic_duplicates", "_possible_same_lesson",
                 "_find_title", "_find_lesson_id", "_check_schema",
-                "_page", "_create_protected_fields_safe", "_execute_entry",
+                "_page", "_lesson_id", "_single", "activation_prerequisites",
+                "_create_protected_fields_safe", "_execute_entry",
             ],
             ADMISSION: ["is_owner", "admit", "verify_current_request"],
         },

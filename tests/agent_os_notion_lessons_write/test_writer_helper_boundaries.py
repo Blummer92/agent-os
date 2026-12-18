@@ -12,12 +12,10 @@ import pytest
 from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
 from scripts.agent_os_notion_lessons_write.catalog import SUPPORTING_CASES, SUPPORTING_SOURCE_LINKS
 from scripts.agent_os_notion_lessons_write.writer import (
-    _create_protected_fields_safe, _lesson_properties, _page, _text, _values,
+    _create_protected_fields_safe, _lesson_id, _lesson_properties, _page, _text, _values,
+    activation_prerequisites,
 )
-
-
-SOURCE_ID = "00000000-0000-0000-0000-000000000001"
-PAGE_ID = "00000000-0000-0000-0000-000000000002"
+from tests.agent_os_notion_lessons_write.test_writer import PAGE_ID, REVISION, SOURCE_ID
 
 
 def assert_blocked_exact(fn, code):
@@ -34,7 +32,7 @@ def text_item(value="x", *, fallback=None):
     }
 
 
-def canonical_page(*, revision="2026-10-06T20:00:00.000Z"):
+def canonical_page(*, revision=REVISION):
     return {
         "id": PAGE_ID,
         "parent": {"type": "data_source_id", "data_source_id": SOURCE_ID},
@@ -86,6 +84,12 @@ def test_text_plain_text_without_nested_text_is_valid():
 @pytest.mark.parametrize("invalid", [None, 9, {"value": "x"}])
 def test_text_rejects_non_string_content_with_correct_diagnostic(invalid):
     assert_blocked_exact(lambda: _text([text_item(invalid)]), "malformed-page-properties")
+
+
+@pytest.mark.parametrize("text", ["bare", None, ["x"]])
+def test_text_rejects_a_non_mapping_text_object_with_exact_code(text):
+    item = {"type": "text", "plain_text": "x", "text": text}
+    assert_blocked_exact(lambda: _text([item]), "malformed-page-properties")
 
 
 @pytest.mark.parametrize("size", [0, 1, 1999, 2000])
@@ -339,3 +343,59 @@ def protected_page(status=None, surface=False, *, status_type="select", surface_
 ])
 def test_created_page_cannot_arrive_with_owner_activation(page, require_new, expected):
     assert _create_protected_fields_safe(page, require_new=require_new) is expected
+
+
+@pytest.mark.parametrize(("data", "kind", "expected"), [
+    ({"prefix": "LL", "number": 93}, "unique_id", "LL-93"),
+    ({"prefix": "XX", "number": 93}, "unique_id", None),     # another sequence
+    ({"prefix": "LL", "number": "93"}, "unique_id", None),
+    ({"prefix": None, "number": None}, "unique_id", None),
+    (None, "unique_id", None),
+    (93, "number", None),
+])
+def test_lesson_id_reads_only_a_canonical_ll_unique_id(data, kind, expected):
+    assert _lesson_id(property_page("Lesson ID", kind, data)) == expected
+
+
+def test_lesson_id_of_a_page_without_properties_is_none():
+    assert _lesson_id({}) is None
+
+
+OWNER_ONLY = ["Status", "Surface Before Work?"]
+REVIEWED = ["Area", "Learning Type", "Source Link"]
+
+
+def activation_page(**changes):
+    props = {
+        "Area": {"type": "select", "select": {"name": "Governance"}},
+        "Learning Type": {"type": "select", "select": {"name": "Mistake"}},
+        "Status": {"type": "select", "select": {"name": "Active"}},
+        "Source Link": {"type": "url", "url": LINK},
+        "Surface Before Work?": {"type": "checkbox", "checkbox": True},
+    }
+    props.update(changes)
+    return {"properties": props}
+
+
+def gaps(owner=(), reviewed=()):
+    return {"required_fields_present": not (owner or reviewed),
+            "missing_owner_activation": list(owner), "missing_reviewed_metadata": list(reviewed)}
+
+
+@pytest.mark.parametrize(("page", "expected"), [
+    (activation_page(), gaps()),
+    (None, gaps(OWNER_ONLY, REVIEWED)),
+    ({}, gaps(OWNER_ONLY, REVIEWED)),
+    ({"properties": []}, gaps(OWNER_ONLY, REVIEWED)),
+    (activation_page(Area="Governance"), gaps(reviewed=["Area"])),
+    (activation_page(Area={"type": "select", "select": {"name": "  "}}), gaps(reviewed=["Area"])),
+    (activation_page(**{"Learning Type": {"type": "select", "select": None}}), gaps(reviewed=["Learning Type"])),
+    (activation_page(Status={"type": "select", "select": {"name": 7}}), gaps(owner=["Status"])),
+    (activation_page(**{"Source Link": {"type": "url", "url": None}}), gaps(reviewed=["Source Link"])),
+    (activation_page(**{"Source Link": {"type": "url", "url": "   "}}), gaps(reviewed=["Source Link"])),
+    (activation_page(**{"Source Link": LINK}), gaps(reviewed=["Source Link"])),
+    (activation_page(**{"Surface Before Work?": {"type": "checkbox", "checkbox": False}}),
+     gaps(owner=["Surface Before Work?"])),
+])
+def test_activation_prerequisites_names_each_missing_field_exactly(page, expected):
+    assert activation_prerequisites(page) == expected

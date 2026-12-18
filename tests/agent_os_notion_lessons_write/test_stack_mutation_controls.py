@@ -53,7 +53,7 @@ def test_source_capacity_at_inclusive_limit():
 
 @pytest.mark.parametrize("delta", ["missing-primary", "new-support"])
 def test_reuse_requires_primary_and_no_unrecorded_support(delta):
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     expected = dict(lesson_for(request_id))
     if delta == "missing-primary":
         expected.pop("Source Link")
@@ -66,7 +66,7 @@ def test_reuse_requires_primary_and_no_unrecorded_support(delta):
 
 
 def test_canonical_get_rechecks_reviewed_content_at_same_revision():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     client.rows = deepcopy(client.rows)
     client.page["properties"]["Guardrail"] = fixtures._prop("Guardrail", "Different text")
     result = writer.execute(AdmittedRequest(100, request_id=request_id), client)
@@ -76,7 +76,7 @@ def test_canonical_get_rechecks_reviewed_content_at_same_revision():
 
 
 def test_read_only_reuse_preserves_metadata_observation():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     result = writer.execute(AdmittedRequest(100, request_id=request_id), client)
     assert result.get("reason_code") == "direct-duplicate-reused"
     assert isinstance(result.get("activation_prerequisites"), dict)
