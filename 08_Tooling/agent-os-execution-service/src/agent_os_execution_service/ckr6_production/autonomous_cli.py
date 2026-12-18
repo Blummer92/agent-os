@@ -331,6 +331,7 @@ def independent_qa_reader(service: Ckr6AutonomyService,
                 qualified_dispatch_run(
                     transport, run_id=run_id, workflow_id=workflow_id,
                     pr_number=first.pr_number, expected_head=first.head_sha,
+                    allow_merged_pr=True,
                 )
 
             qualified()
