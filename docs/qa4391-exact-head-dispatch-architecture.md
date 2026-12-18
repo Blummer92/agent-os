@@ -25,6 +25,20 @@ Switch the non-authorizing #4391 workflow to manual `workflow_dispatch`, selecti
 
 The exact existing QA-v2 signer accepts **simulated** successful dispatch run/job SHA matching the approved head without any change to its signature contract.
 
+## Protected-host enforcement added in this amendment
+
+A source-level guard now exists in `ckr6_production/qa_dispatch_provenance.py` and is installed into the protected `autonomous_cli._qa_attest` producer's `read_run` port. This is not an optional or caller-supplied "verified" boolean. Before `attest_independent_qa` can sign, the guard independently reads GitHub's canonical run and current PR and requires:
+
+- `event == workflow_dispatch`; exact numeric run and pinned workflow ID; completed **success**; exact subject SHA/branch, same-repository head, open PR on main.
+- An immutable `main` commit SHA independently obtained from GitHub's protected branch, and GitHub Contents API byte reads of the exact QA workflow definition at **both** that SHA and the PR commit.
+- Exact byte-for-byte SHA-256 equality between protected and subject workflow files, proving a PR-controlled alternate workflow cannot be admitted merely because its run/job succeeded.
+- Second readback of main ref, workflow content, run and PR, refusing drift.
+- The **unchanged** QA-v2 signer subsequently checks the original owner grant, exact head, run/job identity, signed assessment and currentness again before storing a signed record.
+
+Source guard is intentionally narrowly composed: no key is accessible in GitHub Actions. The protected host's existing signing key and `ProtectedQARecordStore` remain under protected host ownership. This source-level gate does **not** prove a live network host, shared runner-independent store, safe transport provisioning or deployed secret configuration.
+
+The original protected-host integration test's fake GitHub environment has been extended with immutable workflow blobs at main/PR revisions and a negative that a changed PR workflow cannot issue a signed QA record.
+
 ## Critical remaining trust condition — **NOT PRODUCTION QUALIFIED**
 
 A workflow dispatched **on a PR-controlled ref** uses the workflow definition at that ref. The current protected QA signer checks the workflow *ID* and successful run/job/head, but does **not** independently pin that dispatched workflow file and all its executable steps to a protected source on `main`. A malicious changed workflow definition or untrusted artifact must **never** be regarded as independent QA evidence simply because its run has the correct SHA.
