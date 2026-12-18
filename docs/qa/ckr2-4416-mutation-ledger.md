@@ -90,3 +90,33 @@ For each real survivor, preserve exact mutant identity, operator, `mutmut show` 
 - **Code and fixture reuse:** No additional production changes or duplicate deletions in the two new bootstrap revisions. Earlier proven simplifications remain the shared `_relevance_request()` test factory and the mathematically redundant match-length predicate removal.
 - **Recommended next isolated diagnostic:** build a minimal mutmut pytest stats collection repro, capture `sys.path` and `find_spec('agent_memory_context_manager')` inside the exact in-process `pytest.main` execution, prove the package originates from the generated mutated source, and only then rerun the existing two scoped lanes. Do not remove safety checks or count setup failures as kills.
 
+
+## Verified mutmut qualification after bootstrap repair — December 18, 2026
+
+**Interpret the complete record, not the earlier harness failures.** Python's import cache and pytest's in-process bootstrap initially prevented collection despite a generated package. The test-directory `conftest.py` now explicitly resolves and verifies the instrumented package; the successful CI log confirms the imported source is `mutants/agent_memory_context_manager/coding_knowledge_selection.py`. The existing mutmut 3.10.0 runner and canonical `verify_baselines` were reused. No production activation.
+
+| Evidence head / run | Lane | Mutants killed | Survived | Classification |
+| --- | --- | ---: | ---: | --- |
+| `f2c122c068c77ce8a2ef4fc226bbe4d04fa0e2f5` / [50362456441](https://github.com/Blummer92/agent-os/actions/runs/50362456441) | Positive `_strongest_case_evidence` | 26 | 12 | VALID RED (38 total; named survivor diffs in uploaded artifacts) |
+| same | Negative `_match_candidate` | 149 | 233 | VALID RED (382 total; 233 named diffs uploaded) |
+| `486bcc180eada7d817c7489a939fb24ec1c0143e` / [50362906616](https://github.com/Blummer92/agent-os/actions/runs/50362906616) | Positive `_strongest_case_evidence` | **36** | **0** | **PASS**, with verified instrumented import |
+| same | Negative `_match_candidate` | 149 | 233 | VALID RED; legacy matcher coverage still inadequate |
+| `0bb2e3f749d6f090ce2242798afa2865181adb3a` | Negative | NOT VERIFIED | NOT VERIFIED | New direct matcher-contract tests added; mutation evidence must be read separately |
+| `c7668020583c294d5a7bf8d8e03e0db610e3fc35` / [50363632039](https://github.com/Blummer92/agent-os/actions/runs/50363632039) | Both lanes | NOT VERIFIED | NOT VERIFIED | Expanded existing-test reuse; final result pending when this section was committed |
+
+### Positive-lane survivor dispositions
+
+- **Genuine boundary gaps closed** by nine parameterized, independently specified tests: veto and ordinary matching prefer longer evidence over lexicographic order; a genuine three-token case must not be rejected as generic; a single-hint two-token case remains admissible; an exactly five-token multi-hint incidental case is refused; aggregate 12/13 token boundary and exact quarter coverage are preserved. Original assertions were not weakened.
+- **Equivalent branch removed:** `frozenset().union(*task_signals) if task_signals else frozenset()` is equivalent to `frozenset().union(*task_signals)` even when no signals exist. Removed the unnecessary branch instead of inventing a nonsensical killing test.
+- Rerun produced **36 killed / 0 survived** for the complete scoped positive function, not merely the changed line.
+
+### Negative-lane investigation, test reuse and safe code cleanup
+
+- The first valid negative campaign exposes **233 survivors** across roughly 80 mutation hunk locations in `_match_candidate`, concentrated in historical exact-revision, PR-refresh, Notion writer/readback, library-tie, REST-evidence and generic-ranking branches. These are actual survivor IDs/diffs, not 233 independently proven defects or equivalent mutants.
+- New direct-contract tests verify applicability evidence is preserved for **both optional sinks independently**, plus path/library/capability ranking and proper abstention. Their survivor effect must be measured by hosted CI; do not credit kills before readback.
+- **Important reuse discovery:** The original seven-file mutation plan omitted existing `test_ckr2_*.py` suites (dedicated exact-revision, Notion writer/readback, REST, library tie and ranking controls). The workflow now auto-selects those canonical modules along with the existing core #4375 tests, deduplicates paths and compares canonical/isolated test identities. Prefer these existing tests over newly duplicated fixture factories.
+- Verified code reduction to date: shared `_relevance_request()` replaced repeated task setup; removed mathematically redundant `len(match) < 3` conditional; removed the equivalent empty-iterator branch above. The direct-candidate and provider-row fixtures remain distinct and necessary.
+- Hosted jscpd advisory found zero clone candidates in changed PR files. Other unrelated candidates are not authorization to delete code in another tab's branch.
+- Do not treat `_match_candidate` scope-extraction, suppression, equivalent-relabeling or weakening tests as a legitimate path to zero survivors. The remaining negatives require truthful test-to-mutant mapping, high-value reuse and owner-coordinated review of historical branches. PR #4115 owns overlapping selector work.
+
+**Current overall zero-survivor verdict: NOT ACHIEVED.** Positive-lane scope is qualified. Negative-lane scope remains incomplete; this document preserves both the successful result and unresolved work. #4054 blinded semantic applicability QA and real Claude behavioral evidence are separate obligations.
