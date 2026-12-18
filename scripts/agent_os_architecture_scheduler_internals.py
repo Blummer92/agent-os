@@ -64,22 +64,11 @@ STATES = {
 
 # Source-call edges must be proven from AST Call expressions inside the caller.
 CLASS_REFERENCES = (
-    ("execute", "task_status"), ("execute", "task_lease"),
-    ("claim", "db_status"), ("claim", "db_lease"),
-    ("claim", "db_token"), ("claim", "external_state"),
-    ("reserve", "db_status"), ("reserve", "db_lease"),
-    ("reserve", "db_token"), ("reserve", "db_payload"),
-    ("reserve", "external_state"), ("reserve", "worker_request"),
-    ("recover", "db_status"), ("recover", "db_lease"),
-    ("recover", "db_token"), ("recover", "db_payload"),
-    ("recover", "db_idempotency"),
-    ("recover", "external_state"), ("recover", "worker_request"),
-    ("settle", "db_status"), ("settle", "db_lease"),
-    ("settle", "db_token"), ("settle", "db_payload"),
-    ("settle", "external_state"), ("settle", "worker_request"),
-    ("update", "db_status"), ("update", "db_token"),
-    ("task_lease", "task_status"), ("task_lease", "task_lease"),
-    ("task_release", "task_lease"),
+    ("executor", "adapter", "TaskAdapter"),
+    ("executor", "repository", "SQLiteRepository"),
+    ("executor", "task", "Task"),
+    ("repository", "task", "Task"),
+    ("worker", "adapter", "TaskAdapter"),
 )
 
 CALLS = (
@@ -95,21 +84,23 @@ CALLS = (
 # Curated static field references; the analyzer checks the actual method text.
 REFERENCES = (
     ("execute", "task_status"), ("execute", "task_lease"),
-    ("claim", "task_status"), ("claim", "task_lease"),
+    ("claim", "db_status"), ("claim", "db_lease"),
     ("claim", "db_token"), ("claim", "external_state"),
-    ("reserve", "task_status"), ("reserve", "task_lease"),
-    ("reserve", "db_token"), ("reserve", "external_state"),
-    ("reserve", "worker_request"),
-    ("recover", "task_status"), ("recover", "task_lease"),
-    ("recover", "db_token"), ("recover", "external_state"),
+    ("reserve", "db_status"), ("reserve", "db_lease"),
+    ("reserve", "db_token"), ("reserve", "db_payload"),
+    ("reserve", "external_state"), ("reserve", "worker_request"),
+    ("recover", "db_status"), ("recover", "db_lease"),
+    ("recover", "db_token"), ("recover", "db_payload"),
+    ("recover", "db_idempotency"), ("recover", "external_state"),
     ("recover", "worker_request"),
-    ("settle", "task_status"), ("settle", "task_lease"),
-    ("settle", "db_token"), ("settle", "external_state"),
-    ("settle", "worker_request"),
-    ("update", "task_status"), ("update", "db_token"),
+    ("settle", "db_status"), ("settle", "db_lease"),
+    ("settle", "db_token"), ("settle", "db_payload"),
+    ("settle", "external_state"), ("settle", "worker_request"),
+    ("update", "db_status"), ("update", "db_token"),
     ("task_lease", "task_status"), ("task_lease", "task_lease"),
     ("task_release", "task_lease"),
 )
+
 # Not actual distributed runs: illustrative scenario to clarify safety.
 SCENARIO = (
     ("01", "Trusted admission and original task", "execute",
