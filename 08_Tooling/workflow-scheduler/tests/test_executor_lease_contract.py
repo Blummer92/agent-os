@@ -812,7 +812,7 @@ def test_original_claim_guard_rejects_conflicting_case_alias_values():
 
 def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
     repo = open_repo(SQLiteRepository)
-    request = "request-refusal"
+    request = "protected-writer-refusal"
     task = task_for(repo, "protected-writer-refusal",
                     payload={"coding_worker_request_id": request})
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
@@ -853,12 +853,13 @@ def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
 @pytest.mark.parametrize("writer", ["reserve", "guidance", "settle"])
 def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer):
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "rollback-" + writer,
-                    payload={"coding_worker_request_id": "request"})
+    request = "rollback-" + writer
+    task = task_for(repo, request,
+                    payload={"coding_worker_request_id": request})
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token
     if writer != "reserve":
-        assert repo.reserve_coding_worker_launch(task.id, "request", token)
+        assert repo.reserve_coding_worker_launch(task.id, request, token)
     prior = repo.get_task(task.id)
     binding = {
         "classification": "launch-bound-provider-receipt-unverified",
@@ -873,18 +874,18 @@ def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer)
         )
     with pytest.raises(sqlite3.IntegrityError):
         if writer == "reserve":
-            repo.reserve_coding_worker_launch(task.id, "request", token)
+            repo.reserve_coding_worker_launch(task.id, request, token)
         elif writer == "guidance":
-            repo.record_coding_worker_guidance_launch(task.id, "request", token, binding)
+            repo.record_coding_worker_guidance_launch(task.id, request, token, binding)
         else:
             repo.settle_unconfirmed_execution(
-                task.id, "request", claim_token=token,
+                task.id, request, claim_token=token,
                 success=True, output={"parent_acceptance_verified": False},
             )
     after = repo.get_task(task.id)
     assert after.status is TaskStatus.RUNNING
     assert after.lease_lock == prior.lease_lock
     assert after.payload == prior.payload
-    assert repo.has_unconfirmed_execution_claim(task.id, "request", token)
+    assert repo.has_unconfirmed_execution_claim(task.id, request, token)
     with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
         connection.execute("DROP TRIGGER refuse_protected_update")
