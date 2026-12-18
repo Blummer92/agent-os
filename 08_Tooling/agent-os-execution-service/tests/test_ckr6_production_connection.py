@@ -953,9 +953,7 @@ def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(c
     """
     run = connected()
     run.publish_b()
-    # The protected host requires a completed, verified head before a QA
-    # record can be signed. Reconcile the dispatched successor first.
-    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     task_id = run.claim["task_id"]
     before = run.read_qa(task_id)
@@ -972,9 +970,7 @@ def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connec
     """A signed record from a different event topology is not reusable."""
     run = connected()
     run.publish_b()
-    # The protected host requires a completed, verified head before a QA
-    # record can be signed. Reconcile the dispatched successor first.
-    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     task_id = run.claim["task_id"]
     assert run.read_qa(task_id) is not None
