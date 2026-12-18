@@ -47,7 +47,7 @@ def evaluate(record=None, *, read=None, authenticate=None):
 
 def test_no_issuer_is_configured_by_default():
     assert evaluate().disposition == "independent-lesson-finding-unavailable"
-    assert evaluate(authenticate=lambda row: True).disposition == (
+    assert evaluate(read=lambda pr, head: deepcopy(BASE)).disposition == (
         "independent-lesson-finding-unavailable"
     )
 
