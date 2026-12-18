@@ -16,10 +16,11 @@ from scripts.agent_os_scheduler_host_storage_preflight import (
 
 def good() -> StorageFacts:
     return StorageFacts(
-        mount_is_exact=True, mount_fstype="ext4", fstab_uuid_binding=True,
+        mount_is_exact=True, mount_fstype="ext4", mount_read_write=True,
+        fstab_uuid_binding=True,
         trusted_ancestors=True, mount_uid=1001, mount_mode=0o700,
         database_uid=1001, database_mode=0o600, service_uid=1001,
-        database_regular=True, database_device_matches_mount=True,
+        process_uid=1001, database_regular=True, database_device_matches_mount=True,
         existing_scheduler_schema=True,
     )
 
@@ -42,6 +43,8 @@ def test_positive_preflight_still_does_not_authorize_execution():
 
 @pytest.mark.parametrize(("field", "bad"), [
     ("mount_is_exact", False),
+    ("mount_read_write", False),
+    ("process_uid", 0),
     ("mount_fstype", "tmpfs"),
     ("mount_fstype", "overlay"),
     ("mount_fstype", "nfs"),
@@ -67,10 +70,10 @@ def test_unsafe_storage_never_passes(field, bad):
 
 def test_explicit_mountinfo_only_not_root_or_parent_mount():
     root_only = "12 1 8:1 / / rw,relatime - ext4 /dev/vda1 rw\n"
-    assert _read_mountinfo(MOUNT_PATH, root_only) == (False, "")
+    assert _read_mountinfo(MOUNT_PATH, root_only) == (False, "", False)
     disk = f"13 12 8:2 / {MOUNT_PATH} rw - ext4 /dev/vdb rw\n"
-    assert _read_mountinfo(MOUNT_PATH, root_only + disk) == (True, "ext4")
-    assert _read_mountinfo(MOUNT_PATH, disk + disk) == (False, "")
+    assert _read_mountinfo(MOUNT_PATH, root_only + disk) == (True, "ext4", True)
+    assert _read_mountinfo(MOUNT_PATH, disk + disk) == (False, "", False)
 
 
 @pytest.mark.parametrize(("fstab", "pass_expected"), [
@@ -83,6 +86,11 @@ def test_explicit_mountinfo_only_not_root_or_parent_mount():
 ])
 def test_fstab_requires_exact_persistent_uuid_mount(fstab, pass_expected):
     assert _fstab_has_uuid(MOUNT_PATH, "ext4", fstab) is pass_expected
+
+
+def test_readonly_mount_does_not_pass(tmp_path):
+    mount = f"13 12 8:2 / {MOUNT_PATH} ro - ext4 /dev/vdb ro\\n"
+    assert _read_mountinfo(MOUNT_PATH, mount) == (True, "ext4", False)
 
 
 def test_duplicate_fstab_target_refuses():
