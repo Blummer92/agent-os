@@ -68,27 +68,36 @@ def _write_stamp(obj, old_stamp: str | None) -> str:
     return utc_storage_string(value)
 
 
-def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
-    """Require canonical column identities; SQL CAS stays in each writer.
+def _exact_sqlite_fields(row: sqlite3.Row | None, required: tuple[str, ...]) -> dict[str, Any] | None:
+    """Refuse ambiguous/noncanonical row column identities.
 
-    sqlite3.Row accepts uppercase aliases for lowercase column names. That
-    permissiveness would hide a malformed SELECT or altered claim binding.
-    Materialize exact keys before checking the original RUNNING claim.
+    sqlite3.Row string indexing is case-insensitive, and dict(row)
+    re-queries through that same lookup. Materialize exact names and
+    positional values instead; no alias is allowed to impersonate a
+    protected field.
     """
     if row is None:
-        return False
-    # sqlite3.Row.__getitem__(str) performs case-insensitive lookup even
-    # when dict(row) is constructed. Zip the exact keys with positional
-    # values, and refuse case-fold collisions instead of accepting a
-    # conflicting STATUS/status pair or raising for missing columns.
+        return None
     names = row.keys()
     if len(names) != len({name.casefold() for name in names}):
-        return False
+        return None
     columns = dict(zip(names, row))
-    return (columns.get("status") == TaskStatus.RUNNING.value
-            and columns.get("execution_claim_token") == token
-            and bool(columns.get("lease_lock")))
+    if any(name not in columns for name in required):
+        return None
+    return columns
 
+
+def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
+    """Require an exact original RUNNING claim with a nonempty token."""
+    if type(token) is not str or not token:
+        return False
+    fields = _exact_sqlite_fields(
+        row, ("status", "execution_claim_token", "lease_lock"),
+    )
+    return (fields is not None
+            and fields["status"] == TaskStatus.RUNNING.value
+            and fields["execution_claim_token"] == token
+            and bool(fields["lease_lock"]))
 
 class SQLiteRepository:
     """SQLite-backed persistence layer for workflows, tasks, and audit events."""
@@ -113,7 +122,13 @@ class SQLiteRepository:
         self.db_path = db_path
         self._connection: Optional[sqlite3.Connection] = None
         self._lock = threading.RLock()
-        self._init_db()
+        try:
+            self._init_db()
+        except BaseException:
+            # A failed migration/concurrent schema lock must not retain the
+            # constructor's SQLite connection or its transaction.
+            self.close()
+            raise
 
     def _init_db(self) -> None:
         """Initialize database schema.
@@ -124,13 +139,13 @@ class SQLiteRepository:
         invariant uniformly true -- every connection/cursor access in
         this class happens under self._lock, with no exceptions to audit.
         """
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
             # Serialize every schema check and additive migration (tasks and
             # approval_requests) across processes: PRAGMA-then-ALTER is only
             # safe inside one write transaction.
-            cursor.execute("BEGIN IMMEDIATE")
+
 
             cursor.execute(
                 """
@@ -217,7 +232,6 @@ class SQLiteRepository:
                 """
             )
 
-            conn.commit()
 
     def _migrate_tasks_table(self, cursor: sqlite3.Cursor) -> None:
         """Add columns to a pre-existing tasks table that predate them.
@@ -837,18 +851,22 @@ class SQLiteRepository:
                 "FROM tasks WHERE id = ? AND idempotency_key = ?",
                 (task_id, request_id),
             ).fetchone()
-            if (row is None or row["workflow_id"] != workflow_id
-                    or row["owner"] != owner
-                    or row["action"] != "coding-worker:" + operation
-                    or row["mode"] != TaskMode.PRODUCTION.value
-                    or row["production_ready"] != 1
-                    or row["status"] != TaskStatus.RUNNING.value
-                    or not row["lease_lock"]
-                    or type(row["execution_claim_token"]) is not str
-                    or not row["execution_claim_token"]):
+            fields = _exact_sqlite_fields(row, (
+                "workflow_id", "owner", "action", "mode", "production_ready",
+                "status", "payload", "lease_lock", "execution_claim_token",
+            ))
+            if (fields is None or fields["workflow_id"] != workflow_id
+                    or fields["owner"] != owner
+                    or fields["action"] != "coding-worker:" + operation
+                    or fields["mode"] != TaskMode.PRODUCTION.value
+                    or fields["production_ready"] != 1
+                    or fields["status"] != TaskStatus.RUNNING.value
+                    or not fields["lease_lock"]
+                    or type(fields["execution_claim_token"]) is not str
+                    or not fields["execution_claim_token"]):
                 return None
             try:
-                payload = json.loads(row["payload"])
+                payload = json.loads(fields["payload"])
             except (TypeError, ValueError):
                 return None
             if (type(payload) is not dict
@@ -861,7 +879,7 @@ class SQLiteRepository:
                         "unconfirmed", "dispatch_reserved",
                     )):
                 return None
-            return row["execution_claim_token"]
+            return fields["execution_claim_token"]
 
     def record_coding_worker_guidance_launch(
         self, task_id: str, request_id: str, claim_token: str,
@@ -914,7 +932,10 @@ class SQLiteRepository:
                     "AND execution_claim_token=? AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
                     "AND json_type(payload, '$.guidance_delivery') IS NULL "
-                    "AND json_extract(payload, '$.coding_worker_request_id')=?",
+                    "AND json_extract(payload, '$.coding_worker_request_id')=? "
+                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    "WHERE workflow_id = tasks.workflow_id "
+                    "AND status NOT IN ('draft','pending','running'))",
                     (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
                      task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
@@ -940,14 +961,17 @@ class SQLiteRepository:
             return False
         with self._lock:
             row = self._get_connection().execute(
-                "SELECT status, payload, lease_lock FROM tasks "
+                "SELECT status, payload, lease_lock, execution_claim_token FROM tasks "
                 "WHERE id = ? AND execution_claim_token = ?",
                 (task_id, claim_token),
             ).fetchone()
-            if row is None or row["status"] != TaskStatus.RUNNING.value or not row["lease_lock"]:
+            fields = _exact_sqlite_fields(
+                row, ("status", "payload", "lease_lock", "execution_claim_token"),
+            )
+            if fields is None or not _holds_original_execution_claim(row, claim_token):
                 return False
             try:
-                payload = json.loads(row["payload"])
+                payload = json.loads(fields["payload"])
             except (ValueError, TypeError):
                 return False
             return (
@@ -1070,17 +1094,20 @@ class SQLiteRepository:
                     "FROM tasks WHERE id = ?",
                     (task_id,),
                 ).fetchone()
+                fields = _exact_sqlite_fields(row, (
+                    "status", "payload", "workflow_id", "action", "mode",
+                    "idempotency_key", "execution_claim_token", "lease_lock",
+                ))
                 if (
-                    row is None
-                    or row["status"] != TaskStatus.RUNNING.value
-                    or row["execution_claim_token"] != claim_token
-                    or not row["lease_lock"]
-                    or row["mode"] != TaskMode.PRODUCTION.value
-                    or not row["action"].startswith("coding-worker:")
+                    fields is None
+                    or not _holds_original_execution_claim(row, claim_token)
+                    or fields["mode"] != TaskMode.PRODUCTION.value
+                    or type(fields["action"]) is not str
+                    or not fields["action"].startswith("coding-worker:")
                 ):
                     conn.rollback()
                     return False
-                payload = json.loads(row["payload"])
+                payload = json.loads(fields["payload"])
                 if (
                     type(payload) is not dict
                     or set(payload) != {"coding_worker_request_id", "external_execution_state"}
@@ -1106,12 +1133,12 @@ class SQLiteRepository:
                     conn.rollback()
                     return False
                 self._insert_event(
-                    conn.cursor(), "task_governance_blocked", task_id, row["workflow_id"], {
+                    conn.cursor(), "task_governance_blocked", task_id, fields["workflow_id"], {
                         "__workflow_scheduler_audit_envelope_version__": 1,
                         "timestamp": stamp,
                         "event_type": "task_governance_blocked",
                         "task_id": task_id,
-                        "workflow_id": row["workflow_id"],
+                        "workflow_id": fields["workflow_id"],
                         "status_before": TaskStatus.RUNNING.value,
                         "status_after": TaskStatus.GOVERNANCE_BLOCKED.value,
                         "details": {"reason": "unlaunched-original-claim-blocked"},
@@ -1130,7 +1157,8 @@ class SQLiteRepository:
             result = conn.execute(
                 "UPDATE tasks SET lease_lock = NULL, "
                 "execution_claim_token = NULL "
-                "WHERE id = ? AND execution_claim_token = ?",
+                "WHERE id = ? AND execution_claim_token = ? "
+                "AND json_type(payload, '$.external_execution_state') IS NULL",
                 (task_id, token),
             )
             conn.commit()

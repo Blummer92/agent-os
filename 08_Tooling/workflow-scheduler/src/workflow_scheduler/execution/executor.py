@@ -153,6 +153,15 @@ class Executor:
 
     def execute(self, task: Task, ownership_registry: Optional[Dict[str, Any]] = None) -> ExecutionResult:
         """Reconcile the caller snapshot, claim once, then execute and settle once."""
+        # A canonical SQLite completion is unsafe with a detached or
+        # mismatched audit logger. Refuse before any external side effect.
+        if (type(self.repository) is SQLiteRepository
+                and (type(self.audit_logger) is not AuditLogger
+                     or self.audit_logger.repository is not self.repository)):
+            return _blocked(
+                "audit_configuration_invalid",
+                "Canonical SQLite execution requires a matching durable AuditLogger",
+            )
         try:
             current = self.repository.get_task(task.id)
             if not self._same_task(task, current):
@@ -331,9 +340,16 @@ class Executor:
         next_task.mark_completed(result=output)
         outcome = ExecutionResult(True, None, output, checks_passed=["execution"])
 
-        # Only the exact canonical SQLite repository + matching AuditLogger
-        # can guarantee the same DB transaction. Other repository types
-        # retain their existing contract; they are NOT covered by this proof.
+        # Refuse invalid canonical wiring even for direct _complete callers.
+        if (type(self.repository) is SQLiteRepository
+                and (type(self.audit_logger) is not AuditLogger
+                     or self.audit_logger.repository is not self.repository)):
+            return _blocked(
+                "audit_configuration_invalid",
+                "Canonical SQLite completion requires a matching durable AuditLogger",
+            )
+        # Alternate repository types still have a legacy compatibility path;
+        # this change does not certify that their completion is atomic.
         if (type(self.repository) is SQLiteRepository
                 and type(self.audit_logger) is AuditLogger
                 and self.audit_logger.repository is self.repository):
@@ -349,7 +365,7 @@ class Executor:
                 accepted = self.repository.update_claimed_task(
                     next_task, token, completion_audit=event,
                 )
-            except _STORE_ERRORS:
+            except _STORE_ERRORS + (ValueError,):
                 return _blocked("audit_persistence_failed", "Task audit could not be confirmed")
             if accepted is not True:
                 return self._task_state_conflict()
