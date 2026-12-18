@@ -436,7 +436,8 @@ def build_diagnostic_record(
         unreported_reads=tuple(inspected["unreported_reads"]),
         claimed_unobserved_reads=tuple(
             inspected["claimed_unobserved_reads"]),
-        log_provenance=log_provenance,
+        # log_provenance: only "host-asserted" reaches here (refused
+        # above), which is DiagnosticRecord's default.
     )
 
 
@@ -461,7 +462,9 @@ def summarize_behavior(
     def before(first: str, second: str) -> bool | None:
         if first not in first_at or second not in first_at:
             return None
-        return first_at[first] < first_at[second]
+        # First seqs of distinct kinds are always distinct, so
+        # "first is the minimum" is exactly "first before second".
+        return min(first_at[first], first_at[second]) == first_at[first]
 
     return {
         "action_count": len(validated),

@@ -599,6 +599,21 @@ _BROKEN_LINK_CASES = [
      {"qa": make_qa(head_sha="")},
      {"causal_application_proven": False,
       "missing": ("qa-head-invalid", "qa-head-mismatch")}),
+    # One non-hex letter in an otherwise valid, agreeing head: both
+    # heads are invalid by name and nothing else is missing. "X" is
+    # the mutmut alphabet-wrap survivor; "x" pins case sensitivity.
+    ("change-and-qa-head-contains-uppercase-x",
+     {"change": make_change(head_sha="X" + "b" * 39),
+      "qa": make_qa(head_sha="X" + "b" * 39)},
+     {"causal_application_proven": False,
+      "missing": ("change-head-invalid", "qa-head-invalid"),
+      "head_sha": "X" + "b" * 39}),
+    ("change-and-qa-head-contains-lowercase-x",
+     {"change": make_change(head_sha="x" + "b" * 39),
+      "qa": make_qa(head_sha="x" + "b" * 39)},
+     {"causal_application_proven": False,
+      "missing": ("change-head-invalid", "qa-head-invalid"),
+      "head_sha": "x" + "b" * 39}),
     ("qa-not-passing",
      {"qa": make_qa(passed=False)},
      {"causal_application_proven": False,
@@ -926,6 +941,27 @@ def test_qa_verdict_from_outcome_subclass_exact():
     actual = evidence.qa_verdict_from_outcome(outcome, diff_sha256=DIFF_SHA)
     expected = _expected_verdict(attestation_verified=False)
     assert actual == expected, f"expected {expected!r}, got {actual!r}"
+
+
+def test_qa_verdict_from_real_outcome_without_qa_fields_exact():
+    # The real type always carries qa_verdict: omitted, it is present
+    # and exactly None (never absent), and the adapted verdict is the
+    # exact unverified, not-passing record below.
+    from agent_os_execution_service.ckr6_production.learning import (
+        VerifiedEngineeringOutcome)
+
+    outcome = VerifiedEngineeringOutcome(
+        assignment_id="task-1", repository="Blummer92/agent-os",
+        issue_number=4310, pr_number=4395, head_sha=HEAD_SHA,
+        event_id="event-1", candidate={})
+    assert outcome.qa_verdict is None
+    assert outcome.qa_evidence_id is None
+    actual = evidence.qa_verdict_from_outcome(outcome, diff_sha256=DIFF_SHA)
+    expected = _expected_verdict(
+        passed=False, evidence_id="", attestation_verified=False)
+    assert actual == expected, f"expected {expected!r}, got {actual!r}"
+    assert actual.passed is False
+    assert actual.attestation_verified is False
 
 
 def test_signed_fail_verdict_joins_as_not_passing_exact():
