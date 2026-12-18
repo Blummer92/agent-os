@@ -1,79 +1,83 @@
-# PR #4417 — CKR5 GitHub Actions mutation and reuse ledger
+# PR #4417 — Architecture QA, supersession and evidence ledger
 
-Owner: Tab 4 only. Scope: `qa_finding_handoff.py`, `qa_readiness.py`, focused tests, and PR-scoped Actions mutation harness. No protected publisher changes, no QA issuer implementation, no Notion writes. Baseline main: `beb20c7e9ad06773ebecc69a04873ce7fc33448d`.
+**Status:** Draft; non-authorizing; GitHub-hosted Actions only.  
+**Source:** independent Claude Code Ubuntu **read-only** architecture review reported December 18, 2026.  
+**Review verdict:** **SUPERSEDE original design**. This PR branch is being revised in place to remove its duplicate finding schema, dead review key and duplicated CI harness.  
+**Repository:** `Blummer92/agent-os`; base `beb20c7e9ad06773ebecc69a04873ce7fc33448d`.  
+**Issue:** [#4269](https://github.com/Blummer92/agent-os/issues/4269) is **not publication authorization**.
 
-## Campaign 1 — exact-head evidence
+## Decision and architecture
 
-Workflow: [GitHub Actions run 50351842440](https://github.com/Blummer92/agent-os/actions/runs/50351842440).
-Head: `7f30804966f8083e51d7de3f1708d9bcd5e781cf`.
-Host: GitHub-hosted `ubuntu-latest`, not private Ubuntu machine.
+The GitHub-hosted `qa_draft_readiness` job already verified exact source-run and PR binding, but did not provide an independently issued lesson finding. The original PR added a new `agent-os-independent-learning-finding-v1` envelope, two authentication callbacks, five duplicated learning decision strings and a `ckr5-review-` label with no consumer.
 
-| Lane | Target functions | Total | Killed | Survived | Artifact |
-| --- | --- | ---: | ---: | ---: | --- |
-| Positive | `_positive`, `evaluate_read_only_finding` | 159 | 122 | 37 | [17250483681](https://github.com/Blummer92/agent-os/actions/runs/50351842440/artifacts/17250483681) |
-| Negative | `_shape`, `inspect_completed_run` | 364 | 337 | 27 | [17250753083](https://github.com/Blummer92/agent-os/actions/runs/50351842440/artifacts/17250753083) |
-| Total | Four distinct functions | 523 | 459 | **64** | Complete first-pass survivor diffs |
+Claude's architecture QA determined that model should **not** be merged. The existing components are the source of truth:
 
-Both campaigns generated mutants for every targeted function; baseline comparison passed. Neither lane passed zero-survivor admission. A killed mutant is a tool finding, not necessarily a behavioral assertion kill; any rerun with zero survivors still requires direct checks against infrastructure-only kills and independent review.
+- `agent_os_execution_service.ckr6_production.qa_attestation.AuthenticatedQAOutcomeReader` authenticates QA-v2 records with an issuer key and independent exact GitHub run/job, PR head, issue and owner grant readbacks.
+- `agent_os_execution_service.ckr6_production.learning.VerifiedEngineeringOutcome` is the established typed outcome; `EngineeringLearningIntake.after_task` strips any producer-declared lesson catalog completeness and performs independent CKR5 capture and decision.
+- `lesson_learning_loop.capture_lesson_candidate` and `learning.lesson_decision` already compute learning qualification; do not repeat their logic in the Actions probe.
+- `scripts.agent_os_notion_lessons_write.lesson_approval.draft` and reviewed enrollment remain the existing future proposal paths, under separate authorization. The protected journal event identity begins `ckr6-learning-v1:`, not `ckr5-review-`.
 
-## Survivor triage and remediation decisions
+The revised PR **does not install or pretend to authenticate an issuer**. The currently shipped Actions job supplies no protected `read_verified_qa` port and continues returning `independent-lesson-finding-unavailable`. An optional typed, read-only observation port accepts only an already verified QA-v2 outcome from a future independently provisioned adapter. Such a type is **not itself** proof of source authenticity; the adapter must independently resolve original assignment identity, use the signed reader and revalidate grant/head/run/job. The probe never declares a lesson reviewable or published.
 
-| Group | Observed survivors | Corrective action | Reuse/refactor judgment |
-| --- | ---: | --- | --- |
-| Positive integer and upper-bound enforcement | 5 | Parameterized tests: `0`, negative, booleans, `2**63-1`, `2**63`, `2**64` | Keep single `_positive` predicate, do not duplicate input validators. |
-| Positive probe admission and authenticated issuer argument | 10 | Test unavailable source separately from unavailable authenticator; verify authenticator receives exact whole detached record twice; negative cases for each argument individually | Reuse `evaluate_read_only_finding` and existing `inspect_completed_run` boundary; no second admission path. |
-| Positive deterministic review identifier fields and serialization | 22 | Pin known full SHA-256 review ID as independent protocol oracle, not just equality across replays | Reuse existing deterministic digest; do not add a competing identity builder. |
-| Negative workflow event/head/repository/pr-number/run-number checks and reason codes | 27 | Add malformed and edge-value cases, source-run status mismatch, separate head/base repository failures and exact reason assertions | Preserve existing `qa_readiness.inspect_completed_run`, do not replicate source/run validation in new module. |
-| Mutation harness reuse | N/A | Existing pinned `mutmut==3.10.0`, scratch archive, import-trampoline guard, JUnit canonical/isolated comparison, full survivor-diff capture reused from #4401 pattern | A dedicated PR-scoped harness is needed because #4401's targets are writer/catalog only. Future consolidation of the generic harness should be handled by the common CI owner; do not overwrite its shared module from Tab 4. |
+## Claude findings — disposition
 
-## Refactoring / duplication inventory
+| # | Architectural challenge | Remediation or decision | Status |
+| --- | --- | --- | --- |
+| 1 | No production independent QA issuer supplied to Actions | No false positive; source stays absent/default-off | **OPEN external prerequisite** |
+| 2 | Duplicate learning-finding schema and producer-supplied catalog completeness | Deleted `qa_finding_handoff.py` and all new `_DECISIONS`, `_FIELDS`, review records; do not accept producer claimed completeness | **FIXED** |
+| 3 | `authenticate_attested(record) -> bool` can be a self-attested `True` | Removed boolean callback; optional `read_verified_qa` returns existing `VerifiedEngineeringOutcome` (requires separately authenticated trusted provider) | **CODE FIXED; issuer OPEN** |
+| 4 | Completed but failed/cancelled Validation Gate run could be treated as eligible | Require `conclusion == success` in both event notice and independently fetched run before any optional QA read | **FIXED** |
+| 5 | `review_key` had no durable consumer and wrong event-key family | Removed entire `ckr5-review-` identifier; no proposal eligibility or persistence is asserted | **FIXED misleading output; persistence OPEN** |
+| 6 | Original two-read only compared mutable record bytes, not head or grant | Existing QA-v2 reader does grant/head/readback; optional probe re-reads current PR head and typed outcome before reporting observation | **PARTIALLY FIXED; host source OPEN** |
+| 7 | Duplicated decisions, schema, one-off mutation runner and workflow | Deleted PR-specific mutation runner/workflow and old suite; retained existing QA and CKR5 components; no shared-CI owner edits | **FIXED local duplication** |
+| 8 | 520 mutation kills prove neither issuer nor end-to-end correctness | Preserve historical evidence as explicitly superseded; require new exact-head validation and independent live-integration proof | **OPEN evidence qualification** |
+| 9 | Wrong next building block without issuer/store | Keep the replacement minimal and default-off; design GitHub-hosted verified issuer/storage as separately authorized follow-up | **DEFERRED architecture dependency** |
 
-1. **No production duplicate identified that can be safely deleted.** The second current-state read is deliberate replay protection. It is not equivalent to repeated validation code.
-2. `_positive` handles only numeric shape/bounds; the separate run-number and source-run checks in `qa_readiness.py` are not proof of redundant authority because they protect different trust scopes.
-3. **Possible future reuse:** move shared disposable-source preparation/reporting into a reusable test-only CI helper after the active mutation-initiative owner approves, since #4401 has a similar isolated-import pattern. Do **not** change the shared CI runner during this PR.
-4. **Potential simplification:** hard-coded review key identity serialization remains isolated here; tests pin the digest. Do not replace it with a different hashing convention without independent compatibility review.
-5. The newly introduced finder API is intentionally read-only and dormant. It does not replace the independently signed QA provider or add a second learning scheduler, Notion writer or authorization engine.
+**Note:** The full Claude 10-finding/N1–N12 plan remains on `agentosumbuto` at `/home/agentos/.claude/plans/role-you-are-an-virtual-umbrella-of-b38cc2d2-0f91-43fb-af64-7e90e55faab3.md`. This ledger is based on the nine findings pasted into the chat and independently inspected repository source; it does not claim to have read unseen sections of that local file.
 
-## Campaign 2 — current remediation
+## Scope of superseding changes
 
-Commit `cb61bf2ce0e1bd8fb907e1367c75207e98087448` adds hard-negative and positive assertions selected from campaign 1's preserved survivor diffs.
+1. `scripts/agent_os_notion_lessons_write/qa_readiness.py`: require a successful workflow-run **event and authenticated GitHub API readback**; remove the duplicate finding schema port and review key; optional typed QA-v2 port, rechecking PR/head and unchanged outcome; **no learning decision or writer**.
+2. `tests/agent_os_notion_lessons_write/test_qa_readiness.py`: refusal regressions for failure/cancelled/skipped/unknown conclusions both before and after API read; typed QA-v2 contracts, mismatch, replay drift and unavailable reader.
+3. This ledger: explicit verdict, issue ownership, historical mutation evidence and outstanding runtime prerequisites.
 
-**Status: Await exact-head CI artifacts.** Do not describe the current head as zero survivors until both GitHub-hosted lanes finish and their artifact summaries show complete / passed / 0 survivors. Failed/incomplete/bypassed campaigns are blockers, not green.
+Removed from PR branch: `qa_finding_handoff.py`, `test_qa_finding_handoff.py`, `scripts/quality_ci/ckr5_pr4417_mutmut.py`, `.github/workflows/ckr5-4417-positive-negative-mutmut.yml`. No shared CI helper, publisher, scheduler, catalog or validation workflow was changed.
 
-## Protected production boundary
+## Historical CI mutation qualification — **no longer applies to revised source**
 
-GitHub Actions is the CI and intended production route. Ubuntu machine `agentosumbuto` is testing only. The Actions-side probe has no independently installed authenticated CKR5 evidence reader, so without it the system continues returning `independent-lesson-finding-unavailable`. No Notion write, activation, permission expansion, or protected-publisher migration is authorized by this PR.
+Original mutation campaign ran on the **superseded** `qa_finding_handoff.py` and `qa_readiness.py` functions.
 
-## Campaign 2 — measured remediation (historical head)
+| Head | Positive killed/survived | Negative killed/survived | Source |
+| --- | --- | --- | --- |
+| `7f30804966f8083e51d7de3f1708d9bcd5e781cf` | 122/37 | 337/27 | [Run 50351842440](https://github.com/Blummer92/agent-os/actions/runs/50351842440) |
+| `cb61bf2ce0e1bd8fb907e1367c75207e98087448` | 156/3 | 363/1 | [Run 50352280845](https://github.com/Blummer92/agent-os/actions/runs/50352280845) |
+| `204daf2dd8098ecb23cdac39657918880b896393` | 156/0 | 364/0 | [Run 50353019584](https://github.com/Blummer92/agent-os/actions/runs/50353019584) |
 
-At head `cb61bf2ce0e1bd8fb907e1367c75207e98087448`, the positive lane killed 156/159 mutants (3 survived) and the negative lane killed 363/364 (1 survived). The direct survivor diffs showed:
-- Two entry-point authorization preflight mutations that could bypass a single malformed-argument guard without causing an assertion in the original tests.
-- One equivalent Python codec-spelling mutation (`"ASCII"` versus `"ascii"`), removed by using the default UTF-8 encoding for a strictly ASCII serialized identity.
-- One test-fixture aliasing issue: the same repository dictionary was used in both PR base/head fixtures, so changing one fixture mutated both and concealed a logical `or` → `and` substitution.
+Final superseded-run artifacts: [positive 17251697268](https://github.com/Blummer92/agent-os/actions/runs/50353019584/artifacts/17251697268) and [negative 17252561320](https://github.com/Blummer92/agent-os/actions/runs/50353019584/artifacts/17252561320). This was **520 tool-reported kills for four former function targets, not proof of architecture or all-repository coverage**. It cannot be carried forward as a zero-survivor claim for the replacement code, because the source and selected target set changed.
 
-Correction: pin edge cases and pre-reader non-invocation, verify exact deterministic identity hash, ensure the authenticator receives detached complete records twice, and replace one nested PR repository dictionary independently.
+## Refactor and reuse inventory
 
-## Campaign 3 — independently inspected zero-survivor evidence
+| Component | Decision | Rationale |
+| --- | --- | --- |
+| QA-v2 `AuthenticatedQAOutcomeReader` / `VerifiedEngineeringOutcome` | **REUSE**; authenticate independently before calling Actions port | Existing MAC, run/job/current head and original-assignment verifications |
+| CKR5 `capture_lesson_candidate` / `lesson_decision` | **REUSE later** inside the protected intake | Prevent a second source of truth and producer-controlled existing-catalog completeness |
+| `EngineeringLearningIntake` and `ckr6-learning-v1` event identity | **REUSE later** for durable idempotency | Event keyed by repository, assignment and event, not mutable proposal text |
+| `lesson_approval.draft` / reviewed enrollment | **REUSE later** for review and authorized publication | Never invent a new PR-comment format or let read-only ingress publish |
+| `qa_finding_handoff.py` | **DELETE** | Unsupported second record schema and fake review identifier |
+| PR4417 one-off mutmut runner/workflow | **DELETE** | Duplicates shared CI infrastructure; future campaigns belong with common CI owner |
+| Additional publisher/journal/scheduler implementation | **DO NOT ADD** | Tab 1/3 ownership and missing GitHub-hosted durable issuer design |
 
-**Exact tested code head:** `739214a962bb19cacd33994aafce33122422ab7a`.
+## Required gates before live learning
 
-**GitHub Actions run:** [50352728227](https://github.com/Blummer92/agent-os/actions/runs/50352728227). This is GitHub-hosted Actions, with no Ubuntu production host and no Notion write credentials.
+1. A real **independent QA issuer** with original signed outcome, stable assignment identity and verification key or approved asymmetric/OIDC equivalent accessible to GitHub-hosted runners (never a PR-controlled self-attestation).
+2. A qualified **durable GitHub Actions-accessible store**, restart/replay, currentness/revocation checks and protected owner authorization. No ephemeral runner filesystem or unreviewed artifact is durable authority.
+3. An independent **complete trusted existing-lesson catalog**; the worker cannot provide or assert completeness.
+4. Separate **review/proposal persistence** via existing owner-approved GitHub PR comment or reviewed enrollment, with replay-safe identity and no duplicate proposal.
+5. A real hosted end-to-end QA event, authorized proposal, separate publishing grant, canonical Notion readback and later verified lesson use by a different task.
+6. Verify exact-head CI for the **revised PR**; it must stay Draft and unmerged while the hosted integration is unavailable.
 
-| Lane | Generated target mutants | Killed | Survived | Missing target functions | Complete | Passed | Artifact |
-| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
-| Positive | 156 | 156 | **0** | 0 | true | true | [17251612131](https://github.com/Blummer92/agent-os/actions/runs/50352728227/artifacts/17251612131) |
-| Negative | 364 | 364 | **0** | 0 | true | true | [17251691703](https://github.com/Blummer92/agent-os/actions/runs/50352728227/artifacts/17251691703) |
-| **Total** | **520** | **520** | **0** | **0** | Both | Both | Full exported evidence |
+## Operational boundaries
 
-Both artifacts were downloaded, their `summary.json` documents independently inspected, and their 91-case canonical/isolated baselines confirmed matched. Both `survivor-diffs.txt` files are empty. This is zero **tool-reported** survivors for the four selected functions only; it does not claim mutation coverage of the rest of Agent OS, nor does a mutmut kill by itself prove that an assertion rather than an infrastructure error killed the mutant. The import guard and the canonical/isolated test inventory reduce bypass risk. Further independent assertion-kill evaluation remains a separate quality qualification if required.
+GitHub MCP manages repository operations and GitHub Actions runs validation and the intended hosted integration. `agentosumbuto` is testing/Claude QA only. This PR neither enables Notion secrets nor publishes, activates, or merges a lesson. Maintain fail-closed defaults.
 
-## Final reuse and refactoring conclusions
-
-1. **Production reuse retained:** `qa_readiness.inspect_completed_run` remains the single Actions source-run/PR identity gate. The new read-only module only validates distinct independent finding evidence. Merging their authorities would create a false-positive path and is not justified.
-2. **Real duplication avoided:** The owner-command Notion writer, automatic reviewed-enrollment publisher, and CKR5 lesson selection remain untouched. No new Scheduler, writer, broker, grant engine, or persistent journal was introduced.
-3. **Verified cleanup:** Removed an unnecessary explicit `"ascii"` codec literal from the deterministic digest path. Because identity fields are ASCII-restricted, default UTF-8 preserves the review identifier while avoiding spelling-equivalent mutations.
-4. **Test fixture reuse fix:** Reused existing run/PR fixture definitions without shared nested repository alias behavior in the new negative tests, making base and head identity guards independently observable.
-5. **Future CI reuse opportunity:** The PR-specific mutmut harness duplicates generic scratch-archive, JUnit comparison, result reporting, and survivor-diff plumbing already present in #4401 and `scripts/quality_ci/mutmut_campaign.py`. Consolidate through the common CI owner after its active mutations stabilize; no competing shared harness refactor in Tab 4.
-6. **No safe deletion found:** No redundant production authorization or second-state-read guard is dispensable on current evidence.
-
-**Merge readiness:** PR #4417 remains Draft. The zero-survivor claim is limited to the qualified head above. Committing this ledger advances the head and needs its own exact-head CI check. More importantly, the independently authenticated CKR5 issuer is not yet installed in the Actions runtime, so the ordinary probe continues to refuse publication and no live end-to-end learning acceptance has been established.
+**Current post-revision CI status:** to be read from GitHub Actions for the latest PR head; no old mutation result may be described as current.
