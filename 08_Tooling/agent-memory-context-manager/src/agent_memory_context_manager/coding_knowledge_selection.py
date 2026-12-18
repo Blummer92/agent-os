@@ -1174,6 +1174,14 @@ def _strongest_case_evidence(
     aggregate = frozenset().union(*task_signals) if task_signals else frozenset()
 
     def _specific(match: tuple[str, ...]) -> bool:
+        # #4375 / #4026: a two-word case can incidentally repeat a short,
+        # generic hint while a different hint describes the actual mechanism.
+        # Do not promote that lexical coincidence as positive applicability
+        # when several task hints contain at least five distinct terms.
+        # Retain exact two-token cases for single-hint/short-context tasks,
+        # and leave exclusion/veto scoring unchanged (it returns above).
+        if len(task_signals) > 1 and len(aggregate) >= 5 and len(match) < 3:
+            return False
         return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
 
     return max(
