@@ -44,6 +44,11 @@ WRITER_TESTS = [
     "test_evidence_review_independent.py",
     "test_notion_response_contract.py",
     "test_protected_guard_coverage.py",
+    # Reuse the established live owner-comment verification tests rather
+    # than adding synthetic replicas just to target mutation identifiers.
+    "test_live.py",
+    # Only unique boundary controls remain after fixture deduplication.
+    "test_stack_mutation_controls.py",
 ]
 CAMPAIGNS = {
     ("positive", "qualification"): {
