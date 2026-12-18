@@ -110,12 +110,15 @@ def test_negative_incorrect_run_or_pr_data_is_refused(github, group, field, wron
         inspect(github)
 
 
-@pytest.mark.parametrize("bad", [
-    {"head": MAIN}, {"workflow_id": 0}, {"run_id": -1}, {"pr": True},
-    {"head": "not-a-sha"},
+@pytest.mark.parametrize(("bad", "reason"), [
+    ({"head": MAIN}, "independent-qa-dispatch-source-mismatch"),
+    ({"workflow_id": 0}, "independent-qa-dispatch-invalid"),
+    ({"run_id": -1}, "independent-qa-dispatch-invalid"),
+    ({"pr": True}, "independent-qa-dispatch-invalid"),
+    ({"head": "not-a-sha"}, "independent-qa-dispatch-invalid"),
 ])
-def test_negative_invalid_issuer_inputs_refused(github, bad):
-    with pytest.raises(ValueError, match="independent-qa-dispatch-invalid"):
+def test_negative_invalid_issuer_inputs_refused(github, bad, reason):
+    with pytest.raises(ValueError, match=reason):
         inspect(github, **bad)
 
 
