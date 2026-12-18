@@ -29,16 +29,16 @@ jobs:
         with:
           ref: ${{ env.EXPECTED_HEAD }}
           persist-credentials: false
-      - name: Setup Python 3.11
+      - name: Setup Python 3.12
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.12'
       - name: Install pinned mutmut and canonical memory manager
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+          python -m pip install 'pytest>=8,<9' 'mutmut==3.10.0' \
             -e "$MEMORY"
           mutmut --version
       - name: Prepare isolated mutation scope and reuse canonical import guard
