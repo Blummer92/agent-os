@@ -7,7 +7,6 @@ A filesystem preflight cannot prove that storage survives a host restart.
 """
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 import hashlib
 import json
@@ -174,18 +173,17 @@ def collect() -> StorageFacts:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
+    """Only stdout output; no caller-selected filesystem write path."""
     try:
-        if args.output.is_symlink() or not args.output.parent.is_dir():
-            raise ValueError("untrusted-output-path")
         report = assess(collect())
-        args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     except (OSError, ValueError, TypeError):
-        print("scheduler-host-preflight: blocked (storage state unavailable)")
+        print(json.dumps({
+            "schema": _SCHEMA, "status": "blocked",
+            "reason": "storage-source-unavailable",
+            "execution_authorized": False, "production_activated": False,
+        }, sort_keys=True))
         return 2
-    print("scheduler-host-preflight: " + str(report["status"]))
+    print(json.dumps(report, sort_keys=True))
     return 0 if report["status"] == "filesystem-preflight-pass" else 2
 
 
