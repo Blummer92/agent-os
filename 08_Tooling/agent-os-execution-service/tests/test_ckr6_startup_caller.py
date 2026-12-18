@@ -1429,3 +1429,264 @@ def test_delivery_evidence_provider_received_is_bool(monkeypatch):
         "state": state_value, "provider_received": True, "audit_records": 1,
         "guidance_identity_sha256": "c" * 64, "context_sha256": "b" * 64,
         "provider_request_id": "req_exact"})
+
+
+# _delivery_evidence: an unknown starting count is never read as "from 0".
+
+@pytest.mark.parametrize("before", [None, "0", 0.0])
+def test_delivery_evidence_non_integer_before_is_unreadable(monkeypatch, before):
+    actual = _evidence(monkeypatch, [verified_audit_record()], before=before)
+    _assert_exact(actual, {"state": "audit-unreadable",
+                           "provider_received": False, "audit_records": 0})
+
+
+# run_startup: worker stdout that parses but is not an object is refused.
+
+@pytest.mark.parametrize("out", ["", "not json", "null", "[]", '"admitted"', "0", None, b"{"])
+def test_run_startup_worker_output_not_object_exact(out):
+    service, _calls = fake_service(
+        spawn=lambda *a, **k: (FakeProc(out=out, err=SECRET_STDERR), None))
+    outcome = startup.run_startup(
+        service, make_metadata(), ["worker"], task_prompt="Implement the caller.")
+    assert outcome.admitted is False
+    assert outcome.reason == "worker-output-not-object"
+    assert outcome.output is None
+    assert outcome.report["worker"]["reason"] == "worker-output-not-object"
+    assert outcome.report["worker"]["returncode"] == 0
+    assert SECRET_STDERR not in json.dumps(outcome.report)
+
+
+# stage_startup_worker: exact argv and staged files.
+
+def test_stage_startup_worker_exact_argv_and_files(tmp_path):
+    import sys
+
+    from agent_os_execution_service.ckr6_model_gateway import worker_client
+
+    directory = tmp_path / "nested" / "worker"
+    argv = startup.stage_startup_worker(directory)
+    script = directory / "startup_worker.py"
+    assert argv == [sys.executable, "-I", str(script)]
+    assert type(argv) is list
+    assert sorted(p.name for p in directory.iterdir()) == [
+        "startup_worker.py", "worker_client.py"]
+    assert script.read_text() == startup._WORKER
+    with open(worker_client.__file__, "rb") as source:
+        assert (directory / "worker_client.py").read_bytes() == source.read()
+    # Staging again into the same directory is allowed and idempotent.
+    assert startup.stage_startup_worker(directory) == argv
+    assert script.read_text() == startup._WORKER
+
+
+def test_staged_startup_worker_prints_only_the_three_fields(tmp_path):
+    argv = startup.stage_startup_worker(tmp_path)
+    # Replace the gateway client with a stub so the staged script runs
+    # without a gateway: it must print exactly admitted/reason/output.
+    (tmp_path / "worker_client.py").write_text(textwrap_stub())
+    proc = subprocess.run(argv, capture_output=True, text=True, timeout=60,
+                          env={"AOS_GATEWAY_FD": "9"}, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {
+        "admitted": True, "reason": "admitted", "output": "fd=9"}
+
+
+def textwrap_stub():
+    return (
+        "class GatewayClient:\n"
+        "    def __init__(self, fd):\n"
+        "        self.fd = fd\n"
+        "    def invoke(self):\n"
+        "        return {'admitted': True, 'reason': 'admitted',\n"
+        "                'output': 'fd=%d' % self.fd, 'secret': 'never'}\n"
+    )
+
+
+# main: guarded CLI, exact stdout and exit codes, no live traffic.
+
+_READY = {"ready": True, "missing": [], "worker_isolation": "kernel-isolated",
+          "live_provider": False}
+
+
+@pytest.fixture
+def cli(monkeypatch, tmp_path):
+    """Patch every side-effecting seam of ``main`` with recording fakes."""
+    seen = {"preflight": 0, "service": 0, "stage": [], "run": [],
+            "metadata": [], "ready": dict(_READY),
+            "outcome": startup.StartupOutcome(
+                True, "admitted", SECRET_OUTPUT, {"z": 1, "a": 2})}
+    service = object()
+    staged = ["python", "-I", "staged-worker.py"]
+
+    def preflight():
+        seen["preflight"] += 1
+        return seen["ready"]
+
+    def build_service():
+        seen["service"] += 1
+        return service
+
+    def stage(directory):
+        assert directory.is_dir()
+        seen["stage"].append(directory)
+        return staged
+
+    def run(passed_service, metadata, argv, **kwargs):
+        seen["run"].append((passed_service, metadata, argv, kwargs))
+        return seen["outcome"]
+
+    real_build_metadata = startup.build_metadata
+
+    def build_metadata(**kwargs):
+        seen["metadata"].append(kwargs)
+        return real_build_metadata(**kwargs)
+
+    monkeypatch.setattr(startup, "preflight", preflight)
+    monkeypatch.setattr(startup, "build_production_ckr6_service", build_service)
+    monkeypatch.setattr(startup, "stage_startup_worker", stage)
+    monkeypatch.setattr(startup, "run_startup", run)
+    monkeypatch.setattr(startup, "build_metadata", build_metadata)
+    seen["service_obj"], seen["staged"] = service, staged
+    return seen
+
+
+_RUN_ARGS = ["run", "--task-id", "task-1", "--issue", "4310",
+             "--confirm-issue", "4310", "--task-reference", "wire it",
+             "--task-prompt", "Implement the caller."]
+
+
+@pytest.mark.parametrize("ready,code", [(True, 0), (False, 1)])
+def test_main_preflight_prints_sorted_readiness(cli, capsys, ready, code):
+    cli["ready"] = {"worker_isolation": "x", "ready": ready, "missing": ["m"]}
+    assert startup.main(["preflight"]) == code
+    out = capsys.readouterr().out
+    assert out == json.dumps(cli["ready"], sort_keys=True) + "\n"
+    assert out.index('"missing"') < out.index('"ready"') < out.index('"worker_isolation"')
+    assert cli["preflight"] == 1
+    assert cli["service"] == 0 and cli["run"] == [] and cli["stage"] == []
+
+
+def test_main_run_refuses_when_not_ready(cli, capsys):
+    cli["ready"] = {"worker_isolation": "x", "ready": 0, "missing": ["provider-unconfigured"]}
+    assert startup.main(_RUN_ARGS) == 1
+    out = capsys.readouterr().out
+    assert out == json.dumps(
+        {"missing": ["provider-unconfigured"], "ready": False,
+         "worker_isolation": "x"}, sort_keys=True) + "\n"
+    assert cli["preflight"] == 1
+    assert cli["metadata"] == [] and cli["run"] == [] and cli["service"] == 0
+
+
+@pytest.mark.parametrize("extra", [
+    ["--task-id", "task-1"],
+    ["--task-id", "task-1", "--issue", "4310"],
+    ["--task-id", "task-1", "--confirm-issue", "4310"],
+    ["--task-id", "task-1", "--issue", "4310", "--confirm-issue", "4311"],
+])
+def test_main_run_refuses_without_matching_confirmation(cli, capsys, extra):
+    assert startup.main(["run", "--task-reference", "r", *extra]) == 1
+    assert capsys.readouterr().out == (
+        '{"ready": false, "missing": ["confirm-issue-mismatch"]}\n')
+    assert cli["metadata"] == [] and cli["run"] == [] and cli["service"] == 0
+
+
+def test_main_run_dispatches_with_exact_inputs(cli, capsys):
+    args = _RUN_ARGS + ["--hint", "target_path_hints=a.py", "--hint", "target_path_hints=b=c.py",
+                        "--hint", "language_hints=python"]
+    assert startup.main(args) == 0
+    out = capsys.readouterr().out
+    assert out == '{"a": 2, "z": 1}\n' + SECRET_OUTPUT + "\n"
+    assert cli["metadata"] == [{
+        "task_id": "task-1", "linked_issue_numbers": (4310,),
+        "task_reference": "wire it",
+        "hints": {"target_path_hints": ["a.py", "b=c.py"], "language_hints": ["python"]},
+    }]
+    assert type(cli["metadata"][0]["linked_issue_numbers"][0]) is int
+    assert cli["service"] == 1
+    assert len(cli["stage"]) == 1
+    # The temporary worker directory is removed once the run returns.
+    assert not cli["stage"][0].exists()
+    ((service, metadata, argv, kwargs),) = cli["run"]
+    assert service is cli["service_obj"]
+    assert argv is cli["staged"]
+    assert kwargs == {"task_prompt": "Implement the caller."}
+    assert metadata.task_id == "task-1"
+    assert metadata.linked_issue_numbers == (4310,)
+    assert metadata.task_reference == "wire it"
+    assert metadata.hints == {"target_path_hints": ("a.py", "b=c.py"), "language_hints": ("python",)}
+
+
+def test_main_run_defaults_reach_metadata(cli, capsys):
+    # No --task-id, --task-reference, --task-prompt or --hint: every
+    # default is empty, and empty metadata is refused before dispatch.
+    assert startup.main(["run", "--issue", "4310", "--confirm-issue", "4310"]) == 1
+    assert capsys.readouterr().out == (
+        '{"ready": false, "missing": ["task-id-invalid"]}\n')
+    assert cli["metadata"] == [{
+        "task_id": "", "linked_issue_numbers": (4310,),
+        "task_reference": "", "hints": {}}]
+    assert cli["run"] == [] and cli["service"] == 0
+
+
+def test_main_run_passes_empty_task_prompt_default(cli, capsys):
+    args = ["run", "--task-id", "task-1", "--issue", "4310",
+            "--confirm-issue", "4310", "--task-reference", "wire it"]
+    assert startup.main(args) == 0
+    ((_s, _m, _a, kwargs),) = cli["run"]
+    assert kwargs == {"task_prompt": ""}
+
+
+@pytest.mark.parametrize("hint,expected", [
+    ("touched_paths", {"touched_paths": [""]}),
+    ("touched_paths=", {"touched_paths": [""]}),
+    ("=x", {"": ["x"]}),
+])
+def test_main_run_hint_partition_exact(cli, capsys, hint, expected):
+    startup.main(_RUN_ARGS + ["--hint", hint])
+    assert cli["metadata"][0]["hints"] == expected
+
+
+def test_main_run_metadata_refusal_prints_reason(cli, capsys):
+    args = list(_RUN_ARGS)
+    args[args.index("wire it")] = "   "
+    assert startup.main(args) == 1
+    assert capsys.readouterr().out == (
+        '{"ready": false, "missing": ["task-reference-invalid"]}\n')
+    assert cli["run"] == [] and cli["service"] == 0 and cli["stage"] == []
+
+
+@pytest.mark.parametrize("admitted,output,code,tail", [
+    (False, None, 2, ""),
+    (False, "", 2, ""),
+    (True, "", 0, ""),
+    (True, SECRET_OUTPUT, 0, SECRET_OUTPUT + "\n"),
+])
+def test_main_run_exit_code_and_output(cli, capsys, admitted, output, code, tail):
+    cli["outcome"] = startup.StartupOutcome(admitted, "r", output, {"b": 1, "a": [2]})
+    assert startup.main(_RUN_ARGS) == code
+    assert capsys.readouterr().out == '{"a": [2], "b": 1}\n' + tail
+
+
+@pytest.mark.parametrize("argv", [[], ["launch"], ["run", "--issue", "x"]])
+def test_main_rejects_bad_arguments_with_program_name(cli, capsys, argv):
+    with pytest.raises(SystemExit) as exc:
+        startup.main(argv)
+    assert exc.value.code == 2
+    assert capsys.readouterr().err.startswith("usage: ckr6-startup-caller ")
+    assert cli["preflight"] == 0 and cli["run"] == []
+
+
+def test_main_usage_names_every_option(cli, capsys):
+    with pytest.raises(SystemExit):
+        startup.main(["--help"])
+    usage = capsys.readouterr().out
+    assert usage.startswith(
+        "usage: ckr6-startup-caller [-h] [--task-id TASK_ID] [--issue ISSUE]")
+    for option in ("--confirm-issue CONFIRM_ISSUE", "--task-reference TASK_REFERENCE",
+                   "--task-prompt TASK_PROMPT", "--hint HINT", "{preflight,run}"):
+        assert option in usage
+
+
+def test_main_reads_sys_argv_when_none(cli, capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["ckr6-startup-caller", "preflight"])
+    assert startup.main() == 0
+    assert cli["preflight"] == 1
