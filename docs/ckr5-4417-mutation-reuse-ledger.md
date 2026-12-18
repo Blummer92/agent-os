@@ -43,3 +43,37 @@ Commit `cb61bf2ce0e1bd8fb907e1367c75207e98087448` adds hard-negative and positiv
 ## Protected production boundary
 
 GitHub Actions is the CI and intended production route. Ubuntu machine `agentosumbuto` is testing only. The Actions-side probe has no independently installed authenticated CKR5 evidence reader, so without it the system continues returning `independent-lesson-finding-unavailable`. No Notion write, activation, permission expansion, or protected-publisher migration is authorized by this PR.
+
+## Campaign 2 — measured remediation (historical head)
+
+At head `cb61bf2ce0e1bd8fb907e1367c75207e98087448`, the positive lane killed 156/159 mutants (3 survived) and the negative lane killed 363/364 (1 survived). The direct survivor diffs showed:
+- Two entry-point authorization preflight mutations that could bypass a single malformed-argument guard without causing an assertion in the original tests.
+- One equivalent Python codec-spelling mutation (`"ASCII"` versus `"ascii"`), removed by using the default UTF-8 encoding for a strictly ASCII serialized identity.
+- One test-fixture aliasing issue: the same repository dictionary was used in both PR base/head fixtures, so changing one fixture mutated both and concealed a logical `or` → `and` substitution.
+
+Correction: pin edge cases and pre-reader non-invocation, verify exact deterministic identity hash, ensure the authenticator receives detached complete records twice, and replace one nested PR repository dictionary independently.
+
+## Campaign 3 — independently inspected zero-survivor evidence
+
+**Exact tested code head:** `739214a962bb19cacd33994aafce33122422ab7a`.
+
+**GitHub Actions run:** [50352728227](https://github.com/Blummer92/agent-os/actions/runs/50352728227). This is GitHub-hosted Actions, with no Ubuntu production host and no Notion write credentials.
+
+| Lane | Generated target mutants | Killed | Survived | Missing target functions | Complete | Passed | Artifact |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Positive | 156 | 156 | **0** | 0 | true | true | [17251612131](https://github.com/Blummer92/agent-os/actions/runs/50352728227/artifacts/17251612131) |
+| Negative | 364 | 364 | **0** | 0 | true | true | [17251691703](https://github.com/Blummer92/agent-os/actions/runs/50352728227/artifacts/17251691703) |
+| **Total** | **520** | **520** | **0** | **0** | Both | Both | Full exported evidence |
+
+Both artifacts were downloaded, their `summary.json` documents independently inspected, and their 91-case canonical/isolated baselines confirmed matched. Both `survivor-diffs.txt` files are empty. This is zero **tool-reported** survivors for the four selected functions only; it does not claim mutation coverage of the rest of Agent OS, nor does a mutmut kill by itself prove that an assertion rather than an infrastructure error killed the mutant. The import guard and the canonical/isolated test inventory reduce bypass risk. Further independent assertion-kill evaluation remains a separate quality qualification if required.
+
+## Final reuse and refactoring conclusions
+
+1. **Production reuse retained:** `qa_readiness.inspect_completed_run` remains the single Actions source-run/PR identity gate. The new read-only module only validates distinct independent finding evidence. Merging their authorities would create a false-positive path and is not justified.
+2. **Real duplication avoided:** The owner-command Notion writer, automatic reviewed-enrollment publisher, and CKR5 lesson selection remain untouched. No new Scheduler, writer, broker, grant engine, or persistent journal was introduced.
+3. **Verified cleanup:** Removed an unnecessary explicit `"ascii"` codec literal from the deterministic digest path. Because identity fields are ASCII-restricted, default UTF-8 preserves the review identifier while avoiding spelling-equivalent mutations.
+4. **Test fixture reuse fix:** Reused existing run/PR fixture definitions without shared nested repository alias behavior in the new negative tests, making base and head identity guards independently observable.
+5. **Future CI reuse opportunity:** The PR-specific mutmut harness duplicates generic scratch-archive, JUnit comparison, result reporting, and survivor-diff plumbing already present in #4401 and `scripts/quality_ci/mutmut_campaign.py`. Consolidate through the common CI owner after its active mutations stabilize; no competing shared harness refactor in Tab 4.
+6. **No safe deletion found:** No redundant production authorization or second-state-read guard is dispensable on current evidence.
+
+**Merge readiness:** PR #4417 remains Draft. The zero-survivor claim is limited to the qualified head above. Committing this ledger advances the head and needs its own exact-head CI check. More importantly, the independently authenticated CKR5 issuer is not yet installed in the Actions runtime, so the ordinary probe continues to refuse publication and no live end-to-end learning acceptance has been established.
