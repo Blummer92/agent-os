@@ -1481,7 +1481,7 @@ def _match_candidate(
             fallback = (2, (_APPLICABILITY_REASON, "definition-case-matched"))
 
     library_hints = {_norm(value) for value in request.library_hints}
-    candidate_library = _norm(candidate.library_name) if candidate.library_name else ""
+    candidate_library = _norm(candidate.library_name or "")
     candidate_name = _norm(candidate.name)
     exact_library = candidate_library in library_hints or candidate_name in library_hints
 
@@ -1494,9 +1494,9 @@ def _match_candidate(
     }
     capability_overlap = capability_hints & capability_terms
 
-    path_match = False
-    if candidate_library:
-        path_match = any(candidate_library in _norm(path) for path in request.target_path_hints)
+    path_match = bool(candidate_library) and any(
+        candidate_library in _norm(path) for path in request.target_path_hints
+    )
 
     exact_revision_request = "agent-os" in ecosystems and _EXECUTED_REVISION_HINTS <= capability_hints
     exact_revision_title = _EXECUTED_REVISION_TITLE.fullmatch(_reviewed_text(candidate.name).removesuffix("."))
@@ -1548,7 +1548,7 @@ def _match_candidate(
     historical_refresh = "git" in ecosystems and _PR_REFRESH_HISTORICAL_HINTS <= capability_hints
     if canonical_refresh or historical_refresh:
         title = candidate.name.casefold()
-        guidance = _reviewed_text(candidate.use_when[0]) if candidate.use_when else ""
+        guidance = _reviewed_text("".join(candidate.use_when[:1]))
         if (
             not _PR_REFRESH_CONTRADICTION.search(guidance)
             and (canonical_refresh or not re.search(r"\b(?:not|never|avoid|skip|cannot)\b", guidance))
@@ -1579,7 +1579,7 @@ def _match_candidate(
     ):
         title = candidate.name.casefold()
         # Primary guidance can qualify; all other guidance can only veto.
-        guidance = candidate.use_when[0].casefold() if candidate.use_when else ""
+        guidance = "".join(candidate.use_when[:1]).casefold()
         all_guidance = " ".join(candidate.use_when).casefold()
         avoidance = " ".join(candidate.avoid_when).casefold()
         def whole(pattern: str, text: str) -> bool:
