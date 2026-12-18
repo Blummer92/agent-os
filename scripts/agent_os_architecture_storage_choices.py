@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from hashlib import sha256
 import json
+import subprocess
 from pathlib import Path
 from typing import Callable
 
@@ -142,7 +143,7 @@ def build(*, head: str, read_committed: Callable[[str], str], repo: str = live.R
             if type(source) is not str or len(source.encode("utf-8")) > live.MAX_SOURCE_BYTES:
                 raise ValueError("storage-anchor-source-invalid")
             line = _source_line(source, name, kind)
-        except (OSError, ValueError, SyntaxError):
+        except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError):
             line = None
         anchors.append({
             "id": key, "label": label, "file": path,
@@ -222,9 +223,6 @@ def render_elements(profile: dict) -> tuple[list[str], list[str]]:
     if "claim" in present and "recovery" in present:
         lines.append('  storage_claim -> storage_recovery "SOURCE: held-claim recovery"')
     for choice in profile["choices"]:
-        lines.append(
-            f'  storage_option_{choice["id"]} -> storage_option_{choice["id"]} "CANDIDATE only"'
-        ) if False else None
         if "store" in present:
             lines.append(f'  storage_sqlite -> storage_option_{choice["id"]} "CANDIDATE: needs independent qualification"')
     return lines, shown
