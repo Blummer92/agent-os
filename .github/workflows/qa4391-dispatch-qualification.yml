@@ -11,11 +11,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qa4391-dispatch-check-${{ github.event.pull_request.head.sha }
+  group: qa4391-dispatch-check-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 jobs:
   qa-dispatch-contract:
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     name: QA4391 positive and hard-negative dispatch fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -23,11 +23,11 @@ jobs:
       - name: Exact-head checkout without persisted token
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Verify checked out commit
         env:
-          EXPECTED: ${{ github.event.pull_request.head.sha }
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +58,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: qa4391-dispatch-contract-${{ github.event.pull_request.head.sha }
+          name: qa4391-dispatch-contract-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/qa4391-dispatch-junit.xml
           if-no-files-found: warn
           retention-days: 21
