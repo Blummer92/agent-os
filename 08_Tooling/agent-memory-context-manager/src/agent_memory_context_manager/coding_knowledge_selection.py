@@ -1180,7 +1180,10 @@ def _strongest_case_evidence(
         # when several task hints contain at least five distinct terms.
         # Retain exact two-token cases for single-hint/short-context tasks,
         # and leave exclusion/veto scoring unchanged (it returns above).
-        if len(case_tokens) <= 2 and len(task_signals) > 1 and len(aggregate) >= 5 and len(match) < 3:
+        # A match is an intersection with case_tokens, so its length is
+        # necessarily <= len(case_tokens); a separate len(match) < 3
+        # condition here would be redundant.
+        if len(case_tokens) <= 2 and len(task_signals) > 1 and len(aggregate) >= 5:
             return False
         return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
 
