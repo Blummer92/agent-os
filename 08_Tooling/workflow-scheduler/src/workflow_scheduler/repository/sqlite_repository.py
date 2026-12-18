@@ -848,8 +848,8 @@ class SQLiteRepository:
             row = self._get_connection().execute(
                 "SELECT workflow_id, owner, action, mode, production_ready, "
                 "status, payload, lease_lock, execution_claim_token "
-                "FROM tasks WHERE id = ? AND idempotency_key = ?",
-                (task_id, request_id),
+                "FROM tasks WHERE id = ?",
+                (task_id,),
             ).fetchone()
             fields = _exact_sqlite_fields(row, (
                 "workflow_id", "owner", "action", "mode", "production_ready",
