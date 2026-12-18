@@ -80,6 +80,7 @@ def inspect(github, **kw):
         workflow_id=kw.get("workflow_id", WORKFLOW_ID),
         pr_number=kw.get("pr", PR),
         expected_head=kw.get("head", HEAD),
+        allow_merged_pr=kw.get("allow_merged_pr", False),
     )
 
 
@@ -180,3 +181,32 @@ def test_negative_changed_pr_during_source_readback(github):
     github.read_pull = moving
     with pytest.raises(ValueError, match="source-drift"):
         inspect(github)
+
+
+
+def test_negative_new_attestation_cannot_issue_for_closed_merged_pr(github):
+    github.pull.update(state="closed", merged=True)
+    with pytest.raises(ValueError, match="source-mismatch"):
+        inspect(github)
+
+
+def test_positive_existing_signed_record_can_be_read_after_verified_merge(github):
+    github.pull.update(state="closed", merged=True)
+    assert inspect(github, allow_merged_pr=True)["head_sha"] == HEAD
+
+
+@pytest.mark.parametrize(("state", "merged"), [
+    ("closed", False), ("closed", None), ("closed", 1),
+    ("draft", True),
+])
+def test_negative_closed_unmerged_and_invalid_merge_flags_refused(
+    github, state, merged,
+):
+    github.pull.update(state=state, merged=merged)
+    with pytest.raises(ValueError, match="source-mismatch"):
+        inspect(github, allow_merged_pr=True)
+
+
+def test_negative_a_nonboolean_merge_readback_flag_is_not_a_bypass(github):
+    with pytest.raises(ValueError, match="dispatch-invalid"):
+        inspect(github, allow_merged_pr=1)
