@@ -28,6 +28,12 @@
 - **Further candidate (not deleted):** In the production _specific guard, the `len(match) < 3` term appears implied by `len(case_tokens) <= 2` because a match is an intersection. That simplification needs exact source invariant proof, independent review, and coordination with #4115 before altering the shared selector. Do not delete just to reduce mutant count.
 - No mutation survivors have been enumerated or killed because the mutation engine has not completed stats collection. Do not claim zero survivors, mutation score, or equivalent mutants from these incomplete attempts.
 
+## Verified local-source simplification (candidate, exact-head validation required)
+
+- On branch commit `9dddd506a9e235f6090e195b5107a4eeafd15d45`, removed the redundant `len(match) < 3` part of the new production guard. Formal invariant: `match` is built as `tuple(sorted(case_tokens & signal))`, therefore `len(match) <= len(case_tokens)`; with `len(case_tokens) <= 2`, the deleted condition was always true. This changes no intended selection behavior. It is a genuine logical simplification, not a mutant-score workaround. Independent selector ownership review with #4115 remains required.
+- The focused GitHub suite must be rerun on the final exact head after the two refactors. The earlier 2,111-pass evidence remains bound only to `6fc25181`.
+- Python 3.12 / pytest 8.4.2 did not by itself resolve mutmut stats collection (run 50356045497, both `runner returned 1`). Removing the custom pytest startup hook also did not yield a valid mutant result. The dedicated workflow now exposes stats-run diagnostics; until an instrumented run completes, both survivor counts remain `NOT VERIFIED`.
+
 ## Dedicated hosted campaign
 
 | Lane | Instrumented function | Baseline required | Mutants killed | Mutants survived | Evidence |
