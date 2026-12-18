@@ -503,3 +503,86 @@ def test_publisher_reader_rejects_invalid_owner_metadata_reason():
         source.bind_publisher_reader(
             service, pr_number=PR, task_metadata=replace(meta(), task_reference=" "))
     assert str(exc.value) == "ckr6-ci-publisher-task-metadata-invalid"
+# Exact-head negative-campaign regressions (artifact 17164879014).
+# These tests exercise the existing trusted reader, not a new CI authority.
+@pytest.mark.parametrize("job", [
+    {"name": None, "conclusion": "success"},
+    {"name": 42, "conclusion": "failure"},
+    {"name": "Run validation plan", "conclusion": "unknown"},
+])
+def test_ci_reader_rejects_malformed_job_contract_with_exact_reason(job):
+    transport = RunTransport()
+    transport.list_run_jobs = lambda _run_id: [job]
+    with pytest.raises(ValueError) as exc:
+        TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert str(exc.value) == "ci-job-evidence-invalid"
+
+
+def test_ci_reader_accepts_skipped_job_without_inventing_code_failure():
+    transport = RunTransport()
+    transport.list_run_jobs = lambda _run_id: [
+        {"name": "Run validation plan", "conclusion": "skipped"},
+    ]
+    assert TrustedCIFailureSource(transport)._observe(meta(), PR, "9001") is None
+
+
+def test_ci_reader_rejects_nonunique_linked_issue_with_exact_reason():
+    transport = RunTransport()
+    metadata = replace(meta(), linked_issue_numbers=())
+    with pytest.raises(ValueError) as exc:
+        TrustedCIFailureSource(transport)._observe(metadata, PR, "9001")
+    assert str(exc.value) == "ci-task-identity-invalid"
+    assert transport.reads == []
+
+
+def test_ci_reader_rejects_nonmapping_head_with_exact_reason():
+    transport = RunTransport()
+    original = transport.read_pull
+    transport.read_pull = lambda pr: {**original(pr), "head": "not-a-mapping"}
+    with pytest.raises(ValueError) as exc:
+        TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert str(exc.value) == "ci-pr-head-unavailable"
+    assert transport.reads == ["pull"]
+
+
+def test_ci_reader_preserves_single_character_failed_step_name():
+    transport = RunTransport()
+    transport.list_run_jobs = lambda _run_id: [
+        {"name": "Run validation plan", "conclusion": "failure",
+         "steps": [{"name": "X", "conclusion": "failure"}]},
+    ]
+    failure = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert failure is not None
+    assert failure.result_summary == (
+        "Validation run 9001 failed: Run validation plan (failed step: X)"
+    )
+
+
+def test_protected_publisher_reader_does_not_reject_valid_pr_one():
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+
+    transport = RunTransport()
+    source = TrustedCIFailureSource(transport)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = transport
+    reader = source.bind_publisher_reader(service, pr_number=1, task_metadata=meta())
+    assert callable(reader)
+    assert transport.reads == []
+
+
+def test_verified_debugging_hints_reach_existing_canonical_composer(monkeypatch):
+    from agent_os_execution_service.ckr6_production import debugging
+
+    original = debugging.compose_request_comment
+    observed = []
+
+    def capture(payload, **kwargs):
+        observed.append(payload.get("ecosystem_hints"))
+        return original(payload, **kwargs)
+
+    monkeypatch.setattr(debugging, "compose_request_comment", capture)
+    transport = RunTransport()
+    owner = replace(meta(), hints={"ecosystem_hints": ("python",)})
+    failure = TrustedCIFailureSource(transport)._observe(owner, PR, "9001")
+    assert failure is not None
+    assert observed == [["python"]]
