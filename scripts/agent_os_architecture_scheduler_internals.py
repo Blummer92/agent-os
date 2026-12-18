@@ -44,6 +44,8 @@ METHODS = {
     "task_release": (TASK, "Task.release_lease", "Task.release_lease(): local state only"),
     "adapter_execute": (BASE, "TaskAdapter.execute", "TaskAdapter.execute(): abstract contract"),
     "worker_claimed": (WORKER, "GovernedCodingWorkerTaskAdapter.execute_claimed", "execute_claimed(): protected adapter"),
+    "worker_stage": (WORKER, "GovernedCodingWorkerTaskAdapter._execute_worker_stage", "_execute_worker_stage(): independently verified result"),
+    "worker_reconcile": (WORKER, "GovernedCodingWorkerTaskAdapter.reconcile", "reconcile(): original-claim readback"),
 }
 # A Task attribute is not automatically a persisted column. Explicit location.
 STATES = {
@@ -57,11 +59,22 @@ STATES = {
 }
 
 # Source-call edges must be proven from AST Call expressions inside the caller.
+CLASS_REFERENCES = (
+    ("executor", "adapter", "TaskAdapter"),
+    ("executor", "repository", "SQLiteRepository"),
+    ("executor", "task", "Task"),
+    ("repository", "task", "Task"),
+    ("worker", "adapter", "TaskAdapter"),
+)
+
 CALLS = (
     ("execute", "acquire"),
     ("execute", "run_claimed"),
     ("acquire", "claim"),
-    ("acquire", "task_release"),  # usually absent; never invent
+    ("run_claimed", "worker_claimed"),
+    ("worker_claimed", "reserve"),
+    ("worker_claimed", "worker_stage"),
+    ("worker_reconcile", "settle"),
     ("persist", "update"),
 )
 # Curated static field references; the analyzer checks the actual method text.
@@ -178,6 +191,23 @@ def build(*, head: str, read_committed: Callable[[str], str],
               for key, (path, name, label, kind) in STATES.items()]
     methods_by_id = {x["id"]: x for x in methods}
     fields_by_id = {x["id"]: x for x in fields}
+    objects_by_id = {x["id"]: x for x in objects}
+    object_links = []
+    for from_id, to_id, ref_name in CLASS_REFERENCES:
+        source_obj, dest_obj = objects_by_id[from_id], objects_by_id[to_id]
+        tree = trees.get(source_obj["file"])
+        src_node = _node(tree, source_obj["symbol"]) if tree else None
+        if src_node is None or dest_obj["line"] is None:
+            continue
+        refs = [n.lineno for n in ast.walk(src_node)
+                if isinstance(n, ast.Name) and n.id == ref_name]
+        if refs:
+            line = min(refs)
+            object_links.append({
+                "from": from_id, "to": to_id, "type": "source-type-reference",
+                "source_line": line,
+                "url": live.permalink(repo, head, source_obj["file"], line),
+            })
     links = []
     for caller_id, callee_id in CALLS:
         caller, callee = methods_by_id[caller_id], methods_by_id[callee_id]
@@ -218,6 +248,7 @@ def build(*, head: str, read_committed: Callable[[str], str],
     result: dict[str, object] = {
         "schema": SCHEMA, "repository": repo, "commit": head,
         "objects": objects, "methods": methods, "state_fields": fields,
+        "object_references": object_links,
         "verified_static_calls": links, "static_state_references": refs,
         "illustrative_claim_recovery": sequence,
         "views": [
@@ -257,6 +288,10 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
                 f'    link {item["url"]} "Exact-commit code"',
                 "  }",
             ])
+    for ref in profile["object_references"]:
+        lines.append(
+            f'  {key("object", ref["from"])} -> {key("object", ref["to"])} "source type reference"'
+        )
     # Class ownership / declarations only. No runtime edges manufactured.
     for meth in profile["methods"]:
         if meth["url"] is None:
