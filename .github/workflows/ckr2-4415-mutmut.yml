@@ -1,0 +1,188 @@
+# Exact-commit advisory mutmut for #4415 only. No host/provider/Notion actions.
+name: CKR2 PR4415 positive and negative mutmut
+on:
+  push:
+    branches:
+      - test/ckr6-4375-relevance-contrast-tab2-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ckr2-4415-mutmut-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.ref == 'refs/heads/test/ckr6-4375-relevance-contrast-tab2-20261218' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.sha }}
+      LANE: ${{ matrix.lane }}
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - name: Checkout exact head, no persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Setup Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutmut and canonical memory manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e "$MEMORY"
+          mutmut --version
+      - name: Prepare isolated mutation scope and reuse canonical import guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr2-4415-$LANE"
+          evidence="$RUNNER_TEMP/ckr2-4415-$LANE-evidence"
+          mkdir -p "$scratch" "$evidence" "$scratch/src"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          # The direct-selector and full-retrieval hard negatives are
+          # intentionally red; record and exclude them from the mutation
+          # baseline rather than weakening them or calling them passes.
+          printf '%s\n' \
+            "$MEMORY/tests/test_ckr2_applicability_evidence.py" \
+            "$MEMORY/tests/test_coding_knowledge_selection.py" \
+            "$MEMORY/tests/test_lesson_retrieval_orchestrator.py" \
+            "$MEMORY/tests/test_lesson_preflight.py" > "$evidence/tests.txt"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.quality_ci.mutmut_campaign import IMPORT_GUARD
+          scratch = Path(os.environ["RUNNER_TEMP"]) / ("ckr2-4415-" + os.environ["LANE"])
+          evidence = Path(os.environ["RUNNER_TEMP"]) / ("ckr2-4415-" + os.environ["LANE"] + "-evidence")
+          module = "agent_memory_context_manager.coding_knowledge_selection"
+          fn = "evaluate_applicability" if os.environ["LANE"] == "positive" else "_match_candidate"
+          targets = {module: [fn]}
+          (evidence / "targets.json").write_text(json.dumps(targets, sort_keys=True))
+          (evidence / "targets.txt").write_text(module + ".x_" + fn + "__mutmut_*\n")
+          tests = (evidence / "tests.txt").read_text().splitlines()
+          extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
+          source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
+          with (scratch / "pyproject.toml").open("a") as f:
+              f.write("\n[tool.mutmut]\n")
+              f.write('source_paths = ["src/"]\n')
+              f.write("also_copy = " + json.dumps(extras) + "\n")
+              f.write("only_mutate = " + json.dumps([source]) + "\n")
+              f.write("pytest_add_cli_args_test_selection = " + json.dumps(tests) + "\n")
+              f.write('pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n')
+              f.write('mutants_dir = "mutants"\n')
+              f.write('debug = true\n')
+              f.write('process_isolation = "forkserver"\n')
+              f.write('forkserver_warmup = "none"\n')
+          (scratch / "src/qa_mutation_import_guard.py").write_text(IMPORT_GUARD)
+          PY
+      - name: Verify canonical and isolated green baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/canonical.xml" > "$EVIDENCE/canonical.log" 2>&1 || {
+            tail -n 70 "$EVIDENCE/canonical.log"; exit 1;
+          }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/isolated.xml" > "$EVIDENCE/isolated.log" 2>&1
+          ) || { tail -n 70 "$EVIDENCE/isolated.log"; exit 1; }
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.quality_ci.mutmut_campaign import verify_baselines
+          evidence=Path(os.environ["EVIDENCE"])
+          count=verify_baselines(evidence)
+          print(f"Verified equal and passing canonical/scratch test identities: {count}")
+          (evidence / "verified-test-count.txt").write_text(str(count))
+          PY
+      - name: Mutate isolated positive or negative functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QA_MUTMUT_TARGETS_JSON="$(cat "$EVIDENCE/targets.json")"
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          cd "$SCRATCH"
+          # Mutmut's stats child otherwise imports the canonical checkout's
+          # installed module instead of the instrumented mutants/src copy.
+          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=20s 38m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              tail -n 60 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Report every mutant and preserve every survivor diff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants" || {
+            echo "No instrumented mutmut run; zero survivors NOT VERIFIED"
+            exit 1
+          }
+          cd "$SCRATCH"
+          mutmut results --all true > "$EVIDENCE/results.txt"
+          python - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          import json, os, subprocess
+          evidence=Path(os.environ["EVIDENCE"])
+          module="agent_memory_context_manager.coding_knowledge_selection"
+          fn="evaluate_applicability" if os.environ["LANE"]=="positive" else "_match_candidate"
+          prefix=module+".x_"+fn+"__mutmut_"
+          counts=Counter()
+          found=set()
+          survivors=[]
+          for line in (evidence / "results.txt").read_text().splitlines():
+              key, sep, status=line.strip().partition(": ")
+              if not sep or not key.startswith(prefix):
+                  continue
+              if key in found or status not in ("killed", "survived"):
+                  raise SystemExit("Incomplete, duplicate or unverified mutation state")
+              found.add(key)
+              counts[status] += 1
+              if status=="survived":
+                  survivors.append(key)
+          if not found or not counts["killed"]:
+              raise SystemExit("No verified actual mutation kills; NOT VERIFIED")
+          with (evidence / "finding-diffs.txt").open("w") as f:
+              for mutant in survivors:
+                  delta=subprocess.run(["mutmut","show",mutant],capture_output=True,text=True,timeout=20)
+                  f.write("=== "+mutant+" ===\n"+(delta.stdout if delta.returncode==0 else "DIFF UNAVAILABLE") +"\n")
+          summary=dict(head=os.environ["EXPECTED_HEAD"], lane=os.environ["LANE"],
+                       function=fn, states=dict(counts), total=len(found),
+                       green_baseline_only=True, known_red_regressions_excluded=True,
+                       survivors=survivors)
+          (evidence/"summary.json").write_text(json.dumps(summary,indent=2,sort_keys=True))
+          print(json.dumps({k:v for k,v in summary.items() if k!="survivors"},sort_keys=True))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as f:
+              f.write("### CKR2 #4415 "+os.environ["LANE"]+" mutation\n")
+              f.write("Exact head "+summary["head"]+"; killed "+str(counts["killed"])+
+                      "; survived "+str(counts["survived"])+
+                      "; known red regressions excluded from green mutation baseline.\n")
+          if survivors:
+              raise SystemExit("Survivors present: no zero-survivor claim")
+          PY
+      - name: Upload evidence including survivors and failed baseline diagnostics
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr2-4415-${{ matrix.lane }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ckr2-4415-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
