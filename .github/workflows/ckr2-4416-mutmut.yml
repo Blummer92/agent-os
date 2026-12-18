@@ -92,6 +92,9 @@ jobs:
           ).replace(
               '"src/" + module_name.replace(".", "/") + ".py"',
               '"08_Tooling/agent-memory-context-manager/src/" + module_name.replace(".", "/") + ".py"'
+          ).replace(
+              '"Missing mutation instrumentation: " + module_name',
+              '"Missing mutation instrumentation: " + module_name + " symbols: " + repr([n for n in dir(module) if "mutmut" in n])[:1200]'
           )
           existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
           # The stats subprocess has its own sys.path, so explicitly put
