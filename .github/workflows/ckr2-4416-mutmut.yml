@@ -41,7 +41,7 @@ jobs:
           python -m pip install 'pytest>=8,<9' 'mutmut==3.10.0' \
             -e "$MEMORY"
           mutmut --version
-      - name: Prepare isolated mutation scope and reuse canonical import guard
+      - name: Prepare PR-specific isolated scope and reuse canonical baseline verifier
         shell: bash
         run: |
           set -euo pipefail
