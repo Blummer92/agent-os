@@ -1,9 +1,8 @@
 """Issue #4375: distinguish mechanism relevance from generic task vocabulary.
 
-Synthetic, pure CKR2 fixtures. No private lesson text, Notion access, provider
-invocation, or production selector change. This regression may initially fail:
-a red negative is evidence for separate policy review, not authorization to
-relax the assertion or modify the selector.
+Synthetic, pure CKR2 fixtures. No private lesson text, Notion access or
+provider invocation. This PR also changes the production CKR2 selector;
+the independent #4026/#4054 applicability review remains a separate gate.
 """
 
 from dataclasses import replace
@@ -27,7 +26,11 @@ from test_lesson_retrieval_orchestrator import _lesson_row, _title
 
 
 def _synthetic_lesson(knowledge_id: str, documented_case: str) -> CodingKnowledgeCandidate:
-    return CodingKnowledgeCandidate(
+    """Adapt the existing negation-hint candidate, preserving #4375 provenance."""
+    from test_ckr2_negation_hints import _candidate as existing_candidate
+
+    return replace(
+        existing_candidate((documented_case,)),
         knowledge_id=knowledge_id,
         source_system="synthetic-fixture",
         source_revision="fixture-revision-1",
@@ -40,7 +43,6 @@ def _synthetic_lesson(knowledge_id: str, documented_case: str) -> CodingKnowledg
         use_when=("Review the documented mechanism before changing code.",),
         avoid_when=(),
         canonical_github_refs=("https://github.com/Blummer92/agent-os/issues/4375",),
-        applicability_cases=(documented_case,),
     )
 
 
@@ -494,3 +496,52 @@ def test_4375_fragmented_notion_readback_guardrails_remain_fail_closed():
         assert _match_candidate(
             notion_request(), notion_candidate(**altered_fields)
         ) == (0, ())
+
+
+# Independent Claude QA F1: a second hint cannot arbitrarily suppress a
+# previously satisfied source-owned positive case. The former branch depended
+# on len(task_signals) rather than the content of the matching signal.
+@pytest.mark.parametrize(
+    "hints,positive",
+    (
+        (("bounded retry", "scheduler admission gate"), "bounded retry"),
+        (("bounded retry budget policy window", "ci"), "bounded retry"),
+        (("exact-head evidence", "lesson preflight"), "lesson preflight"),
+        (("bounded retry", "no failed repair attempt exists"), "bounded retry"),
+    ),
+)
+def test_4416_f1_short_case_survives_unrelated_or_negated_hints(hints, positive):
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 independent F1 positive-case preservation",
+        capability_keywords=hints,
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson("fixture-positive-short-case", positive)
+    assert _match_candidate(request, lesson) == (
+        2, ("applicability-evidence-text-match",)
+    )
+
+
+def test_4416_f1_exact_library_metadata_cannot_be_masked_by_hint_count():
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 library and case must be independently evaluated",
+        capability_keywords=("bounded retry", "scheduler admission gate"),
+        library_hints=("retry-budget",),
+        specialized_knowledge_required=True,
+    )
+    lesson = replace(
+        _synthetic_lesson("fixture-budget", "bounded retry"),
+        library_name="retry-budget",
+    )
+    score, reasons = _match_candidate(request, lesson)
+    assert score == 3
+    assert reasons == ("exact-library-match",)
+
+
+def test_4416_f1_empty_secondary_signal_does_not_change_case_match():
+    case = frozenset(("bounded", "retry"))
+    primary = frozenset(("bounded", "retry", "budget", "policy", "window"))
+    assert _strongest_case_evidence(case, (primary,)) == ("bounded", "retry")
+    assert _strongest_case_evidence(case, (primary, frozenset())) == (
+        "bounded", "retry"
+    )
