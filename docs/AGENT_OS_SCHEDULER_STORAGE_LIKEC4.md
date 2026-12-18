@@ -135,6 +135,68 @@ preserve atomic one-winner claims, one-use external launch, original-token
 settlement, uncertain-outcome readback, and authorization revocation
 through independent contract and mutation evidence.
 
+## Primary new view: State Transition and Transaction Ownership
+
+Select **`scheduler_transaction_ownership`** in the generated LikeC4
+project. This is the **first map to consult before reducing Scheduler
+code or changing its storage adapter**. It shows the source-defined
+boundaries with explicit non-runtime conditional flow arrows:
+
+| Boundary | Owner | Required state / guard | Durable write or read |
+| --- | --- | --- | --- |
+| CKR6 admission or recovery choice | `_run_claimed_stage` | Fresh admission or already-RUNNING; independent owner/head currentness check | Controller only, no DB mutation itself |
+| Atomic one-winner claim | `SQLiteRepository.try_claim_execution` | Eligible status, no lease or token, workflow and snapshot guard | Set RUNNING, lease, original token; optionally prearm `external_execution_state=unconfirmed` |
+| One-use worker reservation | `reserve_coding_worker_launch` | Original request/token, RUNNING, unconfirmed JSON marker | Under `BEGIN IMMEDIATE`, set `dispatch_reserved`; duplicate refuses |
+| Optional guidance launch binding | `record_coding_worker_guidance_launch` | Reservation consumed and matching guidance binding | Write one text-free `guidance_delivery` marker; **NOT** provider receipt |
+| Worker stage | `_execute_worker_stage` | Claim-bound request | Independent result verification, or ambiguous held claim; no DB transaction in method |
+| Normal fenced settlement | `update_claimed_task` | Correct original token, nonterminal row and nonretrograde retry count | Task status/payload/retry; terminal claim release in same UPDATE |
+| Original-claim readback | `read_unconfirmed_coding_worker_claim` | Same task/request/workflow/owner/production mode, RUNNING and held marker | **Read-only**; returns original token or refuses |
+| Independent reconciliation | `GovernedCodingWorkerTaskAdapter.reconcile` | Verifiable result, binding and original token | Validates only; conditional terminal call below |
+| Terminal recovery settlement | `settle_unconfirmed_execution` | Original held token, request, lease and independently verified outcome | `BEGIN IMMEDIATE`: status and audit evidence in same commit as lease/token release |
+
+Each listed SQL-transaction node is accepted as **source-guard-verified**
+only if the exact committed AST contains the required SQL **execute()
+literals** and commit/rollback calls. The controller and worker stages
+are checked for their named AST call sites. A missing guard removes the
+source-proven node and its sequence edges rather than inventing safety.
+
+Use the two simpler drill-down views:
+
+- `scheduler_transaction_claim` — one winner, one use of the launch
+  reservation, and optional guided prompt binding before provider I/O.
+- `scheduler_transaction_recovery` — the already-RUNNING controller
+  branch, original-token readback, independent result verification and
+  terminal transaction with atomic audit/claim release.
+
+**Read the arrows carefully:** they are labelled **SCENARIO** or
+**OPTIONAL**, not direct function calls or verified runtime events.
+Actual receiver-matched AST method calls remain in the original
+`scheduler_method_calls`, `scheduler_normal_settlement` and
+`scheduler_interrupted_recovery` views.
+
+The detailed evidence is embedded in the existing sealed
+`query/paths/scheduler-internals.json` under
+`transaction_boundaries` and `transaction_sequence_edges`.
+Each boundary includes `owner`, `before`, `after`, `writes`,
+`guard_sql`, `guard_calls`, `guard_proof`, and `refusal`.
+These are read-only **static source observations**, not proofs of
+authenticated runtime use, cross-run persistence, provider delivery,
+deployment, or correctness of a future managed-database implementation.
+
+### Refactoring implications
+
+1. Keep claim, one-use reservation, normal settlement and recovery
+   settlement **separate** unless equivalent atomic and negative
+   behavior is proven for the replacement storage implementation.
+2. Avoid merging `update_claimed_task` with
+   `settle_unconfirmed_execution`: they protect different paths,
+   and recovery also commits a terminal audit in the transaction.
+3. Keep `read_unconfirmed_coding_worker_claim` read-only and never
+   treat a recovered claim as permission to relaunch the provider.
+4. A managed database would need to reproduce every SQL guard,
+   token fence, commit boundary and uncertain-outcome readback
+   before any provider or production activation.
+
 ## What is actually implemented on main
 
 The overlay resolves and pins existing code declarations by exact filename and
