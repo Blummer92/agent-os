@@ -134,3 +134,153 @@ def test_owner_read_never_inherits_the_probe_token(monkeypatch):
     monkeypatch.setattr("urllib.request.build_opener", lambda _: Opener())
     assert _get("/issues/3417") == {}
     assert calls == [None]
+
+
+
+# Architecture QA follow-up — reusable QA-v2 outcome, no second finding schema.
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "skipped", None])
+def test_non_successful_event_refuses_before_github_or_qa_reader(conclusion):
+    event = deepcopy(EVENT)
+    event["workflow_run"]["conclusion"] = conclusion
+    calls = []
+
+    def no_read(_):
+        calls.append("github")
+        raise AssertionError("non-successful run must not be read")
+
+    def no_qa(*_):
+        calls.append("qa")
+        raise AssertionError("non-successful run must not reach QA")
+
+    result = inspect_completed_run(
+        event, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=no_read, read_verified_qa=no_qa,
+    )
+    assert result == "untrusted-or-unsuccessful-run"
+    assert calls == []
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "skipped", None])
+def test_re_fetched_non_successful_run_refuses_even_with_successful_event(conclusion):
+    source = {**RUN, "conclusion": conclusion}
+    calls = []
+
+    def read(path):
+        calls.append(path)
+        return {"/actions/runs/1001": source, "/pulls/4192": PR}[path]
+
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=read, read_verified_qa=lambda *_: pytest.fail("unexpected QA read"),
+    ) == "untrusted-or-stale-source-run"
+    assert calls == ["/actions/runs/1001"]
+
+
+def _typed_qa_outcome(**changed):
+    # Type reused from the protected signed QA-v2 reader, not a custom envelope.
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+    values = dict(
+        assignment_id="assignment-4192",
+        repository="Blummer92/agent-os",
+        issue_number=4026,
+        pr_number=4192,
+        head_sha=SHA,
+        event_id="independent-qa:1001.1:22",
+        candidate={"evidence_refs": [
+            "https://github.com/Blummer92/agent-os/pull/4192/commits/" + SHA,
+        ]},
+        qa_verdict="pass",
+        qa_evidence_id="qa-run:1001.1:22",
+    )
+    values.update(changed)
+    return VerifiedEngineeringOutcome(**values)
+
+
+def _run_with_qa(reader, *, pr=None):
+    pages = {"/actions/runs/1001": RUN, "/pulls/4192": PR if pr is None else pr}
+    return inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=lambda path: deepcopy(pages[path]),
+        read_verified_qa=reader,
+    )
+
+
+def test_signed_qa_v2_typed_port_is_observational_only():
+    outcome = _typed_qa_outcome()
+    calls = []
+
+    def reader(pr, head):
+        calls.append((pr, head))
+        return outcome
+
+    assert _run_with_qa(reader) == "independent-qa-outcome-observed-no-learning-proposal"
+    assert calls == [(4192, SHA), (4192, SHA)]
+
+
+@pytest.mark.parametrize(("changes", "reason"), [
+    ({"qa_verdict": "fail"}, "independent-qa-evidence-unverified"),
+    ({"qa_verdict": None}, "independent-qa-evidence-unverified"),
+    ({"qa_evidence_id": "self-attested"}, "independent-qa-evidence-unverified"),
+    ({"repository": "outsider/repo"}, "independent-qa-evidence-unverified"),
+    ({"pr_number": 3}, "independent-qa-evidence-unverified"),
+    ({"head_sha": "b" * 40}, "independent-qa-evidence-unverified"),
+    ({"assignment_id": ""}, "independent-qa-evidence-unverified"),
+    ({"issue_number": 0}, "independent-qa-evidence-unverified"),
+    ({"candidate": "self reported"}, "independent-qa-evidence-unverified"),
+])
+def test_qa_v2_binding_refusals(changes, reason):
+    assert _run_with_qa(lambda *_: _typed_qa_outcome(**changes)) == reason
+
+
+def test_dict_with_valid_looking_qa_fields_is_not_authenticated_type():
+    fake = dict(
+        repository="Blummer92/agent-os", pr_number=4192, head_sha=SHA,
+        qa_verdict="pass", qa_evidence_id="qa-run:1001.1:22",
+    )
+    assert _run_with_qa(lambda *_: fake) == "independent-qa-evidence-unverified"
+
+
+def test_qa_v2_reader_disagreement_between_reads_refuses():
+    first = _typed_qa_outcome()
+    second = _typed_qa_outcome(event_id="independent-qa:1001.1:23")
+    calls = iter([first, second])
+    assert _run_with_qa(lambda *_: next(calls)) == "independent-qa-evidence-changed"
+
+
+def test_qa_v2_reader_unavailable_fails_closed():
+    def unavailable(*_):
+        raise RuntimeError("secret must not be leaked")
+
+    assert _run_with_qa(unavailable) == "independent-qa-evidence-unavailable"
+
+
+def test_qa_v2_reader_detects_changed_live_head_at_second_read():
+    first_pr = deepcopy(PR)
+    last_pr = deepcopy(PR)
+    last_pr["head"]["sha"] = "c" * 40
+    count = 0
+
+    def source(path):
+        nonlocal count
+        if path == "/actions/runs/1001":
+            return deepcopy(RUN)
+        if path == "/pulls/4192":
+            count += 1
+            return deepcopy(first_pr if count == 1 else last_pr)
+        pytest.fail("unanticipated GitHub read")
+
+    calls = []
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=source,
+        read_verified_qa=lambda *_: calls.append("QA") or _typed_qa_outcome(),
+    ) == "independent-qa-evidence-changed"
+    assert calls == ["QA"]
+
+
+def test_existing_workflow_not_connected_to_untrusted_issuer_ports():
+    from inspect import signature
+    assert "read_verified_qa" in signature(inspect_completed_run).parameters
+    # In production main() passes no read_verified_qa; the existing code
+    # must continue refusing even when GitHub Validation Gate succeeded.
+    assert _run_with_qa(None) == "independent-lesson-finding-unavailable"
