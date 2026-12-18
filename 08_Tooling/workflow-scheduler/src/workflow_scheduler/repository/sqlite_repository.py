@@ -67,6 +67,12 @@ def _write_stamp(obj, old_stamp: str | None) -> str:
     return utc_storage_string(value)
 
 
+def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
+    """Shared row preflight only; SQL CAS and request checks stay in each writer."""
+    return (row is not None and row["status"] == TaskStatus.RUNNING.value
+            and row["execution_claim_token"] == token and bool(row["lease_lock"]))
+
+
 class SQLiteRepository:
     """SQLite-backed persistence layer for workflows, tasks, and audit events."""
 
@@ -724,8 +730,7 @@ class SQLiteRepository:
                     "SELECT status, payload, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if (row is None or row["status"] != TaskStatus.RUNNING.value
-                        or row["execution_claim_token"] != claim_token or not row["lease_lock"]):
+                if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
                 payload = json.loads(row["payload"])
@@ -832,9 +837,7 @@ class SQLiteRepository:
                     "FROM tasks WHERE id=? AND idempotency_key=?",
                     (task_id, request_id),
                 ).fetchone()
-                if (row is None or row["status"] != TaskStatus.RUNNING.value
-                        or row["execution_claim_token"] != claim_token
-                        or not row["lease_lock"]):
+                if not _holds_original_execution_claim(row, claim_token):
                     con.rollback()
                     return False
                 payload = json.loads(row["payload"])
@@ -928,11 +931,7 @@ class SQLiteRepository:
                     "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if (
-                    row is None or row["status"] != TaskStatus.RUNNING.value
-                    or row["execution_claim_token"] != claim_token
-                    or not row["lease_lock"]
-                ):
+                if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
                 payload = json.loads(row["payload"])
