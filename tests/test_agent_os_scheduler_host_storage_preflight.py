@@ -115,3 +115,28 @@ def test_storage_facts_exact_type_required():
 def test_fixed_storage_paths_are_not_caller_selected():
     assert str(MOUNT_PATH) == "/var/lib/agent-os/ckr6-scheduler"
     assert str(DB_PATH) == "/var/lib/agent-os/ckr6-scheduler/scheduler.sqlite"
+
+
+
+def test_cli_emits_stdout_only_never_creates_a_file(monkeypatch, capsys, tmp_path):
+    import scripts.agent_os_scheduler_host_storage_preflight as mod
+    monkeypatch.setattr(mod, "collect", good)
+    before = tuple(tmp_path.iterdir())
+    assert mod.main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "filesystem-preflight-pass"
+    assert payload["execution_authorized"] is False
+    assert tuple(tmp_path.iterdir()) == before
+
+
+def test_cli_refuses_when_host_storage_is_absent(monkeypatch, capsys):
+    import scripts.agent_os_scheduler_host_storage_preflight as mod
+
+    def absent():
+        raise ValueError("storage-source-unavailable")
+
+    monkeypatch.setattr(mod, "collect", absent)
+    assert mod.main() == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "blocked"
+    assert payload["production_activated"] is False
