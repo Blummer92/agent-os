@@ -139,3 +139,29 @@ def test_sqlite_case_folding_is_equivalent_except_json_object_keys():
         assert db.execute("SELECT json_type(payload, '$.GUIDANCE_DELIVERY') FROM sample").fetchone()[0] is None
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("writer", ["reserve", "guidance"])
+def test_silent_sqlite_write_ignore_must_not_report_success(repo, writer):
+    token = claim(repo)
+    if writer == "guidance":
+        assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    before = payload(repo)
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER ignore_writer_update BEFORE UPDATE ON tasks "
+            "WHEN NEW.id='different-task' "
+            "BEGIN SELECT RAISE(IGNORE); END"
+        )
+    try:
+        if writer == "reserve":
+            assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is False
+        else:
+            assert repo.record_coding_worker_guidance_launch(
+                ID, REQUEST, token, dict(BINDING),
+            ) is False
+        assert payload(repo) == before
+        assert repo._get_connection().in_transaction is False
+    finally:
+        with sqlite3.connect(repo.db_path) as conn:
+            conn.execute("DROP TRIGGER ignore_writer_update")
