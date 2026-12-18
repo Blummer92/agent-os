@@ -643,3 +643,85 @@ def test_4416_f5_public_applicability_does_not_accept_fabricated_signals():
     fabricated = ((frozenset(("bounded", "retry")),), ())
     with pytest.raises(TypeError):
         evaluate_applicability(request, lesson, _request_signals=fabricated)
+
+
+# Selection outcomes through the complete retrieval path, with vocabulary that
+# is independent of the five open F2 probes. These are synthetic development
+# cases, not #4054 labels, and do not establish production applicability.
+def _retrieve(hints, *cases):
+    rows = [
+        _synthetic_provider_row(44160 + number, case)
+        for number, case in enumerate(cases)
+    ]
+    return orchestrate_lesson_retrieval(
+        CodingKnowledgeRequest(
+            task_reference="#4416 selection outcome",
+            capability_keywords=hints,
+            specialized_knowledge_required=True,
+        ),
+        execute_read=lambda query: {
+            "results": rows, "has_more": False, "next_cursor": None,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "hints,case",
+    (
+        pytest.param(("cursor drift", "pull request review"), "cursor drift",
+                     id="short-case-beside-generic-hint"),
+        pytest.param(("pull request review", "cursor drift"), "cursor drift",
+                     id="hint-order-is-irrelevant"),
+        pytest.param(("pull request", "cursor drift"),
+                     "cursor drift found during pull request review",
+                     id="generic-hint-does-not-mask-specific-hint"),
+        pytest.param(("cursor drift pagination token",),
+                     "Apply when cursor drift breaks a paginated provider read",
+                     id="legitimate-partial-overlap-of-a-long-case"),
+    ),
+)
+def test_4416_applicable_lesson_is_selected(hints, case):
+    result = _retrieve(hints, case, "font licence renewal")
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-44160",)
+
+
+@pytest.mark.parametrize(
+    "hints,case",
+    (
+        pytest.param(("cursor review", "drift report"), "cursor drift",
+                     id="case-assembled-from-separate-hints"),
+        pytest.param(("validation report", "merge queue"),
+                     "Apply when validation finishes before the merge decision",
+                     id="one-incidental-word-per-hint-of-a-long-case"),
+        pytest.param(
+            ("cursor drift schema rollback queue lease worker token budget "
+             "branch label review artifact",),
+            "cursor drift", id="merged-hint-naming-everything"),
+        pytest.param(("cursor drift", "archived provider snapshot"),
+                     "cursor drift; Do not apply when archived provider snapshot",
+                     id="exclusion-wins-over-a-real-match"),
+    ),
+)
+def test_4416_inapplicable_lesson_is_not_selected(hints, case):
+    result = _retrieve(hints, case)
+    assert result.lesson_retrieval_status is not LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ()
+
+
+def test_4416_f5_retrieval_hint_parsing_does_not_grow_with_the_pool(monkeypatch):
+    import agent_memory_context_manager.coding_knowledge_selection as selection
+
+    original, calls = selection._hint_tokens, []
+
+    def counted(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(selection, "_hint_tokens", counted)
+    counts = []
+    for pool in (1, 40):
+        calls.clear()
+        _retrieve(("cursor drift", "pull request review"), *["cursor drift"] * pool)
+        counts.append(len(calls))
+    assert counts[0] == counts[1] > 0
