@@ -14,7 +14,7 @@ from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution.retry_manager import RetryManager
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
-from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
+from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus, WorkflowMode
 from workflow_scheduler.repository import SQLiteRepository
 from workflow_scheduler.time_utils import utc_now
 
@@ -167,6 +167,13 @@ class Executor:
             if getattr(task, "_require_running_workflow", False):
                 current._require_running_workflow = True
 
+            # Reconcile persisted production scope before any governance writes.
+            if self._simulation_targets_production(current):
+                return _blocked(
+                    "production_adapter_required",
+                    "Production workflows or tasks require a real execution adapter.",
+                )
+
             stop = StopConditionChecker.check_all_stop_conditions(
                 task=current, ownership_registry=ownership_registry, source_of_truth_db=self.repository,
             )
@@ -222,6 +229,16 @@ class Executor:
             return result
         except _STORE_ERRORS:
             return self._task_state_conflict()
+
+    def _simulation_targets_production(self, task: Task) -> bool:
+        """Reject simulated production even for direct or restarted callers."""
+        if getattr(self.adapter, "simulation_only", False) is not True:
+            return False
+        if task.mode is TaskMode.PRODUCTION or task.production_ready:
+            return True
+        get_workflow = getattr(self.repository, "get_workflow", None)
+        workflow = get_workflow(task.workflow_id) if callable(get_workflow) else None
+        return workflow is not None and workflow.mode is WorkflowMode.PRODUCTION
 
     @staticmethod
     def _same_task(task: Task, current: Optional[Task]) -> bool:
@@ -441,6 +458,8 @@ class Executor:
         }
         if getattr(self.adapter, "prearm_external_reconciliation", False) is True:
             options["prearm_external_reconciliation"] = True
+        if getattr(self.adapter, "simulation_only", False) is True:
+            options["forbid_simulated_production"] = True
         token = self.repository.try_claim_execution(task.id, **options)
         if type(token) is not str or not token.strip():
             return None, None

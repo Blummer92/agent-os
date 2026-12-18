@@ -17,6 +17,11 @@ class NoopAdapter(TaskAdapter):
         self.execution_log: list[Dict[str, Any]] = []
 
     def execute(self, value: Task | ExecutionRequest) -> Dict[str, Any]:
+        # Even direct adapter calls must not produce fake production success.
+        # TaskMode is a str Enum; the immutable request carries the same
+        # value as a string. A refusal is not an execution and is not logged.
+        if value.mode == "Production" or value.production_ready:
+            return {"success": False, "error": "production_adapter_required", "output": None}
         if isinstance(value, ExecutionRequest):
             task_id = value.task_id
             workflow_id = value.workflow_id
