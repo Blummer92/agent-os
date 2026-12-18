@@ -44,3 +44,13 @@ def test_unbounded_refusal_reason_is_not_displayable(reason):
 def test_finite_refusal_reason_is_displayable(reason):
     import re
     assert re.fullmatch(r"[a-z][a-z0-9-]{0,99}", reason) is not None
+
+
+def test_step_summary_uses_newlines_not_literal_escape_text():
+    """The Actions summary must contain real Markdown line breaks."""
+    source = WORKFLOW.read_text(encoding="utf-8")
+    summary_writes = [line.strip() for line in source.splitlines()
+                      if line.strip().startswith("out.write(")]
+    assert len(summary_writes) == 4
+    assert all(r"\\n" not in line for line in summary_writes)
+    assert all(r"\n" in line for line in summary_writes)
