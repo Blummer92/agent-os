@@ -17,7 +17,7 @@
  "files": {
   "README.md": {
    "bytes": 2143,
-   "sha256": "392fea4503f5821266ded23f25cf37d6824b954d9f15047a6203539361ceb801"
+   "sha256": "4e2c05728c3e869288e96b2b95ed883523ea3568a426f05d40fceeba71a5eefe"
   },
   "architecture.c4": {
    "bytes": 47930,
@@ -485,7 +485,7 @@
   },
   "query/workflow-observations.json": {
    "bytes": 30776,
-   "sha256": "f72a4381dc8571b50ccda6a56dc5731ed62d294a46e15dffff0a45067ed12b79"
+   "sha256": "2b20eab2561c7288f21481f81caf37d8088409a1ef289aeecd1aedcac89810d7"
   },
   "query/workflows.json": {
    "bytes": 47904,
@@ -497,7 +497,7 @@
   "current_when": "source_commit equals the current commit of refs/heads/main",
   "max_age_hours": 30
  },
- "generated_at": "2026-12-18T02:44:29Z",
+ "generated_at": "2026-12-18T13:01:02Z",
  "graph_schema": "agent-os-linked-architecture/v1",
  "likec4": {
   "compiler": "likec4@1.61.1",
@@ -505,8 +505,8 @@
  },
  "producer": {
   "run_attempt": 1,
-  "run_id": 50211624934,
-  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/50211624934",
+  "run_id": 50300349412,
+  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/50300349412",
   "workflow": ".github/workflows/agent-os-architecture-live.yml"
  },
  "repository": "Blummer92/agent-os",
