@@ -157,6 +157,10 @@ jobs:
           test -d "$SCRATCH/$MEMORY/tests"
           rm -rf -- "$SCRATCH/$MEMORY/src"
           test ! -e "$SCRATCH/$MEMORY/src"
+          # The canonical editable install is exclusively for baseline checks.
+          # Remove its .pth entry so mutmut's fork cannot silently import
+          # the uninstrumented runner checkout instead of mutants/src.
+          python -m pip uninstall -y agent-memory-context-manager
           cd "$SCRATCH"
           # Mutmut's stats child otherwise imports the canonical checkout's
           # installed module instead of the instrumented mutants/src copy.
