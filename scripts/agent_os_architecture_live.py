@@ -398,8 +398,13 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
             read_committed=lambda path: committed_source(root, head, path),
         )
     except ValueError as exc:
-        # Diagnostic is intentionally a fixed code, never repository content.
-        raise ValueError("internals-build-invalid") from None
+        # Emit only stable, known internal error codes, never source text.
+        reason = str(exc)
+        supported = {
+            "internals-anchor-kind-invalid", "internals-source-invalid",
+            "internals-identity-invalid", "unsafe-source-path",
+        }
+        raise ValueError(reason if reason in supported else "internals-build-unclassified") from None
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
@@ -550,7 +555,9 @@ def main(argv: list[str] | None = None) -> int:
                    "unsafe-source-path", "graph-head-invalid",
                    "too-many-workflow-jobs", "invalid-run-watch-list",
                    "invalid-or-unsupported-repository",
-                   "internals-build-invalid", "internals-render-invalid"}
+                   "internals-build-invalid", "internals-render-invalid",
+                   "internals-anchor-kind-invalid", "internals-source-invalid",
+                   "internals-identity-invalid", "internals-build-unclassified"}
         code = reason if reason in allowed else type(exc).__name__
         print(f"architecture-generation-blocked:{code}", file=sys.stderr)
         return 1
