@@ -1,0 +1,90 @@
+name: Agent OS Stage 2A Scheduler-to-Actions Evidence (read-only)
+
+# This is an independent hosted qualification lane, not the protected worker.
+# Do not give it write permissions, Scheduler authority, or provider credentials.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-os-stage2a-scheduler-evidence.yml"
+      - "scripts/agent_os_actions_stage2a_binding.py"
+      - "tests/test_agent_os_actions_stage2a_binding.py"
+      - "scripts/agent_os_actions_qa_evidence.py"
+      - "08_Tooling/workflow-scheduler/**"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact source SHA that must equal default-branch checkout HEAD
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-stage2a-readonly-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  nonauthorizing-scheduler-evidence:
+    name: Exact-head Stage 2A binding and adversarial tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact event source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify event source and clean checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install test-only dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "pytest>=8,<10"
+          python -m pip install --disable-pip-version-check -e 08_Tooling/workflow-scheduler
+      - name: Test exact claim and interrupted outcomes on one SQLite store
+        run: |
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_atomic_execution_claim.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            tests/test_agent_os_actions_qa_evidence.py \
+            tests/test_agent_os_actions_stage2a_binding.py
+      - name: Emit bounded nonauthorizing hosted source receipt
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          python scripts/agent_os_actions_stage2a_binding.py \
+            --root "$GITHUB_WORKSPACE" \
+            --expected-sha "$EXPECTED_SHA" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
+            --output "$RUNNER_TEMP/stage2a-binding.json"
+          python - "$RUNNER_TEMP/stage2a-binding.json" <<'PY'
+          import json, sys
+          record = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert record["disposition"] == "blocked"
+          assert record["reason"] == "durable-scheduler-unavailable"
+          for field in ("execution_authorized", "redispatch_authorized",
+                        "settlement_authorized", "publication_authorized",
+                        "cross_runner_atomic_claim_verified"):
+              assert record[field] is False
+          assert record["agents"] == ["chatgpt", "claude", "instinct", "muse"]
+          PY
+      - name: Preserve bounded read-only qualification receipt
+        if: success()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: agent-os-stage2a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage2a-binding.json
+          if-no-files-found: error
+          retention-days: 30
