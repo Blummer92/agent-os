@@ -235,12 +235,26 @@ def build_query(model: dict) -> dict[str, object]:
                 or internals.get("execution_authorized") is not False
                 or internals.get("cross_runner_claim_verified") is not False):
             raise SnapshotInvalid("scheduler-internals-evidence-invalid")
+        # Each published transaction row must remain a non-authorizing
+        # source observation; the map cannot silently assert real execution.
+        transactions = internals.get("transaction_boundaries")
+        sequence = internals.get("transaction_sequence_edges")
+        if (type(transactions) is not list or type(sequence) is not list
+                or any(type(t) is not dict
+                       or t.get("runtime_verified") is not False
+                       or t.get("execution_authorized") is not False
+                       for t in transactions)
+                or any(type(e) is not dict
+                       or e.get("runtime_verified") is not False
+                       or e.get("type") != "illustrative-conditional-sequence"
+                       for e in sequence)):
+            raise SnapshotInvalid("scheduler-transactions-evidence-invalid")
         out["query/paths/scheduler-internals.json"] = internals
         path_index.append({
             "name": "scheduler-internals",
-            "question": "Which Scheduler objects, method calls, variables and crash-recovery steps exist in source?",
+            "question": "Which Scheduler objects, state fields, atomic transaction guards and recovery paths exist in source?",
             "file": "query/paths/scheduler-internals.json",
-            "kind": "source-linked-internals-and-illustrative-sequence",
+            "kind": "source-linked-scheduler-internals-and-transaction-ownership",
         })
     out["query/index.json"] = {
         "schema": QUERY_SCHEMA, "repository": model["repository"], "commit": head,
