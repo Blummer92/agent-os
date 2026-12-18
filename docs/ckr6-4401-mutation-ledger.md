@@ -1,6 +1,6 @@
 # PR #4401 mutation / fixture reuse ledger — 2026-12-18
 
-**Status: remediation pushed; awaiting the fresh exact-head hosted campaign. No merge, Notion write, lesson publication or activation. PR stays Draft.**
+**Status: zero surviving and zero no-tests mutants in all four lanes at `e5c3a71bb20cfefe7a06fdfc08d05c91c23e1c7c`. No exception requested. Not merge-authorized: no merge, Notion write, lesson publication or activation. PR stays Draft.**
 
 PR: https://github.com/Blummer92/agent-os/pull/4401
 
@@ -19,6 +19,19 @@ Hosted run https://github.com/Blummer92/agent-os/actions/runs/50195675514 on `b4
 
 Negative-writer survivors by function: `admit` 75, `_execute_entry` 108, `verify_current_request` 7, `_create_protected_fields_safe` 7, `_possible_same_lesson` 6, `_check_schema` 2, `_find_semantic_duplicates` 1.
 
+### Fresh exact-head campaign on `e5c3a71`
+
+Hosted run https://github.com/Blummer92/agent-os/actions/runs/50207780945: all four lanes succeeded on `e5c3a71bb20cfefe7a06fdfc08d05c91c23e1c7c` (checkout, archive and `source-sha.txt` all checked against the head). The harness `report` step fails the job on any survivor, any non-terminal or no-tests state, or any missing target function, so a green lane means every scoped mutant was killed. The artifact zips (ids 17187067610, 17187272462, 17186517370, 17186913113) cannot be fetched from the review sandbox, so exact counts come from the same harness rerun locally on the same commit:
+
+| Lane | Baseline tests (canonical = isolated) | Killed | Survived | No tests | Scoped |
+|---|---:|---:|---:|---:|---:|
+| positive qualification | 728 | 279 | 0 | 0 | 279 |
+| negative qualification | 728 | 333 | 0 | 0 | 333 |
+| positive writer | 583 | 438 | 0 | 0 | 438 |
+| negative writer | 650 | 1,114 | 0 | 0 | 1,114 |
+
+Before to after: 1,755 killed, 464 survived of 2,219 scoped, to 2,164 killed, 0 survived of 2,164 scoped. The 55 mutants no longer in scope (1, 1, 23 and 30 by lane) belonged to the deleted redundant code listed under "Equivalent mutants removed"; they were removed, not killed. No target function went missing.
+
 ### Result on the working tree before push
 
 | Lane | Killed | Survived | No tests | Scoped |
@@ -28,7 +41,7 @@ Negative-writer survivors by function: `admit` 75, `_execute_entry` 108, `verify
 | positive writer | 438 | 0 | 0 | 438 |
 | negative writer | 1,110 | 7 | 0 | 1,117 |
 
-The last 7 negative-writer survivors (`admit` 41 and 43, `_execute_entry` 159, 162, 223, 226 and 319) were closed afterwards (see below). A filtered rerun of every `admit` and `_execute_entry` mutant on the final tree killed **698 of 698**. The scoped totals fell because redundant code was deleted; those mutants were **removed, not killed**, and are listed below. The fresh hosted campaign on the pushed head is the acceptance evidence, not these local runs.
+The last 7 negative-writer survivors (`admit` 41 and 43, `_execute_entry` 159, 162, 223, 226 and 319) were closed afterwards (see below). A filtered rerun of every `admit` and `_execute_entry` mutant on the final tree killed **698 of 698**. The scoped totals fell because redundant code was deleted; those mutants were **removed, not killed**, and are listed below. The hosted campaign above is the acceptance evidence.
 
 ### Survivor disposition
 
@@ -115,3 +128,9 @@ No mutant was excluded from scope, no assertion was weakened, and no authorizati
 3. Reproduce each material survivor in tests using existing fixtures, confirm a red test before any production repair, and rerun mutation. Refactor only demonstrably redundant or dead code; if equivalence is proven, document it without claiming the mutant was killed.
 4. Recheck duplicate fixture inventory after changes and run the exact-head focused QA, baseline comparison and final hosted mutation runs.
 5. Final acceptance remains **OPEN** until the exact-head evidence demonstrates zero surviving / no-tests mutants in the requested scope, or a separately reviewed explicit exception to the raw-zero demand.
+
+## Remaining admission blockers (current)
+
+1. Merging needs a fresh exact-head CKR6 owner request on the final head; none has been posted.
+2. Mutation passing does not approve the 10 lesson entries for publication, any Notion write, or activation. Those stay out of scope.
+3. The PR remains Draft by instruction.
