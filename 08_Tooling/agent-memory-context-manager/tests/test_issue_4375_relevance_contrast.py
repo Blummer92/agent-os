@@ -126,3 +126,43 @@ def test_4375_complete_retrieval_must_not_promote_single_generic_case():
     negative = assessed("exact head", 43752)
     assert negative.lesson_retrieval_status is not LessonRetrievalStatus.SUFFICIENT
     assert negative.selected_lesson_ids == ()
+
+
+def test_4375_existing_two_term_single_hint_remains_selectable():
+    """A single coherent task hint still qualifies its matching case."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 focused existing-mechanism check",
+        capability_keywords=("bounded retry",),
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson("fixture-bounded-retry", "bounded retry")
+    result = select_coding_knowledge(request, (lesson,))
+    assert result.sufficiency_status is SufficiencyStatus.SUFFICIENT
+    assert result.knowledge_refs == ("fixture-bounded-retry",)
+
+
+def test_4375_negated_exclusion_still_vetoes_specific_positive():
+    """Do not reduce the existing fail-closed exclusion boundary."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 mechanism with a barred circumstance",
+        capability_keywords=(
+            "canonical selector lesson applicability",
+            "scheduler canary lane quarantined",
+        ),
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson(
+        "fixture-veto",
+        "canonical selector lesson applicability",
+    )
+    from dataclasses import replace
+    lesson = replace(
+        lesson,
+        applicability_cases=(
+            "canonical selector lesson applicability",
+            "Do not apply when scheduler canary lane quarantined",
+        ),
+    )
+    result = select_coding_knowledge(request, (lesson,))
+    assert result.sufficiency_status is SufficiencyStatus.INSUFFICIENT
+    assert result.selected == ()
