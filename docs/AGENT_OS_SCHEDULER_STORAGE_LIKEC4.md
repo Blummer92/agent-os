@@ -36,7 +36,10 @@ by *execution phase* instead of showing every method in one disconnected view.
 | `scheduler_method_calls` | How does one approved task reach one claim-bound worker launch? | Seven connected methods; no local Task helpers or settlement functions |
 | `scheduler_normal_settlement` | How is a verified ordinary result persisted and fenced? | Six connected methods, including `_settle`, `_persist_task` and `update_claimed_task` |
 | `scheduler_interrupted_recovery` | How does the original held claim get reconciled without relaunch? | Four connected methods including CKR6 `_run_claimed_stage` |
-| `scheduler_state_variables` | Which methods reference the in-memory Task fields versus durable DB/JSON state? | Only nodes with independently detected static references |
+| `scheduler_state_variables` | How does a persisted SQL row reconstruct an in-memory Task, and where are recovery keys stored? | **13-node connected overview** with 4 source-proven `get_task()` mappings; no method spaghetti |
+| `scheduler_task_state` | Which Task fields and local helper methods exist? | 8-node object-level view |
+| `scheduler_db_claim_state` | Which persisted columns fence claiming and settlement? | 7-node claim-specific view |
+| `scheduler_worker_recovery_state` | Where do one-use worker identity and recovery markers live? | 8-node recovery-specific view |
 | `scheduler_claim_recovery` | What should happen across claim contention, a crash, and recovery? | Seven **illustrative**, explicitly non-runtime steps |
 
 The linked source evidence is available in
@@ -79,6 +82,27 @@ from `read_unconfirmed_coding_worker_claim` to `reconcile`.
 kept with class/state documentation, outside the dispatch view.
 These are not duplicate replacements for the canonical database claim
 or protected `execute_claimed`.
+
+### Why the original state view looked disconnected
+
+The original draw.io export contained 19 code/state nodes and 30 method-to-field
+references. Two nodes (`Task.payload` and `Task.idempotency_key`) were
+isolated. More arrows would have made the view worse because it mixed:
+local Task state; SQL row identity and atomic claims; and JSON worker recovery.
+
+The new `scheduler_state_variables` is a **source-linked mapping overview**.
+It connects `SQLiteRepository` and `Task` through existing source type
+references, groups fields by their source-defined owners, nests the two JSON
+keys beneath `tasks.payload`, and connects the four SQL columns to their
+Task fields only when the AST of `SQLiteRepository.get_task` shows an exact
+`row["field"]` to `Task(field=...)` mapping. No reverse database write
+mapping is implied by that readback proof.
+
+The three smaller state views preserve the detailed reference edges where
+they add value, without placing all 30 arrows in the overview. Their contents
+remain sourced from the same exact commit and are sealed in the existing
+`query/paths/scheduler-internals.json` evidence artifact. A missing code
+reference produces no fabricated mapping edge.
 
 ### State ownership and migration caution
 
