@@ -1,12 +1,12 @@
 {
- "commit": "dd6aa5ead5296df374b90b7c8cb017724cdb6589",
+ "commit": "7c5418c7c89e3ea0a0da6b3a148ea8fc872bc16d",
  "counts": {
-  "edges": 6151,
-  "nodes": 4187,
+  "edges": 6202,
+  "nodes": 4217,
   "source_files": 106
  },
  "evidence_classes": {
-  "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
+  "runtime-verified": "Trusted execution evidence proves an operation happened (not connected; none emitted).",
   "source-defined": "The relationship exists in committed code or workflow YAML at head_sha.",
   "workflow-observed": "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges)."
  },
@@ -169,7 +169,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
-   "symbols": 25
+   "symbols": 27
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py",
@@ -194,7 +194,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-   "symbols": 41
+   "symbols": 42
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
@@ -284,7 +284,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_approval.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__task_approval.py.json",
-   "symbols": 22
+   "symbols": 23
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/task_qa_acceptance.py",
@@ -334,7 +334,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_worker_process.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
-   "symbols": 6
+   "symbols": 12
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",
@@ -579,23 +579,8 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 3,
-  "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-18T01:34:23Z",
-  "proven_stages": {
-   "ckr6-lesson-retrieval-and-delivery": [
-    "CKR6 bridge",
-    "lesson catalogue"
-   ],
-   "issue-to-coding-task": [
-    "CKR6 request comment",
-    "classify job",
-    "CKR6 bridge",
-    "execute job",
-    "producer attestation"
-   ]
-  },
-  "status": "connected"
+  "count": 0,
+  "status": "not-connected"
  },
  "schema": "agent-os-architecture-query/v1",
  "symbol_index": "query/symbols.json",
