@@ -134,10 +134,22 @@ def _schema_exists(path: Path) -> bool:
     try:
         with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)) as db:
             db.execute("PRAGMA query_only=ON")
-            names = {row[0] for row in db.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('tasks','workflows')"
-            )}
-            return names == {"tasks", "workflows"}
+            # Confirm the existing Scheduler's claim-bearing schema, not just
+            # table names. Never run CREATE TABLE or schema migrations here.
+            required = {
+                "tasks": {
+                    "id", "workflow_id", "owner", "action", "idempotency_key",
+                    "status", "mode", "payload", "lease_lock",
+                    "execution_claim_token", "approval_required",
+                    "production_ready",
+                },
+                "workflows": {"workflow_id", "status", "mode"},
+            }
+            for name, fields in required.items():
+                existing = {row[1] for row in db.execute(f"PRAGMA table_info({name})")}
+                if not fields.issubset(existing):
+                    return False
+            return True
     except (OSError, sqlite3.Error):
         return False
 
