@@ -103,7 +103,7 @@ jobs:
               + "_ckr2_root = _CKR2Path(__file__).resolve().parents[3]\n"
               + "_ckr2_sys.path.insert(0, str(_ckr2_root))\n"
               + "_ckr2_spec = _ckr2_import_util.find_spec('agent_memory_context_manager')\n"
-              + "assert _ckr2_spec is not None, 'CKR2 missing at ' + str(_ckr2_root)\n"
+              + "assert _ckr2_spec is not None, 'CKR2 missing at ' + str(_ckr2_root) + ' root_entries=' + repr([p.name for p in _ckr2_root.iterdir()]) + ' src_exists=' + str((_ckr2_root / 'src/agent_memory_context_manager').exists()) + ' package_exists=' + str((_ckr2_root / 'agent_memory_context_manager').exists())\n"
               + "assert _CKR2Path(_ckr2_spec.origin).resolve().is_relative_to(_ckr2_root / 'agent_memory_context_manager'), 'CKR2 origin mismatch: ' + str(_ckr2_spec.origin)\n"
               + "print('CKR2 IMPORT VERIFIED', str(_ckr2_spec.origin))\n"
           )
@@ -175,6 +175,9 @@ jobs:
           timeout --signal=INT --kill-after=20s 38m \
             mutmut run --max-children 2 "${targets[@]}" \
             > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo "=== GENERATED MUTANT PACKAGE DIAGNOSTICS ==="
+              ls -ld "$SCRATCH/mutants" "$SCRATCH/mutants/src" "$SCRATCH/mutants/agent_memory_context_manager" "$SCRATCH/mutants/src/agent_memory_context_manager" 2>&1 || :
+              find "$SCRATCH/mutants" -maxdepth 5 -path '*/agent_memory_context_manager/__init__.py' -print || :
               tail -n 60 "$EVIDENCE/mutation.log"
               # Diagnose the exact mutant test tree, not the original tests,
               # if mutmut stats fails before classifying any mutants.
