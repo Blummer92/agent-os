@@ -573,7 +573,7 @@ def build(*, head: str, read_committed: Callable[[str], str],
 
 
 def render(profile: dict) -> tuple[list[str], list[list[str]]]:
-    """Return LikeC4 elements/edges and four dedicated, bounded views."""
+    """Return one source-linked LikeC4 project and bounded views."""
     def key(kind: str, ident: str) -> str:
         return "internal_" + kind + "_" + ident
     lines: list[str] = []
@@ -640,6 +640,35 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
         ])
     for left, right in zip(selected["scenario"], selected["scenario"][1:]):
         lines.append(f'  {left} -> {right} "ILLUSTRATIVE order - not a runtime trace"')
+    # Reuse the same pinned method sources but render TRANSACTION boundaries
+    # as a different projection. They are not duplicate Python methods.
+    # Conditional arrows have a distinct type so they cannot be mistaken
+    # for the source AST's direct method-call edges.
+    rendered_tx = set()
+    for tx in profile["transaction_boundaries"]:
+        if tx["url"] is None:
+            continue
+        name = key("tx", tx["id"])
+        rendered_tx.add(tx["id"])
+        element = "transaction" if tx["kind"] == "write" else "checkpoint"
+        summary = (
+            f"OWNER: {tx['owner']} | BEFORE: {tx['before']} | AFTER: {tx['after']} "
+            f"| WRITES: {', '.join(tx['writes']) or 'NONE'} | "
+            f"REFUSAL: {tx['refusal']} | SOURCE ONLY, NOT RUNTIME"
+        )
+        lines.extend([
+            f'  {name} = {element} {json.dumps(tx["label"])} {{',
+            "    #source_defined",
+            f'    description {json.dumps(summary)}',
+            f'    link {tx["url"]} "Exact-commit method and SQL guards"',
+            "  }",
+        ])
+    for edge in profile["transaction_sequence_edges"]:
+        if edge["from"] in rendered_tx and edge["to"] in rendered_tx:
+            lines.append(
+                f'  {key("tx", edge["from"])} -> {key("tx", edge["to"])} '
+                f'{json.dumps(edge["label"])}'
+            )
     # Every operational view is one cohesive call path. The full catalog
     # remains in the sealed query, while Task local helpers and abstract
     # methods belong only in the class/state views.
@@ -691,6 +720,20 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
             + ids("reserve", "recover", "settle")
         ),
         "scheduler_claim_recovery": selected["scenario"],
+        "scheduler_transaction_ownership": [
+            key("tx", x["id"]) for x in profile["transaction_boundaries"]
+            if x["id"] in rendered_tx
+        ],
+        "scheduler_transaction_claim": [
+            key("tx", name) for name in
+            ("admission", "claim", "reservation", "guidance", "worker")
+            if name in rendered_tx
+        ],
+        "scheduler_transaction_recovery": [
+            key("tx", name) for name in
+            ("admission", "readback", "reconcile", "terminal")
+            if name in rendered_tx
+        ],
     }
     titles = {
         "scheduler_objects": "1 / Classes and local API contracts",
@@ -702,6 +745,9 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
         "scheduler_db_claim_state": "5b / Persisted claim and lease",
         "scheduler_worker_recovery_state": "5c / Worker recovery JSON keys",
         "scheduler_claim_recovery": "6 / Illustrative crash and recovery",
+        "scheduler_transaction_ownership": "7 / State transitions: who owns the write?",
+        "scheduler_transaction_claim": "7a / Atomic claim and one-use reservation",
+        "scheduler_transaction_recovery": "7b / Original-token readback and terminal recovery",
     }
     views: list[list[str]] = []
     for name in profile["views"]:
