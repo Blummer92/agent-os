@@ -758,8 +758,7 @@ def test_original_claim_guard_requires_exact_column_names(renamed):
         assert renamed not in row.keys()
         # The protected preflight refuses the noncanonical result shape;
         # its caller rolls back a failed transaction.
-        with pytest.raises(KeyError):
-            _holds_original_execution_claim(row, "original")
+        assert _holds_original_execution_claim(row, "original") is False
     finally:
         connection.close()
 
@@ -793,3 +792,99 @@ def test_all_three_protected_writers_reuse_preflight_but_keep_own_cas():
             and "UPDATE tasks SET" in node.value
             for node in ast.walk(method)
         ), name
+
+
+def test_original_claim_guard_rejects_conflicting_case_alias_values():
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            "SELECT 'running' AS STATUS, 'failed' AS status, "
+            "'original' AS execution_claim_token, 'held' AS lease_lock"
+        ).fetchone()
+        assert row[0] == TaskStatus.RUNNING.value
+        assert row[1] == TaskStatus.FAILED.value
+        # Equal-folded but unequal exact column keys are never permitted.
+        assert _holds_original_execution_claim(row, "original") is False
+    finally:
+        connection.close()
+
+
+def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
+    repo = open_repo(SQLiteRepository)
+    request = "request-refusal"
+    task = task_for(repo, "protected-writer-refusal",
+                    payload={"coding_worker_request_id": request})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token
+    original = repo.get_task(task.id).payload
+    assert repo.reserve_coding_worker_launch(task.id, "wrong-request", token) is False
+    assert repo.reserve_coding_worker_launch(task.id, request, "wrong-token") is False
+    assert repo.get_task(task.id).payload == original
+    assert repo.reserve_coding_worker_launch(task.id, request, token) is True
+    reserved = repo.get_task(task.id).payload
+    binding = {
+        "classification": "launch-bound-provider-receipt-unverified",
+        "guidance_identity_sha256": "a" * 64,
+        "launch_context_sha256": "b" * 64,
+    }
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, "wrong-request", token, binding,
+    ) is False
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, request, "wrong-token", binding,
+    ) is False
+    assert repo.get_task(task.id).payload == reserved
+    assert repo.settle_unconfirmed_execution(
+        task.id, "wrong-request", claim_token=token,
+        success=True, output={"parent_acceptance_verified": False},
+    ) is False
+    assert repo.settle_unconfirmed_execution(
+        task.id, request, claim_token="wrong-token",
+        success=True, output={"parent_acceptance_verified": False},
+    ) is False
+    assert repo.get_task(task.id).payload == reserved
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, request, token, binding,
+    ) is True
+
+
+@pytest.mark.parametrize("writer", ["reserve", "guidance", "settle"])
+def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer):
+    repo = open_repo(SQLiteRepository)
+    task = task_for(repo, "rollback-" + writer,
+                    payload={"coding_worker_request_id": "request"})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token
+    if writer != "reserve":
+        assert repo.reserve_coding_worker_launch(task.id, "request", token)
+    prior = repo.get_task(task.id)
+    binding = {
+        "classification": "launch-bound-provider-receipt-unverified",
+        "guidance_identity_sha256": "a" * 64,
+        "launch_context_sha256": "b" * 64,
+    }
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse_protected_update BEFORE UPDATE ON tasks "
+            f"WHEN NEW.id = 'rollback-{writer}' "
+            "BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        if writer == "reserve":
+            repo.reserve_coding_worker_launch(task.id, "request", token)
+        elif writer == "guidance":
+            repo.record_coding_worker_guidance_launch(task.id, "request", token, binding)
+        else:
+            repo.settle_unconfirmed_execution(
+                task.id, "request", claim_token=token,
+                success=True, output={"parent_acceptance_verified": False},
+            )
+    after = repo.get_task(task.id)
+    assert after.status is TaskStatus.RUNNING
+    assert after.lease_lock == prior.lease_lock
+    assert after.payload == prior.payload
+    assert repo.has_unconfirmed_execution_claim(task.id, "request", token)
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute("DROP TRIGGER refuse_protected_update")
