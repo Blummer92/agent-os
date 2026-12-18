@@ -453,3 +453,156 @@ def test_negative_second_qa_read_rejects_untyped_equal_comparator(
 
     monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", changing)
     assert _bridge(protected, world) is None
+
+
+
+# Situational QA (ChatGPT): temporal and object-alias adversarial scenarios.
+# These use only disposable signed fixtures and never contact a live issuer.
+# A test named "negative" expects a fail-closed refusal, not a live attack.
+
+
+def test_negative_situational_cached_qa_outcome_mutates_between_reads(
+    qualified, monkeypatch,
+):
+    """A second observation returning the same mutable object must not hide drift."""
+    protected, world = qualified
+    saved = reader(protected, world)(TASK)
+    assert saved is not None
+    before = deepcopy(saved.candidate)
+    call_count = 0
+
+    def cached(self, assignment):
+        nonlocal call_count
+        assert assignment == TASK
+        call_count += 1
+        if call_count == 2:
+            saved.candidate["reusable_rule_proven"] = True
+        return saved
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", cached)
+    assert _bridge(protected, world) is None
+    assert saved.candidate != before
+    assert call_count == 2
+
+
+def test_positive_situational_returned_evidence_detaches_reader_cache(
+    qualified, monkeypatch,
+):
+    """A downstream consumer cannot mutate the protected reader's observation."""
+    protected, world = qualified
+    cached = reader(protected, world)(TASK)
+    assert cached is not None
+    original_candidate = deepcopy(cached.candidate)
+    monkeypatch.setattr(
+        AuthenticatedQAOutcomeReader, "__call__", lambda self, task: cached,
+    )
+    received = _bridge(protected, world)
+    assert received is not None
+    assert received == cached
+    # Mutate the originally returned reader object after adapter completion.
+    cached.candidate["new-lesson-override"] = "unverified"
+    assert received.candidate == original_candidate
+
+
+@pytest.mark.parametrize(("changed_section", "field", "untrusted_value"), [
+    ("job", "conclusion", "cancelled"),
+    ("job", "head_sha", "b" * 40),
+    ("run", "workflow_id", WORKFLOW + 1),
+    ("authorized", "issue_number", ISSUE + 1),
+])
+def test_negative_situational_live_provenance_revoked_between_readers(
+    qualified, monkeypatch, changed_section, field, untrusted_value,
+):
+    """A previously valid signed record is no longer accepted after readback drift."""
+    protected, world = qualified
+    real_reader = AuthenticatedQAOutcomeReader.__call__
+    calls = 0
+
+    def flip_after_first(self, assignment):
+        nonlocal calls
+        calls += 1
+        value = real_reader(self, assignment)
+        if calls == 1:
+            assert value is not None
+            world[changed_section][field] = untrusted_value
+        return value
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", flip_after_first)
+    assert _bridge(protected, world) is None
+    assert calls == 2
+
+
+def test_negative_situational_head_changes_after_first_signed_read(
+    qualified, monkeypatch,
+):
+    """Live PR head changes between authenticated observations."""
+    protected, world = qualified
+    original_reader = AuthenticatedQAOutcomeReader.__call__
+    calls = 0
+
+    def move_head(self, assignment):
+        nonlocal calls
+        calls += 1
+        observed = original_reader(self, assignment)
+        if calls == 1:
+            assert observed is not None
+            world["head"] = "b" * 40
+        return observed
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", move_head)
+    assert _bridge(protected, world) is None
+    assert calls == 2
+
+
+def test_negative_situational_store_disappears_after_first_signed_read(
+    qualified, monkeypatch,
+):
+    """A valid first observation cannot substitute for a second missing record."""
+    protected, world = qualified
+    actual_reader = AuthenticatedQAOutcomeReader.__call__
+    count = 0
+
+    def disappearing(self, assignment):
+        nonlocal count
+        count += 1
+        if count == 2:
+            return None
+        return actual_reader(self, assignment)
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", disappearing)
+    assert _bridge(protected, world) is None
+    assert count == 2
+
+
+def test_negative_situational_valid_signature_with_failed_qa_verdict(tmp_path):
+    """A signed negative QA verdict is still not a positive learning admission."""
+    directory = tmp_path / "failed-qa"
+    directory.mkdir(mode=0o700)
+    protected = ProtectedQARecordStore(directory / "qa.sqlite")
+    protected.bootstrap()
+    world = state()
+    world["assessment"]["verdict"] = "fail"
+    assert attest(protected, world).state == "qa-attested"
+    signed_failure = reader(protected, world)(TASK)
+    assert signed_failure is not None and signed_failure.qa_verdict == "fail"
+    assert _bridge(protected, world) is None
+
+
+def test_positive_situational_replayed_same_signed_reader_snapshot(
+    qualified, monkeypatch,
+):
+    """Stable cached outcome is permitted, but must never be shared by reference."""
+    protected, world = qualified
+    cached = reader(protected, world)(TASK)
+    assert cached is not None
+    calls = []
+
+    def stable(self, assignment):
+        calls.append(assignment)
+        return cached
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", stable)
+    observed = _bridge(protected, world)
+    assert observed == cached
+    assert calls == [TASK, TASK]
+    assert observed is not cached
