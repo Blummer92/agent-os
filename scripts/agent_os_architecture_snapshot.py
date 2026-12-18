@@ -211,6 +211,22 @@ def build_query(model: dict) -> dict[str, object]:
     for name, spec in PATHS.items():
         out[f"query/paths/{name}.json"] = trace_path(model, name, spec, nodes, outgoing)
         path_index.append({"name": name, "question": spec["question"], "file": f"query/paths/{name}.json"})
+    # This is a vetted decision overlay from the same pinned Git commit.
+    # It never adds proposed connections to the static Pyan3 call graph.
+    storage = model.get("scheduler_storage_decision")
+    if type(storage) is dict:
+        if (storage.get("commit") != head
+                or storage.get("repository") != model["repository"]
+                or storage.get("runtime_verified") is not False
+                or storage.get("execution_authorized") is not False):
+            raise SnapshotInvalid("storage-options-evidence-invalid")
+        out["query/paths/scheduler-state-options.json"] = storage
+        path_index.append({
+            "name": "scheduler-state-options",
+            "question": storage["question"],
+            "file": "query/paths/scheduler-state-options.json",
+            "kind": "source-linked-design-comparison",
+        })
     out["query/index.json"] = {
         "schema": QUERY_SCHEMA, "repository": model["repository"], "commit": head,
         "evidence_classes": model.get("evidence_classes", {}),
