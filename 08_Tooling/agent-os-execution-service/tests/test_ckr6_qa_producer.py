@@ -613,7 +613,10 @@ class FakeRemoteBucket:
     def __init__(self, records=None, lock=None):
         self.records = {} if records is None else records
         self.lock = threading.RLock() if lock is None else lock
-        self.iam_configuration = SimpleNamespace(uniform_bucket_level_access_enabled=True)
+        self.iam_configuration = SimpleNamespace(
+            uniform_bucket_level_access_enabled=True,
+            public_access_prevention="enforced",
+        )
         self.fail_after_write = False
         self.fail_read = False
 
@@ -765,6 +768,8 @@ def test_remote_store_lost_read_permission_never_counts_as_missing(
 @pytest.mark.parametrize("change", [
     lambda bucket: setattr(bucket.iam_configuration,
                            "uniform_bucket_level_access_enabled", False),
+    lambda bucket: setattr(bucket.iam_configuration,
+                           "public_access_prevention", "inherited"),
     lambda bucket: setattr(bucket, "retention_policy_locked", False),
     lambda bucket: setattr(bucket, "retention_period", 12),
 ])
