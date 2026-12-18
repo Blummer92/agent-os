@@ -1011,8 +1011,8 @@ class SQLiteRepository:
                 row = conn.execute(
                     "SELECT status, payload, workflow_id, action, mode, "
                     "idempotency_key, execution_claim_token, lease_lock "
-                    "FROM tasks WHERE id = ? AND idempotency_key = ?",
-                    (task_id, request_id),
+                    "FROM tasks WHERE id = ?",
+                    (task_id,),
                 ).fetchone()
                 if (
                     row is None
@@ -1039,12 +1039,12 @@ class SQLiteRepository:
                 changed = conn.execute(
                     "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
                     "execution_claim_token = NULL, lease_lock = NULL "
-                    "WHERE id = ? AND idempotency_key = ? AND status = ? "
+                    "WHERE id = ? AND status = ? "
                     "AND execution_claim_token = ? AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
                     "AND json_extract(payload, '$.coding_worker_request_id') = ?",
                     (TaskStatus.GOVERNANCE_BLOCKED.value, json.dumps(payload), stamp,
-                     task_id, request_id, TaskStatus.RUNNING.value, claim_token, request_id),
+                     task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
                 if changed.rowcount != 1:
                     conn.rollback()
