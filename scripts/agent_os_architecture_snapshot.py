@@ -227,6 +227,21 @@ def build_query(model: dict) -> dict[str, object]:
             "file": "query/paths/scheduler-state-options.json",
             "kind": "source-linked-design-comparison",
         })
+    internals = model.get("scheduler_internals")
+    if type(internals) is dict:
+        if (internals.get("commit") != head
+                or internals.get("repository") != model["repository"]
+                or internals.get("runtime_verified") is not False
+                or internals.get("execution_authorized") is not False
+                or internals.get("cross_runner_claim_verified") is not False):
+            raise SnapshotInvalid("scheduler-internals-evidence-invalid")
+        out["query/paths/scheduler-internals.json"] = internals
+        path_index.append({
+            "name": "scheduler-internals",
+            "question": "Which Scheduler objects, method calls, variables and crash-recovery steps exist in source?",
+            "file": "query/paths/scheduler-internals.json",
+            "kind": "source-linked-internals-and-illustrative-sequence",
+        })
     out["query/index.json"] = {
         "schema": QUERY_SCHEMA, "repository": model["repository"], "commit": head,
         "evidence_classes": model.get("evidence_classes", {}),
