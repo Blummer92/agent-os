@@ -18,6 +18,16 @@
 - Reused existing `_lesson_row` and `_title` test fixtures from `test_lesson_retrieval_orchestrator.py`; canonical tests from `test_ckr2_applicability_evidence.py`, `test_ckr2_negation_hints.py`, `test_broad_ckr2_controls.py`, `test_coding_knowledge_selection.py`, `test_lesson_preflight.py`, `test_lesson_retrieval_orchestrator.py` plus #4375's new tests.
 - `_synthetic_lesson` (direct CKR2 candidate) and `_synthetic_provider_row` (provider-shaped row normalization) are intentionally separate boundaries, **not proven duplicate fixtures**. Preserve both until evidence shows equivalence.
 
+## Follow-up hosted campaign evidence (2026-12-18)
+
+- **Mutation statistics still blocked, not a survivor verdict.** The exact-head workflow at `3ea07bf2d23f24020e542e5682a3d2ac17a2c6f6` ran both lanes: https://github.com/Blummer92/agent-os/actions/runs/50356045497 . Mutmut 3.10.0 returned `failed to collect stats. runner returned 1` in both lanes on Python 3.12 / pytest 8.4.2. No valid killed/survived counts or survivor diffs were emitted.
+- Prior exact-head CI https://github.com/Blummer92/agent-os/actions/runs/50355308415 on `d38d0b8a09d8bb0aab27ecf18c06886dfa7c5fa4` likewise failed statistics collection on Python 3.11 / pytest 9.2.0. A manual pytest reproduction in the generated mutant tree **passed all 533 selected tests**; this establishes ordinary test viability, not a successful mutmut statistics hook.
+- The scratch-source root cause was investigated through CI artifact diagnostics: blindly copying all `also_copy` folders introduced an extra, uninstrumented CKR2 source. The workflow now copies the canonical CKR2 test directory and only the sibling execution-service, Scheduler and shared-script dependencies needed by an existing reader-chain test. It removes duplicate CKR2 source only in disposable scratch and verifies canonical vs isolated test identities.
+- CI mutation setup has additionally tried a project-local import guard, explicit mutmut source precedence, and a Python/pytest compatibility variant. None is labeled as a valid mutation result. The newest workflow includes stats-run output diagnostics with no assertion changes.
+- **Actual reuse/refactor:** At commit `5084afd571d53d8e4001389053c8bec186cb2cb5`, the two #4375 direct/full-path tests were refactored to call a single `_relevance_request()` fixture factory, deleting duplicated request construction while retaining identical task, ecosystem, language and capability inputs. `dataclasses.replace` import was moved to module scope. Focused tests and mutation QA on the final head remain pending verification.
+- **Further candidate (not deleted):** In the production _specific guard, the `len(match) < 3` term appears implied by `len(case_tokens) <= 2` because a match is an intersection. That simplification needs exact source invariant proof, independent review, and coordination with #4115 before altering the shared selector. Do not delete just to reduce mutant count.
+- No mutation survivors have been enumerated or killed because the mutation engine has not completed stats collection. Do not claim zero survivors, mutation score, or equivalent mutants from these incomplete attempts.
+
 ## Dedicated hosted campaign
 
 | Lane | Instrumented function | Baseline required | Mutants killed | Mutants survived | Evidence |
@@ -29,7 +39,7 @@ The workflow requires instrumented mutation imports, a matching canonical/scratc
 
 ## Candidate reuse/refactor review (not an admission to edit other owned files)
 
-1. Repeated `CodingKnowledgeRequest` construction in `test_issue_4375_relevance_contrast.py` is a local helper opportunity; do not refactor until tests and mutation results establish preservation. Verify no unique input distinction is erased.
+1. Repeated `CodingKnowledgeRequest` construction in `test_issue_4375_relevance_contrast.py` was consolidated as `_relevance_request()` on a test-only commit. Both use sites preserve the original semantic inputs; exact-head validation after refactoring is not yet proven.
 2. Shared setup in `test_ckr2_applicability_evidence.py` and `test_lesson_retrieval_orchestrator.py` should be reused, not copied into a new test factory. No fixture deletions have been justified yet.
 3. Do not replace the existing positive/exclusion/negation matcher with an independent ranking framework, global stopword list, or semantic model. A new mechanism threshold must preserve real two-token positives in single-hint requests.
 4. Related selector and activation code is modified by open PR #4115; coordinate exclusive source ownership before integrating changes.
