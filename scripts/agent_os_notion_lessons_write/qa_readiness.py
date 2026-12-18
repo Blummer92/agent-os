@@ -8,7 +8,6 @@ import re
 from functools import partial
 
 from .admission import REPOSITORY_ID, WORKFLOW_REF, _get
-from .qa_finding_handoff import evaluate_read_only_finding
 
 VALIDATION_WORKFLOW_ID = 314047915
 VALIDATION_PATH = ".github/workflows/agent-os-validation.yml"
@@ -21,8 +20,7 @@ def _repo_id(record: dict, key: str) -> object:
 
 
 def inspect_completed_run(event, *, event_name, workflow_ref, read,
-                          read_attested_finding=None,
-                          authenticate_attested_finding=None) -> str:
+                          read_verified_qa=None) -> str:
     if (event_name, workflow_ref) != ("workflow_run", WORKFLOW_REF):
         return "untrusted-workflow-context"
     if (
@@ -47,6 +45,7 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
         if (
             source.get("id") != run_id or source.get("run_attempt") != attempt
             or source.get("head_sha") != head or source.get("status") != "completed"
+            or source.get("conclusion") != "success"
             or source.get("workflow_id") != VALIDATION_WORKFLOW_ID
             or source.get("path") != VALIDATION_PATH or source.get("event") != "pull_request"
             or _repo_id(source, "repository") != REPOSITORY_ID
@@ -70,15 +69,52 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
             return "untrusted-or-stale-pr-head"
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         return "github-evidence-unavailable"
-    # Run identity is necessary but not independent CKR5 finding evidence.
-    # The hosted job supplies no protected issuer ports, so it fails closed.
-    return evaluate_read_only_finding(
-        expected_repository="Blummer92/agent-os",
-        expected_pr_number=pr_number, expected_head_sha=head,
-        validation_run_id=run_id, validation_run_attempt=attempt,
-        read_attested=read_attested_finding,
-        authenticate_attested=authenticate_attested_finding,
-    ).disposition
+    # A completed successful validation run is NOT the independent QA verdict.
+    # The hosted workflow supplies no independently authenticated QA reader.
+    if not callable(read_verified_qa):
+        return "independent-lesson-finding-unavailable"
+    try:
+        # Reuse the signed QA-v2 reader's output type; do not define another
+        # QA record schema, learning decision enum, or review-key namespace.
+        # This callback must be independently composed from the protected
+        # AuthenticatedQAOutcomeReader, including grant and GitHub readbacks.
+        from agent_os_execution_service.ckr6_production.learning import (
+            VerifiedEngineeringOutcome,
+        )
+
+        def verified_outcome():
+            value = read_verified_qa(pr_number, head)
+            if (type(value) is not VerifiedEngineeringOutcome
+                    or value.repository != "Blummer92/agent-os"
+                    or value.pr_number != pr_number or value.head_sha != head
+                    or type(value.assignment_id) is not str or not value.assignment_id
+                    or type(value.issue_number) is not int or value.issue_number <= 0
+                    or type(value.candidate) is not dict
+                    or value.qa_verdict != "pass"
+                    or type(value.qa_evidence_id) is not str
+                    or re.fullmatch(r"qa-run:[1-9][0-9]*[.][1-9][0-9]*:[1-9][0-9]*",
+                                    value.qa_evidence_id) is None):
+                return None
+            return value
+
+        first = verified_outcome()
+        if first is None:
+            return "independent-qa-evidence-unverified"
+        # The live head and independently authenticated outcome must remain
+        # identical. This ingress is observational: it cannot qualify a
+        # CKR5 lesson, stage an event, post a PR comment or grant publication.
+        current = read(f"/pulls/{pr_number}")
+        if (current.get("state") != "open"
+                or current.get("number") != pr_number
+                or current["head"].get("sha") != head
+                or _repo_id(current["head"], "repo") != REPOSITORY_ID
+                or _repo_id(current["base"], "repo") != REPOSITORY_ID
+                or current["base"].get("ref") != "main"
+                or verified_outcome() != first):
+            return "independent-qa-evidence-changed"
+        return "independent-qa-outcome-observed-no-learning-proposal"
+    except Exception:
+        return "independent-qa-evidence-unavailable"
 
 
 def main() -> None:
