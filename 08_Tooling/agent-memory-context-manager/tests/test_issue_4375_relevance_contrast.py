@@ -17,6 +17,7 @@ from agent_memory_context_manager.coding_knowledge_selection import (
     SufficiencyStatus,
     select_coding_knowledge,
     _strongest_case_evidence,
+    _match_candidate,
 )
 from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
 from agent_memory_context_manager.lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
@@ -234,3 +235,98 @@ def test_4375_match_strength_and_specificity_boundaries(
         veto=veto,
     )
     assert selected == expected
+
+
+def test_4375_direct_match_candidate_evidence_sinks():
+    """The CKR2 selector must preserve source-owned structured evidence.
+
+    The two optional consumers are independently allowed; neither can
+    silently suppress the other's record of satisfied applicability.
+    """
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 canonical applicability evidence",
+        capability_keywords=("canonical selector lesson applicability",),
+        specialized_knowledge_required=True,
+    )
+    candidate = _synthetic_lesson(
+        "fixture-evidence",
+        "canonical selector lesson applicability",
+    )
+    trace, matched = [], []
+    score, reason = _match_candidate(
+        request, candidate,
+        applicability_trace=trace,
+        matched_task_cases=matched,
+    )
+    assert score == 2
+    assert reason == ("applicability-evidence-text-match",)
+    assert trace and trace[0][0] == 0
+    assert tuple(trace[0][1]) == tuple(sorted(trace[0][1]))
+    assert len(trace[0][1]) >= 2
+    assert matched == [trace[0][1]]
+
+    trace_alone = []
+    score_trace, reasons_trace = _match_candidate(
+        request, candidate, applicability_trace=trace_alone,
+    )
+    assert (score_trace, reasons_trace) == (score, reason)
+    assert trace_alone == trace
+
+    matched_alone = []
+    score_matched, reasons_matched = _match_candidate(
+        request, candidate, matched_task_cases=matched_alone,
+    )
+    assert (score_matched, reasons_matched) == (score, reason)
+    assert matched_alone == matched
+
+
+@pytest.mark.parametrize(
+    "request_kwargs, candidate_kwargs, expected",
+    [
+        pytest.param(
+            {"library_hints": ("library-x",), "target_path_hints": ("src/library-x/entry.py",)},
+            {"library_name": "library-x"},
+            (3, ("exact-library-match", "target-path-match")),
+            id="library-and-path-signal",
+        ),
+        pytest.param(
+            {"ecosystem_hints": ("agent-os",), "capability_keywords": ("historical-review",)},
+            {},
+            (2, ("ecosystem-capability-match",)),
+            id="ecosystem-and-capability-match",
+        ),
+        pytest.param(
+            {"ecosystem_hints": ("other",), "capability_keywords": ("historical-review",)},
+            {},
+            (1, ("keyword-overlap",)),
+            id="capability-only-match",
+        ),
+        pytest.param(
+            {"target_path_hints": ("src/library-x/entry.py",)},
+            {"library_name": "library-x"},
+            (1, ("target-path-match",)),
+            id="path-only-match",
+        ),
+        pytest.param(
+            {"ecosystem_hints": ("other",), "capability_keywords": ("unrelated",)},
+            {},
+            (0, ()),
+            id="unrelated-lesson-abstains",
+        ),
+    ],
+)
+def test_4375_direct_match_candidate_rank_boundaries(
+    request_kwargs, candidate_kwargs, expected,
+):
+    """Source-owned library, path and capability matches have distinct rank."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 selector fallback precedence",
+        specialized_knowledge_required=True,
+        **request_kwargs,
+    )
+    candidate = replace(
+        _synthetic_lesson("fixture-rank", "unrelated applicability case"),
+        applicability_cases=(),
+        **candidate_kwargs,
+    )
+    assert _match_candidate(request, candidate) == expected
