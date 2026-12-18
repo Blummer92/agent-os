@@ -1034,7 +1034,7 @@ jobs:
             # projection, built from the lock's commits in a separate object store.
             python -m pip install --only-binary=:all: --require-hashes --no-deps \
               -r scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt
-            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"'
+            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.4"'
             store="$RUNNER_TEMP/ckr-replay-objects.git"
             git init --quiet --bare "$store"
             mapfile -t locked < <(python -c 'import json; print("\n".join(sorted({b["commit"] for b in json.load(open("scripts/agent_os_ckr_code_annotations/fixtures/replay-lock.json"))["blobs"]})))')
