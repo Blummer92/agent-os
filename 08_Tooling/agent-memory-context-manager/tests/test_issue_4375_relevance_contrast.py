@@ -444,3 +444,21 @@ def test_4375_ckr6_mutation_mechanism_matches_at_rank_two():
     assert _match_candidate(request, candidate) == (
         2, ("verified-ckr6-mutation-context-match",)
     )
+
+
+@pytest.mark.parametrize("unrequested_library", ("unknown-package", "XXXX", "other-library"))
+def test_4375_missing_library_field_never_matches_arbitrary_library_hint(
+    unrequested_library,
+):
+    """No invented library-name match when source metadata has no library."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 missing library-name provenance",
+        library_hints=(unrequested_library,),
+        target_path_hints=(f"src/{unrequested_library}/module.py",),
+        specialized_knowledge_required=True,
+    )
+    candidate = replace(
+        _synthetic_lesson("fixture-no-library", "unrelated applicability case"),
+        library_name=None, applicability_cases=(),
+    )
+    assert _match_candidate(request, candidate) == (0, ())
