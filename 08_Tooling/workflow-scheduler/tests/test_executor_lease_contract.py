@@ -738,6 +738,32 @@ def test_missing_row_fails_closed_and_does_not_infer_original_claim():
     assert _holds_original_execution_claim(None, "original") is False
 
 
+@pytest.mark.parametrize(
+    "renamed", ["status", "execution_claim_token", "lease_lock"],
+)
+def test_original_claim_guard_requires_exact_column_names(renamed):
+    # sqlite3.Row silently folds name case: a wrong/renamed column would
+    # otherwise appear to be the expected identity or claim fence.
+    fields = ["status", "execution_claim_token", "lease_lock"]
+    labels = [name.upper() if name == renamed else name for name in fields]
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            f"SELECT ? AS {labels[0]}, ? AS {labels[1]}, ? AS {labels[2]}",
+            (TaskStatus.RUNNING.value, "original", "2026-12-18T00:00:00Z"),
+        ).fetchone()
+        # Prove the SQLite behavior that makes the original mutant equivalent.
+        assert row[renamed] is not None
+        assert renamed not in row.keys()
+        # The protected preflight refuses the noncanonical result shape;
+        # its caller rolls back a failed transaction.
+        with pytest.raises(KeyError):
+            _holds_original_execution_claim(row, "original")
+    finally:
+        connection.close()
+
+
 def test_all_three_protected_writers_reuse_preflight_but_keep_own_cas():
     # AST prevents accidental removal of the shared check from any writer.
     tree = ast.parse(inspect.getsource(SQLiteRepository))
