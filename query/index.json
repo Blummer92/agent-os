@@ -1,8 +1,8 @@
 {
- "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
  "counts": {
-  "edges": 6151,
-  "nodes": 4187,
+  "edges": 6177,
+  "nodes": 4207,
   "source_files": 106
  },
  "evidence_classes": {
@@ -334,7 +334,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_worker_process.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
-   "symbols": 6
+   "symbols": 12
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",

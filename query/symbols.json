@@ -1,5 +1,5 @@
 {
- "commit": "be182669dd6f25d8f252a43b9971f9510824b12c",
+ "commit": "7a30904f9a9bca86f2f8e119e5c479201151049b",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -6731,6 +6731,13 @@
     "method"
    ]
   ],
+  "gateway_records_since": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.gateway_records_since",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
+    "function"
+   ]
+  ],
   "generate": [
    [
     "agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway.invoke_stream.generate",
@@ -7517,6 +7524,13 @@
    [
     "agent_os_execution_service.lesson_learning_loop.parse_existing_lessons",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_loop.py.json",
+    "function"
+   ]
+  ],
+  "parse_hints": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.parse_hints",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
     "function"
    ]
   ],
@@ -8649,6 +8663,13 @@
     "function"
    ]
   ],
+  "run_gateway_worker": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.run_gateway_worker",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
+    "function"
+   ]
+  ],
   "run_guarded_host": [
    [
     "agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host",
@@ -8986,6 +9007,13 @@
     "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.spawn_worker",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json",
     "method"
+   ]
+  ],
+  "stage_gateway_worker": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.stage_gateway_worker",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
+    "function"
    ]
   ],
   "stage_learning_once": [
@@ -9497,11 +9525,25 @@
     "method"
    ]
   ],
+  "worker_claim": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.worker_claim",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
+    "function"
+   ]
+  ],
   "worker_client": [
    [
     "agent_os_execution_service.ckr6_model_gateway.worker_client",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__worker_client.py.json",
     "module"
+   ]
+  ],
+  "worker_reply": [
+   [
+    "agent_os_execution_service.ckr6_worker_process.worker_reply",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
+    "function"
    ]
   ],
   "write": [
