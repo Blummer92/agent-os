@@ -1,5 +1,5 @@
 {
- "commit": "82fc52b810e99cbabd2c05346c301bbc93e28c45",
+ "commit": "63808e796713622ece717bb834a45c6cae3619bc",
  "counts": {
   "edges": 6202,
   "nodes": 4217,
@@ -581,6 +581,12 @@
    "kind": "source-linked-design-comparison",
    "name": "scheduler-state-options",
    "question": "Should Agent OS preserve durable Scheduler claims on a protected host, a managed DB, or GitHub-native state?"
+  },
+  {
+   "file": "query/paths/scheduler-internals.json",
+   "kind": "source-linked-internals-and-illustrative-sequence",
+   "name": "scheduler-internals",
+   "question": "Which Scheduler objects, method calls, variables and crash-recovery steps exist in source?"
   }
  ],
  "repository": "Blummer92/agent-os",
