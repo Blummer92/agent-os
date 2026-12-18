@@ -182,6 +182,26 @@ def test_lost_confirmation_after_claim_keeps_original_fence(tmp_path, monkeypatc
     assert restart.try_claim_execution("qa-task") is None
 
 
+def test_unexpected_payload_state_after_claim_refuses_and_remains_fenced(tmp_path, monkeypatch):
+    repo = db(tmp_path)
+    real_get = repo.get_task
+    reads = {"count": 0}
+
+    def unexpected_marker(task_id):
+        reads["count"] += 1
+        task = real_get(task_id)
+        if reads["count"] == 2:
+            task.payload["external_execution_state"] = "confirmed"
+        return task
+
+    monkeypatch.setattr(repo, "get_task", unexpected_marker)
+    with pytest.raises(QualificationBlocked, match="scheduler-claim-readback-uncertain"):
+        reserve(repo)
+    restarted = SQLiteRepository(repo.db_path)
+    assert restarted.get_task("qa-task").status is TaskStatus.RUNNING
+    assert restarted.try_claim_execution("qa-task") is None
+
+
 def test_bad_host_ports_fail_closed_without_claim(tmp_path):
     repo = db(tmp_path)
     with pytest.raises(QualificationBlocked, match="trusted-host-ports-unavailable"):
