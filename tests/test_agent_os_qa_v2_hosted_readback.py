@@ -606,3 +606,146 @@ def test_positive_situational_replayed_same_signed_reader_snapshot(
     assert observed == cached
     assert calls == [TASK, TASK]
     assert observed is not cached
+
+
+
+# P1/P2 integration qualification — source-level only. These scenarios
+# deliberately use existing production classes and synthetic external ports.
+# They do NOT establish a deployed issuer, durable transport, or publication.
+
+
+def test_negative_pull_request_target_default_branch_sha_cannot_issue_qa_v2(
+    tmp_path,
+):
+    """GitHub's pull_request_target run/job SHA is the base, not the PR head.
+
+    Existing QA-v2 signer requires both QA run and job to bind the exact
+    evaluated PR head. The current #4391 workflow cannot satisfy this as-is.
+    """
+    import pytest
+
+    from agent_os_execution_service.ckr6_production.protected_state import (
+        ProtectedStateBlocked,
+    )
+
+    directory = tmp_path / "qa-target-sha"
+    directory.mkdir(mode=0o700)
+    protected = ProtectedQARecordStore(directory / "qa.sqlite")
+    protected.bootstrap()
+    world = state()
+    default_branch_sha = "b" * 40
+    assert default_branch_sha != HEAD
+    world["run"]["head_sha"] = default_branch_sha
+    world["job"]["head_sha"] = default_branch_sha
+    with pytest.raises((ValueError, ProtectedStateBlocked)):
+        attest(protected, world)
+    assert protected.get(TASK, HEAD) is None
+    assert _bridge(protected, world) is None
+
+
+def test_positive_signed_qa_v2_handoff_into_existing_ckr5_intake_without_write(
+    qualified,
+):
+    """Real signer/reader -> new adapter -> existing CKR5 intake -> staged event.
+
+    Simulates trusted ports only. A normal successful QA verdict is NOT
+    sufficient to qualify a reusable lesson or authorize Notion publication.
+    """
+    from copy import deepcopy
+    from agent_os_execution_service.ckr6_production.learning import (
+        EngineeringLearningIntake, NEW_LESSON_CANDIDATE,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    protected, world = qualified
+    staged = {}
+    decisions = []
+
+    def read_verified(task):
+        assert task == TASK
+        return _bridge(protected, world)
+
+    def stage_once(key, record):
+        assert key.startswith("ckr6-learning-v1:")
+        assert record["publication_authorized"] is False
+        assert record["activation_authorized"] is False
+        decisions.append(deepcopy(record["decision"]))
+        if key in staged:
+            if staged[key] != record:
+                raise RuntimeError("conflicting QA replay")
+            return False
+        staged[key] = deepcopy(record)
+        return True
+
+    metadata = TrustedTaskMetadata(
+        task_id=TASK, repository=REPO, linked_issue_numbers=(ISSUE,),
+        task_reference=f"https://github.com/{REPO}/issues/{ISSUE}",
+    )
+    intake = EngineeringLearningIntake(
+        read_verified=read_verified,
+        stage_once=stage_once,
+        read_existing_lessons=lambda: ([], True),
+    )
+    assert intake.after_task(metadata) == "learning-outcome-recorded"
+    assert len(staged) == 1 and len(decisions) == 1
+    (record,) = staged.values()
+    assert record["decision"]["label"] != NEW_LESSON_CANDIDATE
+    assert record["outcome"]["lesson_proposal"] is None
+    assert intake.after_task(metadata) == "learning-event-already-staged"
+    assert len(staged) == 1
+    assert protected.get(TASK, HEAD) is not None
+
+
+def test_negative_protected_qa_unavailable_cannot_enter_ckr5_staging(
+    qualified,
+):
+    """Missing issuer or broken assignment lookup cannot create a lesson."""
+    from agent_os_execution_service.ckr6_production.learning import (
+        EngineeringLearningIntake,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    protected, world = qualified
+    writes = []
+    metadata = TrustedTaskMetadata(
+        task_id=TASK, repository=REPO, linked_issue_numbers=(ISSUE,),
+        task_reference=f"https://github.com/{REPO}/issues/{ISSUE}",
+    )
+    intake = EngineeringLearningIntake(
+        read_verified=lambda task: resolve_verified_qa_for_pr(
+            PR, HEAD,
+            read_assignment_for_pr=lambda *_: "wrong-owner-task",
+            qa_reader=reader(protected, world),
+        ),
+        stage_once=lambda *args: writes.append(args) or True,
+        read_existing_lessons=lambda: ([], True),
+    )
+    assert intake.after_task(metadata) == "learning-evidence-unavailable"
+    assert writes == []
+
+
+def test_negative_synthetic_successful_qa_with_untrusted_catalog_cannot_claim_novel(
+    qualified,
+):
+    """An unsigned producer assertion cannot replace a complete catalog read."""
+    from agent_os_execution_service.ckr6_production.learning import (
+        EngineeringLearningIntake, NEW_LESSON_CANDIDATE,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    protected, world = qualified
+    rows = []
+    intake = EngineeringLearningIntake(
+        read_verified=lambda _: _bridge(protected, world),
+        stage_once=lambda key, value: rows.append((key, value)) or True,
+        read_existing_lessons=lambda: ([], False),
+    )
+    meta = TrustedTaskMetadata(
+        task_id=TASK, repository=REPO, linked_issue_numbers=(ISSUE,),
+        task_reference=f"https://github.com/{REPO}/issues/{ISSUE}",
+    )
+    assert intake.after_task(meta) in {"learning-outcome-recorded", "learning-proposal-staged"}
+    assert len(rows) == 1
+    decision = rows[0][1]["decision"]["label"]
+    assert decision != NEW_LESSON_CANDIDATE
+    assert rows[0][1]["publication_authorized"] is False
