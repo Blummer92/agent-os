@@ -13,6 +13,11 @@ from agent_memory_context_manager.coding_knowledge_selection import (
     SufficiencyStatus,
     select_coding_knowledge,
 )
+from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
+from agent_memory_context_manager.lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
+from test_lesson_retrieval_orchestrator import _lesson_row, _title
+
+
 
 
 def _synthetic_lesson(knowledge_id: str, documented_case: str) -> CodingKnowledgeCandidate:
@@ -72,3 +77,52 @@ def test_4375_specific_applicability_qualifies_but_generic_exact_head_does_not()
 
     together = select_coding_knowledge(request, (task_specific, generic_only))
     assert together.knowledge_refs == ("fixture-selector-applicability",)
+
+
+def _synthetic_provider_row(number: int, applicability: str) -> dict:
+    """Reuse the existing Notion-shaped test row at the injected read seam."""
+    row = _lesson_row(f"LL-{number}")
+    row["properties"]["Lesson Learned"] = _title(f"Synthetic mechanism {number}")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{"type": "text", "text": {"content": applicability}}],
+    }
+    return row
+
+
+def test_4375_complete_retrieval_must_not_promote_single_generic_case():
+    """One complete CKR11 snapshot should not make lexical overlap sufficient.
+
+    The separate direct-selector regression above isolates the matcher.
+    This test covers the canonical orchestrator and its generic-tie
+    abstention, without inventing Notion reads or bypassing the source row
+    normalization. It uses a complete one-page injected read executor.
+    """
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 canonical CKR2 lesson relevance regression",
+        ecosystem_hints=("agent-os",),
+        language_hints=("python",),
+        capability_keywords=("canonical selector lesson applicability", "exact head"),
+        specialized_knowledge_required=True,
+    )
+
+    def assessed(case: str, number: int):
+        row = _synthetic_provider_row(number, case)
+        reads = []
+        def read(query):
+            reads.append(query)
+            return {"results": [row], "has_more": False, "next_cursor": None}
+
+        result = orchestrate_lesson_retrieval(request, execute_read=read)
+        assert len(reads) == 1
+        assert result.retrieval_diagnostics["observed_rows"] == 1
+        assert result.retrieval_diagnostics["normalized_rows"] == 1
+        return result
+
+    positive = assessed("canonical selector lesson applicability", 43751)
+    assert positive.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert positive.selected_lesson_ids == ("LL-43751",)
+
+    negative = assessed("exact head", 43752)
+    assert negative.lesson_retrieval_status is not LessonRetrievalStatus.SUFFICIENT
+    assert negative.selected_lesson_ids == ()
