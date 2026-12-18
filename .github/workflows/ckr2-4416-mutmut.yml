@@ -111,7 +111,15 @@ jobs:
           # Copy only the canonical CKR2 tests into mutmut, not the entire
           # checkout. A blanket also_copy reintroduced duplicate source trees
           # and caused stats to load non-instrumented modules.
-          extras = ["08_Tooling/agent-memory-context-manager/tests"]
+          # Preserve just the sibling packages used by the existing CKR2
+          # retrieval/reader-chain regression (test_lesson_retrieval_orchestrator),
+          # not the whole repository or a second copy of CKR2 source.
+          extras = [
+              "08_Tooling/agent-memory-context-manager/tests",
+              "08_Tooling/agent-os-execution-service/src",
+              "08_Tooling/workflow-scheduler/src",
+              "scripts",
+          ]
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
               f.write("\n[tool.mutmut]\n")
