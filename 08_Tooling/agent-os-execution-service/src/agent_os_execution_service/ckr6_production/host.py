@@ -24,6 +24,7 @@ also blocks work in enforce mode until the task result is verified.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import socket
@@ -34,7 +35,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY, ckr6_result_admits_boundary
-from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest
+from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationOutcome, InvocationRequest
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
 from ..ckr6_github_reader import GitHubIssueCommentReadUnavailable
@@ -501,6 +502,31 @@ class TrustedCoderHost:
         if runner is None:
             outcome = service.gateway.invoke(request, require_guidance=True)
         else:
+            # The gateway's replay cache lives in memory. A restarted host
+            # must not post a second failed-repair CKR6 request (and spend a
+            # second admission) for an attempt whose Scheduler REPAIR stage
+            # already ran, so that fact is kept in the durable task journal.
+            record = {
+                "attempt_id": attempt_id,
+                "prompt_sha256": hashlib.sha256(prompt_binding.encode("utf-8")).hexdigest(),
+                "reason": "repair-stage-executed",
+                "output": "pass",
+            }
+            try:
+                journal = FileTaskRequestJournal(
+                    service.config.journal_dir, task_id=task_id, clock=service.clock)
+                saved = journal.read_ci_repair(attempt_id)
+            except JournalUnavailable:
+                raise WorkerRefused("failed-attempt-journal-unavailable") from None
+            if saved is not None:
+                if saved != record:
+                    raise WorkerRefused("failed-attempt-replay-mismatch")
+                with self._lock:
+                    self.events.append(("debug-guidance-replayed", task_id))
+                return InvocationOutcome(
+                    admitted=True, reason="repair-stage-executed", output="pass",
+                    trace=(), replayed=True)
+
             def run_verified_repair(prompt, guidance, admission):
                 if admission.attempt_id != attempt_id or reader(attempt_id) != failure:
                     raise WorkerRefused("repair-attempt-superseded-before-launch")
@@ -509,6 +535,14 @@ class TrustedCoderHost:
                 request, require_guidance=True,
                 trusted_repair_runner=run_verified_repair,
             )
+            if (outcome.admitted is True and outcome.reason == "repair-stage-executed"
+                    and outcome.output == "pass"):
+                try:
+                    journal.record_ci_repair_once(attempt_id, record)
+                except JournalUnavailable:
+                    # The repair already ran; only a restart replay is lost.
+                    with self._lock:
+                        self.events.append(("debug-replay-record-failed", task_id))
         with self._lock:
             self.events.append((
                 "debug-guidance-admitted" if outcome.admitted else "debug-guidance-blocked",
@@ -547,13 +581,17 @@ class TrustedCoderHost:
             return None
         return self._debug_failed_repair(
             task_id, attempt_id=failure.attempt_id,
+            # Must describe the same limits as the protected Claude launch
+            # (coding_worker_claude_scheduler_host.guided_launcher): the
+            # worker has no Git, shell or test runner. The next CI run on
+            # the published head is the retest.
             prompt_binding=(
                 "Investigate this current CI failure. First apply the "
-                "verified lesson guidance supplied above, then inspect the "
-                "failing job logs, reproduce the red test and form a concrete "
-                "repair hypothesis. Do not change files or retry CI unless "
-                "the original Scheduler repair claim and repair admission "
-                "permit it. Retest the scoped fix and report evidence."
+                "verified lesson guidance supplied above, then diagnose the "
+                "failing job from the verified failure facts and repair only "
+                "the approved scoped files. Do not use Git, a shell or tests, "
+                "retry CI or write outside the workspace; the protected "
+                "publisher and the next CI run check the fix. Report evidence."
             ),
         )
 

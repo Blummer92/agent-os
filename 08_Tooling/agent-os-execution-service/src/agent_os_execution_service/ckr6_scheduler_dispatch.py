@@ -774,6 +774,13 @@ def run_verified_ci_repair_stage(
     carriage = reread_carriage()
     if carriage.guidance != guidance:
         raise CodingDispatchBlocked("ckr6-repair-guidance-changed")
+    # ``provider_prompt`` is the text the CKR6 receipt was consumed for; it
+    # is not itself sent to Claude. The protected launch rebuilds its prompt
+    # from the reread carriage plus the verified failure packet. Bind the
+    # two: the consumed prompt must carry exactly the advisory block that
+    # the launch will carry, so a receipt for other guidance cannot launch.
+    if carriage.context not in provider_prompt:
+        raise CodingDispatchBlocked("ckr6-repair-admitted-guidance-mismatch")
     launcher = lambda bound, current: protected_claude_host.guided_launcher(
         bound, current, failure=failure
     )

@@ -445,6 +445,50 @@ for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
     CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
 del _pr_number
 
+# PR #4374 verified CI debugging re-entry. Registered here (not inline in its
+# workflow) so the campaign stays runnable after merge and shares the harness
+# tests. The two lanes have disjoint function targets.
+CAMPAIGNS["ckr6-pr4374"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_production.debugging": [
+                "invocation_for_failure", "verify_debugging_failure"],
+            PACKAGE + ".ckr6_scheduler_dispatch": ["bind_ci_repair_runner"],
+            PACKAGE + ".ckr6_production.autonomous_service": [
+                "bind_ci_debugging_callback"],
+            PACKAGE + ".ckr6_scoped_publisher": ["published_output_matches"],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_debugging_reentry.py",
+            SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+            SERVICE + "/tests/test_ckr6_production_connection.py",
+            SERVICE + "/tests/test_ckr6_repair_publication.py",
+        ],
+        "intent": "valid verified CI failure yields bound Claude repair and independently verified settled publication evidence",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_production.ci_failure_source": [
+                "TrustedCIFailureSource._observe",
+                "TrustedCIFailureSource.bind_publisher_reader"],
+            PACKAGE + ".ckr6_production.debugging": [
+                "VerifiedDebuggingFailure.validate"],
+            PACKAGE + ".ckr6_production.journal": [
+                "FileTaskRequestJournal.record_ci_repair_once",
+                "FileTaskRequestJournal.read_ci_repair"],
+            PACKAGE + ".ckr6_scoped_publisher": [
+                "publish_verified_repair_result"],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_ci_failure_source.py",
+            SERVICE + "/tests/test_ckr6_debugging_reentry.py",
+            SERVICE + "/tests/test_ckr6_production_connection.py",
+            SERVICE + "/tests/test_ckr6_repair_publication.py",
+        ],
+        "intent": "stale, unapproved, wrong-run, replayed and unverified repair publication must fail closed",
+    },
+}
+
 
 def campaign_targets(config: dict) -> dict[str, list[str]]:
     """Normalize historical one-module lanes and new multi-module campaigns."""

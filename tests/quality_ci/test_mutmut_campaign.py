@@ -329,3 +329,30 @@ def test_import_guard_accepts_method_orig_on_module_or_class():
         types.SimpleNamespace(x_build_applied_evidence__mutmut_orig=object()),
         "build_applied_evidence",
     )
+
+
+def test_pr4374_campaign_is_registered_with_disjoint_existing_targets():
+    """The #4374 lanes live in the shared table, not inline in a workflow."""
+    import ast
+    from pathlib import Path
+
+    campaign = c.CAMPAIGNS["ckr6-pr4374"]
+    assert set(campaign) == {"positive", "negative"}
+    seen = set()
+    root = Path(__file__).resolve().parents[2]
+    for lane in ("positive", "negative"):
+        config = campaign[lane]
+        for test in config["tests"]:
+            assert (root / test).is_file(), test
+        for module, functions in c.campaign_targets(config).items():
+            source = root / c.SERVICE / c.module_source(module)
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            defined = {node.name for node in tree.body
+                       if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            defined |= {f"{node.name}.{item.name}" for node in tree.body
+                        if isinstance(node, ast.ClassDef) for item in node.body
+                        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for function in functions:
+                assert function in defined, (module, function)
+                assert (module, function) not in seen, (module, function)
+                seen.add((module, function))

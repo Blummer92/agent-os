@@ -461,7 +461,7 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
     from agent_os_execution_service.ckr6_model_gateway.contract import AdmissionProof
     from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
     from agent_os_execution_service.ckr_guidance_delivery import (
-        ResolvedGuidance, advisory_context, guidance_identity_sha256,
+        ResolvedGuidance, advisory_context, compose_context, guidance_identity_sha256,
     )
     from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
     from workflow_scheduler.models import TaskStatus
@@ -513,6 +513,15 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
         "Reproduce before editing", "Never retry a speculative repair", digest,
     ),)
     context = advisory_context(guidance)
+    # The prompt the CKR6 receipt was consumed for (gateway composition).
+    admitted_prompt = compose_context("Host rules.", "Repair the CI failure.", guidance)
+    other_digest = guidance_digest(
+        "LL-2", "2026-12-15T00:00:00.000Z", "Something else", "Another guardrail",
+    )
+    other_prompt = compose_context("Host rules.", "Repair the CI failure.", (ResolvedGuidance(
+        "LL-2", "2026-12-15T00:00:00.000Z", "Something else", "Another guardrail",
+        other_digest,
+    ),))
     carriage = dispatch.GuidanceCarriage(
         "sufficient", guidance,
         guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest)
@@ -576,8 +585,16 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             guidance_reader=lambda _: pytest.fail("CKR11 uses the canonical carriage"),
         )
         if approved:
+            # A receipt consumed for other guidance text cannot launch.
+            with pytest.raises(dispatch.CodingDispatchBlocked) as mismatch:
+                dispatch.run_verified_ci_repair_stage(
+                    failure, other_prompt, guidance, proof, **kwargs,
+                )
+            assert str(mismatch.value) == "ckr6-repair-admitted-guidance-mismatch"
+            assert launched == []
+            assert repository.get_task(request.task_id).status is TaskStatus.DRAFT
             status = dispatch.run_verified_ci_repair_stage(
-                failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+                failure, admitted_prompt, guidance, proof, **kwargs,
             )
             assert status == "pass"
             assert len(launched) == 1
@@ -588,13 +605,13 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             assert len(reading) >= 2
             with pytest.raises(dispatch.CodingDispatchBlocked, match="task-unbound"):
                 dispatch.run_verified_ci_repair_stage(
-                    failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+                    failure, admitted_prompt, guidance, proof, **kwargs,
                 )
             assert len(launched) == 1
         else:
             with pytest.raises(dispatch.CodingDispatchBlocked, match="owner-approval-missing"):
                 dispatch.run_verified_ci_repair_stage(
-                    failure, "Current verified CKR6 guidance", guidance, proof, **kwargs,
+                    failure, admitted_prompt, guidance, proof, **kwargs,
                 )
             assert launched == []
             assert repository.get_task(request.task_id).status is TaskStatus.DRAFT

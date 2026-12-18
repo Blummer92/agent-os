@@ -60,6 +60,12 @@ def test_ci_failure_is_verified_before_diagnostic_hypothesis():
 @pytest.mark.parametrize("mutation", [
     {"job_result": "success"},
     {"job_result": "cancelled"},
+    {"job_result": "timed_out"},
+    {"job_result": "neutral"},
+    {"job_result": "action_required"},
+    {"job_result": "stale"},
+    {"job_result": "skipped"},
+    {"job_result": None},
     {"workflow_result": "success"},
     {"sha": HEAD_B},
 ])
@@ -151,7 +157,9 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
         assert proof.attempt_id == failure.attempt_id
         assert GUIDANCE in prompt
         assert "Validation run 9001 failed" in prompt
-        assert "then inspect the failing job logs" in prompt
+        assert "diagnose the failing job from the verified failure facts" in prompt
+        assert "Do not use Git, a shell or tests" in prompt
+        assert "reproduce" not in prompt and "Retest" not in prompt
         assert guidance and all(g.lesson_id for g in guidance)
         assert sim.posts == 2
         assert read.reads[:2] == ["run", "jobs"]
@@ -160,6 +168,157 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
         duplicate = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
         assert duplicate.replayed and len(stages) == 1
 
+
+
+def test_restarted_host_replays_executed_repair_without_a_second_ckr6_request(tmp_path, monkeypatch):
+    """The gateway's replay cache is in memory; the executed attempt is durable."""
+    import test_ckr6_production_gateway as gateway_tests
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+    from ckr6_github_api_sim import SimHttpClient
+    from ckr_v2_fixtures import notion_adapter
+    from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+
+    envs = []
+    original_config = gateway_tests.write_config
+    monkeypatch.setattr(gateway_tests, "write_config",
+                        lambda *a, **k: envs.append(original_config(*a, **k)) or envs[-1])
+    with production(tmp_path) as (service, sim, provider, clock, pager, logs):
+        stages = []
+        def repair(failure, prompt, guidance, admission):
+            stages.append(failure.attempt_id)
+            return "pass"
+        read = RunTransport()
+        def wire(svc):
+            monkeypatch.setattr(svc.transport, "read_workflow_run", read.read_workflow_run)
+            monkeypatch.setattr(svc.transport, "list_run_jobs", read.list_run_jobs)
+            host = svc.host(trusted_repair_runner=repair)
+            host.start_task(meta())
+            return host
+        host = wire(service)
+        publish_pr_head(sim, clock, HEAD_A)
+        first = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert first.reason == "repair-stage-executed" and first.replayed is False
+        posts = sim.posts
+        # A fresh process over the same GitHub, config and journal directory.
+        restarted = build_production_ckr6_service(
+            envs[0], github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager),
+            clock=clock, sleep=clock.sleep, monotonic=lambda: clock().timestamp(),
+            wait=clock.sleep, log=logs.append)
+        host2 = wire(restarted)
+        before = sim.posts
+        second = host2.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert second.admitted is True and second.replayed is True
+        assert second.reason == "repair-stage-executed" and second.output == "pass"
+        assert sim.posts == before, "no second failed-repair CKR6 request"
+        assert stages == ["ci-9001-attempt-1"]
+        assert ("debug-guidance-replayed", "task-1") in host2.events
+        assert before >= posts
+        # A new run attempt is a new failure: it still crosses CKR6.
+        read.run_attempt = 2
+        third = host2.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert third.replayed is False and sim.posts > before
+        assert stages == ["ci-9001-attempt-1", "ci-9001-attempt-2"]
+
+
+@pytest.mark.parametrize("saved", ["other-prompt", "unreadable"])
+def test_host_refuses_a_mismatched_or_unreadable_executed_record_before_ckr6(tmp_path, monkeypatch, saved):
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+    from agent_os_execution_service.ckr6_production import journal as journal_module
+
+    with production(tmp_path) as (service, sim, provider, clock, *_):
+        stages = []
+        host = service.host(trusted_repair_runner=lambda *a: stages.append(a) or "pass")
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        read = RunTransport()
+        monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
+        monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
+        if saved == "other-prompt":
+            journal_module.FileTaskRequestJournal(
+                service.config.journal_dir, task_id="task-1",
+            ).record_ci_repair_once("ci-9001-attempt-1", {
+                "attempt_id": "ci-9001-attempt-1", "prompt_sha256": "f" * 64,
+                "reason": "repair-stage-executed", "output": "pass"})
+            expected = "failed-attempt-replay-mismatch"
+        else:
+            def unreadable(self, attempt_id):
+                raise journal_module.JournalUnavailable("journal-entry-corrupt")
+            monkeypatch.setattr(journal_module.FileTaskRequestJournal, "read_ci_repair", unreadable)
+            expected = "failed-attempt-journal-unavailable"
+        before = sim.posts
+        with pytest.raises(WorkerRefused) as exc:
+            host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert str(exc.value) == expected
+        assert sim.posts == before and stages == []
+
+
+def test_repair_that_ran_is_still_reported_when_its_record_cannot_be_saved(tmp_path, monkeypatch):
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+    from agent_os_execution_service.ckr6_production import journal as journal_module
+
+    with production(tmp_path) as (service, sim, provider, clock, *_):
+        host = service.host(trusted_repair_runner=lambda *a: "pass")
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        read = RunTransport()
+        monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
+        monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
+        def unwritable(self, attempt_id, payload):
+            raise journal_module.JournalUnavailable("journal-entry-write-failed")
+        monkeypatch.setattr(journal_module.FileTaskRequestJournal, "record_ci_repair_once", unwritable)
+        outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert outcome.reason == "repair-stage-executed" and outcome.output == "pass"
+        assert ("debug-replay-record-failed", "task-1") in host.events
+        assert journal_module.FileTaskRequestJournal(
+            service.config.journal_dir, task_id="task-1").read_ci_repair("ci-9001-attempt-1") is None
+
+
+def test_unexecuted_repair_outcome_is_not_recorded_as_executed(tmp_path, monkeypatch):
+    from test_ckr6_production_gateway import production
+    from test_ckr6_trusted_host import publish_pr_head
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    with production(tmp_path) as (service, sim, provider, clock, *_):
+        host = service.host(trusted_repair_runner=lambda *a: "blocked")
+        host.start_task(meta())
+        publish_pr_head(sim, clock, HEAD_A)
+        read = RunTransport()
+        monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
+        monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
+        outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
+        assert outcome.reason == "repair-stage-executed" and outcome.output == "blocked"
+        assert FileTaskRequestJournal(
+            service.config.journal_dir, task_id="task-1").read_ci_repair("ci-9001-attempt-1") is None
+
+
+def test_executed_repair_record_rejects_a_different_prompt_for_the_same_attempt(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal, JournalUnavailable,
+    )
+    directory = tmp_path / "journal"
+    journal = FileTaskRequestJournal(str(directory), task_id="task-1")
+    record = {"attempt_id": "ci-9001-attempt-1", "prompt_sha256": "a" * 64,
+              "reason": "repair-stage-executed", "output": "pass"}
+    assert journal.read_ci_repair("ci-9001-attempt-1") is None
+    assert journal.record_ci_repair_once("ci-9001-attempt-1", record) is True
+    assert journal.record_ci_repair_once("ci-9001-attempt-1", record) is False
+    again = FileTaskRequestJournal(str(directory), task_id="task-1")
+    assert again.read_ci_repair("ci-9001-attempt-1") == record
+    # Another task never sees this task's executed attempt.
+    assert FileTaskRequestJournal(str(directory), task_id="task-2").read_ci_repair(
+        "ci-9001-attempt-1") is None
+    with pytest.raises(JournalUnavailable, match="^ci-repair-record-conflict$"):
+        again.record_ci_repair_once("ci-9001-attempt-1", {**record, "prompt_sha256": "b" * 64})
+    for bad in ("ci-0-attempt-1", "ci-9001-attempt-0", "9001", None, "ci-9001-attempt-1\n"):
+        with pytest.raises(JournalUnavailable, match="^ci-repair-attempt-invalid$"):
+            again.read_ci_repair(bad)
+    for bad in ({**record, "attempt_id": "ci-9001-attempt-2"}, {**record, "output": None},
+                {**record, "extra": "x"}, dict(list(record.items())[:3]), None):
+        with pytest.raises(JournalUnavailable, match="^ci-repair-record-invalid$"):
+            again.record_ci_repair_once("ci-9001-attempt-1", bad)
 
 
 def test_missing_trusted_repair_runner_fails_before_ci_read(tmp_path):
@@ -625,3 +784,18 @@ def test_publisher_reader_rejects_live_failure_from_another_attempt(monkeypatch)
         lambda self, metadata, pr, run: replace(actual, attempt_id="ci-9001-attempt-2"),
     )
     assert read("ci-9001-attempt-1") is None
+
+
+@pytest.mark.parametrize("other", [
+    "timed_out", "neutral", "action_required", "stale", "cancelled", "skipped", None,
+])
+def test_noncode_job_conclusion_never_hides_a_real_failure_in_the_same_run(other):
+    transport = RunTransport()
+    transport.list_run_jobs = lambda _run_id: [
+        {"name": "Run frontend checks", "conclusion": other},
+        {"name": "Run validation plan", "conclusion": "failure"},
+    ]
+    failure = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
+    assert failure is not None
+    assert failure.result_summary == "Validation run 9001 failed: Run validation plan"
+

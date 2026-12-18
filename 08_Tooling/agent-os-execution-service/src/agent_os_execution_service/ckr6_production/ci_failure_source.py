@@ -19,6 +19,15 @@ _ACTIONABLE_JOBS = frozenset({
     "Run validation plan", "Run frontend checks", "Run aggregate validation",
 })
 _ID = re.compile(r"[1-9][0-9]{0,18}\Z")
+# Every documented GitHub Actions job conclusion. Only ``failure`` of an
+# allowlisted job is actionable code evidence; the others (including a
+# runner timeout or cancellation) are accepted and ignored, so one of them
+# cannot hide a real failure elsewhere in the same run. Unknown values fail
+# closed.
+_JOB_CONCLUSIONS = frozenset({
+    "success", "failure", "skipped", "cancelled", "timed_out",
+    "neutral", "action_required", "stale", None,
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +82,7 @@ class TrustedCIFailureSource:
         for job in jobs:
             if (not isinstance(job, Mapping)
                     or type(job.get("name")) is not str
-                    or job.get("conclusion") not in {"success", "skipped", "failure", "cancelled", None}):
+                    or job.get("conclusion") not in _JOB_CONCLUSIONS):
                 raise ValueError("ci-job-evidence-invalid")
             if job.get("name") in _ACTIONABLE_JOBS and job.get("conclusion") == "failure":
                 # The completed job's *step names* are minimal provider
@@ -93,7 +102,7 @@ class TrustedCIFailureSource:
                 # step names are admitted; the detail is always below 260.
                 failed.append(detail)
         # The mutation boundary gate, missing owner request, or a cancelled
-        # runner alone does NOT prove a code repair failure.
+        # or timed-out runner alone does NOT prove a code repair failure.
         if not failed:
             return None
         attempt_id = f"ci-{run_id}-attempt-{run['run_attempt']}"
