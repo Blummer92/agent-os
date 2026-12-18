@@ -73,6 +73,7 @@ LESSON_DELIVERY_LAYERS = {
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
                 SERVICE + "/tests/test_ckr6_worker_process.py",
+                SERVICE + "/tests/test_ckr6_canary_exact.py",
             ],
             "intent": "canary staging, audit lookup and bounded text-free evidence are exact",
         },
@@ -88,6 +89,7 @@ LESSON_DELIVERY_LAYERS = {
                 SERVICE + "/tests/test_ckr6_delivery_canary.py",
                 SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
                 SERVICE + "/tests/test_ckr6_worker_process.py",
+                SERVICE + "/tests/test_ckr6_canary_exact.py",
             ],
             "intent": "preflight, refused or timed-out canary workers and CLI refusal never spawn or leak output",
         },
@@ -458,6 +460,7 @@ _STARTUP_FOLLOWUP_TESTS = [
     SERVICE + "/tests/test_ckr6_startup_caller.py",
     SERVICE + "/tests/test_ckr6_delivery_canary.py",
     SERVICE + "/tests/test_ckr6_canary_failure_reports.py",
+    SERVICE + "/tests/test_ckr6_canary_exact.py",
 ]
 CAMPAIGNS["ckr6-pr4409"] = {
     "positive": {
