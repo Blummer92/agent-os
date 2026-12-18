@@ -39,23 +39,60 @@ Source guard is intentionally narrowly composed: no key is accessible in GitHub 
 
 The original protected-host integration test's fake GitHub environment has been extended with immutable workflow blobs at main/PR revisions and a negative that a changed PR workflow cannot issue a signed QA record.
 
-## Critical remaining trust condition — **NOT PRODUCTION QUALIFIED**
+## Protected workflow trust boundary — fixed in source, not yet deployed
 
-A workflow dispatched **on a PR-controlled ref** uses the workflow definition at that ref. The current protected QA signer checks the workflow *ID* and successful run/job/head, but does **not** independently pin that dispatched workflow file and all its executable steps to a protected source on `main`. A malicious changed workflow definition or untrusted artifact must **never** be regarded as independent QA evidence simply because its run has the correct SHA.
+The PR-controlled `workflow_dispatch` definition is no longer trusted just
+because a matching GitHub workflow ID and job succeeded. The protected host
+must independently verify that the exact workflow bytes at the immutable
+subject head match the independently read protected `main` workflow bytes,
+and verify current PR/branch/run status twice.
 
-The `admit` step checks changed authority paths using trusted main code, but the QA signing host must independently re-acquire and enforce the same constraint rather than trusting an artifact emitted by the ref-selected workflow. Before release, the protected QA owner must either:
+The protected **issuer** now enforces this in
+`autonomous_cli._qa_attest -> qualified_dispatch_run` before signing.
+The protected **consumer** independently re-enforces it in
+`independent_qa_reader` when retrieving any already-signed QA-v2 record.
+The consumer first authenticates the stored HMAC via the existing reader,
+then proves workflow provenance, authenticates the same signed evidence
+again, re-proves workflow provenance and returns a detached outcome. A
+signature or successful run alone never overrides the new source check.
 
-- Prove that the dispatched exact-head workflow definition and all independently executed assessment code match a protected reviewed main revision, *and* independently read the owner grant, workflow run+job, subject SHA, unchanged assessment artifact and current PR head; or
-- Prefer a main-owned separate issuer service using a **two-SHA signed contract** (trusted workflow SHA versus subject head SHA), with explicit audited payload and hard-negative signer and reader changes.
+**Merged-PR lifecycle:** Signing new QA records still requires a currently
+open PR. Only the protected *reader*, after authenticating a previously
+signed record and current owner grant, may accept a closed **merged**
+PR; closed but unmerged, modified or missing workflow source still refuses.
+This preserves the existing governed merged-closure path.
 
-Neither alternative is yet proven here. **No QA key, OIDC identity, secret, GitHub privilege or Notion token was provisioned.** This amended workflow has only read permissions and no secrets, so it does not become a signer. It still cannot run as intended until its reviewed definition exists on the default branch and the owner performs the explicit dispatch.
+**Still BLOCKED / not a deployed issuer:**
+- The reviewed workflow definition is **absent from protected `main`**.
+  GitHub will not execute the proposed manual dispatch as a production
+  main-owned workflow until the reviewed parent PR is approved and merged.
+- The protected service and `AGENT_OS_QA_SIGNING_KEY_FILE`, pinned workflow
+  identity, durable record store, cross-run access and original authorization
+  have not been deployed or verified in the real host by this amendment.
+  No key, token, IAM, OIDC or Notion credentials have been installed.
+- The manual `workflow_dispatch` correction does **not** yet provide
+  automatic QA dispatch for each governed task; that requires a separately
+  approved protected dispatch interface and replay-safe scheduling.
+- PR #4391, this stacked amendment, and all publication/CKR5 activation
+  remain **Draft/default-off** pending owner approval and a real signed
+  run/job/record readback. All hosted tests use synthetic GitHub provider
+  fixtures; do not promote source-defined or simulation evidence to
+  runtime-verified acceptance.
 
 ## Test and delivery requirements
 
-Hosted read-only source QA targets `tests/test_agent_os_independent_qa.py` in `.github/workflows/qa4391-dispatch-qualification.yml` (runs for PRs targeting #4391's branch). Required positives: owner approval and exact-head run/ref; assessment across base/head suites; the **existing unmodified QA-v2 signer** accepts a trusted synthetic dispatch run/job at PR head.
+Hosted read-only source QA exercises `tests/test_agent_os_independent_qa.py`, `tests/test_qa4391_dispatch_provenance.py` and `08_Tooling/agent-os-execution-service/tests/test_ckr6_production_connection.py` in `.github/workflows/qa4391-dispatch-qualification.yml` (isolated branch-push qualification for the stacked amendment). Required positives: owner approval and exact-head run/ref; assessment across base/head suites; the **existing unmodified QA-v2 signer** accepts a trusted synthetic dispatch run/job at PR head.
 
 Hard negatives: invalid/ambiguous/edited/revoked owner approval, malformed/extra dispatch inputs, wrong SHA, wrong branch, default branch ref, PR head moved, failed/missing/suppressed suites, disabled QA event, inaccessible artifacts, and original `pull_request_target` run/job SHA refused by existing signer.
 
 After source CI, independent Claude architectural QA is recommended, specifically to challenge the malicious-workflow-definition case. Require separately approved production issuer and storage acceptance before calling this issue fixed.
 
 **Merge order:** Have #4391 owner review and adopt/amend this patch while #4391 remains Draft. This branch should not be independently merged into main ahead of its base. No override of #4391, #4420, #4422 or protected publisher ownership is implied.
+
+### Exact-head remedial test history
+
+- [Run 50368383223](https://github.com/Blummer92/agent-os/actions/runs/50368383223): 145 source and simulated-host tests passed before read-time provenance was added.
+- [Run 50370442063](https://github.com/Blummer92/agent-os/actions/runs/50370442063): 3 lifecycle failures exposed when read-time provenance was first installed. One case was closed-but-merged readback; two test fixtures invoked QA attestation before CKR6's completed-head reconciliation. No production acceptance claimed.
+- [Run 50370883589](https://github.com/Blummer92/agent-os/actions/runs/50370883589): after source merged-PR allowance and fixture correction, 152 passed and 2 new tests refused QA issuance as the head was not yet CKR6-verified. Both fixtures now complete `qa-pending` reconciliation before attestation. New exact-head hosted retest required.
+
+**Independent boundary:** the generic CKR6 mutation gate is a separate governed request/owner-authorization check. A Draft stacked PR without the owner's exact request is not accepted merely because it has passing source QA. No fabricated owner record, issue request, merge or approval was introduced. PR #4423 is linked to its existing parent issue #4267 without changing the original scope.
