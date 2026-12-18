@@ -455,6 +455,32 @@ class Executor:
             # An independently verified terminal result releases the recovery
             # marker together with the original claim; it is never a new attempt.
             next_task.payload.pop("external_execution_state", None)
+        # Persist canonical task and all audit events in ONE transaction.
+        if (type(self.repository) is SQLiteRepository
+                and type(self.audit_logger) is AuditLogger
+                and self.audit_logger.repository is self.repository
+                and audit is not None):
+            try:
+                with self.audit_logger.stage_events() as staged:
+                    audit()
+                if not staged:
+                    return _blocked("audit_persistence_failed", "No transition audit was recorded")
+                options = {"audit_events": tuple(staged)}
+                if approval_request is not None:
+                    options["approval_request"] = approval_request
+                if token is None:
+                    accepted = self.repository.update_task(next_task, **options)
+                else:
+                    accepted = self.repository.update_claimed_task(next_task, token, **options)
+            except Exception:
+                return _blocked("audit_persistence_failed", "Task audit could not be confirmed")
+            if accepted is not True:
+                return self._task_state_conflict()
+            self.audit_logger.events.extend(staged)
+            if token is not None and next_task.status is not TaskStatus.RUNNING:
+                next_task.release_lease()
+            vars(task).update(vars(next_task))
+            return outcome
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None

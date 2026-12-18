@@ -548,7 +548,24 @@ class SQLiteRepository:
             _remember(task, row["status"], row["updated_at"])
             return task
 
-    def update_task(self, task: Task, *, approval_request: ApprovalRequest | None = None) -> bool:
+    @staticmethod
+    def _validate_transition_audits(task: Task, audit_events: tuple[AuditEvent, ...]) -> None:
+        if type(audit_events) is not tuple or not audit_events:
+            raise ValueError("At least one exact audit event required")
+        for event in audit_events:
+            if (type(event) is not AuditEvent
+                    or type(event.event_type) is not str or not event.event_type
+                    or type(event.details) is not dict
+                    or type(event.timestamp) is not str or not event.timestamp
+                    or event.task_id != task.id
+                    or event.workflow_id != task.workflow_id
+                    or event.status_after != task.status.value):
+                raise ValueError("Task and transition audit mismatch")
+
+    def update_task(
+        self, task: Task, *, approval_request: ApprovalRequest | None = None,
+        audit_events: tuple[AuditEvent, ...] | None = None,
+    ) -> bool:
         """Update task in database.
 
         Conditional transition guard (Repair B): the write is a single
@@ -572,6 +589,8 @@ class SQLiteRepository:
         """
         if approval_request is not None and approval_request.task_id != task.id:
             raise ValueError("Approval request belongs to a different task")
+        if audit_events is not None:
+            self._validate_transition_audits(task, audit_events)
         with self._lock, self._write_transaction():
             old_status, old_stamp = getattr(task, "_repository_snapshot", (None, None))
             new_stamp = _write_stamp(task, old_stamp)
@@ -634,6 +653,12 @@ class SQLiteRepository:
                     if result.rowcount != 1:
                         conn.rollback()
                         return False
+                if audit_events is not None:
+                    for event in audit_events:
+                        self._insert_event(
+                            cursor, event.event_type, event.task_id,
+                            event.workflow_id, event.to_record_details(),
+                        )
                 conn.commit()
             except BaseException:
                 conn.rollback()
@@ -691,6 +716,7 @@ class SQLiteRepository:
     def update_claimed_task(
         self, task: Task, token: str, *, approval_request: ApprovalRequest | None = None,
         completion_audit: AuditEvent | None = None,
+        audit_events: tuple[AuditEvent, ...] | None = None,
     ) -> bool:
         """Only the execution claim holder can persist its result.
 
@@ -708,6 +734,10 @@ class SQLiteRepository:
             or approval_request.decision != ApprovalDecision.PENDING
         ):
             raise ValueError("Claimed approval does not match the pending task")
+        if audit_events is not None:
+            if completion_audit is not None:
+                raise ValueError("Choose exactly one audit write mode")
+            self._validate_transition_audits(task, audit_events)
         if completion_audit is not None:
             if (
                 type(completion_audit) is not AuditEvent
@@ -774,6 +804,12 @@ class SQLiteRepository:
                         completion_audit.task_id, completion_audit.workflow_id,
                         completion_audit.to_record_details(),
                     )
+                if audit_events is not None:
+                    for event in audit_events:
+                        self._insert_event(
+                            conn.cursor(), event.event_type, event.task_id,
+                            event.workflow_id, event.to_record_details(),
+                        )
                 conn.commit()
             except BaseException:
                 conn.rollback()
