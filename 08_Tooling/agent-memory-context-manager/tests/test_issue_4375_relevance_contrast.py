@@ -330,3 +330,99 @@ def test_4375_direct_match_candidate_rank_boundaries(
         **candidate_kwargs,
     )
     assert _match_candidate(request, candidate) == expected
+
+
+def test_4375_mixed_path_case_does_not_hide_positive_evidence():
+    """A satisfied path case cannot swallow the following positive evidence."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 path and mechanism evidence",
+        target_path_hints=("src/relevance.py",),
+        capability_keywords=("canonical selector lesson applicability",),
+        specialized_knowledge_required=True,
+    )
+    candidate = replace(
+        _synthetic_lesson("fixture-mixed", "canonical selector lesson applicability"),
+        applicability_cases=("src/relevance.py", "canonical selector lesson applicability"),
+    )
+    trace, matched = [], []
+    score, reasons = _match_candidate(
+        request, candidate,
+        applicability_trace=trace, matched_task_cases=matched,
+    )
+    assert (score, reasons) == (2, ("applicability-evidence-text-match",))
+    assert [index for index, _ in trace] == [1]
+    assert matched == [trace[0][1]]
+
+
+def test_4375_exact_revision_title_period_and_minimal_signals():
+    """Reuse the canonical reviewed fixture, including its exact request pair."""
+    from agent_memory_context_manager.lesson_activation_bridge import (
+        normalize_lesson_row, _as_selection_candidate,
+    )
+    from test_ckr2_exact_revision_evidence import (
+        REQUEST as reviewed_request, row as reviewed_row,
+    )
+    reviewed = _as_selection_candidate(normalize_lesson_row(reviewed_row("LL-98")))
+    request = replace(
+        reviewed_request,
+        capability_keywords=("exact-head evidence", "lesson preflight"),
+    )
+    with_period = replace(reviewed, name=reviewed.name.rstrip(".") + ".")
+    expected = (2, ("executed-revision-evidence-text-match",))
+    assert _match_candidate(request, reviewed) == expected
+    assert _match_candidate(request, with_period) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    ("prefixckr6 mutation boundary", "ckr6suffix mutation boundary"),
+)
+def test_4375_mutation_boundary_requires_whole_lesson_words(title):
+    """A CKR6 substring inside an unrelated word is not source evidence."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4375 unrelated lexical near miss",
+        capability_keywords=("ckr6 mutation boundary",),
+        specialized_knowledge_required=True,
+    )
+    candidate = replace(
+        _synthetic_lesson("fixture-ckr6-near-miss", "unrelated"),
+        name=title, applicability_cases=(), use_when=(),
+    )
+    assert _match_candidate(request, candidate) == (0, ())
+
+
+@pytest.mark.parametrize(
+    "warning",
+    (
+        "Prohibit independent readback",
+        "Forbid independent readback",
+        "Cannot perform independent readback",
+        "Can't perform independent readback",
+        "Don't perform independent readback",
+        "Mustn't perform independent readback",
+        "Wouldn't perform independent readback",
+        "Won't perform independent readback",
+        "Isn't safe to perform independent readback",
+    ),
+)
+def test_4375_notion_readback_warning_variants_veto(warning):
+    """Reuse #4026's reviewed Notion factory to test real veto vocabulary."""
+    from test_ckr2_4026_notion_writer_readback import (
+        candidate as notion_candidate,
+        request as notion_request,
+    )
+    candidate = notion_candidate(avoid_when=(warning,))
+    assert _match_candidate(notion_request(), candidate) == (0, ())
+
+
+def test_4375_notion_readback_requires_guidance_and_word_boundaries():
+    from test_ckr2_4026_notion_writer_readback import (
+        candidate as notion_candidate,
+        request as notion_request,
+    )
+    request = notion_request()
+    assert _match_candidate(request, notion_candidate(use_when=())) == (0, ())
+    assert _match_candidate(
+        request,
+        notion_candidate(name="prefixnotion writer persistence readback"),
+    ) == (0, ())
