@@ -1295,20 +1295,27 @@ def _request_applicability_signals(
 def evaluate_applicability(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
-    *,
-    _request_signals: tuple[
-        tuple[frozenset[str], ...], tuple[frozenset[str], ...]
-    ] | None = None,
 ) -> ApplicabilityEvaluation:
-    """Evaluate source-owned applicability cases against finite task signals.
+    """Validate caller inputs and evaluate source-owned applicability cases.
 
-    Pure and deterministic. Only verified-shaped inputs are accepted;
-    malformed caller data raises, as elsewhere in this module.
+    Caller-controlled hint text is always tokenized here; no public override
+    can supply fabricated precomputed positive/veto evidence.
     """
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
     if type(candidate) is not CodingKnowledgeCandidate:
         raise TypeError("candidate must be a CodingKnowledgeCandidate")
+    return _evaluate_applicability_with_signals(
+        request, candidate, _request_applicability_signals(request)
+    )
+
+
+def _evaluate_applicability_with_signals(
+    request: CodingKnowledgeRequest,
+    candidate: CodingKnowledgeCandidate,
+    signals: tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]],
+) -> ApplicabilityEvaluation:
+    """Private fast path for selector-validated, immutable request signals."""
     cases = candidate.applicability_cases
 
     def _result(matched, reasons, satisfied, unsatisfied, fired, contradicted, evidence,
@@ -1341,10 +1348,7 @@ def evaluate_applicability(
 
     kinds = [_applicability_case_kind(case) for case in cases]
     # As for positives, one coherent task hint is required for a veto.
-    task_signals, exclusion_signals = (
-        _request_applicability_signals(request)
-        if _request_signals is None else _request_signals
-    )
+    task_signals, exclusion_signals = signals
     # An exclusion may only fire on tokens distinctive to it. Tokens it
     # shares with a positive case describe the positive condition itself;
     # counting them lets the exclusion veto every genuine match whose
@@ -1478,8 +1482,10 @@ def _match_candidate(
     # reviewed branches below have had their chance to decide.
     fallback = (0, ())
     if candidate.applicability_cases:
-        applicability = evaluate_applicability(
-            request, candidate, _request_signals=_request_signals
+        applicability = (
+            evaluate_applicability(request, candidate)
+            if _request_signals is None
+            else _evaluate_applicability_with_signals(request, candidate, _request_signals)
         )
         if not applicability.matched:
             return 0, applicability.reason_codes
