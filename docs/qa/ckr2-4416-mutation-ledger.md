@@ -149,3 +149,33 @@ For each real survivor, preserve exact mutant identity, operator, `mutmut show` 
 - All historical PR-refresh, Notion writer, REST, library-tie and executed-revision branches remain in the mutation scope. Equivalent mutants are recorded separately, never silently excluded.
 
 **Open conditions:** final exact-head negative mutation completion; independently justified disposition of every remaining mutant; cross-PR selector ownership reconciliation (#4115); independent blinded semantic relevance QA (#4054); original owner authorization before any runtime deployment. Keep PR #4416 Draft and unmerged.
+
+
+## Final scoped zero-survivor qualification — 2026-12-18
+
+**AUTHORITATIVE SOURCE HEAD BEFORE THIS LEDGER COMMIT:** `e08a63211b98fe6e395ec2d29ae0e32f53ccbd02`.
+
+**GitHub Actions**: [CKR2 PR #4416 exact-head positive/negative campaign #50366325708](https://github.com/Blummer92/agent-os/actions/runs/50366325708). Both matrix jobs **SUCCESS**; each verified that it imported the generated instrumented copy of `agent_memory_context_manager.coding_knowledge_selection`, not an installed or scratch canonical copy. Baseline checks compared equal, green canonical/isolated test identities, including the once-red #4375 regressions.
+
+| Scoped function | Mutants killed | Survived | Complete result |
+| --- | ---: | ---: | --- |
+| `_strongest_case_evidence` (positive) | **36** | **0** | **PASS** |
+| `_match_candidate` (negative) | **373** | **0** | **PASS** |
+| **Combined (disjoint function targets)** | **409** | **0** | **PASS** |
+
+**Mutation score = 100% of 409 generated mutants in the two explicitly enumerated functions**, not 100% of the repository or of all CKR2. All generated mutants in those targets were killed; none were equivalent-suppressed or hidden from the classification. The changing mutation totals across commits reflect source refactoring/removed equivalent mutation sites and must not be construed as killed mutants; the table above is a complete **same-head** result.
+
+### Survivor remediation and code reduction
+
+1. Original `_strongest_case_evidence` survivors were eliminated by **nine discriminating boundary controls** and by deleting the provably redundant empty-input `frozenset().union` conditional. Its earlier `len(match)<3` condition was also mathematically redundant because `match` is an intersection of `case_tokens`.
+2. For `_match_candidate`, using the repository's **existing** specialized `test_ckr2_*.py` suites (exact revision, REST evidence, Notion writer, library tie, rank, negation) reduced 233 survivors to 24 without new frameworks. Subsequent discriminating tests addressed evidence sink independence, match/rank priorities, field identity, proper whole-word matching, and concrete historical mechanism fixtures.
+3. A further **14 independently meaningful negative scenarios** reduced survivors to 10. Reuse of existing `test_ckr2_exact_revision_evidence.py`, `test_coding_knowledge_selection.py` and `test_ckr2_4026_notion_writer_readback.py` factories prevented duplicate fixture models.
+4. Optional library-name/path handling was simplified; CKR6 terms are checked as whole words inside source-owned fields; duplicate primary-guidance defaults were removed by requiring actual primary guidance for specialized matches. This does not relax fallback/refusal behavior.
+5. The last two surviving mutations changed separation between source-owned Notion evidence fragments. The new **fail-closed fragmented-field negative test** preserves detection of negation split across a title/guidance boundary and of `read back` split across avoidance fields. The final campaign killed both, rather than relabeling them equivalent.
+6. The duplicated `CodingKnowledgeRequest` construction was removed in favor of shared `_relevance_request()`. The separate direct-candidate and provider-row fixture boundaries are **not duplicates**. jscpd did not find clone candidates in changed PR files; **no unrelated production files or unique fixtures were deleted**.
+
+### Outstanding non-mutation requirements
+
+- This zero-survivor report is a **source-head scoped qualification**. The present ledger-only commit changes the Git SHA, so a final exact-PR-head CI readback is required before asserting checks against that resulting head.
+- Independent blinded semantic applicability QA (#4054), unresolved shared selector ownership/reconciliation with PR #4115, and the real authorized Claude/CKR6 provider behavioral experiment remain **NOT VERIFIED**.
+- PR #4416 must stay **Draft and unmerged**. Mutation success does not grant production authority, validate general semantic accuracy, authorize Notion publication or prove that guidance changed a real Claude coding decision.
