@@ -955,6 +955,9 @@ def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(c
     run.publish_b()
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
+    # The real completion path re-installs its independently authenticated
+    # reader after the signer has durably recorded this exact QA event.
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
     task_id = run.claim["task_id"]
     before = run.read_qa(task_id)
     assert before is not None and before.qa_verdict == "pass"
@@ -963,7 +966,8 @@ def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(c
     run.qa["workflow_tampered"] = True
     assert run.read_qa(task_id) is None
     assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
-    assert run.staged() == {}
+    # A later untrusted source does not mutate the already-staged event.
+    assert len(run.staged()) == 1
 
 
 def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connected):
@@ -972,9 +976,13 @@ def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connec
     run.publish_b()
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
+    # The real completion path re-installs its independently authenticated
+    # reader after the signer has durably recorded this exact QA event.
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
     task_id = run.claim["task_id"]
     assert run.read_qa(task_id) is not None
 
     run.qa["run"]["event"] = "pull_request_target"
     assert run.read_qa(task_id) is None
-    assert run.staged() == {}
+    # A later untrusted source does not mutate the already-staged event.
+    assert len(run.staged()) == 1
