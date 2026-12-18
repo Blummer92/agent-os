@@ -165,3 +165,55 @@ def test_silent_sqlite_write_ignore_must_not_report_success(repo, writer):
     finally:
         with sqlite3.connect(repo.db_path) as conn:
             conn.execute("DROP TRIGGER ignore_writer_update")
+
+
+class StringSubclass(str):
+    """SQLite accepts string subclasses; authority validation must not."""
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_reservation_never_grants_string_subclass_identity(repo, position):
+    token = claim(repo)
+    inputs = [ID, REQUEST, token]
+    inputs[position] = StringSubclass(inputs[position])
+    before = payload(repo)
+    assert repo.reserve_coding_worker_launch(*inputs) is False
+    assert payload(repo) == before
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_guidance_never_grants_string_subclass_identity(repo, position):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    inputs = [ID, REQUEST, token]
+    inputs[position] = StringSubclass(inputs[position])
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(
+        *inputs, dict(BINDING)
+    ) is False
+    assert payload(repo) == before
+
+
+def test_guidance_never_grants_dictionary_subclass_binding(repo):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    before = payload(repo)
+    class DictionarySubclass(dict):
+        pass
+    assert repo.record_coding_worker_guidance_launch(
+        ID, REQUEST, token, DictionarySubclass(BINDING)
+    ) is False
+    assert payload(repo) == before
+
+
+@pytest.mark.parametrize("key", ["guidance_identity_sha256", "launch_context_sha256"])
+def test_guidance_rejects_string_subclasses_in_digest(repo, key):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    binding = dict(BINDING)
+    binding[key] = StringSubclass(binding[key])
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(
+        ID, REQUEST, token, binding
+    ) is False
+    assert payload(repo) == before
