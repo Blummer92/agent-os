@@ -390,9 +390,10 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
         "evidence_classes": {
             SOURCE_DEFINED: "The relationship exists in committed code or workflow YAML at head_sha.",
             WORKFLOW_OBSERVED: "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges).",
-            RUNTIME_VERIFIED: "Trusted execution evidence proves an operation happened (not connected; none emitted).",
+            RUNTIME_VERIFIED: ("An owner CKR6 request proven answered by the canonical producer run (only in "
+                               "query/runtime-receipts.json and path runtime_evidence, never on graph edges)."),
         },
-        "runtime_receipts": {"status": "not-connected", "count": 0},
+        "runtime_receipts": {"status": "not-in-graph", "file": "query/runtime-receipts.json"},
         "limitations": [
             "Pyan3 uses-edges are approximate static relationships, not observed function calls.",
             "A static-use line is the first line in the caller naming the target; it is a name match, not a resolved call.",

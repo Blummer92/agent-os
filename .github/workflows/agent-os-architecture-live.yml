@@ -3,8 +3,11 @@ name: Agent OS Linked Architecture (read-only)
 # Generates the linked architecture from committed source and publishes it as a
 # sealed, read-only snapshot on a data-only branch that chat assistants can read
 # through the ordinary GitHub API:
-#   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main)
+#   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main,
+#                                                              and after an owner CKR6 bridge run succeeds)
 #   preview channel  -> branch architecture-snapshot-preview  (same-repository pull requests)
+# Runtime receipts are read-only: an owner CKR6 request is receipted only when the
+# existing producer verifier proves the canonical CKR6 run posted its result.
 # No production setting, ruleset or protected branch is touched. The publishing
 # job runs no repository code: it checks the sealed bundle with git, jq and
 # sha256sum and makes one non-forced fast-forward commit, so a failed run never
@@ -18,15 +21,23 @@ on:
     paths:
       - 'scripts/agent_os_architecture_live.py'
       - 'scripts/agent_os_architecture_snapshot.py'
+      - 'scripts/agent_os_architecture_receipts.py'
       - 'scripts/agent_os_architecture_viewer.html'
       - 'tests/test_agent_os_architecture_live.py'
       - 'tests/test_agent_os_architecture_snapshot.py'
+      - 'tests/test_agent_os_architecture_receipts.py'
       - '.github/workflows/agent-os-architecture-live.yml'
   push:
     # Every main commit, so the published snapshot can match main exactly.
     branches: [main]
   schedule:
     - cron: '23 6 * * *'
+  workflow_run:
+    # Collect a receipt while the producer proof is inside the verifier's
+    # 24-hour window. Runs the default-branch file, so only after merge.
+    workflows: ['Agent OS CKR6 Lessons Bridge']
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -42,12 +53,20 @@ env:
 jobs:
   analyze-and-export:
     name: Discover source graph and publish read-only artifact
-    if: github.repository == 'Blummer92/agent-os'
+    if: >-
+      github.repository == 'Blummer92/agent-os' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'issue_comment' &&
+        github.event.workflow_run.actor.login == 'Blummer92'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
+      # Read-only: CKR6 comments, producer runs, jobs and attestation artifacts.
       actions: read
+      issues: read
+      pull-requests: read
     steps:
       - name: Checkout trusted current branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +84,15 @@ jobs:
           node-version: '22'
       - name: Install existing pinned analyzer
         run: python -m pip install 'pyan3==2.9.0' 'PyYAML>=6,<7'
+      - name: Install existing Agent OS runtime for receipt verification
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
       - name: Produce canonical Pyan3 graph
         run: |
           set -euo pipefail
@@ -83,7 +111,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/likec4-check"
           cp "$RUNNER_TEMP/linked-architecture/architecture.c4" "$RUNNER_TEMP/likec4-check/"
           npx --yes "likec4@${LIKEC4_VERSION}" validate "$RUNNER_TEMP/likec4-check"
-      - name: Seal snapshot with manifest and workflow observations
+      - name: Collect verified CKR6 run receipts (read-only, never blocks)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_receipts --output "$RUNNER_TEMP/runtime-receipts.json"
+      - name: Seal snapshot with manifest, workflow observations and receipts
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SOURCE_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
@@ -95,7 +129,8 @@ jobs:
             --bundle "$RUNNER_TEMP/linked-architecture" \
             --source-ref "$SOURCE_REF" --channel "$CHANNEL" \
             ${PR_NUMBER:+--pull-request "$PR_NUMBER"} \
-            --likec4-version "$LIKEC4_VERSION" --observe
+            --likec4-version "$LIKEC4_VERSION" --observe \
+            --receipts "$RUNNER_TEMP/runtime-receipts.json"
           python -m scripts.agent_os_architecture_snapshot verify \
             --bundle "$RUNNER_TEMP/linked-architecture" \
             --expected-commit "$SOURCE_COMMIT" --require-likec4
