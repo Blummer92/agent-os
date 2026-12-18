@@ -4,6 +4,7 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import unittest
 
 from scripts import agent_os_architecture_live as arch
@@ -43,10 +44,99 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         self.assertIn(("acquire", "claim"), calls)
         self.assertIn(("worker_claimed", "reserve"), calls)
         self.assertIn(("worker_reconcile", "settle"), calls)
+        # Normal settlement and the missing CKR6 recovery controller both
+        # exist in source; their links are not invented flow arrows.
+        for edge in (
+            ("run_claimed", "complete"),
+            ("run_claimed", "fail"),
+            ("complete", "settle_task"),
+            ("fail", "settle_task"),
+            ("settle_task", "persist"),
+            ("persist", "update"),
+            ("ckr_route", "recover"),
+            ("ckr_route", "worker_reconcile"),
+        ):
+            self.assertIn(edge, calls)
         for edge in self.profile["verified_static_calls"]:
             self.assertIn(f"/blob/{self.sha}/", edge["url"])
             self.assertGreater(edge["source_line"], 0)
             self.assertEqual(edge["type"], "ast-call-name")
+            self.assertTrue(edge["receiver"])
+            with self.subTest(edge=(edge["from"], edge["to"])):
+                source_file = next(m["file"] for m in self.profile["methods"]
+                                   if m["id"] == edge["from"])
+                source = arch.committed_source(self.root, self.sha, source_file)
+                # The evidence link must identify a true receiver.method call
+                # on the referenced line, not merely the same method name.
+                line = source.splitlines()[edge["source_line"] - 1]
+                target = next(m["symbol"].split(".")[-1] for m in self.profile["methods"]
+                              if m["id"] == edge["to"])
+                self.assertIn(edge["receiver"] + "." + target, line)
+
+    def test_operational_views_have_no_isolated_methods(self):
+        lines, views = detail.render(self.profile)
+        graph = "\n".join(lines)
+        edges = re.findall(
+            r"^  (internal_[A-Za-z0-9_]+) -> (internal_[A-Za-z0-9_]+) ",
+            graph, re.MULTILINE,
+        )
+        target_views = {
+            "scheduler_method_calls": 7,
+            "scheduler_normal_settlement": 6,
+            "scheduler_interrupted_recovery": 4,
+        }
+        for view in views:
+            title = view[0]
+            key = title.split()[1]
+            if key not in target_views:
+                continue
+            listed = {line.strip().split()[-1] for line in view
+                      if line.strip().startswith("include ")}
+            self.assertEqual(len(listed), target_views[key], key)
+            self.assertEqual(len(listed), sum(1 for line in view
+                             if line.strip().startswith("include ")), key)
+            connected = {source for source, target in edges
+                         if source in listed and target in listed}
+            connected.update(target for source, target in edges
+                             if source in listed and target in listed)
+            self.assertEqual(listed, connected, (key, sorted(listed - connected)))
+        dispatch = next(x for x in views if x[0].startswith("  view scheduler_method_calls "))
+        settlement = next(x for x in views if x[0].startswith("  view scheduler_normal_settlement "))
+        recovery = next(x for x in views if x[0].startswith("  view scheduler_interrupted_recovery "))
+        for unwanted in ("internal_method_task_lease", "internal_method_task_release",
+                         "internal_method_adapter_execute", "internal_method_recover",
+                         "internal_method_settle", "internal_method_persist"):
+            self.assertNotIn("    include " + unwanted, dispatch)
+        self.assertIn("    include internal_method_persist", settlement)
+        self.assertIn("    include internal_method_ckr_route", recovery)
+        self.assertIn("    include internal_method_worker_reconcile", recovery)
+
+    def test_exact_receiver_prevents_false_method_links(self):
+        import ast
+        node = ast.parse(
+            "def call():\n"
+            "    other.read_unconfirmed_coding_worker_claim()\n"
+            "    repository.read_unconfirmed_coding_worker_claim()\n"
+        ).body[0]
+        self.assertEqual(
+            detail._call_line(node, "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+                              "repository"), 3,
+        )
+        self.assertIsNone(
+            detail._call_line(node, "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+                              "self.repository"),
+        )
+        self.assertIsNone(
+            detail._call_line(node, "SQLiteRepository.settle_unconfirmed_execution",
+                              "repository"),
+        )
+
+    def test_ckr_controller_is_source_defined_and_not_an_agent_receipt(self):
+        item = next(x for x in self.profile["methods"] if x["id"] == "ckr_route")
+        self.assertEqual(item["file"], detail.CKR)
+        self.assertTrue(item["url"].startswith(f"https://github.com/{arch.REPO}/blob/{self.sha}/"))
+        self.assertIs(self.profile["runtime_verified"], False)
+        self.assertIs(self.profile["provider_delivery_verified"], False)
 
     def test_task_attribute_does_not_invent_task_claim_token(self):
         states = {n["id"]: n for n in self.profile["state_fields"]}
@@ -65,7 +155,7 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         self.assertIn(("reserve", "external_state"), refs)
         self.assertIn(("settle", "db_token"), refs)
 
-    def test_four_focused_views_are_compiled_into_existing_model(self):
+    def test_six_focused_views_are_compiled_into_existing_model(self):
         diagram = arch.generate_likec4({
             "head_sha": self.sha, "nodes": [], "edges": [],
             "scheduler_internals": self.profile,
@@ -74,6 +164,9 @@ class SchedulerInternalsDiagram(unittest.TestCase):
             self.assertIn(f"view {view} {{", diagram)
         self.assertIn("view index {", diagram)
         self.assertIn("internal_method_worker_claimed", diagram)
+        self.assertIn("view scheduler_normal_settlement {", diagram)
+        self.assertIn("view scheduler_interrupted_recovery {", diagram)
+        self.assertIn("internal_method_ckr_route", diagram)
         self.assertIn("internal_state_db_token", diagram)
         self.assertIn("internal_state_db_status", diagram)
         self.assertIn("internal_state_task_status", diagram)
