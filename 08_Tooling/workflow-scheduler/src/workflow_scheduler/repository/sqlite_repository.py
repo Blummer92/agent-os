@@ -113,7 +113,13 @@ class SQLiteRepository:
         self.db_path = db_path
         self._connection: Optional[sqlite3.Connection] = None
         self._lock = threading.RLock()
-        self._init_db()
+        try:
+            self._init_db()
+        except BaseException:
+            # A failed migration/concurrent schema lock must not retain the
+            # constructor's SQLite connection or its transaction.
+            self.close()
+            raise
 
     def _init_db(self) -> None:
         """Initialize database schema.
@@ -124,13 +130,13 @@ class SQLiteRepository:
         invariant uniformly true -- every connection/cursor access in
         this class happens under self._lock, with no exceptions to audit.
         """
-        with self._lock:
+        with self._lock, self._write_transaction():
             conn = self._get_connection()
             cursor = conn.cursor()
             # Serialize every schema check and additive migration (tasks and
             # approval_requests) across processes: PRAGMA-then-ALTER is only
             # safe inside one write transaction.
-            cursor.execute("BEGIN IMMEDIATE")
+
 
             cursor.execute(
                 """
@@ -217,7 +223,6 @@ class SQLiteRepository:
                 """
             )
 
-            conn.commit()
 
     def _migrate_tasks_table(self, cursor: sqlite3.Cursor) -> None:
         """Add columns to a pre-existing tasks table that predate them.
@@ -914,7 +919,10 @@ class SQLiteRepository:
                     "AND execution_claim_token=? AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
                     "AND json_type(payload, '$.guidance_delivery') IS NULL "
-                    "AND json_extract(payload, '$.coding_worker_request_id')=?",
+                    "AND json_extract(payload, '$.coding_worker_request_id')=? "
+                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    "WHERE workflow_id = tasks.workflow_id "
+                    "AND status NOT IN ('draft','pending','running'))",
                     (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
                      task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
@@ -1130,7 +1138,8 @@ class SQLiteRepository:
             result = conn.execute(
                 "UPDATE tasks SET lease_lock = NULL, "
                 "execution_claim_token = NULL "
-                "WHERE id = ? AND execution_claim_token = ?",
+                "WHERE id = ? AND execution_claim_token = ? "
+                "AND json_type(payload, '$.external_execution_state') IS NULL",
                 (task_id, token),
             )
             conn.commit()
