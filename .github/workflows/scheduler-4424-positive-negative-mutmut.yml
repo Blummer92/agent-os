@@ -88,8 +88,16 @@ jobs:
           (scratch / "qa_mutation_import_guard.py").write_text(code, encoding="utf-8")
           project = scratch / "pyproject.toml"
           text = project.read_text(encoding="utf-8")
-          assert 'also_copy = [' in text
-          text = text.replace('also_copy = [', 'also_copy = ["qa_mutation_import_guard.py", ', 1)
+          # The canonical harness copies every repo folder by default.
+          # For this nested Scheduler package that creates a SECOND, original
+          # package under mutants/08_Tooling/... which pytest imports first.
+          # Copy only the required test files, shared scripts and config:
+          # exclude that extra original package, keep mutmut's src/ instrumented.
+          source_line = next(line for line in text.splitlines()
+                             if line.startswith("also_copy = "))
+          selected = ('also_copy = ["08_Tooling/workflow-scheduler/tests", '
+                      '"scripts", "pytest.ini", "qa_mutation_import_guard.py"]')
+          text = text.replace(source_line, selected, 1)
           project.write_text(text, encoding="utf-8")
           PY
           cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
