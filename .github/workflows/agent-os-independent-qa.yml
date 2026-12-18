@@ -4,7 +4,7 @@ name: Agent OS Independent QA
 # approved PR ref records the PR SHA, which the QA-v2 signer requires.
 # The dispatch is NOT a signature or publisher authorization.
 # Signing key and immutable QA storage MUST remain outside these jobs.
-# Untrusted head code executes only in a read-only job without secrets.
+# Untrusted head code executes only in a read-only job with no signing credentials.
 on:
   workflow_dispatch:
     inputs:
