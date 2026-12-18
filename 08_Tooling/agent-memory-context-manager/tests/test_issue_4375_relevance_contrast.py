@@ -87,10 +87,6 @@ def test_4375_specific_applicability_qualifies_but_generic_exact_head_does_not()
     assert positive.selected[0].candidate.knowledge_id == "fixture-selector-applicability"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#4026/#4054 F2 open: generic lexical matches need blinded labels",
-)
 def test_4375_generic_exact_head_is_not_independently_applicable():
     """Preserve the failing semantic claim without treating it as green."""
     request = _relevance_request()
@@ -144,14 +140,9 @@ def test_4375_complete_retrieval_must_not_promote_single_generic_case():
     assert positive.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert positive.selected_lesson_ids == ("LL-43751",)
 
-    # A new scoped F2 test below retains the generic-only failure condition.
-    # The positive provider case must remain sufficient on its own.
+    # The generic-only full-path condition is independently tested below.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#4026/#4054 F2 open: full-path generic-phrase false relevance",
-)
 def test_4375_generic_only_full_path_is_not_sufficient():
     request = _relevance_request()
     row = _synthetic_provider_row(43752, "exact head")
@@ -585,10 +576,6 @@ def test_4416_f1_empty_secondary_signal_does_not_change_case_match():
 # partial long-case overlap are not evidence of semantic applicability.
 # They must be adjudicated under the blinded #4054 protocol, not "fixed"
 # by tuning tests to the candidate rule.
-@pytest.mark.xfail(
-    strict=True,
-    reason="#4026/#4054 F2: merged-hint generic case requires reviewed labels",
-)
 def test_4416_f2_merged_hints_must_not_make_generic_case_applicable():
     request = replace(
         _relevance_request(),
@@ -598,10 +585,6 @@ def test_4416_f2_merged_hints_must_not_make_generic_case_applicable():
     assert _match_candidate(request, candidate)[0] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#4026/#4054 F2: long incidental lexical cases need review",
-)
 @pytest.mark.parametrize(
     "case",
     (
