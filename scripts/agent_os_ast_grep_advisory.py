@@ -26,7 +26,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 SCHEMA = "agent-os-ast-grep-advisory/1"
-ENGINE_VERSION = "0.51.3"
+ENGINE_VERSION = "0.51.4"
 ENGINE_PACKAGE = "ast-grep-py"
 KINDS = ("function_definition", "class_definition")
 DEFAULT_ALLOWED_ROOTS = (
@@ -245,7 +245,7 @@ def inspect_python(
             spans[span] = name
     if operation == "sync-function-pattern":
         # Four pinned repository-owned AST-grep patterns; callers cannot
-        # supply patterns. Verified against ast-grep-py 0.51.3: the
+        # supply patterns. Verified against ast-grep-py 0.51.4: the
         # return-annotation slot covers typed definitions and the PEP-695
         # type-parameter slots cover generic definitions. Spans are
         # unioned with set semantics: a span matching more than one
