@@ -147,6 +147,16 @@ jobs:
           set -euo pipefail
           export QA_MUTMUT_TARGETS_JSON="$(cat "$EVIDENCE/targets.json")"
           mapfile -t targets < "$EVIDENCE/targets.txt"
+          # The scratch archive contains two copies of CKR2: src/ is the
+          # only mutation target, while 08_Tooling/.../src is an ordinary
+          # duplicate pulled in by also_copy for its test directory.
+          # Remove that duplicate only in scratch AFTER both green baselines.
+          # This prevents mutmut's pytest child from importing unmutated code.
+          test "$SCRATCH" = "$RUNNER_TEMP/ckr2-4416-$LANE"
+          test -d "$SCRATCH/src/agent_memory_context_manager"
+          test -d "$SCRATCH/$MEMORY/tests"
+          rm -rf -- "$SCRATCH/$MEMORY/src"
+          test ! -e "$SCRATCH/$MEMORY/src"
           cd "$SCRATCH"
           # Mutmut's stats child otherwise imports the canonical checkout's
           # installed module instead of the instrumented mutants/src copy.
