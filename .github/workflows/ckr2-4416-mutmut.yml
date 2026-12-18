@@ -173,7 +173,7 @@ jobs:
               (
                 cd "$SCRATCH/mutants"
                 mapfile -t tests < "$EVIDENCE/tests.txt"
-                QA_MUTMUT_TARGETS_JSON="" python -m pytest -q -x "${tests[@]}" \
+                env -u QA_MUTMUT_TARGETS_JSON python -m pytest -q -x "${tests[@]}" \
                   > "$EVIDENCE/mutant-pytest-repro.log" 2>&1
               ) || true
               if test -f "$EVIDENCE/mutant-pytest-repro.log"; then
