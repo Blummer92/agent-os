@@ -241,6 +241,28 @@ def _reconcile_owner_intake(service: Ckr6AutonomyService, env: Mapping[str, str]
     return tuple(results)
 
 
+def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> int:
+    """Run one ``reconcile`` pass and return its exit code.
+
+    Owner approval is already issued by its canonical source. A protected
+    host inventory can enroll it without a second operator register
+    command; the existing durable sweep follows.
+    """
+    for intake in _reconcile_owner_intake(service, env):
+        _emit(intake)
+    incomplete = None
+    try:
+        outcomes = service.reconcile()
+    except ReconcileInventoryIncomplete as exc:
+        outcomes, incomplete = exc.outcomes, exc.reason
+    for outcome in outcomes:
+        _emit(asdict(outcome))
+    if incomplete is not None:
+        _emit({"state": "inventory-incomplete", "reason": incomplete})
+        return _EXIT_BLOCKED
+    return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+
+
 def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
     return ProtectedQARecordStore(_state_dir(env) / "qa_records.db")
 
@@ -548,22 +570,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             _emit(asdict(outcome))
             return 0 if outcome.state in ("queued", "producer-dispatched", "ignored", "idle") else _EXIT_BLOCKED
         if args.command == "reconcile":
-            # Owner approval is already issued by its canonical source.
-            # A protected host inventory can enroll it without a second
-            # operator register command; the existing durable sweep follows.
-            for intake in _reconcile_owner_intake(service, env):
-                _emit(intake)
-            incomplete = None
-            try:
-                outcomes = service.reconcile()
-            except ReconcileInventoryIncomplete as exc:
-                outcomes, incomplete = exc.outcomes, exc.reason
-            for outcome in outcomes:
-                _emit(asdict(outcome))
-            if incomplete is not None:
-                _emit({"state": "inventory-incomplete", "reason": incomplete})
-                return _EXIT_BLOCKED
-            return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+            return _reconcile_command(service, env)
         artifact = Path(args.artifact)
         outcome = service.produce(args.pr, run_id=args.run_id,
                                   write_artifact=lambda data: artifact.write_bytes(data))

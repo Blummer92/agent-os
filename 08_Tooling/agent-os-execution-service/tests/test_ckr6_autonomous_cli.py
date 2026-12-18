@@ -421,3 +421,84 @@ def test_service_owner_intake_refusals_are_exact(world):
         world.host.reconcile_owner_intake(world.proposal(allowed_paths=("src/a.py",)))
     assert refused.value.args == ("ckr6-autonomy-intake-conflict",)
     assert world.host.reconcile_owner_intake(approval) == "already-registered"
+
+
+def test_reconcile_command_exit_code_follows_every_outcome(world, capsys):
+    from types import SimpleNamespace
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        ReconcileInventoryIncomplete, ReconcileOutcome)
+
+    def run(reconcile):
+        code = cli._reconcile_command(SimpleNamespace(reconcile=reconcile), {})
+        return code, [json.loads(row) for row in capsys.readouterr().out.splitlines()]
+
+    idle = ReconcileOutcome(1, "idle")
+    blocked = ReconcileOutcome(2, "blocked", None, "ckr6-x")
+    assert run(lambda: (idle, ReconcileOutcome(3, "producer-dispatched", A))) == (0, [
+        {"pr_number": 1, "state": "idle", "head_sha": None, "reason": None},
+        {"pr_number": 3, "state": "producer-dispatched", "head_sha": A, "reason": None}])
+    assert run(lambda: (idle, blocked))[0] == 1
+    assert run(lambda: ())[0] == 0
+
+    def incomplete():
+        raise ReconcileInventoryIncomplete((idle,), "ckr6-dispatch-inventory-unavailable")
+    assert run(incomplete) == (1, [
+        {"pr_number": 1, "state": "idle", "head_sha": None, "reason": None},
+        {"state": "inventory-incomplete", "reason": "ckr6-dispatch-inventory-unavailable"}])
+
+
+def test_reconcile_walks_every_page_of_both_inventories_once(world, monkeypatch):
+    from types import SimpleNamespace
+    calls, seen = [], []
+
+    def pages(name, book):
+        def read(after):
+            calls.append((name, after))
+            assert len(calls) <= 6, "an inventory page was read twice"
+            return book[after]
+        return read
+
+    repo = "Blummer92/agent-os"
+    monkeypatch.setattr(world.host, "_store", SimpleNamespace(active_targets_page=pages(
+        "store", {None: (((repo, 1),), "s1"), "s1": (((repo, 2),), None)})))
+    monkeypatch.setattr(world.host, "_dispatcher", SimpleNamespace(active_targets_page=pages(
+        "dispatch", {None: (((repo, 2),), "d1"), "d1": (((repo, 3),), None)})))
+    monkeypatch.setattr(world.host, "_reconcile_target",
+                        lambda repository, pr, now: seen.append(pr) or pr)
+    assert world.host.reconcile() == (1, 2, 3)
+    assert seen == [1, 2, 3]
+    assert calls == [("store", None), ("store", "s1"), ("dispatch", None), ("dispatch", "d1")]
+
+
+def test_reconcile_target_outcomes_carry_exact_pr_and_reason(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production.autonomous_service import ReconcileOutcome
+    from agent_os_execution_service.ckr6_production.task_approval import TaskApprovalBlocked
+    monkeypatch.setattr(world.host, "_withdraw_if_revoked", lambda repository, pr: None)
+
+    def failing(exc):
+        def assignment(repository, pr):
+            raise exc
+        monkeypatch.setattr(world.host, "assignment", assignment)
+        return world.host._reconcile_target("Blummer92/agent-os", 7, 0)
+
+    assert failing(TaskApprovalBlocked("ckr6-reason-x")) == ReconcileOutcome(
+        7, "blocked", None, "ckr6-reason-x")
+    assert failing(ValueError("not ours")) == ReconcileOutcome(
+        7, "blocked", None, "ckr6-autonomy-blocked")
+    assert failing(RuntimeError("boom")) == ReconcileOutcome(
+        7, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
+
+
+def test_blocked_reason_keeps_only_ckr6_codes():
+    from agent_os_execution_service.ckr6_production.autonomous_service import _reason
+    assert _reason(ValueError("ckr6-x")) == "ckr6-x"
+    assert _reason(ValueError("CKR6-x")) == "ckr6-autonomy-blocked"
+    assert _reason(ValueError("other")) == "ckr6-autonomy-blocked"
+    assert _reason(ValueError("")) == "ckr6-autonomy-blocked"
+
+
+def test_missing_protected_approval_has_exact_reason(world):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+    with pytest.raises(ProtectedStateBlocked) as refused:
+        world.host._approval("Blummer92/agent-os", PR + 99)
+    assert refused.value.args == ("ckr6-protected-approval-missing",)

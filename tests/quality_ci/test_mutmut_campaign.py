@@ -329,3 +329,27 @@ def test_import_guard_accepts_method_orig_on_module_or_class():
         types.SimpleNamespace(x_build_applied_evidence__mutmut_orig=object()),
         "build_applied_evidence",
     )
+
+
+def test_4379_campaigns_cover_the_intake_path_once_and_are_canonical():
+    """PR #4379's lanes live in the shared table and never overlap."""
+    seen = {}
+    for name in ("ckr6-pr4379", "ckr6-pr4379-extended"):
+        campaign = c.CAMPAIGNS[name]
+        assert set(campaign) == {"positive", "negative"}
+        for lane, cfg in campaign.items():
+            assert cfg["tests"] and cfg["intent"]
+            assert all(p.endswith("__mutmut_*") for p in c.patterns(cfg))
+            for module, functions in c.campaign_targets(cfg).items():
+                for function in functions:
+                    assert (module, function) not in seen, (module, function)
+                    seen[(module, function)] = (name, lane)
+    service = "agent_os_execution_service.ckr6_production.autonomous_service"
+    cli = "agent_os_execution_service.ckr6_production.autonomous_cli"
+    assert {
+        (cli, "_reconcile_owner_intake"), (cli, "_reconcile_command"),
+        (service, "Ckr6AutonomyService.reconcile_owner_intake"),
+        (service, "Ckr6AutonomyService.register"),
+        (service, "Ckr6AutonomyService.reconcile_registered_pr"),
+        (service, "Ckr6AutonomyService.reconcile"),
+    } <= set(seen)

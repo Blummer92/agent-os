@@ -233,6 +233,60 @@ def _lesson_delivery_campaign(pr_numbers):
     return campaign
 
 
+_PR4379_TESTS = [
+    SERVICE + "/tests/test_ckr6_autonomous_cli.py",
+    SERVICE + "/tests/test_ckr6_autonomous_e2e.py",
+]
+_PR4379_EXTENDED_TESTS = _PR4379_TESTS + [
+    SERVICE + "/tests/test_ckr6_autonomy_units.py",
+    SERVICE + "/tests/test_ckr6_autonomous_wake.py",
+    SERVICE + "/tests/test_ckr6_task_approval.py",
+]
+_PR4379_SERVICE = PACKAGE + ".ckr6_production.autonomous_service"
+_PR4379_CLI = PACKAGE + ".ckr6_production.autonomous_cli"
+PR4379_LANES = {
+    "core": {
+        "positive": (
+            {_PR4379_SERVICE: ["Ckr6AutonomyService.register",
+                               "Ckr6AutonomyService.reconcile_registered_pr"]},
+            _PR4379_TESTS,
+            "current owner approval registers once and advances through the existing reconciler",
+        ),
+        "negative": (
+            {_PR4379_CLI: ["_reconcile_owner_intake"],
+             _PR4379_SERVICE: ["Ckr6AutonomyService.reconcile_owner_intake"]},
+            _PR4379_TESTS,
+            "missing, revoked, malformed, stale or conflicting approvals fail closed",
+        ),
+    },
+    "extended": {
+        "positive": (
+            {_PR4379_CLI: ["_reconcile_command"],
+             _PR4379_SERVICE: ["Ckr6AutonomyService.reconcile",
+                               "Ckr6AutonomyService._reconcile_target",
+                               "Ckr6AutonomyService.assignment"]},
+            _PR4379_EXTENDED_TESTS,
+            "intake results and every durable sweep outcome are emitted with the exact exit code",
+        ),
+        "negative": (
+            {_PR4379_SERVICE: ["Ckr6AutonomyService._approval", "_reason"],
+             PACKAGE + ".ckr6_production.task_approval": [
+                 "_open_record", "_require_approval_payload"]},
+            _PR4379_EXTENDED_TESTS,
+            "a missing, forged or malformed sealed approval is refused with its exact reason",
+        ),
+    },
+}
+
+
+def _pr4379_campaign(scope):
+    """Both lanes of one PR #4379 scope, built from PR4379_LANES."""
+    return {
+        lane: {"targets": dict(targets), "tests": list(tests), "intent": intent}
+        for lane, (targets, tests, intent) in PR4379_LANES[scope].items()
+    }
+
+
 # The existing manually dispatched pilot remains the default. Other campaigns
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
@@ -430,6 +484,12 @@ CAMPAIGNS = {
             "intent": "bad or conflicting evidence cannot impersonate verified provider receipt or application",
         },
     },
+
+    # PR #4379 owner-approved task intake. The core lanes pin the code the
+    # PR adds; the extended lanes pin the existing code the intake path
+    # flows through (reconcile command, durable sweep, sealed-record read).
+    "ckr6-pr4379": _pr4379_campaign("core"),
+    "ckr6-pr4379-extended": _pr4379_campaign("extended"),
 
     # Cumulative lesson-delivery campaign: every stack layer at the top
     # head. Per-PR campaigns (ckr6-pr4389 etc.) are added below from the

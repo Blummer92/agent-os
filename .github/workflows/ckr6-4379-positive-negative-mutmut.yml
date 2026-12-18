@@ -16,15 +16,17 @@ concurrency:
 jobs:
   mutation:
     if: ${{ github.repository == 'Blummer92/agent-os' && github.ref == 'refs/heads/fix/ckr6-one-approval-reconciliation-20261215' }}
-    name: PR4379 ${{ matrix.lane }} mutmut
+    name: PR4379 ${{ matrix.campaign }} ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        campaign: [ckr6-pr4379, ckr6-pr4379-extended]
         lane: [positive, negative]
     env:
       EXPECTED_HEAD: ${{ github.sha }}
+      CAMPAIGN: ${{ matrix.campaign }}
       LANE: ${{ matrix.lane }}
       SERVICE: 08_Tooling/agent-os-execution-service
 
@@ -53,56 +55,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export SCRATCH="$RUNNER_TEMP/ckr6-4379-$LANE"
-          export EVIDENCE="$RUNNER_TEMP/ckr6-4379-$LANE-evidence"
-          scratch="$SCRATCH"
-          evidence="$EVIDENCE"
-          echo "SCRATCH=$SCRATCH" >> "$GITHUB_ENV"
-          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          # Both campaigns live in the canonical CAMPAIGNS table, so the
+          # harness tests guard their targets; this job only selects one.
+          scratch="$RUNNER_TEMP/ckr6-4379-$CAMPAIGN-$LANE"
+          evidence="$RUNNER_TEMP/ckr6-4379-$CAMPAIGN-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           mkdir -p "$scratch" "$evidence"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from scripts.quality_ci import mutmut_campaign as qa
-
-          svc = qa.SERVICE + "/tests/"
-          pkg = qa.PACKAGE + "."
-          # Reuse the canonical mutmut runner, import guard, baseline
-          # comparison, results classifier and survivor-diff exporter.
-          # Both lanes have disjoint function targets and actual PR4379 tests.
-          qa.CAMPAIGNS["ckr6-pr4379"] = {
-              "positive": {
-                  "targets": {
-                      pkg + "ckr6_production.autonomous_service": [
-                          "Ckr6AutonomyService.register",
-                          "Ckr6AutonomyService.reconcile_registered_pr"],
-                  },
-                  "tests": [
-                      svc + "test_ckr6_autonomous_cli.py",
-                      svc + "test_ckr6_autonomous_e2e.py",
-                  ],
-                  "intent": "current owner approval registers once and advances through the existing reconciler",
-              },
-              "negative": {
-                  "targets": {
-                      pkg + "ckr6_production.autonomous_cli": [
-                          "_reconcile_owner_intake"],
-                      pkg + "ckr6_production.autonomous_service": [
-                          "Ckr6AutonomyService.reconcile_owner_intake"],
-                  },
-                  "tests": [
-                      svc + "test_ckr6_autonomous_cli.py",
-                      svc + "test_ckr6_autonomous_e2e.py",
-                  ],
-                  "intent": "missing, revoked, malformed, stale or conflicting approvals fail closed",
-              },
-          }
-          qa.prepare(os.environ["LANE"], Path(os.environ["SCRATCH"]),
-                     Path(os.environ["EVIDENCE"]), campaign="ckr6-pr4379")
-          PY
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" \
+            --scratch "$scratch" --evidence "$evidence"
       - name: Verify canonical and disposable isolation baselines
         shell: bash
         run: |
@@ -153,6 +118,7 @@ jobs:
           from pathlib import Path
           summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
           print("PR4379_MUTATION_EVIDENCE", json.dumps({
+              "campaign": os.environ["CAMPAIGN"],
               "head": summary["head"], "lane": summary["lane"],
               "states": summary["states"], "target_results": summary["reported_target_results"]
           }, sort_keys=True))
@@ -163,7 +129,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: ckr6-pr4379-${{ matrix.lane }}-mutmut-${{ github.sha }}
-          path: ${{ runner.temp }}/ckr6-4379-${{ matrix.lane }}-evidence/
+          name: ${{ matrix.campaign }}-${{ matrix.lane }}-mutmut-${{ github.sha }}
+          path: ${{ runner.temp }}/ckr6-4379-${{ matrix.campaign }}-${{ matrix.lane }}-evidence/
           if-no-files-found: warn
           retention-days: 14
