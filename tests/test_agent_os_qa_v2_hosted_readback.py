@@ -6,14 +6,16 @@ tests proves a deployed independent issuer or a runner-independent store.
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict, replace
+from types import SimpleNamespace
 import json
-import os
 import subprocess
 import sys
 
 import pytest
 
 from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+from agent_os_execution_service.ckr6_production.qa_attestation import AuthenticatedQAOutcomeReader
 from agent_os_execution_service.ckr6_production.qa_producer import (
     ProtectedQARecordStore, attest_independent_qa, qa_outcome_reader,
 )
@@ -75,10 +77,10 @@ def ports(world):
     }
 
 
-def attest(store, world):
+def attest(store, world, *, pr=PR):
     return attest_independent_qa(
         store=store, task_id=TASK, repository=REPO,
-        pr_number=PR, head_sha=HEAD, qa_run_id=RUN,
+        pr_number=pr, head_sha=HEAD, qa_run_id=RUN,
         qa_run_attempt=ATTEMPT, qa_job_id=JOB,
         trusted_workflow_id=WORKFLOW, trusted_job_name=JOB_NAME,
         read_assessment=lambda _: deepcopy(world["assessment"]),
@@ -298,3 +300,156 @@ def test_negative_separate_runner_local_stores_cannot_prove_global_insert_once(t
     assert accepted == ["qa-attested", "qa-attested"]
     # This is the required counterexample, not a successful durable-state
     # qualification across independent GitHub-hosted runs.
+
+
+# Regression controls from PR #4422's first hosted 57-mutant campaign:
+# These deliberately observe whether a protected port was invoked, not only
+# whether the eventual result was None. A forged reader must never be reached
+# on malformed admission inputs.
+
+
+def _custom_pr_fixture(tmp_path, pr):
+    home = tmp_path / f"qa-pr-{pr}"
+    home.mkdir(mode=0o700)
+    protected = ProtectedQARecordStore(home / "qa.sqlite")
+    protected.bootstrap()
+    world = state()
+    world["authorized"]["pr_number"] = pr
+    world["assessment"]["pr_number"] = pr
+    world["assessment"]["finding_candidate"]["evidence_refs"] = [
+        f"https://github.com/{REPO}/pull/{pr}/commits/{HEAD}",
+    ]
+    assert attest(protected, world, pr=pr).state == "qa-attested"
+    return protected, world
+
+
+@pytest.mark.parametrize("pr", [1, 9_999_999])
+def test_positive_legal_pr_boundary_and_both_exact_assignment_lookups(tmp_path, pr):
+    protected, world = _custom_pr_fixture(tmp_path, pr)
+    calls = []
+
+    def lookup(number, sha):
+        calls.append((number, sha))
+        assert number == pr and sha == HEAD
+        return TASK
+
+    outcome = resolve_verified_qa_for_pr(
+        pr, HEAD, read_assignment_for_pr=lookup,
+        qa_reader=reader(protected, world),
+    )
+    assert outcome is not None
+    assert outcome.pr_number == pr and outcome.assignment_id == TASK
+    assert calls == [(pr, HEAD), (pr, HEAD)]
+
+
+@pytest.mark.parametrize(("number", "head"), [
+    (0, HEAD), (True, HEAD), (10_000_000, HEAD),
+    (PR, "G" * 40), (PR, 13), ("4192", HEAD),
+])
+def test_negative_invalid_pr_or_sha_cannot_reach_assignment_lookup(
+    qualified, number, head,
+):
+    protected, world = qualified
+    calls = []
+
+    def lookup(_number, _head):
+        calls.append((_number, _head))
+        return TASK
+
+    assert resolve_verified_qa_for_pr(
+        number, head, read_assignment_for_pr=lookup,
+        qa_reader=reader(protected, world),
+    ) is None
+    assert calls == []
+
+
+def test_negative_non_authentic_reader_cannot_reach_assignment_lookup(qualified):
+    protected, world = qualified
+    legitimate = reader(protected, world)(TASK)
+    assert legitimate is not None
+    calls = []
+
+    def lookup(_number, _head):
+        calls.append((_number, _head))
+        return TASK
+
+    # Callable returns the correct type and content, but is not the
+    # canonical protected reader itself. Constructor injection is refused.
+    fake_reader = lambda task: legitimate
+    assert resolve_verified_qa_for_pr(
+        PR, HEAD, read_assignment_for_pr=lookup, qa_reader=fake_reader,
+    ) is None
+    assert calls == []
+
+
+def test_negative_malformed_assignment_is_never_passed_to_signed_reader(
+    qualified, monkeypatch,
+):
+    protected, world = qualified
+    reached = []
+
+    def monitored(self, assignment):
+        reached.append(assignment)
+        return None
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", monitored)
+    assert resolve_verified_qa_for_pr(
+        PR, HEAD, read_assignment_for_pr=lambda *_: "invalid task id",
+        qa_reader=reader(protected, world),
+    ) is None
+    assert reached == []
+
+
+@pytest.mark.parametrize(("changed", "value"), [
+    ("assignment_id", "other-authorized-task"),
+    ("repository", "other-owner/agent-os"),
+])
+def test_negative_independently_verified_identity_must_match_adapter_binding(
+    qualified, monkeypatch, changed, value,
+):
+    protected, world = qualified
+    outcome = reader(protected, world)(TASK)
+    assert outcome is not None
+
+    def return_mismatched(self, task):
+        assert task == TASK
+        return replace(outcome, **{changed: value})
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", return_mismatched)
+    assert _bridge(protected, world) is None
+
+
+def test_negative_reader_must_return_exact_canonical_outcome_type(
+    qualified, monkeypatch,
+):
+    protected, world = qualified
+    outcome = reader(protected, world)(TASK)
+    assert outcome is not None
+    substitute = SimpleNamespace(**asdict(outcome))
+    assert substitute.repository == REPO and substitute.head_sha == HEAD
+
+    monkeypatch.setattr(
+        AuthenticatedQAOutcomeReader, "__call__", lambda self, task: substitute,
+    )
+    assert _bridge(protected, world) is None
+
+
+def test_negative_second_qa_read_rejects_untyped_equal_comparator(
+    qualified, monkeypatch,
+):
+    protected, world = qualified
+    outcome = reader(protected, world)(TASK)
+    assert outcome is not None
+
+    class UnverifiedButEqual:
+        def __eq__(self, other):
+            return True
+
+    observations = iter((outcome, UnverifiedButEqual()))
+
+    def changing(self, task):
+        assert task == TASK
+        return next(observations)
+
+    monkeypatch.setattr(AuthenticatedQAOutcomeReader, "__call__", changing)
+    assert _bridge(protected, world) is None
