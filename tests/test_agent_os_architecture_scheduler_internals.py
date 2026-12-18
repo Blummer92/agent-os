@@ -267,6 +267,95 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         with self.assertRaises(ValueError):
             detail.build(head=self.sha, read_committed=lambda path: "", repo="other/repo")
 
+    def test_transaction_guard_evidence_and_exact_head_links(self):
+        rows = self.profile["transaction_boundaries"]
+        self.assertEqual({r["id"] for r in rows}, set(detail.TRANSACTIONS))
+        self.assertEqual(self.profile["transaction_source_defined"], 9)
+        self.assertEqual(len(self.profile["transaction_sequence_edges"]), 10)
+        for row in rows:
+            self.assertEqual(row["status"], "source-guard-verified", row["id"])
+            self.assertEqual(row["evidence_class"], "source-defined-guard")
+            self.assertTrue(row["url"].startswith(f"https://github.com/{arch.REPO}/blob/{self.sha}/"))
+            self.assertTrue(row["url"].split("#")[-1].startswith("L"))
+            self.assertEqual(row["guard_proof"]["sql_fragments_verified"], row["guard_sql"])
+            self.assertEqual(row["guard_proof"]["method_calls_verified"], row["guard_calls"])
+            self.assertIs(row["runtime_verified"], False)
+            self.assertIs(row["execution_authorized"], False)
+        writes = {row["id"] for row in rows if row["kind"] == "write"}
+        self.assertEqual(writes, {"claim", "reservation", "guidance", "normal", "terminal"})
+        self.assertEqual({row["id"] for row in rows if row["kind"] == "read"}, {"readback"})
+        self.assertEqual(next(row for row in rows if row["id"] == "readback")["writes"], [])
+
+    def test_transaction_guards_are_from_sql_calls_not_comments(self):
+        source = arch.committed_source(self.root, self.sha, detail.REPO)
+        self.assertIn("execution_claim_token IS NULL", source)
+        # Alter only the actual SQL guard in a synthetic, nonexecuted copy.
+        changed = source.replace("execution_claim_token IS NULL", "execution_claim_token IS NOT NULL", 1)
+        self.assertNotEqual(changed, source)
+        profile = detail.build(
+            head=self.sha,
+            read_committed=lambda path: changed if path == detail.REPO
+                             else arch.committed_source(self.root, self.sha, path),
+        )
+        by_id = {t["id"]: t for t in profile["transaction_boundaries"]}
+        self.assertEqual(by_id["claim"]["status"], "unverified")
+        self.assertIsNone(by_id["claim"]["url"])
+        self.assertEqual(profile["transaction_source_defined"], 8)
+        self.assertTrue(all("claim" not in (e["from"], e["to"])
+                            for e in profile["transaction_sequence_edges"]))
+        dsl = arch.generate_likec4({
+            "head_sha": self.sha, "nodes": [], "edges": [],
+            "scheduler_internals": profile,
+        })
+        self.assertNotIn('internal_tx_claim = transaction', dsl)
+
+    def test_transaction_map_connected_and_no_fake_direct_calls(self):
+        elements, views = detail.render(self.profile)
+        edges = re.findall(
+            r"^  (internal_tx_[A-Za-z0-9_]+) -> (internal_tx_[A-Za-z0-9_]+) ",
+            "\n".join(elements), re.MULTILINE,
+        )
+        grouped = {view[0].split()[1]: view for view in views}
+        for title, expected_count in (
+            ("scheduler_transaction_ownership", 9),
+            ("scheduler_transaction_claim", 5),
+            ("scheduler_transaction_recovery", 4),
+        ):
+            self.assertIn(title, grouped)
+            included = {v.strip().split()[-1] for v in grouped[title]
+                        if v.strip().startswith("include ")}
+            self.assertEqual(len(included), expected_count, title)
+            connected = {a for a,b in edges if a in included and b in included}
+            connected.update(b for a,b in edges if a in included and b in included)
+            self.assertEqual(included, connected, title)
+            self.assertTrue(all(v.startswith("internal_tx_") for v in included))
+        code = "\n".join(elements)
+        self.assertIn("SCENARIO: one winner proceeds under held claim", code)
+        self.assertIn("SOURCE ONLY, NOT RUNTIME", code)
+        self.assertIn("OPTIONAL: prompt identity recorded once", code)
+        for edge in self.profile["transaction_sequence_edges"]:
+            self.assertEqual(edge["type"], "illustrative-conditional-sequence")
+            self.assertIs(edge["runtime_verified"], False)
+            self.assertNotIn(edge["label"], ("AST call-name only", "runtime-verified"))
+
+    def test_transaction_fencing_and_recovery_are_separate(self):
+        by_id = {t["id"]: t for t in self.profile["transaction_boundaries"]}
+        claim, reserved = by_id["claim"], by_id["reservation"]
+        self.assertIn("tasks.execution_claim_token", claim["writes"])
+        self.assertIn("tasks.payload", reserved["writes"])
+        self.assertIn("execution_claim_token IS NULL", claim["guard_sql"])
+        self.assertIn("BEGIN IMMEDIATE", reserved["guard_sql"])
+        self.assertIn("json_extract(payload, '$.external_execution_state')",
+                      reserved["guard_sql"])
+        normal = by_id["normal"]
+        recovery = by_id["terminal"]
+        self.assertIn("AND retry_count <= ?", normal["guard_sql"])
+        self.assertIn("audit event", recovery["writes"])
+        self.assertIn("_insert_event", recovery["guard_calls"])
+        self.assertIn("lease_lock = NULL, execution_claim_token = NULL",
+                      recovery["guard_sql"])
+        self.assertEqual(by_id["readback"]["writes"], [])
+
     def test_deterministic_digest_no_runtime_inference(self):
         record = self.profile
         raw = json.dumps({k: v for k, v in record.items() if k != "evidence_sha256"},
