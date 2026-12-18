@@ -3,8 +3,7 @@ name: Agent OS Linked Architecture (read-only)
 # Generates the linked architecture from committed source and publishes it as a
 # sealed, read-only snapshot on a data-only branch that chat assistants can read
 # through the ordinary GitHub API:
-#   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main,
-#                                                              and after an owner CKR6 bridge run succeeds)
+#   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main)
 #   preview channel  -> branch architecture-snapshot-preview  (same-repository pull requests)
 # Runtime receipts are read-only: an owner CKR6 request is receipted only when the
 # existing producer verifier proves the canonical CKR6 run posted its result.
@@ -31,13 +30,9 @@ on:
     # Every main commit, so the published snapshot can match main exactly.
     branches: [main]
   schedule:
-    - cron: '23 6 * * *'
-  workflow_run:
-    # Collect a receipt while the producer proof is inside the verifier's
-    # 24-hour window. Runs the default-branch file, so only after merge.
-    workflows: ['Agent OS CKR6 Lessons Bridge']
-    types: [completed]
-    branches: [main]
+    # Every 6 hours, so a CKR6 result is receipted inside the producer
+    # verifier's 24-hour window even on days with no push to main.
+    - cron: '23 */6 * * *'
 
 permissions:
   contents: read
@@ -53,12 +48,7 @@ env:
 jobs:
   analyze-and-export:
     name: Discover source graph and publish read-only artifact
-    if: >-
-      github.repository == 'Blummer92/agent-os' &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'issue_comment' &&
-        github.event.workflow_run.actor.login == 'Blummer92'))
+    if: github.repository == 'Blummer92/agent-os'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -68,19 +58,11 @@ jobs:
       issues: read
       pull-requests: read
     steps:
-      # Default-branch events check out github.sha only; the pull-request head
-      # is checked out only for pull_request events, which run unprivileged.
       - name: Checkout trusted current branch
-        if: github.event_name != 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Checkout pull request head
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Never label the temporary PR merge commit as the PR head.
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.SOURCE_COMMIT }}
           persist-credentials: false
       - name: Prepare pinned Python analysis
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -257,15 +239,9 @@ jobs:
       contents: read
     steps:
       - name: Checkout reader at the same commit
-        if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
-      - name: Checkout reader at the pull request head
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.SOURCE_COMMIT }}
           persist-credentials: false
       - name: Prepare pinned Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
