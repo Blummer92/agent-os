@@ -31,6 +31,7 @@ class StorageFacts:
     """Input facts for testing; in operations collect from the trusted host."""
     mount_is_exact: bool
     mount_fstype: str
+    mount_read_write: bool
     fstab_uuid_binding: bool
     trusted_ancestors: bool
     mount_uid: int
@@ -38,6 +39,7 @@ class StorageFacts:
     database_uid: int
     database_mode: int
     service_uid: int
+    process_uid: int
     database_regular: bool
     database_device_matches_mount: bool
     existing_scheduler_schema: bool
@@ -50,9 +52,11 @@ def assess(facts: StorageFacts) -> dict[str, object]:
     checks = {
         "dedicated_mount": facts.mount_is_exact,
         "local_persistent_disk_filesystem": facts.mount_fstype in _ALLOWED_FS,
+        "mount_read_write": facts.mount_read_write,
         "boot_mount_uuid_entry": facts.fstab_uuid_binding,
         "trusted_ancestor_chain": facts.trusted_ancestors,
         "unprivileged_service_account": type(facts.service_uid) is int and facts.service_uid > 0,
+        "running_as_service_account": facts.process_uid == facts.service_uid,
         "private_mount_owner": facts.mount_uid == facts.service_uid,
         "private_mount_mode": facts.mount_mode == 0o700,
         "database_regular": facts.database_regular,
@@ -103,7 +107,7 @@ def _trusted_ancestors() -> bool:
     return True
 
 
-def _read_mountinfo(path: Path, raw: str) -> tuple[bool, str]:
+def _read_mountinfo(path: Path, raw: str) -> tuple[bool, str, bool]:
     """Exact mountpoint only, never accept a parent/root filesystem by proxy."""
     matches = []
     for line in raw.splitlines():
@@ -112,9 +116,13 @@ def _read_mountinfo(path: Path, raw: str) -> tuple[bool, str]:
             continue
         before, after = parts
         left, right = before.split(), after.split()
-        if len(left) > 4 and len(right) >= 1 and left[4] == str(path):
-            matches.append(right[0])
-    return (len(matches) == 1, matches[0] if len(matches) == 1 else "")
+        if len(left) > 5 and len(right) >= 3 and left[4] == str(path):
+            writable = ("rw" in left[5].split(",")
+                        and "rw" in right[2].split(","))
+            matches.append((right[0], writable))
+    if len(matches) != 1:
+        return False, "", False
+    return True, matches[0][0], matches[0][1]
 
 
 def _fstab_has_uuid(path: Path, fs: str, raw: str) -> bool:
@@ -126,7 +134,8 @@ def _fstab_has_uuid(path: Path, fs: str, raw: str) -> bool:
     return (len(matches) == 1
             and _UUID.fullmatch(matches[0][0]) is not None
             and matches[0][2] == fs
-            and "noauto" not in matches[0][3].split(","))
+            and "noauto" not in matches[0][3].split(",")
+            and "ro" not in matches[0][3].split(","))
 
 
 def _schema_exists(path: Path) -> bool:
@@ -168,10 +177,11 @@ def collect() -> StorageFacts:
             raise ValueError("storage-mount-evidence-oversized")
     except (KeyError, OSError, ValueError) as exc:
         raise ValueError("storage-source-unavailable") from exc
-    exact, fs = _read_mountinfo(MOUNT_PATH, mount_raw)
+    exact, fs, writable = _read_mountinfo(MOUNT_PATH, mount_raw)
     return StorageFacts(
         mount_is_exact=exact and stat.S_ISDIR(mount.st_mode),
         mount_fstype=fs,
+        mount_read_write=writable,
         fstab_uuid_binding=_fstab_has_uuid(MOUNT_PATH, fs, fstab_raw),
         trusted_ancestors=_trusted_ancestors(),
         mount_uid=mount.st_uid,
@@ -179,6 +189,7 @@ def collect() -> StorageFacts:
         database_uid=database.st_uid,
         database_mode=stat.S_IMODE(database.st_mode),
         service_uid=service_uid,
+        process_uid=os.geteuid(),
         database_regular=stat.S_ISREG(database.st_mode),
         database_device_matches_mount=mount.st_dev == database.st_dev,
         existing_scheduler_schema=_schema_exists(DB_PATH),
