@@ -10,13 +10,13 @@ from datetime import timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from workflow_scheduler.adapters import TaskAdapter
-from workflow_scheduler.audit import AuditLogger
+from workflow_scheduler.audit import AuditLogger, AuditEvent
 from workflow_scheduler.execution.retry_manager import RetryManager
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
-from workflow_scheduler.time_utils import utc_now
+from workflow_scheduler.time_utils import utc_now, utc_storage_string
 
 
 _CONTRACT_RESULT_STATUSES = frozenset({"success", "failure", "retryable", "blocked", "approval-required"})
@@ -329,8 +329,36 @@ class Executor:
         output = deepcopy(output)
         next_task = _task_copy(task)
         next_task.mark_completed(result=output)
+        outcome = ExecutionResult(True, None, output, checks_passed=["execution"])
+
+        # Only the exact canonical SQLite repository + matching AuditLogger
+        # can guarantee the same DB transaction. Other repository types
+        # retain their existing contract; they are NOT covered by this proof.
+        if (type(self.repository) is SQLiteRepository
+                and type(self.audit_logger) is AuditLogger
+                and self.audit_logger.repository is self.repository):
+            event = AuditEvent(
+                timestamp=utc_storage_string(utc_now()),
+                event_type="task_completed", task_id=task.id,
+                workflow_id=task.workflow_id,
+                status_before=TaskStatus.RUNNING.value,
+                status_after=TaskStatus.COMPLETED.value,
+                details={"result": deepcopy(output) or {}},
+            )
+            try:
+                accepted = self.repository.update_claimed_task(
+                    next_task, token, completion_audit=event,
+                )
+            except _STORE_ERRORS:
+                return _blocked("audit_persistence_failed", "Task audit could not be confirmed")
+            if accepted is not True:
+                return self._task_state_conflict()
+            self.audit_logger.events.append(event)
+            vars(task).update(vars(next_task))
+            return outcome
+
         return self._settle(
-            task, next_task, token, ExecutionResult(True, None, output, checks_passed=["execution"]),
+            task, next_task, token, outcome,
             lambda: self.audit_logger.log_task_completed(task, result=deepcopy(output)),
         )
 

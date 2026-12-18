@@ -638,6 +638,7 @@ class SQLiteRepository:
 
     def update_claimed_task(
         self, task: Task, token: str, *, approval_request: ApprovalRequest | None = None,
+        completion_audit: AuditEvent | None = None,
     ) -> bool:
         """Only the execution claim holder can persist its result.
 
@@ -655,6 +656,19 @@ class SQLiteRepository:
             or approval_request.decision != ApprovalDecision.PENDING
         ):
             raise ValueError("Claimed approval does not match the pending task")
+        if completion_audit is not None:
+            if (
+                type(completion_audit) is not AuditEvent
+                or task.status is not TaskStatus.COMPLETED
+                or completion_audit.event_type != "task_completed"
+                or completion_audit.task_id != task.id
+                or completion_audit.workflow_id != task.workflow_id
+                or completion_audit.status_before != TaskStatus.RUNNING.value
+                or completion_audit.status_after != TaskStatus.COMPLETED.value
+                or completion_audit.details != {"result": task.payload.get("result") or {}}
+                or approval_request is not None
+            ):
+                raise ValueError("completion audit does not match claimed task")
         with self._lock:
             conn = self._get_connection()
             new_stamp = utc_storage_string(task.updated_at)
@@ -699,6 +713,14 @@ class SQLiteRepository:
                     self._insert_approval_request(
                         result, approval_request,
                         workflow_wait=getattr(task, "_require_running_workflow", False),
+                    )
+                if completion_audit is not None:
+                    # The task release and its completion audit share ONE
+                    # transaction. Audit insertion failure rolls back both.
+                    self._insert_event(
+                        conn.cursor(), completion_audit.event_type,
+                        completion_audit.task_id, completion_audit.workflow_id,
+                        completion_audit.to_record_details(),
                     )
                 conn.commit()
             except BaseException:
