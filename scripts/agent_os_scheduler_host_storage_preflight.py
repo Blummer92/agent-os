@@ -8,6 +8,7 @@ A filesystem preflight cannot prove that storage survives a host restart.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -131,7 +132,7 @@ def _fstab_has_uuid(path: Path, fs: str, raw: str) -> bool:
 def _schema_exists(path: Path) -> bool:
     """No SQLiteRepository constructor: it would initialize/migrate the store."""
     try:
-        with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1) as db:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)) as db:
             db.execute("PRAGMA query_only=ON")
             names = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('tasks','workflows')"
