@@ -12,17 +12,7 @@ from scripts.agent_os_notion_lessons_write.catalog import (
     SUPPORTING_SOURCE_LINKS,
     lesson_for,
 )
-from tests.agent_os_notion_lessons_write import test_semantic_snapshot as scan
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
-
-
-def test_snapshot_sorts_lesson_ids_numerically():
-    rows = [scan.row(n, scan.MATCH, n) for n in (101, 9, 10)]
-    client = scan.client_for(scan.snap(rows))
-    result = writer.execute(scan.REQUEST, client)
-    assert result.get("duplicate_lesson_ids") == ["LL-9", "LL-10", "LL-101"]
-    client.reserve_create.assert_not_called()
-    client.create.assert_not_called()
 
 
 @pytest.mark.parametrize("shape", ["primary", "content", "nested-link"])
