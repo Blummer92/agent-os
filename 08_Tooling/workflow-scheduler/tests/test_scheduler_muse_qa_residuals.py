@@ -137,3 +137,29 @@ def test_concurrent_schema_initialization_rolls_back_and_releases_lock(tmp_path,
         ).fetchone()
     finally:
         resumed.close()
+
+
+def test_trusted_readback_uses_persisted_request_not_unrelated_idempotency(store):
+    """Recovery token discovery is scoped by trusted owner + external request.
+
+    The repository primitive itself is NOT an owner-grant verifier. A
+    separately authenticated controller remains required before any abort.
+    """
+    task, original_token = claimed_worker(store, task_id="readback-id")
+    assert task.idempotency_key != "request-protected"
+    assert store.read_unconfirmed_coding_worker_claim(
+        task.id, "request-protected", workflow_id="parent",
+        owner="owner", operation="fix",
+    ) == original_token
+    assert store.read_unconfirmed_coding_worker_claim(
+        task.id, "request-protected", workflow_id="parent",
+        owner="other-owner", operation="fix",
+    ) is None
+    assert store.read_unconfirmed_coding_worker_claim(
+        task.id, "wrong-request", workflow_id="parent",
+        owner="owner", operation="fix",
+    ) is None
+    assert store.read_unconfirmed_coding_worker_claim(
+        task.id, "request-protected", workflow_id="other-parent",
+        owner="owner", operation="fix",
+    ) is None
