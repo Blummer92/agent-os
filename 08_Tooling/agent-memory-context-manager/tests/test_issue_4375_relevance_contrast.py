@@ -6,8 +6,10 @@ the independent #4026/#4054 applicability review remains a separate gate.
 """
 
 from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
+from agent_memory_context_manager import coding_knowledge_selection as selection_module
 
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeCandidate,
@@ -619,3 +621,27 @@ def test_4416_f2_partial_long_case_must_not_qualify(case):
     assert _match_candidate(
         request, _synthetic_lesson("fixture-partial-overlap", case)
     )[0] == 0
+
+
+def test_4416_f5_hint_tokenization_once_for_bounded_candidate_pool():
+    """No repeat parsing of request hints for each matching lesson row."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 tokenization reuse",
+        capability_keywords=("bounded retry", "scheduler admission gate"),
+        specialized_knowledge_required=True,
+    )
+    rows = tuple(
+        _synthetic_lesson(f"reused-token-{number}", "bounded retry")
+        for number in range(4)
+    )
+    direct = tuple(
+        _match_candidate(request, row) for row in rows
+    )
+    with patch.object(
+        selection_module, "_hint_tokens", wraps=selection_module._hint_tokens
+    ) as token_reader:
+        result = select_coding_knowledge(request, rows)
+    # Two positive + two exclusion signal parses, independent of row count.
+    assert token_reader.call_count == 2 * len(request.capability_keywords)
+    assert all(score == 2 for score, _ in direct)
+    assert result.sufficiency_status is SufficiencyStatus.SUFFICIENT
