@@ -298,13 +298,52 @@ def independent_qa_reader(service: Ckr6AutonomyService,
                  if head is not None and head["assignment_id"] == task]
         return bound[0] if len(bound) == 1 else None
 
-    return qa_outcome_reader(
+    from copy import deepcopy
+    from .learning import VerifiedEngineeringOutcome
+    from .qa_dispatch_provenance import qualified_dispatch_run
+
+    authenticated = qa_outcome_reader(
         _qa_store(env), qa_key=_qa_key(env), trusted_workflow_id=workflow_id,
         trusted_job_name=job_name, expected_repository=GITHUB_REPOSITORY,
         read_run=lambda run: transport.read_workflow_run(str(run)), read_job=transport.read_job,
         read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
         read_authorized_task=read_authorized_task,
         read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number))
+
+    def verified_dispatch_outcome(task_id: str) -> VerifiedEngineeringOutcome | None:
+        # Signature verification alone does not prove the PR-selected workflow
+        # file was trusted. Requalify the immutable workflow source at READ
+        # time too, even for a previously signed, durable record. Do not make
+        # the protected source gate depend on issuer-only memory or a CI label.
+        from re import fullmatch
+
+        first = authenticated(task_id)
+        if type(first) is not VerifiedEngineeringOutcome:
+            return None
+        match = (fullmatch(r"qa-run:([1-9][0-9]*)[.]([1-9][0-9]*):([1-9][0-9]*)",
+                           first.qa_evidence_id)
+                 if type(first.qa_evidence_id) is str else None)
+        if match is None:
+            return None
+        run_id = int(match.group(1))
+        try:
+            def qualified() -> None:
+                qualified_dispatch_run(
+                    transport, run_id=run_id, workflow_id=workflow_id,
+                    pr_number=first.pr_number, expected_head=first.head_sha,
+                )
+
+            qualified()
+            second = authenticated(task_id)
+            if type(second) is not VerifiedEngineeringOutcome or second != first:
+                return None
+            qualified()
+            return deepcopy(second)
+        except Exception:
+            # Bad issuer provenance or source drift never reaches CKR5 intake.
+            return None
+
+    return verified_dispatch_outcome
 
 
 def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
