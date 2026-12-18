@@ -87,7 +87,16 @@ jobs:
           # Preserve just the sibling packages used by the existing CKR2
           # retrieval/reader-chain regression (test_lesson_retrieval_orchestrator),
           # not the whole repository or a second copy of CKR2 source.
+          # Give pytest an explicit config INSIDE mutants/ so relative
+          # pythonpath=src resolves to mutants/src, not the scratch parent.
+          # The parent pytest.ini was discovered by previous stats runs,
+          # which then imported an uninstrumented/missing CKR2 package.
+          ini = scratch / "pytest.ini"
+          original_ini = ini.read_text()
+          assert original_ini.startswith("[pytest]\\n")
+          ini.write_text(original_ini.replace("[pytest]\\n", "[pytest]\\npythonpath = src\\n", 1))
           extras = [
+              "pytest.ini",
               "08_Tooling/agent-memory-context-manager/tests",
               "08_Tooling/agent-os-execution-service/src",
               "08_Tooling/workflow-scheduler/src",
