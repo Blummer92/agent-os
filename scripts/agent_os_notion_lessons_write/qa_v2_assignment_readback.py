@@ -15,6 +15,7 @@ tests exercise this contract with disposable synthetic credentials only.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import re
 from typing import Callable
 
@@ -58,14 +59,20 @@ def resolve_verified_qa_for_pr(
                 or original.assignment_id != task
                 or original.qa_verdict != "pass"):
             return None
+        # The signed outcome is frozen, but its nested candidate dict is not.
+        # Capture a detached snapshot BEFORE the second read: a cached reader
+        # could mutate the original and return the same object again, defeating
+        # a direct object-equality comparison. Never expose a shared mutable
+        # reader-owned reference to downstream consumers.
+        snapshot = deepcopy(original)
         # Refuse a changed assignment, grant, QA job or exact PR head between
         # two observations; the signed reader itself rechecks live sources.
         if read_assignment_for_pr(pr_number, head_sha) != task:
             return None
         repeated = qa_reader(task)
-        if type(repeated) is not VerifiedEngineeringOutcome or repeated != original:
+        if type(repeated) is not VerifiedEngineeringOutcome or repeated != snapshot:
             return None
-        return original
+        return snapshot
     except Exception:
         # Missing store/issuer/transport and readback failures all fail closed.
         return None
