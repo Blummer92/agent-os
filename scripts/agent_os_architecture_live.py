@@ -384,6 +384,13 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
             edge["url"] = nodes[edge["to"]]["url"]
     if any(type(r) is not int or r <= 0 for r in watch_runs) or len(watch_runs) > 20:
         raise ValueError("invalid-run-watch-list")
+    # Reuse the exact committed-source reader and existing graph. The storage
+    # overlay is a source-validated decision map, NOT runtime call telemetry.
+    from scripts import agent_os_architecture_storage_choices as storage_choices
+    storage_profile = storage_choices.build(
+        head=head, repo=repo,
+        read_committed=lambda path: committed_source(root, head, path),
+    )
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
@@ -406,6 +413,7 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
                               "selected_nodes": len(nodes), "selected_edges": len(edges)},
         "nodes": [nodes[n] for n in sorted(nodes)], "edges": edges,
         "watch_run_ids": sorted(set(watch_runs)),
+        "scheduler_storage_decision": storage_profile,
     }
 
 
@@ -438,7 +446,10 @@ def generate_likec4(model: dict) -> str:
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
         "// Source SHA: " + model["head_sha"],
         f"// Projection: {len(keep)} / {len(candidates)} eligible nodes (truncated={len(candidates)>len(keep)}).",
-        "specification {", "  element code", "  element workflow", "  element job", "  element configuration", "}",
+        "specification {", "  element code", "  element workflow", "  element job", "  element configuration",
+        "  element option",
+        "  tag source_defined { color green }",
+        "  tag candidate { color indigo }", "}",
         "model {",
     ]
     kinds = {"workflow": "workflow", "job": "job", "configuration-variable": "configuration"}
@@ -449,7 +460,18 @@ def generate_likec4(model: dict) -> str:
     for e in model["edges"]:
         if e["from"] in keys and e["to"] in keys:
             lines.append(f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])}')
-    lines.extend(["}", "views {", "  view index {", "    include *", "  }", "}", ""])
+    # A second *view* of this same generated LikeC4 project. Keep options
+    # visibly marked as candidates and original call graph edges untouched.
+    profile = model.get("scheduler_storage_decision")
+    shown = []
+    if type(profile) is dict:
+        from scripts import agent_os_architecture_storage_choices as storage_choices
+        option_elements, shown = storage_choices.render_elements(profile)
+        lines.extend(option_elements)
+    lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
+    if shown:
+        lines.extend(storage_choices.render_view(profile, shown))
+    lines.extend(["}", ""])
     return "\n".join(lines)
 
 
