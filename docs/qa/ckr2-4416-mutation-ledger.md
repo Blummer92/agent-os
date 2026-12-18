@@ -64,3 +64,19 @@ For each real survivor, preserve exact mutant identity, operator, `mutmut show` 
 - [ ] No runtime/provider, protected Scheduler, Notion writer, merge or activation attempted.
 
 **Current verdict: NOT VERIFIED** for zero survivors, semantic relevance and production readiness.
+
+
+## Final campaign addendum — 2026-12-18 UTC
+
+**Exact latest tested head:** `85ea0f82bc6461f6f09e284fd5003a707b0bf5a7`; CI run https://github.com/Blummer92/agent-os/actions/runs/50357631049. Both positive and negative mutmut jobs **FAILED** during statistics collection. Python 3.12/pytest 8 and direct fork isolation did not correct the missing package import, so killed/survived/equivalent totals remain **NOT VERIFIED**.
+
+**Definitive captured failure:** https://github.com/Blummer92/agent-os/actions/runs/50356698247 (head `119a8b8a716cb3f1e7bdcef4e2a10550f1e7b064`) preserved a dedicated `mutmut-stats.xml` artifact. It records **seven collection errors**, all `ModuleNotFoundError: No module named 'agent_memory_context_manager'`, while manually replaying the 533 selected tests from the temporary source tree passed. This is a mutmut import/instrumentation blocker, not seven CKR2 regressions and not any genuine mutant survival. Other runs, including https://github.com/Blummer92/agent-os/actions/runs/50356948313 and https://github.com/Blummer92/agent-os/actions/runs/50357314361, reproduced statistics failure despite attempted conftest and interpreter import-path fixes.
+
+**Verified reuse and duplicate handling:**
+- Consolidated the two task-equivalent `CodingKnowledgeRequest` instances in the #4375 tests into a shared `_relevance_request()`, retaining both distinct direct-selector and provider-row test fixtures.
+- Removed the mathematically redundant `len(match) < 3` from `_specific()`: `match` is an intersection with `case_tokens`, so `len(case_tokens) <= 2` implies the removed condition.
+- Reused the existing CKR2 selector, retrieval orchestrator, `verify_baselines`, existing pytest suites, and two pre-existing provider row helpers.
+- The hosted jscpd advisory in https://github.com/Blummer92/agent-os/actions/runs/50356448091 found **0 duplicate clone candidates in PR-changed files** (73 advisory candidates elsewhere in the repository). No additional deletion of code or fixtures is justified.
+- Focused validation and read-only Actions QA both passed at `15e2ce4827ce96af1f8d3d83592899e9801a8a49`, but that is an earlier exact head, **not** mutation evidence for this later head.
+
+**Next strict qualification gate:** make the isolated mutmut statistics runner import the instrumented source and emit complete mutant IDs plus test associations, then triage every genuine survivor by the original diff and an independently discriminating test. A persistent `ModuleNotFoundError` must not be called a zero-survivor result. PR remains Draft and unmerged, pending independent semantic QA (#4054) and #4115 owner coordination.
