@@ -744,7 +744,7 @@ class SQLiteRepository:
             try:
                 row = conn.execute(
                     "SELECT status, payload, execution_claim_token, lease_lock "
-                    "FROM tasks WHERE id = ?", (task_id),
+                    "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
                 if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
@@ -946,7 +946,7 @@ class SQLiteRepository:
             try:
                 row = conn.execute(
                     "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
-                    "FROM tasks WHERE id = ?", (task_id),
+                    "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
                 if not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
