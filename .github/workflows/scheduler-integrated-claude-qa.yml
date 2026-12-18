@@ -34,6 +34,8 @@ jobs:
             08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py \
             08_Tooling/workflow-scheduler/tests/test_scheduler_completion_audit_atomicity.py \
             08_Tooling/workflow-scheduler/tests/test_scheduler_combined_invariants.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_inputs.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py \
             08_Tooling/workflow-scheduler/tests/test_repository.py \
             08_Tooling/workflow-scheduler/tests/test_audit_persistence.py \
             08_Tooling/workflow-scheduler/tests/test_cli.py \
