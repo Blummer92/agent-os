@@ -892,8 +892,8 @@ class SQLiteRepository:
             try:
                 row = con.execute(
                     "SELECT status, payload, execution_claim_token, lease_lock "
-                    "FROM tasks WHERE id=? AND idempotency_key=?",
-                    (task_id, request_id),
+                    "FROM tasks WHERE id=?",
+                    (task_id,),
                 ).fetchone()
                 if not _holds_original_execution_claim(row, claim_token):
                     con.rollback()
@@ -910,12 +910,13 @@ class SQLiteRepository:
                 payload["guidance_delivery"] = dict(binding)
                 changed = con.execute(
                     "UPDATE tasks SET payload=?, updated_at=? "
-                    "WHERE id=? AND idempotency_key=? AND status=? "
+                    "WHERE id=? AND status=? "
                     "AND execution_claim_token=? AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
-                    "AND json_type(payload, '$.guidance_delivery') IS NULL",
+                    "AND json_type(payload, '$.guidance_delivery') IS NULL "
+                    "AND json_extract(payload, '$.coding_worker_request_id')=?",
                     (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
-                     task_id, request_id, TaskStatus.RUNNING.value, claim_token),
+                     task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
                 if changed.rowcount != 1:
                     con.rollback()
