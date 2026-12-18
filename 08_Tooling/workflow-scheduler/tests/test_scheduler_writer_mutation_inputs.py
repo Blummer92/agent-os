@@ -1,0 +1,141 @@
+"""F06: real SQLite negative authority and binding mutation tests."""
+import json
+import sqlite3
+import pytest
+from workflow_scheduler.models import Task, TaskMode, TaskStatus
+from workflow_scheduler.repository import SQLiteRepository
+
+ID = "different-task"
+REQUEST = "different-request"
+BINDING = {
+    "classification": "launch-bound-provider-receipt-unverified",
+    "guidance_identity_sha256": "a" * 64,
+    "launch_context_sha256": "b" * 64,
+}
+
+@pytest.fixture
+def repo(tmp_path):
+    db = SQLiteRepository(str(tmp_path / "f06.sqlite"))
+    yield db
+    db.close()
+
+def claim(repo):
+    task = Task(id=ID, workflow_id="workflow", type="test", owner="owner",
+                action="coding-worker:fix", idempotency_key="unrelated-idempotency",
+                mode=TaskMode.PRODUCTION, production_ready=True,
+                payload={"coding_worker_request_id": REQUEST})
+    repo.create_task(task)
+    token = repo.try_claim_execution(ID, prearm_external_reconciliation=True)
+    assert token
+    return token
+
+def payload(repo):
+    return repo.get_task(ID).payload
+
+def replace_payload(repo, value):
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE tasks SET payload=? WHERE id=?", (json.dumps(value), ID))
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+@pytest.mark.parametrize("bad", [None, "", 0, False, [], {}])
+def test_reservation_rejects_invalid_identity(repo, position, bad):
+    token = claim(repo)
+    args = [ID, REQUEST, token]
+    args[position] = bad
+    before = payload(repo)
+    assert repo.reserve_coding_worker_launch(*args) is False
+    assert payload(repo) == before
+    assert repo._get_connection().in_transaction is False
+
+@pytest.mark.parametrize("bad_payload", [
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "dispatch_reserved"},
+    {"coding_worker_request_id": "foreign", "external_execution_state": "unconfirmed"},
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "UNCONFIRMED"},
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "unconfirmed", "extra": 1},
+    {"coding_worker_request_id": REQUEST},
+    {"external_execution_state": "unconfirmed"},
+    None, [], "not-a-dict",
+])
+def test_reservation_rejects_corrupt_or_foreign_payload(repo, bad_payload):
+    token = claim(repo)
+    replace_payload(repo, bad_payload)
+    before = payload(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is False
+    assert payload(repo) == before
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+@pytest.mark.parametrize("bad", [None, "", 0, False, [], {}])
+def test_guidance_rejects_invalid_identity(repo, position, bad):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    args = [ID, REQUEST, token]
+    args[position] = bad
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(*args, dict(BINDING)) is False
+    assert payload(repo) == before
+
+def malformed_bindings():
+    yield None
+    yield []
+    yield {}
+    yield {**BINDING, "extra": "unexpected"}
+    yield {k: v for k, v in BINDING.items() if k != "classification"}
+    yield {**BINDING, "classification": "wrong"}
+    for key in ("guidance_identity_sha256", "launch_context_sha256"):
+        for bad in (None, 0, "", "a"*63, "a"*65, "X"+"a"*63, "A"*64, "g"*64, "0"*62+"XX"):
+            yield {**BINDING, key: bad}
+
+@pytest.mark.parametrize("binding", list(malformed_bindings()))
+def test_guidance_rejects_bad_binding(repo, binding):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, binding) is False
+    assert payload(repo) == before
+    assert repo._get_connection().in_transaction is False
+
+@pytest.mark.parametrize("bad_payload", [
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "unconfirmed"},
+    {"coding_worker_request_id": "wrong", "external_execution_state": "dispatch_reserved"},
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "DISPATCH_RESERVED"},
+    {"coding_worker_request_id": REQUEST, "external_execution_state": "dispatch_reserved", "extra": True},
+    {"coding_worker_request_id": REQUEST},
+    None, [], "not-a-dict",
+])
+def test_guidance_rejects_unreserved_or_corrupt_state(repo, bad_payload):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    replace_payload(repo, bad_payload)
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is False
+    assert payload(repo) == before
+
+def test_guidance_records_exact_binding_once_with_distinct_idempotency(repo):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is True
+    assert payload(repo) == {
+        "coding_worker_request_id": REQUEST,
+        "external_execution_state": "dispatch_reserved",
+        "guidance_delivery": BINDING,
+    }
+    assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is False
+
+def test_guidance_rejects_wrong_request_and_token(repo):
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
+    before = payload(repo)
+    assert repo.record_coding_worker_guidance_launch(ID, "wrong", token, dict(BINDING)) is False
+    assert repo.record_coding_worker_guidance_launch(ID, REQUEST, "wrong", dict(BINDING)) is False
+    assert payload(repo) == before
+
+def test_sqlite_case_folding_is_equivalent_except_json_object_keys():
+    db = sqlite3.connect(":memory:")
+    try:
+        db.execute("CREATE TABLE sample (status TEXT, payload TEXT)")
+        db.execute("INSERT INTO sample VALUES ('running', '{\"guidance_delivery\": 1}')")
+        assert db.execute("SELECT STATUS FROM SAMPLE").fetchone() == db.execute("select status from sample").fetchone()
+        assert db.execute("SELECT json_type(payload, '$.guidance_delivery') FROM sample").fetchone()[0] == "integer"
+        assert db.execute("SELECT json_type(payload, '$.GUIDANCE_DELIVERY') FROM sample").fetchone()[0] is None
+    finally:
+        db.close()
