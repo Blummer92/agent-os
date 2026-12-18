@@ -63,7 +63,7 @@ jobs:
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$SERVICE/src/workflow_scheduler" "$scratch/src/"
-          python scripts/quality_ci/scheduler_claim_mutmut.py prepare \
+          python -m scripts.quality_ci.scheduler_claim_mutmut prepare \
             --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
@@ -79,7 +79,7 @@ jobs:
             tail -n 80 "$evidence/isolated.log"
             exit 1
           }
-          python scripts/quality_ci/scheduler_claim_mutmut.py verify-baselines --evidence "$evidence"
+          python -m scripts.quality_ci.scheduler_claim_mutmut verify-baselines --evidence "$evidence"
       - name: Mutate real Scheduler helper against the exact-head tests
         shell: bash
         run: |
@@ -104,7 +104,7 @@ jobs:
             exit 1
           }
           cd "$SCRATCH"
-          python "$GITHUB_WORKSPACE/scripts/quality_ci/scheduler_claim_mutmut.py" report --evidence "$EVIDENCE"
+          python -m scripts.quality_ci.scheduler_claim_mutmut report --evidence "$EVIDENCE"
       - name: Independently replay every survivor in disposable checkout
         if: always()
         shell: bash
@@ -116,7 +116,7 @@ jobs:
           }
           cd "$SCRATCH"
           export PYTHONPATH="$SCRATCH/src:$SCRATCH"
-          python "$GITHUB_WORKSPACE/scripts/quality_ci/scheduler_claim_mutmut.py" replay \
+          python -m scripts.quality_ci.scheduler_claim_mutmut replay \
             --scratch "$SCRATCH" --evidence "$EVIDENCE"
       - name: Assert complete zero-survivor evidence for this lane
         if: always()
