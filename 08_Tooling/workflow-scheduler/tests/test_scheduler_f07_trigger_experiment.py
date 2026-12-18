@@ -96,7 +96,12 @@ def test_trigger_writes_compatible_envelope_with_no_python_audit(db, output):
     saved = db.get_task(task.id)
     assert saved.status is TaskStatus.COMPLETED
     assert saved.lease_lock is None
-    assert saved.execution_claim_token is None
+    # Task's public model does not expose the private claim token.
+    # Assert the persisted SQLite boundary directly.
+    token_row = db._get_connection().execute(
+        "SELECT execution_claim_token FROM tasks WHERE id=?", (task.id,)
+    ).fetchone()
+    assert token_row["execution_claim_token"] is None
     records = events(db, task.id)
     assert len(records) == 1
     record = records[0]
