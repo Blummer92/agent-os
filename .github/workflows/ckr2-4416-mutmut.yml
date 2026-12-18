@@ -81,7 +81,8 @@ jobs:
               '        return\n'
               '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
           )
-          (scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py").write_text(guard)
+          existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
+          existing_conftest.write_text(existing_conftest.read_text() + "\n\n" + guard)
           extras = sorted(p.name for p in scratch.iterdir() if p.name != "src")
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
