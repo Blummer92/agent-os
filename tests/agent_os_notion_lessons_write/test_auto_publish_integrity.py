@@ -422,12 +422,15 @@ def test_staged_create_without_durable_success_record_is_unconfirmed():
     ("missing-applicability", "lesson-applicability-incomplete"),
     ("known-id", "novel-create-known-id-refused"),
     ("positive-as-negative", "unrelated-task-false-positive"),
+    ("not-a-dict", "novel-create-content-invalid"),
+    ("read-only-mapping", "novel-create-content-invalid"),
 ])
 def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, reason):
     from dataclasses import replace
+    from types import MappingProxyType
 
     from scripts.agent_os_notion_lessons_write.relevance_qualification import (
-        _automatic_requests, qualify_unenrolled_create,
+        RelevanceReview, _automatic_requests, qualify_unenrolled_create,
     )
 
     # Fictional novel content, never accessed by catalog ID. Use the existing
@@ -448,15 +451,24 @@ def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, r
     elif fault == "positive-as-negative":
         negative = (positive[0],)
     expected = "0" * 64 if fault == "wrong-digest" else auto.reviewed_entry_digest(novel)
+    entry = json.loads(json.dumps(novel))
+    if fault == "not-a-dict":
+        entry = [entry]
+    elif fault == "read-only-mapping":
+        # Only plain journal JSON is accepted, never another mapping type.
+        entry = MappingProxyType(entry)
     result = qualify_unenrolled_create(
-        json.loads(json.dumps(novel)), expected_entry_digest=expected,
+        entry, expected_entry_digest=expected,
         positive_requests=positive, hard_negative_requests=negative,
     )
     if reason is None:
         assert result.qualified is True
-    else:
+    elif reason == "unrelated-task-false-positive":
         assert result.qualified is False
         assert reason in result.reason_codes
+    else:
+        # A refusal before selection carries no selector counts.
+        assert result == RelevanceReview(False, (reason,), 0, 0, 0, 0)
 
 
 def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeypatch):

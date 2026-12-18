@@ -223,7 +223,7 @@ def test_one_approved_lesson_is_published_once_and_read_back(world, tmp_path):
     code, public, result = world.publish(proposal, tmp_path)
 
     assert (code, public["status"], public["independent_state"]) == (0, "persisted", "verified-current-state")
-    assert result["lesson_id"] == "LL-138"
+    assert (result["lesson_id"], result["comment_id"]) == ("LL-138", 99)
     assert world.posts == len(world.pages) == 1
     written = world.pages[0]["properties"]
     assert written["Guardrail"]["rich_text"][0]["text"]["content"] == proposal.properties["Guardrail"]

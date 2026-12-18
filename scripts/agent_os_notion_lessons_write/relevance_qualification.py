@@ -89,7 +89,7 @@ def qualify_reviewed_create(
         return RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
     return _qualify_readback(
         lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
-        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"}.issubset(values),
     )
 
 
@@ -124,7 +124,7 @@ def qualify_unenrolled_create(
         return RelevanceReview(False, ("novel-create-digest-mismatch",), 0, 0, 0, 0)
     return _qualify_readback(
         lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
-        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"}.issubset(values),
         require_explicit_applicability=True, require_no_known_ids=True,
     )
 

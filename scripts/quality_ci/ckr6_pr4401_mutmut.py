@@ -47,8 +47,18 @@ WRITER_TESTS = [
     # Reuse the established live owner-comment verification tests rather
     # than adding synthetic replicas just to target mutation identifiers.
     "test_live.py",
+    # The established owner-approved draft route tests reach execute()'s
+    # approved_draft branch end to end through the runner.
+    "test_lesson_approval.py",
     # Only unique boundary controls remain after fixture deduplication.
     "test_stack_mutation_controls.py",
+]
+# These start a fresh interpreter from the checkout root with a cleared
+# environment. The isolated copy moves the package under src/, so they can
+# neither import nor observe the instrumented writer; deselect only them.
+FRESH_INTERPRETER_ONLY = [
+    "test_lesson_approval.py::test_the_documented_command_finds_its_own_packages",
+    "test_lesson_approval.py::test_the_command_explains_a_missing_file_or_an_unreachable_github",
 ]
 CAMPAIGNS = {
     ("positive", "qualification"): {
@@ -99,6 +109,9 @@ CAMPAIGNS = {
         "tests": WRITER_TESTS + [
             "test_auto_publish_temporal.py",
             "test_query_completion.py",
+            # The established legacy Supporting Cases tests reach
+            # _execute_entry's legacy-link and old-cases update route.
+            "test_legacy_supporting_cases.py",
         ],
     },
 }
@@ -177,6 +190,9 @@ def prepare(lane: str, surface: str, scratch: Path, evidence: Path, head: str):
         "only_mutate": _paths(config["targets"]),
         "pytest_add_cli_args_test_selection": [
             TEST_ROOT + name for name in dict.fromkeys(config["tests"])
+        ] + [
+            "--deselect=" + TEST_ROOT + node for node in FRESH_INTERPRETER_ONLY
+            if node.split("::")[0] in config["tests"]
         ],
         "pytest_add_cli_args": ["-q", "-p", "ckr6_pr4401_mutmut_guard"],
         "mutants_dir": "mutants",

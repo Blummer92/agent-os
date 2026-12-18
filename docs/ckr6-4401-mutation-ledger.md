@@ -1,10 +1,86 @@
-# PR #4401 mutation / fixture reuse ledger — 2026-12-17
+# PR #4401 mutation / fixture reuse ledger — 2026-12-18
 
-**Status: OPEN — mutation survivors not resolved. No merge, Notion write or activation.**
+**Status: remediation pushed; awaiting the fresh exact-head hosted campaign. No merge, Notion write, lesson publication or activation. PR stays Draft.**
 
 PR: https://github.com/Blummer92/agent-os/pull/4401
 
-## Evidence and qualification
+## Current remediation (base `b4e5428ed2ed81015123c11bce73a86ac4aaa050`)
+
+### Starting point
+
+Hosted run https://github.com/Blummer92/agent-os/actions/runs/50195675514 on `b4e5428` (all four lanes, exact head). The artifact downloads are not reachable from the review sandbox, so each lane was rebuilt locally from the same harness (`scripts/quality_ci/ckr6_pr4401_mutmut.py`, mutmut 3.10.0, Python 3.11 semantics) at the exact head. Local totals match the hosted summaries lane for lane.
+
+| Lane | Killed | Survived | No tests | Scoped |
+|---|---:|---:|---:|---:|
+| positive qualification | 228 | 52 | 0 | 280 |
+| negative qualification | 240 | 94 | 0 | 334 |
+| positive writer | 349 | 112 | 0 | 461 |
+| negative writer | 938 | 206 | 0 | 1,144 |
+
+Negative-writer survivors by function: `admit` 75, `_execute_entry` 108, `verify_current_request` 7, `_create_protected_fields_safe` 7, `_possible_same_lesson` 6, `_check_schema` 2, `_find_semantic_duplicates` 1.
+
+### Result on the working tree before push
+
+| Lane | Killed | Survived | No tests | Scoped |
+|---|---:|---:|---:|---:|
+| positive qualification | 279 | 0 | 0 | 279 |
+| negative qualification | 333 | 0 | 0 | 333 |
+| positive writer | 438 | 0 | 0 | 438 |
+| negative writer | 1,110 | 7 | 0 | 1,117 |
+
+The last 7 negative-writer survivors (`admit` 41 and 43, `_execute_entry` 159, 162, 223, 226 and 319) were closed afterwards (see below). A filtered rerun of every `admit` and `_execute_entry` mutant on the final tree killed **698 of 698**. The scoped totals fell because redundant code was deleted; those mutants were **removed, not killed**, and are listed below. The fresh hosted campaign on the pushed head is the acceptance evidence, not these local runs.
+
+### Survivor disposition
+
+Every residual mutant was classified exactly once.
+
+**Behavioral fixes (production code)**
+
+1. `writer._lesson_properties`: a protected activation field in a lesson raised a bare `KeyError`. It now refuses with `WriteBlocked("protected-activation-field-refused")` before building properties. This was never fail-open (`validate_entry` refuses first inside `_execute_entry`); it is an error-type and dead-branch fix.
+2. `writer._create_protected_fields_safe(page, *, require_new)`: the policy argument is now a required keyword, and only an explicit `False` lets a new page arrive without Status; any other value fails closed to the stricter `New` requirement. `execute()` still relaxes it only for approved drafts.
+3. `writer._execute_entry`: an update keeps its stable page identity unless the receipt names another page; a receipt that is not a JSON object is never trusted and goes to recovery. A receipt naming a different page reports `write-receipt-target-mismatch`.
+
+**Equivalent mutants removed by deleting redundant code (not counted as kills)**
+
+- `writer._values`: a content-differs clause that could never change the result.
+- `writer._direct_duplicate`: Source Link now compared through `_values`; the separate exclusion and its post-check collapse to `if primary is None: return False`.
+- `writer._reuse_scanned_duplicate`: a `write_attempts=0` assignment the caller already sets.
+- `writer._check_schema`: the `{}` default for missing `properties` (an absent value is already refused as drift).
+- `writer._execute_entry`: the `precheck-incomplete` placeholder (every return path sets `reason_code`), the redundant `status="blocked"` in the two possible-duplicate updates, and the receipt-mismatch flag and its literal.
+- `admission.admit`: the `{}` default for a missing `issue` (a non-dict is refused below).
+- `admission`: `.replace("Z", "+00:00")` before `datetime.fromisoformat`; Python 3.11 (the project floor) reads `Z` directly, and the CI lanes run 3.11.
+- `relevance_qualification`: `<= set(values)` rewritten as `.issubset(values)` in two places.
+- `sanitize_receipt.py` still lists `precheck-incomplete` as an allowed historical code. It is kept so older receipts still sanitize; no current path emits it.
+
+**Testing gaps closed with exact-code regression tests (existing fixtures reused)**
+
+- `test_writer.py` `AdmissionTests`: one table that names the exact refusal for each malformed event or body (action, repository, issue and comment shape, ids 0 and `True`, edited comments, unknown or wrongly shaped requests, `LL-94`, bad revisions, run attempt 2), the 512/513 body bound, first issue and comment, and exact bindings for PR-lesson, create and update requests.
+- `test_writer.py` `ExecuteEntryContractTests`: early-refusal receipt, draft route, Status `New` policy, reader-contract switch, finite provider-failure reason, last-scan direct and possible duplicates, title match leaving the scan, exact update reads (`get_page` arguments) and stale revision, changed update identity, identical update receipt, a read of another page (`page-identity-mismatch`), and non-JSON create and update receipts.
+- Recovery and race cases: other title, archived and malformed recovery ids; target appearing before create.
+- `test_live.py`: changed comment identity and unreadable current request.
+- `test_duplicate_scan_limits.py`, `test_writer_helper_boundaries.py`, `test_evidence_review_independent.py`, `test_catalog_and_consumer.py`, `test_relevance_qualification.py`, `test_auto_publish_integrity.py`, `test_lesson_approval.py`: exact codes and full receipts in place of truthiness checks, inclusive bounds, and the protected-field matrix for created pages.
+
+**Harness issues**
+
+- `test_lesson_approval.py` was missing from the writer lanes; it is added.
+- Two subprocess CLI tests (`test_the_documented_command_finds_its_own_packages`, `test_the_command_explains_a_missing_file_or_an_unreachable_github`) start a fresh interpreter that cannot import the mutated copy. They are deselected only inside mutation runs (`FRESH_INTERPRETER_ONLY`) and still run in the ordinary suite.
+- The negative writer lane now also runs `test_legacy_supporting_cases.py`, which reaches the legacy-link and old-cases update route.
+
+No mutant was excluded from scope, no assertion was weakened, and no authorization check was relaxed.
+
+### Reuse and deletions in this round
+
+- Reused: `Client`, `page`, `update_request`, the admitted-request builders, `assert_blocked_exact` from `test_writer_helper_boundaries.py`, and the direct-duplicate fixture, now the module-level `direct_duplicate_candidate()` shared by `DirectDuplicateReuseTests`, `ExecuteEntryContractTests` and `test_duplicate_scan_limits.py`.
+- Deleted: the redundant production clauses listed above. No fixtures or helpers were found duplicated in this round beyond those already removed in the earlier round.
+
+### Verification
+
+- Package tests: 892 passed.
+- Independent review (separate reviewer, read-only): no weakening; against the old code only the four tests that pin an intended change fail; six hand-made mutants were all killed. Its follow-ups (class placement, shared candidate helper, update-path receipt test, import tidy-ups) are applied.
+- Full suite, same sandbox, same placeholder imports: base `b4e5428` had 47 failed and 40 errors; the working tree had 45 failed and 40 errors. No test fails on the working tree that passed at base. The two that differ (`test_workflow_scheduler_packaging`) depend on the checkout path and pass in the main checkout but not the base worktree. All remaining failures are pre-existing and outside this package (mostly `agent_os_ckr_code_annotations`, which needs packages the sandbox does not install).
+
+## Earlier history (superseded)
+
 
 - First hosted 4-lane run: https://github.com/Blummer92/agent-os/actions/runs/50173800998 on `440cda770a29a2eef005470ff5e068228aae8c41`. Canonical tests passed but the isolated import probe failed because scratch/scripts shadowed scratch/src. Its report incorrectly counted zero mutants because it did not strip indentation from mutmut output. **Do not use its job failure as a production-failure verdict.**
 - The corrected run at `84cbe860cf444668a7cc039bc60e44ed455d080c` (https://github.com/Blummer92/agent-os/actions/runs/50186457309) had matched canonical/isolated baselines: 669 qualification tests, 373 positive writer tests and 410 negative writer tests. Its raw artifact inventories give:
@@ -32,7 +108,7 @@ PR: https://github.com/Blummer92/agent-os/pull/4401
 - The new 10 lesson entries and their 40 lexical relevance scenarios are data definitions. Mutating existing functions does **not** prove the independent semantic value of each lesson or a live runtime publication.
 - Keep this PR in Draft. Do not mark mergeable or authorized from mutation score alone. Current head changes require a fresh exact-head CKR6 request if later preparing to merge.
 
-## Remaining work
+## Remaining work (earlier round, kept for history)
 
 1. Download **all** current-head CI artifacts and check each lane for complete, exact-SHA, clean baselines, raw mutmut target states, and full individual survivor diffs.
 2. Separate actual PR-changed qualification behavior from pre-existing writer/admission targets; prioritize any fail-open authorization, duplicate-creation, unknown-side-effect and incorrect applicability survivors.
