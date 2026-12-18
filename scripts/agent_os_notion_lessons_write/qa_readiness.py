@@ -8,6 +8,7 @@ import re
 from functools import partial
 
 from .admission import REPOSITORY_ID, WORKFLOW_REF, _get
+from .qa_finding_handoff import evaluate_read_only_finding
 
 VALIDATION_WORKFLOW_ID = 314047915
 VALIDATION_PATH = ".github/workflows/agent-os-validation.yml"
@@ -19,7 +20,9 @@ def _repo_id(record: dict, key: str) -> object:
     return value.get("id") if type(value) is dict else None
 
 
-def inspect_completed_run(event, *, event_name, workflow_ref, read) -> str:
+def inspect_completed_run(event, *, event_name, workflow_ref, read,
+                          read_attested_finding=None,
+                          authenticate_attested_finding=None) -> str:
     if (event_name, workflow_ref) != ("workflow_run", WORKFLOW_REF):
         return "untrusted-workflow-context"
     if (
@@ -67,9 +70,15 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read) -> str:
             return "untrusted-or-stale-pr-head"
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         return "github-evidence-unavailable"
-    # Reaching this point only validates source-run identity. The current
-    # Validation Gate has no protected, independent lesson-finding record.
-    return "independent-lesson-finding-unavailable"
+    # Run identity is necessary but not independent CKR5 finding evidence.
+    # The hosted job supplies no protected issuer ports, so it fails closed.
+    return evaluate_read_only_finding(
+        expected_repository="Blummer92/agent-os",
+        expected_pr_number=pr_number, expected_head_sha=head,
+        validation_run_id=run_id, validation_run_attempt=attempt,
+        read_attested=read_attested_finding,
+        authenticate_attested=authenticate_attested_finding,
+    ).disposition
 
 
 def main() -> None:
