@@ -391,6 +391,11 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
         head=head, repo=repo,
         read_committed=lambda path: committed_source(root, head, path),
     )
+    from scripts import agent_os_architecture_scheduler_internals as internals
+    internal_profile = internals.build(
+        head=head, repo=repo,
+        read_committed=lambda path: committed_source(root, head, path),
+    )
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
@@ -414,6 +419,7 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
         "nodes": [nodes[n] for n in sorted(nodes)], "edges": edges,
         "watch_run_ids": sorted(set(watch_runs)),
         "scheduler_storage_decision": storage_profile,
+        "scheduler_internals": internal_profile,
     }
 
 
@@ -447,9 +453,11 @@ def generate_likec4(model: dict) -> str:
         "// Source SHA: " + model["head_sha"],
         f"// Projection: {len(keep)} / {len(candidates)} eligible nodes (truncated={len(candidates)>len(keep)}).",
         "specification {", "  element code", "  element workflow", "  element job", "  element configuration",
-        "  element option",
+        "  element option", "  element object", "  element method",
+        "  element state", "  element scenario",
         "  tag source_defined { color green }",
-        "  tag candidate { color indigo }", "}",
+        "  tag candidate { color indigo }",
+        "  tag illustrative { color amber }", "}",
         "model {",
     ]
     kinds = {"workflow": "workflow", "job": "job", "configuration-variable": "configuration"}
@@ -468,9 +476,19 @@ def generate_likec4(model: dict) -> str:
         from scripts import agent_os_architecture_storage_choices as storage_choices
         option_elements, shown = storage_choices.render_elements(profile)
         lines.extend(option_elements)
+    # Detailed method/state diagrams use the same source SHA and never
+    # manufacture runtime invocations. Keep each view readable and bounded.
+    detail_views = []
+    detail = model.get("scheduler_internals")
+    if type(detail) is dict:
+        from scripts import agent_os_architecture_scheduler_internals as internals
+        detail_elements, detail_views = internals.render(detail)
+        lines.extend(detail_elements)
     lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
     if shown:
         lines.extend(storage_choices.render_view(profile, shown))
+    for view in detail_views:
+        lines.extend(view)
     lines.extend(["}", ""])
     return "\n".join(lines)
 
