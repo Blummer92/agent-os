@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qa4391-dispatch-check-${{ github.sha }}
+  group: qa4391-dispatch-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   qa-dispatch-contract:
