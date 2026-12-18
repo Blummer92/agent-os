@@ -97,13 +97,17 @@ jobs:
           assert test_conftest.is_file()
           test_conftest.write_text(
               test_conftest.read_text() + "\n"
+              + "import importlib as _ckr2_import\n"
               + "import importlib.util as _ckr2_import_util\n"
+              + "from importlib.machinery import PathFinder as _CKR2PathFinder\n"
               + "import sys as _ckr2_sys\n"
               + "from pathlib import Path as _CKR2Path\n"
               + "_ckr2_root = _CKR2Path(__file__).resolve().parents[3]\n"
               + "_ckr2_sys.path.insert(0, str(_ckr2_root))\n"
+              + "_ckr2_import.invalidate_caches()\n"
+              + "_ckr2_path_spec = _CKR2PathFinder.find_spec('agent_memory_context_manager', [str(_ckr2_root)])\n"
               + "_ckr2_spec = _ckr2_import_util.find_spec('agent_memory_context_manager')\n"
-              + "assert _ckr2_spec is not None, 'CKR2 missing at ' + str(_ckr2_root) + ' root_entries=' + repr([p.name for p in _ckr2_root.iterdir()]) + ' src_exists=' + str((_ckr2_root / 'src/agent_memory_context_manager').exists()) + ' package_exists=' + str((_ckr2_root / 'agent_memory_context_manager').exists())\n"
+              + "assert _ckr2_spec is not None, 'CKR2 import lookup failed root=' + str(_ckr2_root) + ' pathfinder=' + repr(_ckr2_path_spec) + ' existing_module=' + repr(_ckr2_sys.modules.get('agent_memory_context_manager', 'ABSENT')) + ' sys_path=' + repr(_ckr2_sys.path[:5])\n"
               + "assert _CKR2Path(_ckr2_spec.origin).resolve().is_relative_to(_ckr2_root / 'agent_memory_context_manager'), 'CKR2 origin mismatch: ' + str(_ckr2_spec.origin)\n"
               + "print('CKR2 IMPORT VERIFIED', str(_ckr2_spec.origin))\n"
           )
