@@ -958,7 +958,9 @@ def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(c
     # The real completion path re-installs its independently authenticated
     # reader after the signer has durably recorded this exact QA event.
     assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
-    task_id = run.claim["task_id"]
+    # QA is bound to the original owner-approved assignment, not the
+    # Scheduler child claim used to launch a coding worker.
+    task_id = run.world.host.assignment(REPO, PR).task_id
     before = run.read_qa(task_id)
     assert before is not None and before.qa_verdict == "pass"
 
@@ -979,7 +981,9 @@ def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connec
     # The real completion path re-installs its independently authenticated
     # reader after the signer has durably recorded this exact QA event.
     assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
-    task_id = run.claim["task_id"]
+    # QA is bound to the original owner-approved assignment, not the
+    # Scheduler child claim used to launch a coding worker.
+    task_id = run.world.host.assignment(REPO, PR).task_id
     assert run.read_qa(task_id) is not None
 
     run.qa["run"]["event"] = "pull_request_target"
