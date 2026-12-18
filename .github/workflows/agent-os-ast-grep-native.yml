@@ -44,7 +44,7 @@ jobs:
           python -m pip install -r requirements-dev.txt -e . -e ./08_Tooling/agent-os-execution-service
           python -m pip install --only-binary=:all: --require-hashes --no-deps             -r scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt
           python -m pip check
-          python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"; assert version("mcp").split(".")[:2] == ["2", "3"]'
+          python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.4"; assert version("mcp").split(".")[:2] == ["2", "3"]'
           mkdir -p .native-evidence
           printf '%s\n' "$EXPECTED_HEAD" > .native-evidence/head.txt
           python --version > .native-evidence/python.txt
