@@ -392,10 +392,14 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
         read_committed=lambda path: committed_source(root, head, path),
     )
     from scripts import agent_os_architecture_scheduler_internals as internals
-    internal_profile = internals.build(
-        head=head, repo=repo,
-        read_committed=lambda path: committed_source(root, head, path),
-    )
+    try:
+        internal_profile = internals.build(
+            head=head, repo=repo,
+            read_committed=lambda path: committed_source(root, head, path),
+        )
+    except ValueError as exc:
+        # Diagnostic is intentionally a fixed code, never repository content.
+        raise ValueError("internals-build-invalid") from None
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
@@ -482,7 +486,10 @@ def generate_likec4(model: dict) -> str:
     detail = model.get("scheduler_internals")
     if type(detail) is dict:
         from scripts import agent_os_architecture_scheduler_internals as internals
-        detail_elements, detail_views = internals.render(detail)
+        try:
+            detail_elements, detail_views = internals.render(detail)
+        except ValueError:
+            raise ValueError("internals-render-invalid") from None
         lines.extend(detail_elements)
     lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
     if shown:
@@ -542,7 +549,8 @@ def main(argv: list[str] | None = None) -> int:
                    "workflow-jobs-not-found", "workflow-triggers-not-found",
                    "unsafe-source-path", "graph-head-invalid",
                    "too-many-workflow-jobs", "invalid-run-watch-list",
-                   "invalid-or-unsupported-repository"}
+                   "invalid-or-unsupported-repository",
+                   "internals-build-invalid", "internals-render-invalid"}
         code = reason if reason in allowed else type(exc).__name__
         print(f"architecture-generation-blocked:{code}", file=sys.stderr)
         return 1
