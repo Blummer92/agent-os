@@ -37,7 +37,7 @@ def claimed(repo):
 
 def state(repo):
     task = repo.get_task(TASK_ID)
-    return task.status, task.lease_lock, task.payload.copy()
+    return task.status, task.lease_lock, task.payload
 
 
 def overwrite(repo, payload):
