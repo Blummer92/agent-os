@@ -62,7 +62,10 @@ Stable URLs (raw files; the GitHub contents API works the same with `?ref=archit
 | CKR6 lesson retrieval, guidance composition, ModelGateway delivery and verification | `query/paths/ckr6-lesson-retrieval-and-delivery.json` |
 | CI failure to debugging to PR update | `query/paths/ci-to-pr-update.json` |
 | Lesson learning and publication | `query/paths/lesson-publishing.json` |
+| Scheduler storage options: protected SQLite vs managed DB vs GitHub-native | `query/paths/scheduler-state-options.json` |
 | What GitHub reported running | `query/workflow-observations.json` |
+
+The existing generated `architecture.c4` additionally includes `view scheduler_state_options`: a **source-pinned decision map**, not a deployment diagram. Its green anchors are verified declarations in the exact source commit; its indigo candidate nodes represent the persistent-host, managed-DB and GitHub-native alternatives. It links each source anchor to GitHub and the candidate nodes to [the evidence-based decision record](AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md). The new query file lists exact source hits/misses, migration and recovery requirements, and explicit non-authorizing dispositions.
 
 Every relationship row carries `source`, `target`, `type`, `evidence_class`, `evidence`, `commit` and a line permalink. A static call row links the line in the caller that names the callee; when no such line exists it links the callee's definition and says so in `location`. Relationship lists are capped per symbol and report how many were left out. A traced path lists each stage's seed symbols, the shortest static path from the nearest earlier stage, and marks a hop `unknown` when none exists within 8 hops. Unknown is not proof of absence, and missing seeds are listed, never invented.
 
