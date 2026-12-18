@@ -136,7 +136,7 @@ def evaluate_read_only_finding(
             "qa_evidence_id": record["qa_evidence_id"],
             "proposal_digest": record["proposal_digest"],
         }
-        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
         key = "ckr5-review-" + hashlib.sha256(encoded).hexdigest()
         return HandoffReview("independent-lesson-candidate-reviewable", key)
     except Exception:
