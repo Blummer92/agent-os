@@ -31,6 +31,9 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
     notice = event.get("workflow_run")
     if type(notice) is not dict:
         return "untrusted-completion-event"
+    # Event payload alone is not trusted; independently recheck REST below.
+    if notice.get("conclusion") != "success":
+        return "untrusted-or-unsuccessful-run"
     run_id = notice.get("id")
     head = notice.get("head_sha")
     attempt = notice.get("run_attempt")
