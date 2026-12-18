@@ -1,0 +1,94 @@
+# CKR5 QA-v2 issuer + cross-run durable storage qualification (Tab 4)
+
+**Status:** DEVELOPMENT / HOSTED CI-ONLY / NO PRODUCTION ACTIVATION.  
+**Date:** 2026-12-18.  
+**Source base:** `main@beb20c7e9ad06773ebecc69a04873ce7fc33448d`.  
+**Authority:** NONE. This document, a passing GitHub Actions job and issue #4269 do not authorize lesson publication, a QA issuer, storage deployment, protected secrets, or Scheduler execution.
+
+## Mission and architectural decision
+
+Reuse the existing **independent QA-v2** signing/verification protocol and protected record-store contract. Qualify the missing PR/head → original task identity lookup with a read-only adapter and test positive, forged, restart and replay paths in GitHub-hosted Actions.
+
+This is a bridge **contract**, not a live issuer or a deployed durable service. The adapter is `resolve_verified_qa_for_pr(pr, head, *, read_assignment_for_pr, qa_reader)`. It only returns the existing `VerifiedEngineeringOutcome` or `None`. It cannot stage a lesson, resolve catalog completeness, post comments, publish, activate, create a grant, or retry execution. Until a protected provider independently supplies its two ports, the adapter remains inert.
+
+### Existing components reused (no new schema or issuer)
+
+| Existing source | Reused authority | Limitation |
+| --- | --- | --- |
+| `ckr6_production/qa_attestation.py:AuthenticatedQAOutcomeReader` | MAC, exact live PR head, owner original grant, linked issue, QA workflow run and job, original record re-read | Its signing/verification key and independent ports are protected-host resources. Nothing in this PR provisions them. |
+| `ckr6_production/qa_producer.py:ProtectedQARecordStore` | Existing atomic `BEGIN IMMEDIATE` plus insert-once `(assignment_id,head_sha)`, digest, no overwrite | A SQLite file survives restarted processes on **one shared persistent disk**, not separate isolated GitHub-hosted runners. |
+| `ckr6_production/qa_producer.py:attest_independent_qa` | Existing signer and independently authenticated assessment; duplicate record is idempotent, changed record conflicts | Must run in a separately authorized credential-isolated issuer, never a candidate PR job. |
+| `ckr6_production/learning.VerifiedEngineeringOutcome` | Established result type | A Python type by itself is **not** authenticity; protected reader must produce it. |
+| `scripts/agent_os_notion_lessons_write/qa_readiness.py` in Draft #4417 | Optional read-only `read_verified_qa(pr,head)` seam and failed CI refusal | #4417 is unmerged. This PR does not modify that file or wire a real provider. |
+| `lesson_learning_loop.capture_lesson_candidate`, `learning.lesson_decision`, `lesson_approval.draft`, `reviewed_enrollment.py` | Existing downstream learning and reviewed publication interfaces | Out of scope; no proposal or Notion write. |
+
+## The selected minimal integration shape
+
+```text
+GitHub-hosted Actions (main-owned, credential-isolated; NOT candidate PR code)
+    |
+    +-- verify run/attempt/PR/head status from authenticated GitHub source
+    +-- protected assignment index: (PR, exact head) -> original authorized task ID
+    +-- existing AuthenticatedQAOutcomeReader(task ID)
+           |
+           +-- original signed QA-v2 record from one protected immutable store
+           +-- independent owner, QA job/run and head rechecks
+    |
+    +-- resolve_verified_qa_for_pr(...) -> VerifiedEngineeringOutcome | None
+    |
+    +-- existing CKR5 intake (future separate admission) -> reviewed proposal
+```
+
+The new lookup is a **hint**, not a grant. The signer/reader independently validates assignment, repository, issue, PR, head, QA source and unchanged signed record. A second lookup and a second complete QA read refuse drift. The hosted workflow in this PR has `contents:read`, a clean exact-head checkout, **no secrets**, no OIDC identity and no persistent storage access. It tests the contract with a disposable synthetic key and fake GitHub readbacks only.
+
+## Durable-state options and qualification status
+
+| Candidate | Reuse | Cross-run outcome | Decision |
+| --- | --- | --- | --- |
+| A. One protected SQLite file on an independently managed persistent volume, with a separately credentialed QA service | Direct reuse of `ProtectedQARecordStore` and `qa_outcome_reader` | Atomic insert-once only if **all** issuer/reader processes access exactly the same durable filesystem; no direct ephemeral Actions runner mount shown | **Best existing-source reuse, NOT DEPLOYED**. Requires an authenticated fixed-purpose service/transport and restart/reattach readback. PR #4420 qualifies a Scheduler disk separately; it is not automatically a QA store. |
+| B. Managed transactional database accessed by GitHub-hosted trusted workflows using short-lived scoped identity | Reuse QA-v2 signed record format, typed reader; implement storage adapter | Could support server-side insert-once and restart if provisioning and transaction semantics are proven | **Unqualified alternative**; requires review of grants, conditional write semantics and key custody. |
+| C. GitHub-native signed record in protected ref / exact content, written by an isolated issuer and read by a main-owned trusted workflow | Reuse GitHub OID ref readback/CAS patterns; avoid separate managed DB | Requires protected namespace, immutable signed blob, conditional create and access-control proof; a public PR token must not forge or replace records | **Unqualified alternative**. An artifact, comment, workflow success or unprotected ref is NOT an authoritative store. |
+
+**No storage option has passed a real independent-run acceptance test.** Do not call Option A/B/C production-qualified. Do not combine this QA disk with another team's Scheduler ownership without explicit agreement.
+
+## CI qualification — what it proves and what it does not
+
+Workflow: `.github/workflows/agent-os-qa-v2-readback-qualification.yml`; `ubuntu-latest`; exact PR head; two independent test **jobs** for positive and negative tests. All source changes are in this Tab 4 branch and tests operate entirely on temporary synthetic data.
+
+Positive:
+1. Use real `attest_independent_qa` to store a signed QA-v2 record after fake independent run/job/owner checks.
+2. Resolve the original assignment through the new adapter and return the **real existing type**, not an invented finding schema.
+3. Confirm no new record or write permission is created by observing.
+4. Reopen `ProtectedQARecordStore` against the same file.
+5. Start a second Python interpreter, reconstruct the real reader, and verify the signed record after **process** restart.
+6. Confirm repeated identical attestation returns `qa-already-attested`.
+
+Negative:
+1. Missing key/store/provider or forged signed record must never verify.
+2. Revoke owner approval, change linked issue/PR head, use the wrong QA job/run, fail/cancel validation, or drift assignment lookup: refuse.
+3. Same task/head with conflicting verdict must not overwrite the first record.
+4. **Split-brain counterexample:** two separate runner-local SQLite databases both accept the same attestation as new. Therefore this campaign does **not** prove cross-run global uniqueness.
+
+**Hosted CI test success is source-defined and synthetic evidence.** It is not real GitHub independent QA run evidence, an installed provider, successful cross-run persistence, a Notion write, or demonstrated lesson reuse.
+
+## Required real admission gates (HOLD)
+
+1. Establish an owner-approved **main-owned independent QA workflow** (PR #4391 is still Draft) with a complete signed issuer record, pinned true run+job identity and independent, non-PR-controlled original assignment mapping. Do not read a worker's “verified” flag.
+2. Choose and provision one **protected durable store** across independent hosted executions. Prove concurrent insert-one, process restart **and independent runner** readback, crash-before-receipt, conflicting signature, grant revocation and bounded retry refusal; no per-runner SQLite.
+3. Qualify GitHub-hosted key custody and the trust channel: main-controlled trusted code, short-lived scoped identity or approved separate service, independent source and no disclosure to PR jobs. The current QA reader uses **HMAC**, so simply copying its key into an untrusted job is disallowed; asymmetric verification would be a separate reviewed protocol change.
+4. Supply a protected `read_assignment_for_pr(pr,head)` using original authorization, not a PR title/body/comment or an Actions artifact. Independently read the assignment again before admission.
+5. Independently approve wiring to #4417's main-owned `qa_readiness` and existing `EngineeringLearningIntake`, verifying trusted complete catalog; no duplicate `decision` schema or `ckr5-review` key.
+6. Qualify a durable reviewed proposal and replay-safe event key through **existing** `ckr6-learning-v1:` and `lesson_approval.draft` or existing reviewed enrollment flow, then separately authorize actual publication and readback.
+7. Real end-to-end: exact authorized assignment, independent QA result, review, bounded Notion write, restart-safe replay and later CKR6 retrieval/use on another task.
+
+## Parallel-owner protection
+
+- Tab 1 / #4418–#4421 owns Scheduler durable state, GCE VM and claims; this PR does not edit those sources or cloud resources.
+- Tab 2 / #4416/#4115 owns CKR2 selection and lesson activation; no edits.
+- Tab 3 / #4374/#4391 owns QA producer, CI reader and protected publisher; no edits to its code.
+- Tab 4 / #4417 owns observational CKR5 handoff; this PR adds a separate optional adapter, tests, and this qualification record.
+- All deployment and publication switches remain **OFF**; Draft, non-merging until independent live proof and owner decisions.
+
+## Outcome
+
+**Architectural source choice:** reuse the existing QA-v2 issuer, store, reader and CKR5 intake, with only a protected assignment-ID lookup adapter. **Source/hosted simulation can pass while real activation stays BLOCKED.** This distinction is an acceptance result, not an implementation failure.
