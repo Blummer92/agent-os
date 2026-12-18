@@ -123,9 +123,9 @@ jobs:
           assert not startup.exists(), "refusing to replace existing startup hooks"
           mutants_src = scratch / "mutants/src"
           startup.write_text(
-              "import sys\\nfrom pathlib import Path\\n"
-              + "root = Path(" + repr(str(mutants_src)) + ")\\n"
-              + "if root.is_dir():\\n    sys.path.insert(0, str(root))\\n",
+              "import sys\nfrom pathlib import Path\n"
+              + "root = Path(" + repr(str(mutants_src)) + ")\n"
+              + "if root.is_dir():\n    sys.path.insert(0, str(root))\n",
               encoding="utf-8",
           )
           assert str(mutants_src) in startup.read_text(encoding="utf-8")
