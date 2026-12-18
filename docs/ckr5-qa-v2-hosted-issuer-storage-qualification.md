@@ -102,3 +102,43 @@ Negative:
 **Totals:** 32 selected tests passing; no production readbacks, storage deployment, OIDC identity, secret or Notion write. `pytest -k positive` and `pytest -k negative` were separate hosted jobs. Exact tested code head is recorded above; a later documentation-only commit requires its own exact-head validation.
 
 **Observed architecture result:** the existing signed QA-v2 protocol authenticated the positive fixture; the same protected SQLite file survived a fresh Python interpreter; repeated identical attestation did not create a second record; conflicting attestation and fake MAC were refused. Most importantly, two **different** runner-local SQLite stores both accepted the record as first insertion. This **disproves** any claim that ephemeral GitHub-hosted local SQLite alone guarantees cross-run uniqueness. Live trusted storage remains unqualified and blocked.
+
+## PR #4422 — comprehensive GitHub-hosted mutmut and code reuse ledger (2026-12-18)
+
+**Scope:** The sole new production function, `scripts.agent_os_notion_lessons_write.qa_v2_assignment_readback.resolve_verified_qa_for_pr`, including every generated mutation in that function. No existing QA-v2 signer, protected host, Scheduler, other tab's implementation or Notion publisher was modified or mutated. The **two lanes exercise the identical exhaustive mutant set** with the complete regression suite, preceded by separate positive/negative behavioral smoke checks: mutation results are not two disjoint sets of production mutations.
+
+**CI-only execution:** `.github/workflows/agent-os-qa-v2-pr4422-mutmut.yml`, `ubuntu-latest`, pinned `mutmut==3.10.0`, disposable `git archive` exact-head source, import guard that requires the instrumented adapter to be loaded, canonical/isolated JUnit identity comparison, every surviving mutant's name/diff exported, and no repository-write permissions/secrets. The production source is never replaced on the checked-out working tree.
+
+| Campaign | Exact tested head | Lane | Distinct target mutants | Killed | Survived | Evidence |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| First harness attempt | `ab8072bcc0c83189dae386b02cfdb2f4abd4b2ac` | Both | 0 — harness import failed before generation | 0 | N/A | [Run 50362880478](https://github.com/Blummer92/agent-os/actions/runs/50362880478) |
+| First complete | `781f322ba299259dd0e5418613a482535c4aa2e0` | Positive | 57 | 41 | **16** | [Positive artifact 17256341409](https://github.com/Blummer92/agent-os/actions/runs/50363023441/artifacts/17256341409) |
+| First complete | same | Negative | 57 | 41 | **16** | [Negative artifact 17255757746](https://github.com/Blummer92/agent-os/actions/runs/50363023441/artifacts/17255757746) |
+| Remediated | `86ee6b95c4350d4d35e1d60947b1d8bb98d8bb09` | Positive | 57 | **57** | **0** | [Positive artifact 17256368621](https://github.com/Blummer92/agent-os/actions/runs/50363394299/artifacts/17256368621) |
+| Remediated | same | Negative | 57 | **57** | **0** | [Negative artifact 17254564782](https://github.com/Blummer92/agent-os/actions/runs/50363394299/artifacts/17254564782) |
+
+**Exact-head mutation run:** [50363394299](https://github.com/Blummer92/agent-os/actions/runs/50363394299), **SUCCESS for both lanes** at the remediated code head above. Both downloaded artifact `summary.json` files were checked: `generated=57`, `counts.killed=57`, `survivors=[]`, `zero_survivors=true`, `all_targets_generated=true`, and `baseline_tests=46`; both `survivor-diffs.txt` files are empty. Canonical and isolated JUnit inventories independently match 46 passing tests each, per lane. This means **57 distinct mutations, tested in both lanes (114/114 lane results killed)**, not 114 distinct mutations.
+
+### Survivor analysis and targeted remediation
+
+| First-pass survivor group | Actual observed issue | Added regression / action | Outcome |
+| --- | --- | --- | --- |
+| Pre-read guard Boolean operators (mutants 1, 2, 5) | `or` → `and` still returned None eventually, but invoked a protected lookup for malformed identity or invalid reader | Verify malformed PR/sha/reader **never calls** the protected assignment lookup | Killed |
+| PR minimum/maximum boundaries (9, 10, 11, 12) | Existing tests covered ordinary PR 4192 and invalid values but did not admit genuine signed records at PR 1 or 9,999,999, nor enforce non-invocation at forbidden limits | Real QA-v2 signing/reading at both legal edges, and pre-reader refusal at 0/10,000,000 | Killed |
+| Lookup argument binding (22, 23, 47, 48) | Loose callback fixture ignored the PR/head arguments on first and second lookup | Exact parameter assertion on **both** protected assignment reads | Killed |
+| Bounded task ID (26) | Changing `or` → `and` could still return None only after reaching the trusted reader with an invalid task ID | Monitor the signed reader and require **zero calls** for malformed task IDs | Killed |
+| Typed outcome binding (33, 36, 37) | The current signed reader normally returns correct types and identities, masking defensive adapter branch mutations | Inject typed-but-mismatched assignment/repository and untyped matching-looking response; require refusal | Killed |
+| Second authenticated read (54) | An untyped second response with permissive equality could bypass the changed logical operator | Inject an untyped equal-comparator on second read; ensure refusal | Killed |
+
+**Source changes:** The production `resolve_verified_qa_for_pr` refusal guards were preserved unchanged. Remediation added 14 executing parametrized/boundary cases (32 → 46 baseline tests), removed one unused test import, and **reused** the existing `attest()` helper with a `pr` override rather than copying QA signing setup for edge cases. All candidate reader substitutions are test-only and synthetic; they are not evidence that such a writer or issuer exists in the deployed host.
+
+### Code reuse, deletion and refactoring conclusions
+
+1. **Reuse, not rewrite:** `AuthenticatedQAOutcomeReader`, `qa_outcome_reader`, `ProtectedQARecordStore`, `attest_independent_qa`, `VerifiedEngineeringOutcome` and canonical GitHub authentication are the only runtime evidence owners. The adapter adds no second verification schema, key format, journal, Scheduler or Notion writer.
+2. **Shared mutation infrastructure reused:** `scripts.quality_ci.mutmut_campaign` supplies the unchanged shared `IMPORT_GUARD`, `classify_results`, and `verify_baselines`; the PR-specific wrapper supplies only the other-package source mirror, target selection and evidence formatting. Avoid changing shared CI owner code while its separate campaigns are active.
+3. **Real cleanup completed:** Removed the unused `os` import from the test suite; changed the already existing synthetic `attest` helper to accept a PR override instead of duplicating signing fixture code. No behavioral production simplification is justified by the survivor diffs.
+4. **Potential later consolidation:** The PR-specific `prepare` and `report` orchestration still duplicates some code from shared `mutmut_campaign.py` because its campaign normalization assumes an `agent_os_execution_service` module under `src`. A **shared-CI-owner** change can generalize that harness for `scripts.*` packages after #4401 and other active campaigns finish; do not introduce a conflicting global refactor here.
+5. **Do not delete protective reads:** The second assignment lookup and second `AuthenticatedQAOutcomeReader` call are **deliberate drift controls**, not removable duplicate logic. Likewise the adapter's exact type and identity binding check protects the downstream trust boundary; the signed reader already corroborates those claims independently.
+6. **Not proven by this campaign:** Tool-reported kills may include pytest exceptions rather than assertion-specific failures. The import guard and matching clean baselines rule out many accidental instrumented-target bypasses, but this is not an assertion-only mutation certificate. This does not qualify cross-run durable storage, a live issuer, network credential isolation, Notion publication or CKR6 lesson reuse.
+
+**Current boundary:** The tested code head has no target survivors in either CI lane. Updating this ledger moves the PR to a **documentation-only new head**; the same campaign must be observed at that new exact head before reporting present-head qualification. PR remains Draft, unmerged, no production issuer or storage activation.
