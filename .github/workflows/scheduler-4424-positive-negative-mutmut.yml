@@ -95,7 +95,25 @@ jobs:
           timeout --signal=INT --kill-after=25s 39m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               echo 'Real mutation run failed or timed out; no pass can be asserted.'
-              tail -n 220 "$EVIDENCE/mutation.log"
+              tail -n 65 "$EVIDENCE/mutation.log"
+              # A mutmut exit code 4 can hide a pytest UsageError. Reproduce
+              # its test command read-only in the disposable mutant checkout.
+              # This diagnostic is never counted as a mutant kill.
+              if [ -d "$SCRATCH/mutants" ]; then
+                cd "$SCRATCH/mutants"
+                set +e
+                PYTHONPATH="$SCRATCH/src:$SCRATCH" \
+                  python -m pytest -q -x -p qa_mutation_import_guard "${tests[@]}" \
+                  > "$EVIDENCE/pytest-mutant-smoke.log" 2>&1
+                smoke=$?
+                echo "Mutant smoke exit: $smoke"
+                tail -n 100 "$EVIDENCE/pytest-mutant-smoke.log"
+                PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH" \
+                  python -m pytest -q -x -p qa_mutation_import_guard "${tests[@]}" \
+                  > "$EVIDENCE/pytest-mutant-priority.log" 2>&1
+                echo "Mutant-priority smoke exit: $?"
+                tail -n 100 "$EVIDENCE/pytest-mutant-priority.log"
+              fi
               exit 1
             }
       - name: Report all target mutants and full survivor diffs
