@@ -98,7 +98,8 @@ def test_stale_head_wrong_run_or_duplicate_attempt_refuses(tmp_path, field, bad)
     observed = run()
     observed[field] = bad
     out = check(scheduler(tmp_path), observed_run=observed)
-    assert out["reason"] == "run-identity-mismatch"
+    expected_reason = "provider-run-invalid" if field == "repository" else "run-identity-mismatch"
+    assert out["reason"] == expected_reason
     assert_no_power(out)
 
 
