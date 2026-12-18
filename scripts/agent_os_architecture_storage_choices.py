@@ -10,7 +10,6 @@ import ast
 from hashlib import sha256
 import json
 import subprocess
-from pathlib import Path
 from typing import Callable
 
 from scripts import agent_os_architecture_live as live
@@ -152,9 +151,20 @@ def build(*, head: str, read_committed: Callable[[str], str], repo: str = live.R
             "url": live.permalink(repo, head, path, line) if line is not None else None,
             "evidence_class": live.SOURCE_DEFINED if line is not None else "unverified",
         })
+    # The decision record is also pinned, but a missing design document does
+    # not invent a source link in synthetic or incomplete checkouts.
+    decision_path = "docs/AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md"
+    try:
+        decision_text = read_committed(decision_path)
+        decision_url = (live.permalink(repo, head, decision_path)
+                        if type(decision_text) is str and "Decision matrix" in decision_text
+                        else None)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        decision_url = None
     result: dict[str, object] = {
         "schema": SCHEMA, "repository": repo, "commit": head,
         "question": "Should Agent OS preserve durable Scheduler claims on a protected host, a managed DB, or GitHub-native state?",
+        "decision_url": decision_url,
         "evidence_scope": "exact-commit source anchors only; design alternatives are NOT source/runtime implementations",
         "anchors": anchors,
         "choices": [dict(row) for row in CHOICES],
@@ -212,6 +222,8 @@ def render_elements(profile: dict) -> tuple[list[str], list[str]]:
             f'  {identifier} = option {json.dumps(choice["label"])} {{',
             '    #candidate',
             f'    description {json.dumps(choice["status"] + ": " + choice["tradeoff"])}',
+            *([f'    link {profile["decision_url"]} "Decision matrix (pinned)"']
+              if profile.get("decision_url") else []),
             '  }',
         ])
     if "hosted_qa" in present and "scheduler" in present:
