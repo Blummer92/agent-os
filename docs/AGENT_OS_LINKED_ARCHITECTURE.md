@@ -63,7 +63,10 @@ Stable URLs (raw files; the GitHub contents API works the same with `?ref=archit
 | CI failure to debugging to PR update | `query/paths/ci-to-pr-update.json` |
 | Lesson learning and publication | `query/paths/lesson-publishing.json` |
 | Scheduler storage options: protected SQLite vs managed DB vs GitHub-native | `query/paths/scheduler-state-options.json` |
+| Scheduler internals: classes, method calls, state fields, and recovery sequence | `query/paths/scheduler-internals.json` |
 | What GitHub reported running | `query/workflow-observations.json` |
+
+The same LikeC4 model now offers four focused detailed views: `scheduler_objects` (class ownership), `scheduler_method_calls` (AST-confirmed calls), `scheduler_state_variables` (method references to `Task` fields and repository-only claim tokens), and `scheduler_claim_recovery` (seven numbered, explicitly illustrative steps). The decision view remains `scheduler_state_options`. Every resolved object/method/state node links to the exact commit and line. The walkthrough is not a real GitHub-hosted execution trace.
 
 The existing generated `architecture.c4` additionally includes `view scheduler_state_options`: a **source-pinned decision map**, not a deployment diagram. Its green anchors are verified declarations in the exact source commit; its indigo candidate nodes represent the persistent-host, managed-DB and GitHub-native alternatives. It links each source anchor to GitHub and the candidate nodes to [the evidence-based decision record](AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md). The new query file lists exact source hits/misses, migration and recovery requirements, and explicit non-authorizing dispositions.
 
