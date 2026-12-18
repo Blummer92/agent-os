@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Callable, Mapping
+from typing import Callable
 
 from workflow_scheduler.models import TaskMode, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
@@ -151,6 +151,18 @@ def reserve_qualification_only(
         raise QualificationBlocked("scheduler-claim-outcome-uncertain") from None
     if type(token) is not str or not token:
         raise QualificationBlocked("scheduler-claim-not-acquired")
+    # The claimed row must be observed independently after the atomic update.
+    # Readback failures or races leave the original claim held; NEVER release
+    # or retry just because this reporting path failed.
+    try:
+        claimed = scheduler.get_task(task_id)
+    except Exception:
+        raise QualificationBlocked("scheduler-claim-readback-uncertain") from None
+    if (claimed is None or claimed.id != task_id
+            or claimed.status is not TaskStatus.RUNNING
+            or claimed.lease_lock is None
+            or claimed.payload != task.payload):
+        raise QualificationBlocked("scheduler-claim-readback-uncertain")
     # Token deliberately stays inside the protected Scheduler store. Never
     # release it in response to a workflow retry, timeout or result artifact.
     return QualificationReceipt(
