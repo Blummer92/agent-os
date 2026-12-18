@@ -110,8 +110,10 @@ jobs:
               f.write("pytest_add_cli_args_stats_run = " + json.dumps(stats_args) + "\n")
               f.write('mutants_dir = "mutants"\n')
               f.write('debug = true\n')
-              f.write('process_isolation = "forkserver"\n')
-              f.write('forkserver_warmup = "none"\n')
+              # Pure CKR2 selection does not need the service fork server;
+              # use mutmut's direct fork so stats inherits the instrumented
+              # source import path without a second interpreter bootstrap.
+              f.write('process_isolation = "fork"\n')
           PY
       - name: Verify canonical and isolated green baselines
         shell: bash
