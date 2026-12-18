@@ -95,10 +95,10 @@ The fixed mount and SQLite file are:
    the script emits JSON to stdout and does not write the database:
 
    ```bash
-   sudo install -o root -g root -m 0755 \\
-     scripts/agent_os_scheduler_host_storage_preflight.py \\
+   sudo install -o root -g root -m 0755 \
+     scripts/agent_os_scheduler_host_storage_preflight.py \
      /usr/local/libexec/agent-os-scheduler-storage-preflight
-   sudo -u agent-os-scheduler /usr/bin/python3 \\
+   sudo -u agent-os-scheduler /usr/bin/python3 \
      /usr/local/libexec/agent-os-scheduler-storage-preflight
    ```
 
