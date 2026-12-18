@@ -67,12 +67,14 @@ class GCSQARecordStore:
         try:
             policy = self._bucket.iam_configuration
             uniform = policy.uniform_bucket_level_access_enabled
+            prevention = policy.public_access_prevention
             locked = self._bucket.retention_policy_locked
             retention = self._bucket.retention_period
         except Exception:
             raise ProtectedStateBlocked("independent-qa-gcs-policy-unavailable") from None
-        if (uniform is not True or locked is not True
-                or type(retention) is not int or retention < 365 * 86400):
+        if (uniform is not True or prevention != "enforced"
+                or locked is not True or type(retention) is not int
+                or retention < 365 * 86400):
             raise ProtectedStateBlocked("independent-qa-gcs-policy-untrusted")
 
     def _read(self, task: str, head: str) -> dict | None:
