@@ -45,7 +45,7 @@ class GitHub:
     def __init__(self, *bodies, path="docs/a.md"):
         self.comments = [self.comment(i + 1, body) for i, body in enumerate(bodies)]
         self.pull = {"number": PR, "state": "open", "body": f"Part of #{ISSUE}", "changed_files": 1,
-                     "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+                     "head": {"sha": HEAD, "ref": "work", "repo": {"full_name": REPO}},
                      "base": {"ref": "main", "sha": BASE}}
         self.path, self.related = path, {FIRST: "ahead"}
 
@@ -78,13 +78,13 @@ class GitHub:
         return [{"id": 1, "name": "Check owner approval"}, {"id": JOB, "name": qa.JOB_NAME}]
 
 
-EVENT = {"pull_request": {"number": PR, "head": {"sha": HEAD}}}
+EVENT = {"inputs": {"pr_number": str(PR), "expected_head_sha": HEAD}}
 ADMISSION = {"assignment_id": TASK, "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD,
              "base_sha": BASE}
 
 
 def test_current_owner_record_admits_the_exact_head():
-    assert qa.admit(EVENT, GitHub(record()), now=NOW) == ADMISSION
+    assert qa.admit(EVENT, GitHub(record()), now=NOW, run_sha=HEAD, run_ref='refs/heads/work') == ADMISSION
 
 
 @pytest.mark.parametrize("change, reason", [
@@ -110,18 +110,18 @@ def test_anything_else_is_not_eligible(change, reason):
     github = GitHub(record())
     change(github)
     with pytest.raises(qa.NotEligible, match=reason):
-        qa.admit(EVENT, github, now=NOW)
+        qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref='refs/heads/work')
 
 
 def test_an_edited_owner_record_or_truncated_file_list_stops_the_run():
     edited = GitHub(record())
     edited.comments[0]["updated_at"] = "2026-12-16T00:00:09Z"
     with pytest.raises(ValueError):
-        qa.admit(EVENT, edited, now=NOW)
+        qa.admit(EVENT, edited, now=NOW, run_sha=HEAD, run_ref='refs/heads/work')
     truncated = GitHub(record())
     truncated.pull["changed_files"] = 2
     with pytest.raises(ValueError):
-        qa.admit(EVENT, truncated, now=NOW)
+        qa.admit(EVENT, truncated, now=NOW, run_sha=HEAD, run_ref='refs/heads/work')
 
 
 def results(directory, tests, *, skipped=(), status="PASS", code="0", suite="root"):
@@ -189,7 +189,9 @@ def run(command, tmp_path, github, **env):
     (tmp_path / "event.json").write_text(json.dumps(EVENT))
     return qa.main(command, transport=github, clock=lambda: NOW, env={
         "GITHUB_EVENT_PATH": str(tmp_path / "event.json"), "GITHUB_OUTPUT": str(tmp_path / "out"),
-        "GITHUB_RUN_ID": str(RUN), **env})
+        "GITHUB_RUN_ID": str(RUN), "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": HEAD,
+        "GITHUB_REF": "refs/heads/work", **env})
 
 
 @pytest.mark.parametrize("tests, verdict", [(["a"], "pass"), ([], None), (["z"], "fail")])
@@ -259,7 +261,7 @@ def flow():
 
 def test_the_definition_comes_from_main_and_holds_no_authority():
     document, text = flow(), FLOW.read_text(encoding="utf-8")
-    assert set(document.get("on", document.get(True))) == {"pull_request_target"}
+    assert set(document.get("on", document.get(True))) == {"workflow_dispatch"}
     assert document["permissions"] == {}
     for job in document["jobs"].values():
         assert set(job["permissions"].values()) == {"read"}
@@ -275,7 +277,7 @@ def test_only_the_head_job_sees_pull_request_code():
         refs = [s["with"]["ref"] for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
         assert all(s["with"]["persist-credentials"] is False for s in job["steps"]
                    if s.get("uses", "").startswith("actions/checkout@"))
-        assert ("${{ github.event.pull_request.head.sha }}" in refs) == (name == "head")
+        assert ("${{ fromJSON(needs.admit.outputs.admission).head_sha }}" in refs) == (name == "head")
         # Event and PR values reach the shell only through the environment.
         assert not any("${{" in s.get("run", "") for s in job["steps"])
     assert jobs["head"]["permissions"] == jobs["base"]["permissions"] == {"contents": "read"}
