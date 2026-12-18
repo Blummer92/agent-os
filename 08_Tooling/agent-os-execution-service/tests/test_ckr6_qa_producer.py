@@ -317,6 +317,19 @@ def wired(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli, "build_service", build)
     monkeypatch.setattr(cli, "_read_transport", lambda env: transport)
+    # This fixture qualifies the QA signer/store, not the independently
+    # tested #4423 dispatch workflow-provenance verifier. Preserve exact
+    # signer inputs, without pretending this fake transport is a real REST
+    # source with a protected main workflow definition.
+    from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
+    def simulated_protected_dispatch(source, *, run_id, workflow_id,
+                                     pr_number, expected_head):
+        assert source is transport
+        assert (run_id, workflow_id, pr_number, expected_head) == (
+            RUN, WORKFLOW, PR, SHA)
+        return transport.read_workflow_run(str(run_id))
+    monkeypatch.setattr(qa_dispatch_provenance, "qualified_dispatch_run",
+                        simulated_protected_dispatch)
     env = _env(tmp_path)
     assert cli.main(["qa-bootstrap"], env=env) == 0
     return env, state, service, transport, seen
@@ -574,3 +587,240 @@ def test_a_crash_between_signing_and_storing_is_recovered_by_rerun(store, monkey
     assert attest(store, state).state == "qa-attested"
     # Deterministic event id: the rerun stored exactly the record the lost write held.
     assert store.get(TASK, SHA) == seen[0]
+
+
+
+# ---------------------------------------------------------------- GCS-backed
+# Shared remote-object authority with a preconditioned atomic create.
+# These tests deliberately use the existing attestation/reader fixtures.
+# The service and credentials are synthetic; production GCP IAM is separate.
+
+from concurrent.futures import ThreadPoolExecutor
+import multiprocessing as mp
+import threading
+from types import SimpleNamespace
+
+from agent_os_execution_service.ckr6_production.qa_gcs_record_store import (
+    GCSQARecordStore, _name,
+)
+
+
+class FakeRemoteBucket:
+    name = "agent-os-qa-evidence-private"
+    retention_policy_locked = True
+    retention_period = 400 * 86400
+
+    def __init__(self, records=None, lock=None):
+        self.records = {} if records is None else records
+        self.lock = threading.RLock() if lock is None else lock
+        self.iam_configuration = SimpleNamespace(
+            uniform_bucket_level_access_enabled=True,
+            public_access_prevention="enforced",
+        )
+        self.fail_after_write = False
+        self.fail_read = False
+
+    def blob(self, name):
+        return FakeRemoteBlob(self, name)
+
+
+class FakeRemoteBlob:
+    def __init__(self, bucket, name):
+        self.bucket, self.name = bucket, name
+        self.generation = None
+        self.size = None
+
+    def reload(self, *, timeout):
+        from google.api_core.exceptions import NotFound
+        assert timeout == 30
+        with self.bucket.lock:
+            if self.bucket.fail_read:
+                raise PermissionError("synthetic credential revoked")
+            row = self.bucket.records.get(self.name)
+            if row is None:
+                raise NotFound("not found")
+            self.generation, data = row
+            self.size = len(data)
+
+    def download_as_bytes(self, *, if_generation_match, timeout):
+        from google.api_core.exceptions import PreconditionFailed
+        assert timeout == 30
+        with self.bucket.lock:
+            if self.bucket.fail_read:
+                raise PermissionError("synthetic credential revoked")
+            row = self.bucket.records.get(self.name)
+            if row is None or row[0] != if_generation_match:
+                raise PreconditionFailed("changed")
+            return row[1]
+
+    def upload_from_string(self, data, *, content_type, if_generation_match,
+                           checksum, timeout):
+        from google.api_core.exceptions import PreconditionFailed
+        assert content_type == "application/json"
+        assert if_generation_match == 0
+        assert checksum == "crc32c" and timeout == 30
+        with self.bucket.lock:
+            if self.name in self.bucket.records:
+                raise PreconditionFailed("already created")
+            self.bucket.records[self.name] = (1, data)
+        if self.bucket.fail_after_write:
+            raise ConnectionError("synthetic lost write receipt")
+
+
+@pytest.fixture
+def shared_qa_cloud():
+    pytest.importorskip("google.api_core.exceptions")
+    return FakeRemoteBucket()
+
+
+def remote_store(bucket):
+    return GCSQARecordStore(bucket, expected_bucket=bucket.name)
+
+
+def test_remote_qa_producer_and_authenticated_reader_use_existing_protocol(shared_qa_cloud):
+    first = remote_store(shared_qa_cloud)
+    second = remote_store(shared_qa_cloud)
+    state = world()
+    assert attest(first, state).state == "qa-attested"
+    assert reader(second, state)(TASK).qa_verdict == "pass"
+    assert attest(second, state).state == "qa-already-attested"
+    assert len(shared_qa_cloud.records) == 1
+
+
+def test_remote_qa_conflicting_second_run_cannot_overwrite(shared_qa_cloud):
+    first, second = remote_store(shared_qa_cloud), remote_store(shared_qa_cloud)
+    attest(first, world())
+    bad = world("fail")
+    with pytest.raises(ProtectedStateBlocked, match="independent-qa-record-conflict"):
+        attest(second, bad)
+    assert reader(first, world())(TASK).qa_verdict == "pass"
+
+
+def test_remote_qa_16_concurrent_creates_have_one_winner(shared_qa_cloud):
+    signed = _signed_qa_fixture_record()
+    def race(_):
+        return remote_store(shared_qa_cloud).put(signed)
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        accepted = list(pool.map(race, range(16)))
+    assert accepted.count(True) == 1
+    assert accepted.count(False) == 15
+    assert len(shared_qa_cloud.records) == 1
+
+
+def _signed_qa_fixture_record():
+    """Reuse the existing signer via a protected fixture file, not another schema."""
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    with TemporaryDirectory() as root:
+        path = Path(root)
+        store = ProtectedQARecordStore(path / "qa.db")
+        store.bootstrap()
+        attest(store, world())
+        return store.get(TASK, SHA)
+
+
+def _remote_process_create(bucket, record, queue):
+    try:
+        queue.put(remote_store(bucket).put(record))
+    except Exception as exc:
+        queue.put(type(exc).__name__)
+
+
+def test_remote_store_two_isolated_python_processes_share_one_atomic_identity():
+    pytest.importorskip("google.api_core.exceptions")
+    context = mp.get_context("spawn")
+    signed = _signed_qa_fixture_record()
+    with context.Manager() as manager:
+        bucket = FakeRemoteBucket(manager.dict(), manager.RLock())
+        queue = context.Queue()
+        workers = [context.Process(target=_remote_process_create,
+                                   args=(bucket, signed, queue)) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        assert all(worker.exitcode == 0 for worker in workers)
+        assert sorted([queue.get(timeout=3) for _ in workers]) == [False, True]
+        assert remote_store(bucket).get(TASK, SHA) == signed
+
+
+def test_remote_store_lost_success_receipt_fails_closed_then_resolves_identical(
+    shared_qa_cloud,
+):
+    signed = _signed_qa_fixture_record()
+    shared_qa_cloud.fail_after_write = True
+    with pytest.raises(ProtectedStateBlocked, match="write-uncertain"):
+        remote_store(shared_qa_cloud).put(signed)
+    shared_qa_cloud.fail_after_write = False
+    assert remote_store(shared_qa_cloud).put(signed) is False
+    assert remote_store(shared_qa_cloud).get(TASK, SHA) == signed
+
+
+def test_remote_store_lost_read_permission_never_counts_as_missing(
+    shared_qa_cloud,
+):
+    attest(remote_store(shared_qa_cloud), world())
+    shared_qa_cloud.fail_read = True
+    with pytest.raises(ProtectedStateBlocked, match="read-unavailable"):
+        remote_store(shared_qa_cloud).get(TASK, SHA)
+
+
+@pytest.mark.parametrize("change", [
+    lambda bucket: setattr(bucket.iam_configuration,
+                           "uniform_bucket_level_access_enabled", False),
+    lambda bucket: setattr(bucket.iam_configuration,
+                           "public_access_prevention", "inherited"),
+    lambda bucket: setattr(bucket, "retention_policy_locked", False),
+    lambda bucket: setattr(bucket, "retention_period", 12),
+])
+def test_remote_store_refuses_unprotected_bucket(shared_qa_cloud, change):
+    change(shared_qa_cloud)
+    with pytest.raises(ProtectedStateBlocked, match="policy-untrusted"):
+        remote_store(shared_qa_cloud).bootstrap()
+
+
+def test_remote_store_tampered_bytes_fail_authenticated_qa_reader(shared_qa_cloud):
+    signed = _signed_qa_fixture_record()
+    remote_store(shared_qa_cloud).put(signed)
+    key = _name(TASK, SHA)
+    generation, data = shared_qa_cloud.records[key]
+    tampered = data.replace(b'"pass"', b'"fail"')
+    assert tampered != data
+    shared_qa_cloud.records[key] = (generation, tampered)
+    # The storage layer checks canonical bytes and identity, not the secret
+    # QA MAC: the EXISTING authenticated reader must reject a changed verdict.
+    assert remote_store(shared_qa_cloud).get(TASK, SHA)["payload"]["verdict"] == "fail"
+    assert reader(remote_store(shared_qa_cloud), world())(TASK) is None
+
+
+def test_remote_store_rejects_forged_mac_at_authenticated_reader(shared_qa_cloud):
+    state = world()
+    attest(remote_store(shared_qa_cloud), state, signing_key=b"Z" * 32)
+    assert reader(remote_store(shared_qa_cloud), state)(TASK) is None
+
+
+def test_remote_store_current_head_and_grant_rechecked_by_existing_reader(shared_qa_cloud):
+    state = world()
+    attest(remote_store(shared_qa_cloud), state)
+    state["head"] = "b" * 40
+    assert reader(remote_store(shared_qa_cloud), state)(TASK) is None
+    state["head"] = SHA
+    state["authorized"]["issue_number"] = ISSUE + 1
+    assert reader(remote_store(shared_qa_cloud), state)(TASK) is None
+
+
+def test_remote_store_default_off_and_explicit_host_gate(monkeypatch, tmp_path):
+    env = _env(tmp_path)
+    assert type(cli._qa_store(env)) is ProtectedQARecordStore
+    disabled = {**env, "AGENT_OS_QA_STORAGE_BACKEND": "gcs",
+                "AGENT_OS_QA_GCS_BUCKET": FakeRemoteBucket.name}
+    with pytest.raises(cli.ConfigError, match="not-authorized"):
+        cli._qa_store(disabled)
+    unknown = {**env, "AGENT_OS_QA_STORAGE_BACKEND": "arbitrary"}
+    with pytest.raises(cli.ConfigError, match="not-authorized"):
+        cli._qa_store(unknown)
+    fake = remote_store(FakeRemoteBucket())
+    monkeypatch.setattr(GCSQARecordStore, "from_bucket_name",
+                        classmethod(lambda cls, name: fake))
+    approved = {**disabled, "AGENT_OS_QA_GCS_ENABLED": "approved"}
+    assert cli._qa_store(approved) is fake

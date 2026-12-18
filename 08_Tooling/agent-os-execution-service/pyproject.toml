@@ -36,6 +36,11 @@ dependencies = [
   "mcp>=2.3,<2.4",
 ]
 
+[project.optional-dependencies]
+# Protected host only. No GCS SDK, key or cloud write identity is installed in
+# ordinary PR code unless the host operator explicitly selects this extra.
+qa-gcs = ["google-cloud-storage>=3.0,<4.0"]
+
 [project.scripts]
 # #2528 supplies a standard installed stdio launch target for hosts that are
 # authorized and capable of attaching the already-bounded Agent OS MCP server.

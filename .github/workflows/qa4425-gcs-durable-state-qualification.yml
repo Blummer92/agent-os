@@ -1,0 +1,67 @@
+name: QA-v2 shared durable store qualification (synthetic; non-authorizing)
+on:
+  push:
+    branches: [qa/4425-durable-qa-gcs-20261218]
+    paths:
+      - ".github/workflows/qa4425-gcs-durable-state-qualification.yml"
+      - "08_Tooling/agent-os-execution-service/pyproject.toml"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_gcs_record_store.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_producer.py"
+      - "docs/qa4425-durable-qa-evidence.md"
+permissions:
+  contents: read
+concurrency:
+  group: qa4425-store-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  remote-store-contract:
+    if: github.repository == 'Blummer92/agent-os'
+    name: Strict QA-v2 shared-object store and refusal tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out qualified exact head, no persisted token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout and no modifications
+        shell: bash
+        env:
+          EXPECTED: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test -z "$(git status --porcelain)"
+      - name: Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install existing Agent OS stack and optional Google Cloud Storage SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check \
+            "pytest>=8,<10" "PyYAML>=6,<7" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . \
+            -e "08_Tooling/agent-os-execution-service[qa-gcs]"
+      - name: Run actual QA-v2 signer/reader/store and independent-process simulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_qa_producer.py \
+            --junitxml="$RUNNER_TEMP/qa4425-junit.xml"
+      - name: Upload scoped read-only evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: qa4425-remote-store-${{ github.sha }}
+          path: ${{ runner.temp }}/qa4425-junit.xml
+          if-no-files-found: warn
+          retention-days: 21

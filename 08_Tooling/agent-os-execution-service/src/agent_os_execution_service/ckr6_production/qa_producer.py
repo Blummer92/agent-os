@@ -196,7 +196,10 @@ def attest_independent_qa(
     signing_key: bytes,
 ) -> QAAttestation:
     """Sign the pinned QA run's own verdict for one exact head and persist it once."""
-    if type(store) is not ProtectedQARecordStore:
+    # Preserve a strict allowlist of protected store implementations; neither
+    # worker-provided duck types nor PR checkout callbacks may persist QA.
+    from .qa_gcs_record_store import GCSQARecordStore
+    if type(store) not in (ProtectedQARecordStore, GCSQARecordStore):
         raise ValueError("independent-qa-producer-input-invalid")
     authorized = read_authorized_task(task_id)
     first = read_assessment(task_id)

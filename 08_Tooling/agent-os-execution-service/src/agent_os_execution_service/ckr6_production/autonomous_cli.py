@@ -46,6 +46,10 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
   AGENT_OS_QA_SIGNING_KEY_FILE       independent 32-byte QA key file (0600);
                                     qa-attest only, distinct from every other key
+  AGENT_OS_QA_STORAGE_BACKEND        sqlite (default) or gcs (protected host only)
+  AGENT_OS_QA_GCS_ENABLED            approved (separate explicit activation gate)
+  AGENT_OS_QA_GCS_BUCKET             existing private retention-locked GCS bucket
+                                    protected host ADC only; no credentials in PR
   AGENT_OS_QA_WORKFLOW_ID            pinned QA workflow id (decimal)
   AGENT_OS_QA_JOB_NAME               pinned QA job name
   AGENT_OS_CKR6_RESULT_PUBLISH=enabled  publish-result only; any other value exits 3
@@ -192,8 +196,23 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
-def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
-    return ProtectedQARecordStore(_state_dir(env) / "qa_records.db")
+def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore | object:
+    """Use one explicitly qualified remote QA store, or the legacy local file.
+
+    GCS is opt-in and only constructed inside the protected-host process.
+    No hosted PR workflow gets storage/write credentials by importing this.
+    """
+    backend = env.get("AGENT_OS_QA_STORAGE_BACKEND", "sqlite")
+    if backend == "sqlite":
+        return ProtectedQARecordStore(_state_dir(env) / "qa_records.db")
+    if backend != "gcs" or env.get("AGENT_OS_QA_GCS_ENABLED") != "approved":
+        raise ConfigError("independent-qa-gcs-not-authorized")
+    bucket = env.get("AGENT_OS_QA_GCS_BUCKET", "")
+    from .qa_gcs_record_store import GCSQARecordStore
+    try:
+        return GCSQARecordStore.from_bucket_name(bucket)
+    except Exception:
+        raise ConfigError("independent-qa-gcs-store-unavailable") from None
 
 
 def _qa_identity(env: Mapping[str, str]) -> tuple[int, str]:
