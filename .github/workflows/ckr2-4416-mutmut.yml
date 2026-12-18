@@ -58,14 +58,24 @@ jobs:
           rm -rf -- "$scratch/$MEMORY/src"
           test ! -e "$scratch/$MEMORY/src"
           # The prior red regressions are now green and included.
-          printf '%s\n' \
-            "$MEMORY/tests/test_ckr2_applicability_evidence.py" \
-            "$MEMORY/tests/test_coding_knowledge_selection.py" \
-            "$MEMORY/tests/test_lesson_retrieval_orchestrator.py" \
-            "$MEMORY/tests/test_lesson_preflight.py" \
-            "$MEMORY/tests/test_ckr2_negation_hints.py" \
-            "$MEMORY/tests/test_broad_ckr2_controls.py" \
-            "$MEMORY/tests/test_issue_4375_relevance_contrast.py" > "$evidence/tests.txt"
+          # Reuse every existing dedicated CKR2 test module, including the
+          # reviewed #4026 exact-revision, Notion, REST, library-tie and
+          # ranking contracts. Previously only seven files were selected;
+          # that artificially omitted coverage for most _match_candidate
+          # branches. Sort and deduplicate to preserve unique test identities.
+          {
+            printf '%s\n' \
+              "$MEMORY/tests/test_coding_knowledge_selection.py" \
+              "$MEMORY/tests/test_lesson_retrieval_orchestrator.py" \
+              "$MEMORY/tests/test_lesson_preflight.py" \
+              "$MEMORY/tests/test_broad_ckr2_controls.py" \
+              "$MEMORY/tests/test_issue_4375_relevance_contrast.py" \
+              "$MEMORY/tests/test_3972_ckr6_relevance_repair.py" \
+              "$MEMORY/tests/test_ast_grep_ckr_structural_context.py" \
+              "$MEMORY/tests/test_lesson_applicability_invariance.py"
+            find "$MEMORY/tests" -maxdepth 1 -type f -name 'test_ckr2_*.py' -print
+          } | sort -u > "$evidence/tests.txt"
+          test "$(wc -l < "$evidence/tests.txt")" -ge 20
           python - <<'PY'
           import json, os
           from pathlib import Path
