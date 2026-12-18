@@ -46,13 +46,17 @@ class SchedulerInternalsDiagram(unittest.TestCase):
     def test_task_attribute_does_not_invent_task_claim_token(self):
         states = {n["id"]: n for n in self.profile["state_fields"]}
         self.assertEqual(states["db_token"]["file"], detail.REPO)
+        self.assertEqual(states["db_status"]["file"], detail.REPO)
         self.assertEqual(states["task_status"]["file"], detail.TASK)
+        self.assertNotEqual(states["db_status"]["line"], states["task_status"]["line"])
         self.assertEqual(states["external_state"]["file"], detail.REPO)
         self.assertEqual(states["db_token"]["symbol"], "execution_claim_token")
         self.assertFalse(any(n["symbol"] == "Task.execution_claim_token"
                              for n in self.profile["state_fields"]))
         refs = {(e["from"], e["to"]) for e in self.profile["static_state_references"]}
         self.assertIn(("claim", "db_token"), refs)
+        self.assertIn(("claim", "db_status"), refs)
+        self.assertIn(("recover", "db_idempotency"), refs)
         self.assertIn(("reserve", "external_state"), refs)
         self.assertIn(("settle", "db_token"), refs)
 
@@ -66,6 +70,8 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         self.assertIn("view index {", diagram)
         self.assertIn("internal_method_worker_claimed", diagram)
         self.assertIn("internal_state_db_token", diagram)
+        self.assertIn("internal_state_db_status", diagram)
+        self.assertIn("internal_state_task_status", diagram)
         self.assertIn("internal_object_repository", diagram)
         self.assertIn("ILLUSTRATIVE order - not a runtime trace", diagram)
         self.assertIn(f"/blob/{self.sha}/", diagram)
