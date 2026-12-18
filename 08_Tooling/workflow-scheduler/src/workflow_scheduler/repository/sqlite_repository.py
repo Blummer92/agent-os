@@ -68,9 +68,18 @@ def _write_stamp(obj, old_stamp: str | None) -> str:
 
 
 def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
-    """Shared row preflight only; SQL CAS and request checks stay in each writer."""
-    return (row is not None and row["status"] == TaskStatus.RUNNING.value
-            and row["execution_claim_token"] == token and bool(row["lease_lock"]))
+    """Require canonical column identities; SQL CAS stays in each writer.
+
+    sqlite3.Row accepts uppercase aliases for lowercase column names. That
+    permissiveness would hide a malformed SELECT or altered claim binding.
+    Materialize exact keys before checking the original RUNNING claim.
+    """
+    if row is None:
+        return False
+    columns = dict(row)
+    return (columns["status"] == TaskStatus.RUNNING.value
+            and columns["execution_claim_token"] == token
+            and bool(columns["lease_lock"]))
 
 
 class SQLiteRepository:
