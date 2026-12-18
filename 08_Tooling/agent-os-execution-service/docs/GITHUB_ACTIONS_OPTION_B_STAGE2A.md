@@ -23,6 +23,14 @@ The existing Workflow Scheduler is the single canonical authority for task claim
 
 The GitHub-hosted source-only receipt has `reason=durable-scheduler-unavailable`. It does **not** pretend that an existing task was observed in durable storage. The test fixtures simulate task identity and run provenance; they are not independent live attestation.
 
+## New hosted storage-isolation adversarial proof
+
+`tests/test_agent_os_actions_stage2a_storage_isolation.py` compares two paths:
+- Two independent Scheduler repository objects sharing **one** SQLite file: one claim succeeds; a simulated process restart observes the held claim and cannot steal it.
+- Two independent copies of the **same synthetic task**, each in its own runner-local SQLite file: both claims succeed. This is a negative architecture proof, **not** a feature to enable.
+
+These fixtures show why "copy the SQLite file to each Actions runner" is unsafe. A true Option B deployment requires **one authoritative live store** and authenticated access to it. A remotely hosted Scheduler controller that retains the existing database and claim methods, with tightly scoped authenticated calls, would preserve current semantics; a managed remote DB would require a separately reviewed storage implementation/migration, not a drop-in replacement for SQLite. Neither is provisioned by this PR.
+
 ## Acceptance boundaries and what remains missing
 
 | Requirement | Stage 2A status |
