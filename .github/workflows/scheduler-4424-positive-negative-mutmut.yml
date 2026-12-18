@@ -115,6 +115,20 @@ jobs:
           assert installed.parent.is_dir()
           installed.write_text(code, encoding="utf-8")
           assert installed.read_text(encoding="utf-8") == code
+          # Editable installation maps Scheduler back to GITHUB_WORKSPACE,
+          # even inside mutmut's isolated pytest subprocess. A CI-only
+          # sitecustomize ensures the instrumented package wins every time.
+          # The strict guard still checks the *exact* real mutant file path.
+          startup = installed.parent / "sitecustomize.py"
+          assert not startup.exists(), "refusing to replace existing startup hooks"
+          mutants_src = scratch / "mutants/src"
+          startup.write_text(
+              "import sys\\nfrom pathlib import Path\\n"
+              + "root = Path(" + repr(str(mutants_src)) + ")\\n"
+              + "if root.is_dir():\\n    sys.path.insert(0, str(root))\\n",
+              encoding="utf-8",
+          )
+          assert str(mutants_src) in startup.read_text(encoding="utf-8")
           PY
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
