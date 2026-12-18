@@ -200,3 +200,21 @@ def test_sqlite_ignored_settlement_update_never_reports_success_or_audit(repo):
     finally:
         with sqlite3.connect(repo.db_path) as conn:
             conn.execute("DROP TRIGGER ignore_settlement_update")
+
+
+class StringSubclass(str):
+    """Only canonical strings can identify a protected settlement."""
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_settlement_rejects_string_subclasses(repo, position):
+    token = claimed(repo)
+    values = [TASK_ID, REQUEST, token]
+    values[position] = StringSubclass(values[position])
+    previous = state(repo)
+    with pytest.raises(ValueError, match="^unconfirmed settlement input invalid$"):
+        repo.settle_unconfirmed_execution(
+            values[0], values[1], claim_token=values[2],
+            success=True, output={"proof": True},
+        )
+    assert state(repo) == previous
