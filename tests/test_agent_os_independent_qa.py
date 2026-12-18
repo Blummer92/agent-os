@@ -326,3 +326,93 @@ def test_pull_request_target_sha_mismatch_refuses_signed_qa():
             read_live_linked_issue=lambda _: ISSUE,
             signing_key=b"k" * 32,
         )
+
+
+# PR #4391 correction: a dispatch request is untrusted until the immutable
+# GitHub run SHA, selected branch and current PR head are independently equal.
+@pytest.mark.parametrize(("inputs", "sha", "ref", "reason"), [
+    ({"pr_number": str(PR), "expected_head_sha": HEAD}, BASE, "refs/heads/work", "dispatch-sha-not-current"),
+    ({"pr_number": str(PR), "expected_head_sha": HEAD}, HEAD, "refs/heads/main", "dispatch-ref-invalid"),
+    ({"pr_number": str(PR), "expected_head_sha": HEAD}, HEAD, "refs/heads/other", "dispatch-ref-not-current"),
+    ({"pr_number": "0", "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
+    ({"pr_number": "0012", "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
+    ({"pr_number": True, "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
+    ({"pr_number": str(PR), "expected_head_sha": "F" * 40}, HEAD, "refs/heads/work", "dispatch-sha-not-current"),
+    ({"pr_number": str(PR), "expected_head_sha": HEAD, "override": "1"}, HEAD, "refs/heads/work", "dispatch-inputs-invalid"),
+])
+def test_dispatch_inputs_and_run_provenance_are_strict(inputs, sha, ref, reason):
+    with pytest.raises(qa.NotEligible, match=reason):
+        qa.admit({"inputs": inputs}, GitHub(record()), now=NOW, run_sha=sha, run_ref=ref)
+
+
+def test_dispatch_number_input_exact_run_branch_and_current_head():
+    event = {"inputs": {"pr_number": PR, "expected_head_sha": HEAD}}
+    assert qa.admit(event, GitHub(record()), now=NOW, run_sha=HEAD,
+                    run_ref="refs/heads/work") == ADMISSION
+
+
+def test_dispatch_refuses_head_branch_changed_after_run_started():
+    github = GitHub(record())
+    github.pull["head"]["ref"] = "new-branch"
+    with pytest.raises(qa.NotEligible, match="dispatch-ref-not-current"):
+        qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+def test_only_dispatch_event_from_exact_repository_can_reach_admission(tmp_path):
+    with pytest.raises(ValueError, match="qa-issuer-event-not-trusted"):
+        run(["admit"], tmp_path, GitHub(record()), GITHUB_EVENT_NAME="pull_request_target")
+    with pytest.raises(ValueError, match="qa-issuer-event-not-trusted"):
+        run(["admit"], tmp_path, GitHub(record()), GITHUB_REPOSITORY="other/repo")
+
+
+def test_pinned_dispatch_run_can_meet_existing_strict_qa_v2_signer():
+    assessment = qa.assessment(
+        ADMISSION, "pass", {"base_tests": 1, "head_tests": 1, "lost_tests": 0},
+        run_id=RUN, job_id=JOB,
+    )
+    repository = {"full_name": REPO}
+    signed = sign_independent_qa_result(
+        task_id=TASK, repository=REPO, issue_number=ISSUE, pr_number=PR,
+        head_sha=HEAD, event_id="independent-qa-run-56",
+        candidate=assessment["finding_candidate"],
+        qa_run_id=RUN, qa_run_attempt=1, qa_job_id=JOB,
+        trusted_workflow_id=7, trusted_job_name=qa.JOB_NAME,
+        read_run=lambda _: {
+            "id": RUN, "workflow_id": 7, "run_attempt": 1, "head_sha": HEAD,
+            "event": "workflow_dispatch", "repository": repository,
+            "head_repository": repository, "status": "completed", "conclusion": "success",
+        },
+        read_job=lambda _: {
+            "id": JOB, "run_id": RUN, "head_sha": HEAD,
+            "name": qa.JOB_NAME, "status": "completed", "conclusion": "success",
+        },
+        read_current_head=lambda _: HEAD,
+        read_independent_assessment=lambda _: assessment,
+        read_authorized_task=lambda _: {
+            "assignment_id": TASK, "repository": REPO,
+            "issue_number": ISSUE, "pr_number": PR, "head_sha": HEAD,
+        },
+        read_live_linked_issue=lambda _: ISSUE,
+        signing_key=b"k" * 32,
+    )
+    assert signed["payload"]["head_sha"] == HEAD
+    assert signed["payload"]["qa_run_id"] == RUN
+    assert signed["payload"]["candidate"]["reusable_rule_proven"] is False
+
+
+def test_dispatch_workflow_is_read_only_and_no_pr_has_signing_key():
+    doc = flow()
+    triggers = doc.get("on", doc.get(True))
+    assert set(triggers) == {"workflow_dispatch"}
+    assert set(triggers["workflow_dispatch"]["inputs"]) == {"pr_number", "expected_head_sha"}
+    text = FLOW.read_text()
+    assert "pull_request_target:" not in text
+    assert "id-token: write" not in text
+    assert "secrets." not in text
+    for job in doc["jobs"].values():
+        assert "environment" not in job
+        assert set(job["permissions"].values()) <= {"read"}
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert (chr(36) + "{{") not in step.get("run", "")
