@@ -227,3 +227,29 @@ Independent read-only QA of #4416 at `8d45e4ef6cb46975af9874c1488417e390ae3705` 
 4. Integrate with PR #4115 under single-file ownership and run independent adversarial QA plus the separately authorized real-Claude behavioral canary under #4375.
 5. Keep this Draft / HOLD and **do not merge or deploy** until the source, labels, CI and owner gates are resolved.
 
+
+## F5 completion and F2 rule investigation — 2026-12-18
+
+Code commit `7841d67ca206ec7ed83073760d56e95a09135c4a`, based on `4e4c82d847f6a733b7941d5fb5c45c0f38e948a3`. **Still Draft / HOLD.**
+
+| Finding | Status | Evidence |
+| --- | --- | --- |
+| F1 | FIXED | Earlier removal of the count guard is retained; four new full-retrieval positives pass. |
+| F2 | OPEN, blocked on #4054 | All five original regressions are unchanged and still fail. No selection rule changed. |
+| F5 | FIXED | Hint-parse calls at 40 lessons fell from 324 to 12 in retrieval, the same as at 1 lesson. The FTS5 shadow path is also constant (244 to 12 at 30 lessons). |
+
+**F2 rules tried and rejected**
+
+- *Catalog word-pair frequency list:* substitutes frequency for semantic evidence. At a cutoff of more than three lessons one F2 case still fails; a cutoff of three passes only by being chosen to fit it.
+- *Defer two-token overlaps that cover only part of a longer case:* fixes the two long-case probes but breaks 45 existing tests outside the F2 file, including genuine LL-102 matches. The three `exact head` probes still fail.
+- The F1 positive `bounded retry` and the F2 negative `exact head` have the same structure and differ only in which words they use. Hint counts, sizes, coverage and order cannot separate them. The missing input is trusted task-mechanism evidence or ratified labels.
+
+**Local evidence (host run, not hosted CI)**
+
+- Memory-manager suite: 2164 passed, 5 failed (the F2 regressions). The same five fail on the unchanged base.
+- Old and new code gave identical shortlists, selection bases and shadow results on 6,000 seeded random scenarios.
+- mutmut 3.10.0 on the three changed functions, **with the five failing F2 tests deselected**: 406 killed, 41 survived, none on a changed line. This is a developer check, not campaign qualification.
+- Hosted positive/negative mutmut was not run: its baseline gate requires passing tests, and `mutmut_campaign.py` does not support this package. The historical 409/0 result does not apply to this source.
+- Combined with #4115 at `42e4db261b86ec4d5da5819a0152e5dc04419577`: no source conflict, the same five failures, and its 66 relevance tests pass. The only conflict is #4115's existing one with main in `docs/3305-lessons-learned-write-route.md`.
+
+The new cases are synthetic development tests. They are not #4054 labels and do not establish production applicability.
