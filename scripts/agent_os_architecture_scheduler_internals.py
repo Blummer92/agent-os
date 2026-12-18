@@ -53,6 +53,10 @@ STATES = {
     "task_lease": (TASK, "Task.lease_lock", "Task.lease_lock: local lease mirror", "task-attribute"),
     "task_payload": (TASK, "Task.payload", "Task.payload: task data", "task-attribute"),
     "task_idempotency": (TASK, "Task.idempotency_key", "Task.idempotency_key: request identity", "task-attribute"),
+    "db_status": (REPO, "status", "DB tasks.status: persisted lifecycle", "sql-column"),
+    "db_lease": (REPO, "lease_lock", "DB tasks.lease_lock: durable lease", "sql-column"),
+    "db_payload": (REPO, "payload", "DB tasks.payload: JSON state", "sql-column"),
+    "db_idempotency": (REPO, "idempotency_key", "DB tasks.idempotency_key: request", "sql-column"),
     "db_token": (REPO, "execution_claim_token", "DB execution_claim_token: durable fence", "sql-column"),
     "external_state": (REPO, "external_execution_state", "payload.external_execution_state", "json-key"),
     "worker_request": (REPO, "coding_worker_request_id", "payload.coding_worker_request_id", "json-key"),
@@ -60,11 +64,22 @@ STATES = {
 
 # Source-call edges must be proven from AST Call expressions inside the caller.
 CLASS_REFERENCES = (
-    ("executor", "adapter", "TaskAdapter"),
-    ("executor", "repository", "SQLiteRepository"),
-    ("executor", "task", "Task"),
-    ("repository", "task", "Task"),
-    ("worker", "adapter", "TaskAdapter"),
+    ("execute", "task_status"), ("execute", "task_lease"),
+    ("claim", "db_status"), ("claim", "db_lease"),
+    ("claim", "db_token"), ("claim", "external_state"),
+    ("reserve", "db_status"), ("reserve", "db_lease"),
+    ("reserve", "db_token"), ("reserve", "db_payload"),
+    ("reserve", "external_state"), ("reserve", "worker_request"),
+    ("recover", "db_status"), ("recover", "db_lease"),
+    ("recover", "db_token"), ("recover", "db_payload"),
+    ("recover", "db_idempotency"),
+    ("recover", "external_state"), ("recover", "worker_request"),
+    ("settle", "db_status"), ("settle", "db_lease"),
+    ("settle", "db_token"), ("settle", "db_payload"),
+    ("settle", "external_state"), ("settle", "worker_request"),
+    ("update", "db_status"), ("update", "db_token"),
+    ("task_lease", "task_status"), ("task_lease", "task_lease"),
+    ("task_release", "task_lease"),
 )
 
 CALLS = (
@@ -146,8 +161,26 @@ def _location(tree: ast.Module, source: str, symbol: str, kind: str) -> int | No
         declared = [x.lineno for x in found.body if isinstance(x, ast.AnnAssign)
                     and isinstance(x.target, ast.Name) and x.target.id == attr]
         return declared[0] if len(declared) == 1 else None
-    # These names are durable SQL/JSON members, not Task attributes.
-    if kind in ("sql-column", "json-key"):
+    # SQL column anchors must point into the tasks schema, never a comment,
+    # workflow column or similar-named Task attribute.
+    if kind == "sql-column":
+        lines = source.splitlines()
+        if symbol == "execution_claim_token":
+            found = [i for i, line in enumerate(lines, 1)
+                     if "ADD COLUMN execution_claim_token" in line]
+            return found[0] if len(found) == 1 else None
+        start = next((i for i, line in enumerate(lines)
+                      if "CREATE TABLE IF NOT EXISTS tasks (" in line), None)
+        if start is None:
+            return None
+        after = next((i for i in range(start + 1, len(lines))
+                      if '"""' in lines[i]), None)
+        if after is None:
+            return None
+        matches = [i + 1 for i in range(start + 1, after)
+                   if re.match(r"\s*" + re.escape(symbol) + r"\s+", lines[i])]
+        return matches[0] if len(matches) == 1 else None
+    if kind == "json-key":
         matches = [i for i, line in enumerate(source.splitlines(), 1) if symbol in line]
         return matches[0] if matches else None
     raise ValueError("internals-anchor-kind-invalid")
