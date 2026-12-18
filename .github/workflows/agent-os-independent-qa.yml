@@ -1,36 +1,32 @@
 name: Agent OS Independent QA
-# Judges the exact head of an owner-approved assignment and uploads the
-# assessment that `autonomous_cli qa-sweep` signs on the trusted host.
-#
-# IMPORTANT: pull_request_target records the DEFAULT BRANCH SHA in its
-# GitHub Actions run/job objects, NOT the evaluated PR head. The protected
-# qa_attestation signer currently requires run/job SHA == evaluated PR head,
-# so this workflow cannot presently produce an authenticated QA verdict.
-# Do not merge until the protected-QA owner approves a verified exact-head
-# binding with negative tests; do not weaken the signed reader.
-# GitHub blocks that event in public repositories until the owner adds an
-# Actions policy allowing it. Limit that policy to this workflow file.
-#
-# The `head` job executes pull request code. Therefore: no secret, environment,
-# cache or write permission may ever be added to this file, and no later job may
-# execute anything the pull request produced.
+# Proposed ref-bound, manual independent-QA source in place of #4391's
+# pull_request_target base-SHA source. A workflow_dispatch run on the EXACT
+# approved PR ref records the PR SHA, which the QA-v2 signer requires.
+# The dispatch is NOT a signature or publisher authorization.
+# Signing key and immutable QA storage MUST remain outside these jobs.
+# Untrusted head code executes only in a read-only job with no signing credentials.
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Approved open PR number"
+        required: true
+        type: number
+      expected_head_sha:
+        description: "Exact approved 40-character PR head SHA"
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: agent-os-independent-qa-${{ github.event.pull_request.number }}
+  group: agent-os-independent-qa-${{ inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
   admit:
     name: Check owner approval
-    if: >-
-      github.repository == 'Blummer92/agent-os' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.repository == 'Blummer92/agent-os'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -124,7 +120,7 @@ jobs:
       - name: Check out the pull request head (untrusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ fromJSON(needs.admit.outputs.admission).head_sha }}
           path: subject
           persist-credentials: false
       - name: Set up Python
@@ -133,7 +129,7 @@ jobs:
           python-version: "3.12.16"
       - name: Run the full suite
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ fromJSON(needs.admit.outputs.admission).head_sha }}
         run: bash trusted/scripts/agent_os_independent_qa_suite.sh subject "$EXPECTED_SHA" "$RUNNER_TEMP/results"
       - name: Upload raw results
         id: upload
