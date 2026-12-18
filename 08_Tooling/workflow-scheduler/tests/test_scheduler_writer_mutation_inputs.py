@@ -217,3 +217,39 @@ def test_guidance_rejects_string_subclasses_in_digest(repo, key):
         ID, REQUEST, token, binding
     ) is False
     assert payload(repo) == before
+
+
+@pytest.mark.parametrize("workflow_status", ["draft", "pending", "running"])
+def test_reserved_launch_still_allowed_for_nonstopped_registered_workflow(repo, workflow_status):
+    # F04 protects cancellation without denying a legitimate active parent.
+    token = claim(repo)
+    with sqlite3.connect(repo.db_path) as connection:
+        connection.execute(
+            "INSERT INTO workflows (workflow_id, title, created_by, mode, status, "
+            "tasks, dependencies, metadata, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("workflow", "fixture", "owner", "production", workflow_status,
+             "[]", "{}", "{}", "2026-12-18T00:00:00Z", "2026-12-18T00:00:00Z"),
+        )
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    assert payload(repo)["external_execution_state"] == "dispatch_reserved"
+
+
+def test_guidance_stored_bytes_are_deterministically_sorted(repo):
+    # Determinism matters for downstream evidence snapshots and byte comparisons.
+    token = claim(repo)
+    assert repo.reserve_coding_worker_launch(ID, REQUEST, token) is True
+    assert repo.record_coding_worker_guidance_launch(
+        ID, REQUEST, token, dict(BINDING),
+    ) is True
+    expected = {
+        "coding_worker_request_id": REQUEST,
+        "external_execution_state": "dispatch_reserved",
+        "guidance_delivery": BINDING,
+    }
+    with sqlite3.connect(repo.db_path) as connection:
+        raw = connection.execute(
+            "SELECT payload FROM tasks WHERE id=?", (ID,),
+        ).fetchone()[0]
+    assert raw == json.dumps(expected, sort_keys=True)
+    assert json.loads(raw)["guidance_delivery"] == BINDING
