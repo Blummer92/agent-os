@@ -69,7 +69,6 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
-          from scripts.quality_ci.mutmut_campaign import IMPORT_GUARD
           scratch = Path(os.environ["RUNNER_TEMP"]) / ("ckr2-4416-" + os.environ["LANE"])
           evidence = Path(os.environ["RUNNER_TEMP"]) / ("ckr2-4416-" + os.environ["LANE"] + "-evidence")
           module = "agent_memory_context_manager.coding_knowledge_selection"
@@ -78,36 +77,10 @@ jobs:
           (evidence / "targets.json").write_text(json.dumps(targets, sort_keys=True))
           (evidence / "targets.txt").write_text(module + ".x_" + fn + "__mutmut_*\n")
           tests = (evidence / "tests.txt").read_text().splitlines()
-          # Per-test-directory conftest is loaded by the pytest stats child.
-          # Rebind before pytest collects any test modules, rather than
-          # accepting an editable-site-packages cache from mutmut's child.
-          guard = IMPORT_GUARD.replace(
-              '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])',
-              '    if "QA_MUTMUT_TARGETS_JSON" not in os.environ:\n'
-              '        return\n'
-              '    import sys\n'
-              '    for key in tuple(sys.modules):\n'
-              '        if key == "agent_memory_context_manager" or key.startswith("agent_memory_context_manager."):\n'
-              '            del sys.modules[key]\n'
-              '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
-          ).replace(
-              '"Uninstrumented mutation import: " + module_name',
-              '"Uninstrumented mutation import: " + module_name + " from " + str(module.__file__)'
-          ).replace(
-              '"Missing mutation instrumentation: " + module_name',
-              '"Missing mutation instrumentation: " + module_name + " symbols: " + repr([n for n in dir(module) if "mutmut" in n])[:1200]'
-          )
-          existing_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
-          # The stats subprocess has its own sys.path, so explicitly put
-          # mutmut's instrumented root ahead of editable site-packages.
-          import_path = (
-              'import sys\n'
-              'from pathlib import Path\n'
-              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
-          )
-          existing_conftest.write_text(
-              existing_conftest.read_text() + "\n\n" + import_path + "\n" + guard
-          )
+          # Let mutmut own its pytest stats hooks. Previous custom
+          # pytest_sessionstart import hooks triggered exit code 3 despite
+          # all 533 tests passing in an isolated direct pytest repro.
+          # A dedicated post-run check below verifies instrumented imports.
           # Copy only the canonical CKR2 tests into mutmut, not the entire
           # checkout. A blanket also_copy reintroduced duplicate source trees
           # and caused stats to load non-instrumented modules.
@@ -132,7 +105,6 @@ jobs:
               f.write('debug = true\n')
               f.write('process_isolation = "forkserver"\n')
               f.write('forkserver_warmup = "none"\n')
-          # The copied test conftest enforces instrumented imports on each child.
           PY
       - name: Verify canonical and isolated green baselines
         shell: bash
@@ -189,6 +161,23 @@ jobs:
               fi
               exit 1
             }
+          # Verify mutmut generated the expected source and trampoline.
+          # The canonical editable package and its scratch duplicate are
+          # absent, so test collection must import from mutants/src.
+          (
+            cd "$SCRATCH/mutants"
+            export PYTHONPATH="$SCRATCH/mutants/src"
+            python - <<'PY'
+          import importlib, os
+          from pathlib import Path
+          fn = "_strongest_case_evidence" if os.environ["LANE"] == "positive" else "_match_candidate"
+          mod = importlib.import_module("agent_memory_context_manager.coding_knowledge_selection")
+          expected = Path(os.environ["SCRATCH"]) / "mutants/src/agent_memory_context_manager/coding_knowledge_selection.py"
+          assert Path(mod.__file__).resolve() == expected.resolve(), f"not mutated source: {mod.__file__}"
+          assert hasattr(mod, "x_" + fn + "__mutmut_orig"), f"missing mutmut original: {fn}"
+          print(f"Verified instrumented import for {fn} from {mod.__file__}")
+          PY
+          )
       - name: Report every mutant and preserve every survivor diff
         if: always()
         shell: bash
