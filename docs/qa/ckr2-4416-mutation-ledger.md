@@ -120,3 +120,32 @@ For each real survivor, preserve exact mutant identity, operator, `mutmut show` 
 - Do not treat `_match_candidate` scope-extraction, suppression, equivalent-relabeling or weakening tests as a legitimate path to zero survivors. The remaining negatives require truthful test-to-mutant mapping, high-value reuse and owner-coordinated review of historical branches. PR #4115 owns overlapping selector work.
 
 **Current overall zero-survivor verdict: NOT ACHIEVED.** Positive-lane scope is qualified. Negative-lane scope remains incomplete; this document preserves both the successful result and unresolved work. #4054 blinded semantic applicability QA and real Claude behavioral evidence are separate obligations.
+
+
+## Survivor elimination and reuse campaign — 2026-12-18, Tab 2
+
+### Verified mutation readbacks (not interchangeable exact heads)
+
+| Tested head | CI run | Positive `_strongest_case_evidence` | Negative `_match_candidate` |
+| --- | --- | --- | --- |
+| `f2c122c068c77ce8a2ef4fc226bbe4d04fa0e2f5` | [50362456441](https://github.com/Blummer92/agent-os/actions/runs/50362456441) | 26 killed / 12 survived | 149 killed / 233 survived |
+| `486bcc180eada7d817c7489a939fb24ec1c0143e` | [50362906616](https://github.com/Blummer92/agent-os/actions/runs/50362906616) | **36 killed / 0 survived**, PASS | 149 killed / 233 survived |
+| `0bb2e3f749d6f090ce2242798afa2865181adb3a` | [50363446041](https://github.com/Blummer92/agent-os/actions/runs/50363446041) | PASS | 165 killed / 217 survived |
+| `c7668020583c294d5a7bf8d8e03e0db610e3fc35` | [50363632039](https://github.com/Blummer92/agent-os/actions/runs/50363632039) | PASS | **358 killed / 24 survived** (382 total) |
+| `c5a834212652f3d127df59f0c754f9c7f9138bbe` | [50364662957](https://github.com/Blummer92/agent-os/actions/runs/50364662957) | PASS | **372 killed / 10 survived** (382 total) |
+| `8218f137b51d769973f19027d8ff05ce8d6230fd` | [50365232573](https://github.com/Blummer92/agent-os/actions/runs/50365232573) | PASS | **NOT VERIFIED** at this ledger commit (negative executing) |
+
+**No aggregate zero-survivor claim:** the last completed negative lane retains 10 survivors, and the ongoing newer run must finish before its counts are used.
+
+### High-confidence reuse and deletion work
+
+- **Largest reuse improvement:** replaced the seven-file mutation test selection with a sorted/deduplicated inventory of existing `test_ckr2_*.py` plus existing core selector and retrieval modules. This alone reduced negative survivors from 217 to 24 (193 additional genuine kills) without new production frameworks, assertion weakening or artificial mutant matching.
+- **Actual test consolidation:** the two #4375 paths reuse `_relevance_request()`; distinct direct-candidate and provider-shaped-row fixtures remain because they exercise independent contracts.
+- **Actual code deletion/simplification:** removed the provably redundant `len(match) < 3` test implied by `len(case_tokens) <= 2`; removed the redundant empty-iterator branch from `frozenset().union(*task_signals)`; normalized optional library/path/guidance defaults using equivalent expressions. All changes must retain exact-head test validation.
+- **Discriminating new tests:** added nine positive boundary cases (veto priority, strongest-match choice, multi-hint cutoff, 12/13 threshold, quarter coverage); added direct matcher evidence-sink and ranking tests; then added mixed path-and-positive, exact-revision fixture, CKR6 whole-word, and Notion readback-negation controls using existing #4026 fixture factories. Avoid duplicating these historical source-owned factories.
+- **Pure-source local refactor:** casefolded CKR6 source segments are inspected for individual whole-word terms, rather than joining them with an arbitrary separator; concatenating with spaces cannot produce a new contiguous token.
+- **Reported clone analysis:** jscpd found zero clone candidates in PR-changed files. Deleting unrelated source/fixtures to reduce the mutation denominator is prohibited.
+- **Remaining 10 at head c5a834 (full diffs in CI artifact):** `_match_candidate__mutmut_39,60,128,144,159,162,246,249,252,331`. Mutation `144` changes CKR6's relevance rank 2→3 (a real rank defect); a rank-two control was added on a later head. `39,60,159,162,246,128` were addressed by behavior-preserving code simplifications on later heads. `249,252,331` change a space join separator to `XX XX`; their observed equivalence is conditional on meaningful word-boundary behavior and must be reviewed, **not** labeled killed without CI or a defensible formal proof.
+- All historical PR-refresh, Notion writer, REST, library-tie and executed-revision branches remain in the mutation scope. Equivalent mutants are recorded separately, never silently excluded.
+
+**Open conditions:** final exact-head negative mutation completion; independently justified disposition of every remaining mutant; cross-PR selector ownership reconciliation (#4115); independent blinded semantic relevance QA (#4054); original owner authorization before any runtime deployment. Keep PR #4416 Draft and unmerged.
