@@ -103,7 +103,11 @@ jobs:
               f.write('pytest_add_cli_args = ["-q"]\n')
               # Include failure trace from mutmut's stats-plugin invocation;
               # a plain 533-test pytest pass alone does not prove that hook ran.
-              f.write('pytest_add_cli_args_stats_run = ["-s", "--maxfail=10", "--tb=short"]\n')
+              # Preserve pytest's own JUnit report even if mutmut swallows
+              # the stats collection failure detail from its captured output.
+              stats_args = ["-s", "--maxfail=10", "--tb=long",
+                            "--junitxml=" + str(evidence / "mutmut-stats.xml")]
+              f.write("pytest_add_cli_args_stats_run = " + json.dumps(stats_args) + "\n")
               f.write('mutants_dir = "mutants"\n')
               f.write('debug = true\n')
               f.write('process_isolation = "forkserver"\n')
