@@ -93,6 +93,17 @@ jobs:
               "08_Tooling/workflow-scheduler/src",
               "scripts",
           ]
+          # Keep the instrumented source on sys.path in mutmut's stats
+          # subprocess. It does not preserve the caller's PYTHONPATH, but
+          # pytest loads each selected test directory's conftest first.
+          # Add only the import path, not a pytest_sessionstart hook.
+          conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
+          preamble = (
+              'import sys\n'
+              'from pathlib import Path\n'
+              'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))\n'
+          )
+          conftest.write_text(preamble + conftest.read_text())
           source = "src/agent_memory_context_manager/coding_knowledge_selection.py"
           with (scratch / "pyproject.toml").open("a") as f:
               f.write("\n[tool.mutmut]\n")
