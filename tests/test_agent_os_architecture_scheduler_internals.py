@@ -251,6 +251,19 @@ class SchedulerInternalsDiagram(unittest.TestCase):
         graph["scheduler_internals"] = dict(self.profile, execution_authorized=True)
         with self.assertRaises(snap.SnapshotInvalid):
             snap.build_query(graph)
+        # Tampered transaction evidence cannot be sealed as a runtime grant.
+        rows = [dict(x) for x in self.profile["transaction_boundaries"]]
+        rows[0]["runtime_verified"] = True
+        graph["scheduler_internals"] = dict(self.profile, transaction_boundaries=rows)
+        with self.assertRaises(snap.SnapshotInvalid):
+            snap.build_query(graph)
+        bad_edges = [dict(x) for x in self.profile["transaction_sequence_edges"]]
+        bad_edges[0]["type"] = "runtime-observed"
+        graph["scheduler_internals"] = dict(
+            self.profile, transaction_sequence_edges=bad_edges
+        )
+        with self.assertRaises(snap.SnapshotInvalid):
+            snap.build_query(graph)
 
     def test_missing_source_is_explicit_and_never_gets_fake_permalink(self):
         bad = detail.build(head=self.sha, read_committed=lambda path: "")
