@@ -50,6 +50,8 @@ METHODS = {
     "worker_claimed": (WORKER, "GovernedCodingWorkerTaskAdapter.execute_claimed", "execute_claimed(): protected adapter"),
     "worker_stage": (WORKER, "GovernedCodingWorkerTaskAdapter._execute_worker_stage", "_execute_worker_stage(): independently verified result"),
     "worker_reconcile": (WORKER, "GovernedCodingWorkerTaskAdapter.reconcile", "reconcile(): original-claim readback"),
+    "guidance_record": (REPO, "SQLiteRepository.record_coding_worker_guidance_launch",
+                        "record_coding_worker_guidance_launch(): optional pre-provider marker"),
     "ckr_route": (CKR, "_run_claimed_stage", "_run_claimed_stage(): existing CKR6 recovery controller"),
 }
 # A Task attribute is not automatically a persisted column. Explicit location.
@@ -125,6 +127,136 @@ SCHEMA_MAPPINGS = (
     ("db_lease", "task_lease", "lease_lock"),
     ("db_payload", "task_payload", "payload"),
     ("db_idempotency", "task_idempotency", "idempotency_key"),
+)
+
+# A bounded, independently source-proved transaction catalog. The caller and
+# policy may check more than the SQL shown here: SQL guards do NOT constitute
+# end-to-end authorization or evidence that a cloud host has been deployed.
+# Every listed required SQL fragment must occur in an actual execute() literal,
+# not comments, docstrings or a similarly named method.
+TRANSACTIONS = {
+    "admission": {
+        "method": "ckr_route", "kind": "control",
+        "label": "0. CKR6: fresh admission or held-claim recovery",
+        "before": "task subject to independent grant/head checks",
+        "after": "fresh dispatch or read-only reconciliation route",
+        "owner": "CKR6 protected controller", "writes": (),
+        "guard_sql": (),
+        "guard_calls": ("require_current", "read_unconfirmed_coding_worker_claim", "reconcile"),
+        "refusal": "No provider action if exact-head or owner grant is stale.",
+    },
+    "claim": {
+        "method": "claim", "kind": "write",
+        "label": "1. Atomic task claim: one winner",
+        "before": "eligible draft/pending/approved/queued/retry_scheduled, no lease or token",
+        "after": "RUNNING; lease+claim token set; optional unconfirmed marker",
+        "owner": "SQLiteRepository.try_claim_execution",
+        "writes": ("tasks.status", "tasks.lease_lock", "tasks.execution_claim_token",
+                   "tasks.updated_at", "tasks.payload (optional)"),
+        "guard_sql": ("UPDATE tasks SET status", "execution_claim_token IS NULL",
+                      "lease_lock IS NULL", "AND status IN"),
+        "guard_calls": ("commit",),
+        "refusal": "Zero updated rows means no ownership; never infer a claim.",
+    },
+    "reservation": {
+        "method": "reserve", "kind": "write",
+        "label": "2. One-use external launch reservation",
+        "before": "RUNNING; matching token/request; external state unconfirmed",
+        "after": "payload.external_execution_state = dispatch_reserved",
+        "owner": "SQLiteRepository.reserve_coding_worker_launch",
+        "writes": ("tasks.payload", "tasks.updated_at"),
+        "guard_sql": ("BEGIN IMMEDIATE", "SELECT status, payload, execution_claim_token",
+                      "UPDATE tasks SET payload", "json_extract(payload, '$.external_execution_state')"),
+        "guard_calls": ("commit", "rollback"),
+        "refusal": "Already reserved or ambiguous commit never allows relaunch.",
+    },
+    "guidance": {
+        "method": "guidance_record", "kind": "write",
+        "label": "2a. Optional guidance binding (NOT provider receipt)",
+        "before": "one-use launch already reserved; matching original claim",
+        "after": "payload.guidance_delivery recorded once before provider I/O",
+        "owner": "SQLiteRepository.record_coding_worker_guidance_launch",
+        "writes": ("tasks.payload.guidance_delivery", "tasks.updated_at"),
+        "guard_sql": ("BEGIN IMMEDIATE", "UPDATE tasks SET payload",
+                      "json_type(payload, '$.guidance_delivery') IS NULL"),
+        "guard_calls": ("commit", "rollback"),
+        "refusal": "Missing/changed guidance identity blocks launch.",
+    },
+    "worker": {
+        "method": "worker_stage", "kind": "control",
+        "label": "3. Worker result classification and independent verification",
+        "before": "reserved original worker request",
+        "after": "verified outcome OR uncertain held claim",
+        "owner": "GovernedCodingWorkerTaskAdapter._execute_worker_stage",
+        "writes": (),
+        "guard_sql": (),
+        "guard_calls": ("_invoke", "_verify"),
+        "refusal": "Ambiguous provider/verification result retains held claim.",
+    },
+    "normal": {
+        "method": "update", "kind": "write",
+        "label": "4a. Normal fenced task settlement",
+        "before": "matching execution_claim_token and nonterminal state",
+        "after": "task status/payload/retry updated; terminal release atomic with write",
+        "owner": "SQLiteRepository.update_claimed_task",
+        "writes": ("tasks.status", "tasks.payload", "tasks.retry_count",
+                   "tasks.lease_lock (terminal)", "tasks.execution_claim_token (terminal)"),
+        "guard_sql": ("UPDATE tasks SET status", "WHERE id = ? AND execution_claim_token = ?",
+                      "AND retry_count <= ?"),
+        "guard_calls": ("commit", "rollback"),
+        "refusal": "Stale token, terminal row or retrograde retry refuses write.",
+    },
+    "readback": {
+        "method": "recover", "kind": "read",
+        "label": "4b. Read ORIGINAL held claim (no write)",
+        "before": "RUNNING; same workflow, owner, mode, request, lease and marker",
+        "after": "original opaque token OR refusal; no provider redispatch",
+        "owner": "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+        "writes": (),
+        "guard_sql": ("SELECT workflow_id, owner, action, mode, production_ready",
+                      "FROM tasks WHERE id = ? AND idempotency_key = ?"),
+        "guard_calls": (),
+        "refusal": "No matching original claim means no recovery token.",
+    },
+    "reconcile": {
+        "method": "worker_reconcile", "kind": "control",
+        "label": "5. Independent result readback (no provider launch)",
+        "before": "held original token, current grant and exact-head binding",
+        "after": "verified outcome, still blocked, or uncertain without settlement",
+        "owner": "GovernedCodingWorkerTaskAdapter.reconcile",
+        "writes": (),
+        "guard_sql": (),
+        "guard_calls": ("_verify", "settle_unconfirmed_execution"),
+        "refusal": "Missing independent readback or invalid binding preserves claim.",
+    },
+    "terminal": {
+        "method": "settle", "kind": "write",
+        "label": "6. Recover and settle under the SAME original token",
+        "before": "RUNNING; matching token, lease, request and external marker",
+        "after": "COMPLETED/FAILED; lease+token cleared; audit stored atomically",
+        "owner": "SQLiteRepository.settle_unconfirmed_execution",
+        "writes": ("tasks.status", "tasks.payload", "tasks.lease_lock",
+                   "tasks.execution_claim_token", "audit event"),
+        "guard_sql": ("BEGIN IMMEDIATE", "UPDATE tasks SET status",
+                      "lease_lock = NULL, execution_claim_token = NULL",
+                      "AND status = ? AND execution_claim_token = ?"),
+        "guard_calls": ("commit", "rollback", "_insert_event"),
+        "refusal": "Missing/changed claim or uncertain result returns refusal; no new attempt.",
+    },
+}
+# These arrows connect source-validated operations by documented execution
+# possibilities. They are NOT direct Python call edges or observed runtime runs.
+TRANSACTION_FLOW = (
+    ("admission", "claim", "SCENARIO: new admitted attempt via Executor"),
+    ("admission", "readback", "SCENARIO: already RUNNING; no new claim"),
+    ("claim", "reservation", "SCENARIO: one winner proceeds under held claim"),
+    ("reservation", "guidance", "OPTIONAL: prompt identity recorded once"),
+    ("reservation", "worker", "SCENARIO: no guidance, reserved worker stage"),
+    ("guidance", "worker", "SCENARIO: verified guidance, then provider stage"),
+    ("worker", "normal", "SCENARIO: independently verified normal outcome"),
+    ("worker", "readback", "SCENARIO: uncertain result; later trusted restart"),
+    ("readback", "reconcile", "SCENARIO: original token and independent read"),
+    ("reconcile", "terminal", "SCENARIO: verified result, same-token CAS"),
 )
 
 # Not actual distributed runs: illustrative scenario to clarify safety.
@@ -223,6 +355,38 @@ def _row_to_task_mapping(tree: ast.Module | None, field: str) -> int | None:
                  and isinstance(n.slice, ast.Constant)
                  and n.slice.value == field]
     return value.lineno if row_reads else None
+
+
+def _transaction_checks(tree: ast.Module | None, source: str,
+                        qualified: str, spec: dict) -> dict[str, object] | None:
+    """Inspect actual SQL literals and AST calls, never docstrings/comments."""
+    method = _node(tree, qualified) if tree is not None else None
+    if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    sql: list[str] = []
+    called: list[str] = []
+    for node in ast.walk(method):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Attribute):
+            called.append(node.func.attr)
+            if (node.func.attr == "execute" and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and type(node.args[0].value) is str):
+                sql.append(node.args[0].value)
+        elif isinstance(node.func, ast.Name):
+            called.append(node.func.id)
+    matched_sql = [token for token in spec["guard_sql"]
+                   if any(token in statement for statement in sql)]
+    matched_calls = [name for name in spec["guard_calls"] if name in called]
+    if (len(matched_sql) != len(spec["guard_sql"])
+            or len(matched_calls) != len(spec["guard_calls"])):
+        return None
+    # A linked source declaration proves a method exists; these independent
+    # literal and AST checks further support the authored boundary summary.
+    return {"sql_fragments_verified": matched_sql,
+            "method_calls_verified": matched_calls,
+            "method_line": method.lineno}
 
 
 def _call_line(caller: ast.AST | None, target: str, receiver: str) -> int | None:
@@ -334,6 +498,35 @@ def build(*, head: str, read_committed: Callable[[str], str],
             line = min(matches)
             refs.append({"from": method_id, "to": field_id, "type": "static-reference",
                          "source_line": line, "url": live.permalink(repo, head, method["file"], line)})
+    # Store per-boundary guard evidence in the existing source-linked query.
+    # Incomplete static evidence stays explicitly unverified and is not drawn
+    # as a source-proven transaction. Author descriptions are not runtime logs.
+    transactions = []
+    for name, spec in TRANSACTIONS.items():
+        method = methods_by_id[spec["method"]]
+        source = sources.get(method["file"])
+        check = _transaction_checks(trees.get(method["file"]), source, method["symbol"], spec) if source is not None else None
+        verified = method["url"] is not None and check is not None
+        transactions.append({
+            "id": name, "linked_method_id": spec["method"],
+            "label": spec["label"], "kind": spec["kind"], "owner": spec["owner"],
+            "before": spec["before"], "after": spec["after"],
+            "writes": list(spec["writes"]), "refusal": spec["refusal"],
+            "guard_sql": list(spec["guard_sql"]),
+            "guard_calls": list(spec["guard_calls"]),
+            "guard_proof": check if verified else None,
+            "status": "source-guard-verified" if verified else "unverified",
+            "url": method["url"] if verified else None,
+            "evidence_class": "source-defined-guard" if verified else "unverified",
+            "runtime_verified": False,
+            "execution_authorized": False,
+        })
+    allowed = {t["id"] for t in transactions if t["url"] is not None}
+    transaction_edges = [
+        {"from": left, "to": right, "type": "illustrative-conditional-sequence",
+         "label": label, "runtime_verified": False}
+        for left, right, label in TRANSACTION_FLOW if left in allowed and right in allowed
+    ]
     sequence = []
     for ordinal, title, method, meaning in SCENARIO:
         row = methods_by_id[method]
@@ -347,6 +540,10 @@ def build(*, head: str, read_committed: Callable[[str], str],
         "object_references": object_links,
         "verified_static_calls": links, "static_state_references": refs,
         "db_to_task_mappings": row_mappings,
+        "transaction_boundaries": transactions,
+        "transaction_sequence_edges": transaction_edges,
+        "transaction_source_defined": sum(t["status"] == "source-guard-verified"
+                                         for t in transactions),
         "illustrative_claim_recovery": sequence,
         "views": [
             "scheduler_objects", "scheduler_method_calls",
@@ -354,6 +551,9 @@ def build(*, head: str, read_committed: Callable[[str], str],
             "scheduler_state_variables", "scheduler_task_state",
             "scheduler_db_claim_state", "scheduler_worker_recovery_state",
             "scheduler_claim_recovery",
+            "scheduler_transaction_ownership",
+            "scheduler_transaction_claim",
+            "scheduler_transaction_recovery",
         ],
         "runtime_verified": False, "cross_runner_claim_verified": False,
         "provider_delivery_verified": False, "execution_authorized": False,
@@ -362,6 +562,9 @@ def build(*, head: str, read_committed: Callable[[str], str],
             "Task lifecycle fields and SQLite-only execution_claim_token are separate objects.",
             "The seven-step walkthrough is an illustrative sequence, not an observed distributed run.",
             "No managed DB or GitHub-native claim backend is implemented or deployed.",
+            "Transaction guards are checked from static SQL literals and AST calls only; "
+            "their semantics are unproven under a live multi-host deployment.",
+            "Transaction arrows show conditional possible order, NOT direct calls or verified execution.",
         ],
     }
     canonical = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
