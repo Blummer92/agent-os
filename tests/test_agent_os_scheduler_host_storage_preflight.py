@@ -80,6 +80,7 @@ def test_explicit_mountinfo_only_not_root_or_parent_mount():
     (f"UUID=12345678-1234-1234-1234-123456789abc {MOUNT_PATH} ext4 defaults,nofail 0 2\n", True),
     (f"/dev/sdb {MOUNT_PATH} ext4 defaults 0 2\n", False),
     (f"UUID=12345678-1234-1234-1234-123456789abc {MOUNT_PATH} ext4 noauto 0 2\n", False),
+    (f"UUID=12345678-1234-1234-1234-123456789abc {MOUNT_PATH} ext4 ro 0 2\n", False),
     (f"UUID=12345678-1234-1234-1234-123456789abc {MOUNT_PATH} xfs defaults 0 2\n", False),
     (f"UUID=12345678-1234-1234-1234-123456789abc /tmp ext4 defaults 0 2\n", False),
     ("", False),
@@ -89,7 +90,7 @@ def test_fstab_requires_exact_persistent_uuid_mount(fstab, pass_expected):
 
 
 def test_readonly_mount_does_not_pass(tmp_path):
-    mount = f"13 12 8:2 / {MOUNT_PATH} ro - ext4 /dev/vdb ro\\n"
+    mount = f"13 12 8:2 / {MOUNT_PATH} ro - ext4 /dev/vdb ro\n"
     assert _read_mountinfo(MOUNT_PATH, mount) == (True, "ext4", False)
 
 
