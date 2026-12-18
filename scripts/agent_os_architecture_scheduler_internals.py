@@ -21,6 +21,7 @@ TASK = "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py"
 REPO = "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
 BASE = "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py"
 WORKER = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+CKR = "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py"
 
 # Stable identifiers, exact source class/member, and readable role labels.
 CLASSES = {
@@ -35,6 +36,9 @@ METHODS = {
     "acquire": (EXEC, "Executor._acquire_lease", "_acquire_lease(): claim + readback"),
     "run_claimed": (EXEC, "Executor._execute_claimed", "_execute_claimed(): adapter invocation"),
     "persist": (EXEC, "Executor._persist_task", "_persist_task(): fenced persistence"),
+    "complete": (EXEC, "Executor._complete", "_complete(): completed result"),
+    "fail": (EXEC, "Executor._fail", "_fail(): failed result"),
+    "settle_task": (EXEC, "Executor._settle", "_settle(): audit and persistence"),
     "claim": (REPO, "SQLiteRepository.try_claim_execution", "try_claim_execution(): atomic one-winner"),
     "reserve": (REPO, "SQLiteRepository.reserve_coding_worker_launch", "reserve_coding_worker_launch(): one-use"),
     "recover": (REPO, "SQLiteRepository.read_unconfirmed_coding_worker_claim", "read_unconfirmed_coding_worker_claim()"),
@@ -46,6 +50,7 @@ METHODS = {
     "worker_claimed": (WORKER, "GovernedCodingWorkerTaskAdapter.execute_claimed", "execute_claimed(): protected adapter"),
     "worker_stage": (WORKER, "GovernedCodingWorkerTaskAdapter._execute_worker_stage", "_execute_worker_stage(): independently verified result"),
     "worker_reconcile": (WORKER, "GovernedCodingWorkerTaskAdapter.reconcile", "reconcile(): original-claim readback"),
+    "ckr_route": (CKR, "_run_claimed_stage", "_run_claimed_stage(): existing CKR6 recovery controller"),
 }
 # A Task attribute is not automatically a persisted column. Explicit location.
 STATES = {
@@ -71,15 +76,26 @@ CLASS_REFERENCES = (
     ("worker", "adapter", "TaskAdapter"),
 )
 
+# Exact method receiver + name: avoid linking an unrelated object that
+# happens to have a method with the same name.
 CALLS = (
-    ("execute", "acquire"),
-    ("execute", "run_claimed"),
-    ("acquire", "claim"),
-    ("run_claimed", "worker_claimed"),
-    ("worker_claimed", "reserve"),
-    ("worker_claimed", "worker_stage"),
-    ("worker_reconcile", "settle"),
-    ("persist", "update"),
+    ("execute", "acquire", "self"),
+    ("execute", "run_claimed", "self"),
+    ("acquire", "claim", "self.repository"),
+    ("run_claimed", "worker_claimed", "self.adapter"),
+    ("worker_claimed", "reserve", "repository"),
+    ("worker_claimed", "worker_stage", "self"),
+    ("worker_reconcile", "settle", "repository"),
+    ("persist", "update", "self.repository"),
+    # Ordinary result settlement is distinct from lost-result recovery.
+    ("run_claimed", "complete", "self"),
+    ("run_claimed", "fail", "self"),
+    ("complete", "settle_task", "self"),
+    ("fail", "settle_task", "self"),
+    ("settle_task", "persist", "self"),
+    # This CKR6 controller's already-running branch is read-only on provider.
+    ("ckr_route", "recover", "repository"),
+    ("ckr_route", "worker_reconcile", "adapter"),
 )
 # Curated static field references; the analyzer checks the actual method text.
 REFERENCES = (
@@ -177,13 +193,23 @@ def _location(tree: ast.Module, source: str, symbol: str, kind: str) -> int | No
     raise ValueError("internals-anchor-kind-invalid")
 
 
-def _call_line(caller: ast.AST | None, target: str) -> int | None:
+def _call_line(caller: ast.AST | None, target: str, receiver: str) -> int | None:
+    """Static call evidence: match the exact receiver, never name alone."""
     if not isinstance(caller, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return None
     name = target.rsplit(".", 1)[-1]
+
+    def dotted(node: ast.AST) -> str | None:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            parent = dotted(node.value)
+            return f"{parent}.{node.attr}" if parent else None
+        return None
+
+    expected = receiver + "." + name
     calls = [n.lineno for n in ast.walk(caller)
-             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-             and n.func.attr == name]
+             if isinstance(n, ast.Call) and dotted(n.func) == expected]
     return min(calls) if calls else None
 
 
@@ -233,15 +259,16 @@ def build(*, head: str, read_committed: Callable[[str], str],
                 "url": live.permalink(repo, head, source_obj["file"], line),
             })
     links = []
-    for caller_id, callee_id in CALLS:
+    for caller_id, callee_id, receiver in CALLS:
         caller, callee = methods_by_id[caller_id], methods_by_id[callee_id]
         if caller["line"] is None or callee["line"] is None:
             continue
         tree = trees[caller["file"]]
-        line = _call_line(_node(tree, caller["symbol"]), callee["symbol"]) if tree else None
+        line = _call_line(_node(tree, caller["symbol"]), callee["symbol"], receiver) if tree else None
         if line is not None:
             links.append({"from": caller_id, "to": callee_id, "type": "ast-call-name",
-                          "source_line": line, "url": live.permalink(repo, head, caller["file"], line)})
+                          "receiver": receiver, "source_line": line,
+                          "url": live.permalink(repo, head, caller["file"], line)})
     refs = []
     for method_id, field_id in REFERENCES:
         method, field = methods_by_id[method_id], fields_by_id[field_id]
@@ -277,12 +304,13 @@ def build(*, head: str, read_committed: Callable[[str], str],
         "illustrative_claim_recovery": sequence,
         "views": [
             "scheduler_objects", "scheduler_method_calls",
+            "scheduler_normal_settlement", "scheduler_interrupted_recovery",
             "scheduler_state_variables", "scheduler_claim_recovery",
         ],
         "runtime_verified": False, "cross_runner_claim_verified": False,
         "provider_delivery_verified": False, "execution_authorized": False,
         "limitations": [
-            "AST name-based calls and field references are static approximations, not runtime invocations.",
+            "Receiver-matched AST calls and static field references are source approximations, not runtime invocations.",
             "Task lifecycle fields and SQLite-only execution_claim_token are separate objects.",
             "The seven-step walkthrough is an illustrative sequence, not an observed distributed run.",
             "No managed DB or GitHub-native claim backend is implemented or deployed.",
@@ -343,25 +371,54 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
         ])
     for left, right in zip(selected["scenario"], selected["scenario"][1:]):
         lines.append(f'  {left} -> {right} "ILLUSTRATIVE order - not a runtime trace"')
-    # Define each diagram around ONE question. Avoid 1000-node overview clutter.
+    # Every operational view is one cohesive call path. The full catalog
+    # remains in the sealed query, while Task local helpers and abstract
+    # methods belong only in the class/state views.
+    present = {key("method", m["id"]) for m in profile["methods"] if m["url"] is not None}
+    present_fields = {key("state", s["id"]) for s in profile["state_fields"] if s["url"] is not None}
+    referenced_method_ids = {ref["from"] for ref in profile["static_state_references"]}
+    referenced_field_ids = {ref["to"] for ref in profile["static_state_references"]}
+    def ids(*names: str) -> list[str]:
+        return [key("method", x) for x in names if key("method", x) in present]
+    groups = {
+        "scheduler_objects": selected["objects"] + ids(
+            "task_lease", "task_release", "adapter_execute"
+        ),
+        "scheduler_method_calls": ids(
+            "execute", "acquire", "claim", "run_claimed",
+            "worker_claimed", "reserve", "worker_stage"
+        ),
+        "scheduler_normal_settlement": ids(
+            "run_claimed", "complete", "fail", "settle_task", "persist", "update"
+        ),
+        "scheduler_interrupted_recovery": ids(
+            "ckr_route", "recover", "worker_reconcile", "settle"
+        ),
+        "scheduler_state_variables": (
+            [x for x in selected["methods"]
+             if x in {key("method", n) for n in referenced_method_ids}]
+            + [x for x in selected["fields"]
+               if x in present_fields and x in {key("state", n) for n in referenced_field_ids}]
+        ),
+        "scheduler_claim_recovery": selected["scenario"],
+    }
+    titles = {
+        "scheduler_objects": "1 / Classes and local API contracts",
+        "scheduler_method_calls": "2 / Claim-bound dispatch: one task, one launch",
+        "scheduler_normal_settlement": "3 / Ordinary result settlement under original claim",
+        "scheduler_interrupted_recovery": "4 / Uncertain result: CKR6 controller and original-claim recovery",
+        "scheduler_state_variables": "5 / State references: Task versus DB versus JSON",
+        "scheduler_claim_recovery": "6 / Illustrative crash and recovery sequence",
+    }
     views: list[list[str]] = []
-    for name, title, groups, direction in (
-        ("scheduler_objects", "1 / Object ownership: who owns durable state?",
-         ("objects",), "LeftRight"),
-        ("scheduler_method_calls", "2 / Methods: which source calls are proven?",
-         ("methods",), "LeftRight"),
-        ("scheduler_state_variables", "3 / State fields: referenced, not inferred writes",
-         ("fields", "methods"), "TopBottom"),
-        ("scheduler_claim_recovery", "4 / Claim to crash recovery - illustrative",
-         ("scenario",), "TopBottom"),
-    ):
+    for name in profile["views"]:
         lines_for_view = [
             f"  view {name} {{",
-            f"    title {json.dumps(title)}",
-            "    // All links are pinned to source; scenario arrows are NOT observed runs.",
+            f"    title {json.dumps(titles[name])}",
+            "    // Source links are pinned; call edges are static; the scenario is not runtime evidence.",
         ]
-        for group in groups:
-            lines_for_view.extend(f"    include {x}" for x in selected[group])
+        lines_for_view.extend(f"    include {node}" for node in groups[name])
+        direction = "TopBottom" if name in ("scheduler_state_variables", "scheduler_claim_recovery") else "LeftRight"
         lines_for_view.extend([f"    autoLayout {direction}", "  }"])
         views.append(lines_for_view)
     return lines, views
