@@ -1,5 +1,5 @@
 {
- "commit": "6caebfeb63350e925824331cee29f39de0922985",
+ "commit": "d3ec7eaca0dfebf0e8073587abb91d55d08fcb79",
  "counts": {
   "edges": 6202,
   "nodes": 4217,
@@ -584,9 +584,9 @@
   },
   {
    "file": "query/paths/scheduler-internals.json",
-   "kind": "source-linked-internals-and-illustrative-sequence",
+   "kind": "source-linked-scheduler-internals-and-transaction-ownership",
    "name": "scheduler-internals",
-   "question": "Which Scheduler objects, method calls, variables and crash-recovery steps exist in source?"
+   "question": "Which Scheduler objects, state fields, atomic transaction guards and recovery paths exist in source?"
   }
  ],
  "repository": "Blummer92/agent-os",

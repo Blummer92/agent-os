@@ -1,5 +1,5 @@
 {
- "commit": "6caebfeb63350e925824331cee29f39de0922985",
+ "commit": "d3ec7eaca0dfebf0e8073587abb91d55d08fcb79",
  "cross_runner_claim_verified": false,
  "db_to_task_mappings": [
   {
@@ -8,7 +8,7 @@
    "source_method": "SQLiteRepository.get_task",
    "to": "task_status",
    "type": "verified-db-to-task-readback",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L480"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L480"
   },
   {
    "from": "db_lease",
@@ -16,7 +16,7 @@
    "source_method": "SQLiteRepository.get_task",
    "to": "task_lease",
    "type": "verified-db-to-task-readback",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L486"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L486"
   },
   {
    "from": "db_payload",
@@ -24,7 +24,7 @@
    "source_method": "SQLiteRepository.get_task",
    "to": "task_payload",
    "type": "verified-db-to-task-readback",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L485"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L485"
   },
   {
    "from": "db_idempotency",
@@ -32,10 +32,10 @@
    "source_method": "SQLiteRepository.get_task",
    "to": "task_idempotency",
    "type": "verified-db-to-task-readback",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L479"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L479"
   }
  ],
- "evidence_sha256": "7b08f54be099e30a08cfe8f8a9d91433ce901206f3be30bf6f098e65b3202f0c",
+ "evidence_sha256": "c7b9fd189f3b1a3eb5c42db1026e0f9af4dcc64b693957cfd1e67b992713aa2e",
  "execution_authorized": false,
  "illustrative_claim_recovery": [
   {
@@ -44,7 +44,7 @@
    "meaning": "Original owner and CKR6 admission must occur before the real task",
    "source_method": "execute",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
   },
   {
    "id": "s02",
@@ -52,7 +52,7 @@
    "meaning": "Only one writer acquires the durable claim; independent local copies are unsafe",
    "source_method": "claim",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
   },
   {
    "id": "s03",
@@ -60,7 +60,7 @@
    "meaning": "The same store rejects a competing claim; no second launch",
    "source_method": "claim",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
   },
   {
    "id": "s04",
@@ -68,7 +68,7 @@
    "meaning": "A successful reservation is not provider delivery",
    "source_method": "reserve",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
   },
   {
    "id": "s05",
@@ -76,7 +76,7 @@
    "meaning": "Retain the running claim; never infer success from a lost response",
    "source_method": "execute",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
   },
   {
    "id": "s06",
@@ -84,7 +84,7 @@
    "meaning": "Requires independent grant and exact-head revalidation",
    "source_method": "recover",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
   },
   {
    "id": "s07",
@@ -92,14 +92,16 @@
    "meaning": "Settle once under the original token, no fresh dispatch",
    "source_method": "settle",
    "status": "illustrative-not-runtime",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
   }
  ],
  "limitations": [
   "Receiver-matched AST calls and static field references are source approximations, not runtime invocations.",
   "Task lifecycle fields and SQLite-only execution_claim_token are separate objects.",
   "The seven-step walkthrough is an illustrative sequence, not an observed distributed run.",
-  "No managed DB or GitHub-native claim backend is implemented or deployed."
+  "No managed DB or GitHub-native claim backend is implemented or deployed.",
+  "Transaction guards are checked from static SQL literals and AST calls only; their semantics are unproven under a live multi-host deployment.",
+  "Transaction arrows show conditional possible order, NOT direct calls or verified execution."
  ],
  "methods": [
   {
@@ -109,7 +111,7 @@
    "line": 154,
    "status": "source-defined",
    "symbol": "Executor.execute",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -118,7 +120,7 @@
    "line": 436,
    "status": "source-defined",
    "symbol": "Executor._acquire_lease",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L436"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L436"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -127,7 +129,7 @@
    "line": 255,
    "status": "source-defined",
    "symbol": "Executor._execute_claimed",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L255"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L255"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -136,7 +138,7 @@
    "line": 420,
    "status": "source-defined",
    "symbol": "Executor._persist_task",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L420"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L420"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -145,7 +147,7 @@
    "line": 328,
    "status": "source-defined",
    "symbol": "Executor._complete",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L328"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L328"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -154,7 +156,7 @@
    "line": 347,
    "status": "source-defined",
    "symbol": "Executor._fail",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L347"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L347"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
@@ -163,7 +165,7 @@
    "line": 407,
    "status": "source-defined",
    "symbol": "Executor._settle",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L407"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L407"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -172,7 +174,7 @@
    "line": 594,
    "status": "source-defined",
    "symbol": "SQLiteRepository.try_claim_execution",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -181,7 +183,7 @@
    "line": 710,
    "status": "source-defined",
    "symbol": "SQLiteRepository.reserve_coding_worker_launch",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -190,7 +192,7 @@
    "line": 756,
    "status": "source-defined",
    "symbol": "SQLiteRepository.read_unconfirmed_coding_worker_claim",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -199,7 +201,7 @@
    "line": 897,
    "status": "source-defined",
    "symbol": "SQLiteRepository.settle_unconfirmed_execution",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -208,7 +210,7 @@
    "line": 639,
    "status": "source-defined",
    "symbol": "SQLiteRepository.update_claimed_task",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L639"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L639"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -217,7 +219,7 @@
    "line": 165,
    "status": "source-defined",
    "symbol": "Task.acquire_lease",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L165"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L165"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -226,7 +228,7 @@
    "line": 175,
    "status": "source-defined",
    "symbol": "Task.release_lease",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L175"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L175"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py",
@@ -235,7 +237,7 @@
    "line": 20,
    "status": "source-defined",
    "symbol": "TaskAdapter.execute",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L20"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L20"
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
@@ -244,7 +246,7 @@
    "line": 161,
    "status": "source-defined",
    "symbol": "GovernedCodingWorkerTaskAdapter.execute_claimed",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
@@ -253,7 +255,7 @@
    "line": 182,
    "status": "source-defined",
    "symbol": "GovernedCodingWorkerTaskAdapter._execute_worker_stage",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
@@ -262,7 +264,16 @@
    "line": 228,
    "status": "source-defined",
    "symbol": "GovernedCodingWorkerTaskAdapter.reconcile",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228"
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "guidance_record",
+   "label": "record_coding_worker_guidance_launch(): optional pre-provider marker",
+   "line": 803,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository.record_coding_worker_guidance_launch",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L803"
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
@@ -271,7 +282,7 @@
    "line": 239,
    "status": "source-defined",
    "symbol": "_run_claimed_stage",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L239"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L239"
   }
  ],
  "object_references": [
@@ -280,35 +291,35 @@
    "source_line": 140,
    "to": "adapter",
    "type": "source-type-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L140"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L140"
   },
   {
    "from": "executor",
    "source_line": 141,
    "to": "repository",
    "type": "source-type-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L141"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L141"
   },
   {
    "from": "executor",
    "source_line": 154,
    "to": "task",
    "type": "source-type-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L154"
   },
   {
    "from": "repository",
    "source_line": 239,
    "to": "task",
    "type": "source-type-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L239"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L239"
   },
   {
    "from": "worker",
    "source_line": 25,
    "to": "adapter",
    "type": "source-type-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
   }
  ],
  "objects": [
@@ -319,7 +330,7 @@
    "line": 130,
    "status": "source-defined",
    "symbol": "Executor",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L130"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L130"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -328,7 +339,7 @@
    "line": 46,
    "status": "source-defined",
    "symbol": "Task",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L46"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L46"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -337,7 +348,7 @@
    "line": 70,
    "status": "source-defined",
    "symbol": "SQLiteRepository",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L70"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L70"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py",
@@ -346,7 +357,7 @@
    "line": 9,
    "status": "source-defined",
    "symbol": "TaskAdapter",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L9"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L9"
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
@@ -355,7 +366,7 @@
    "line": 25,
    "status": "source-defined",
    "symbol": "GovernedCodingWorkerTaskAdapter",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
   }
  ],
  "provider_delivery_verified": false,
@@ -370,7 +381,7 @@
    "line": 59,
    "status": "source-defined",
    "symbol": "Task.status",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L59"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L59"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -379,7 +390,7 @@
    "line": 67,
    "status": "source-defined",
    "symbol": "Task.lease_lock",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L67"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L67"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -388,7 +399,7 @@
    "line": 64,
    "status": "source-defined",
    "symbol": "Task.payload",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L64"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L64"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
@@ -397,7 +408,7 @@
    "line": 58,
    "status": "source-defined",
    "symbol": "Task.idempotency_key",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L58"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L58"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -406,7 +417,7 @@
    "line": 123,
    "status": "source-defined",
    "symbol": "status",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L123"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L123"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -415,7 +426,7 @@
    "line": 129,
    "status": "source-defined",
    "symbol": "lease_lock",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L129"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L129"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -424,7 +435,7 @@
    "line": 128,
    "status": "source-defined",
    "symbol": "payload",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L128"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L128"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -433,7 +444,7 @@
    "line": 122,
    "status": "source-defined",
    "symbol": "idempotency_key",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L122"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L122"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -442,7 +453,7 @@
    "line": 204,
    "status": "source-defined",
    "symbol": "execution_claim_token",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L204"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L204"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -451,7 +462,7 @@
    "line": 616,
    "status": "source-defined",
    "symbol": "external_execution_state",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L616"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L616"
   },
   {
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
@@ -460,7 +471,7 @@
    "line": 733,
    "status": "source-defined",
    "symbol": "coding_worker_request_id",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
   }
  ],
  "static_state_references": [
@@ -469,212 +480,620 @@
    "source_line": 160,
    "to": "task_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L160"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L160"
   },
   {
    "from": "execute",
    "source_line": 160,
    "to": "task_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L160"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L160"
   },
   {
    "from": "claim",
    "source_line": 614,
    "to": "db_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
   },
   {
    "from": "claim",
    "source_line": 614,
    "to": "db_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
   },
   {
    "from": "claim",
    "source_line": 614,
    "to": "db_token",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
   },
   {
    "from": "claim",
    "source_line": 614,
    "to": "external_state",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L614"
   },
   {
    "from": "reserve",
    "source_line": 724,
    "to": "db_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
   },
   {
    "from": "reserve",
    "source_line": 724,
    "to": "db_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
   },
   {
    "from": "reserve",
    "source_line": 724,
    "to": "db_token",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
   },
   {
    "from": "reserve",
    "source_line": 724,
    "to": "db_payload",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L724"
   },
   {
    "from": "reserve",
    "source_line": 733,
    "to": "external_state",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
   },
   {
    "from": "reserve",
    "source_line": 733,
    "to": "worker_request",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L733"
   },
   {
    "from": "recover",
    "source_line": 772,
    "to": "db_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
   },
   {
    "from": "recover",
    "source_line": 772,
    "to": "db_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
   },
   {
    "from": "recover",
    "source_line": 772,
    "to": "db_token",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
   },
   {
    "from": "recover",
    "source_line": 772,
    "to": "db_payload",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
   },
   {
    "from": "recover",
    "source_line": 772,
    "to": "db_idempotency",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L772"
   },
   {
    "from": "recover",
    "source_line": 793,
    "to": "external_state",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L793"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L793"
   },
   {
    "from": "recover",
    "source_line": 793,
    "to": "worker_request",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L793"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L793"
   },
   {
    "from": "settle",
    "source_line": 928,
    "to": "db_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
   },
   {
    "from": "settle",
    "source_line": 928,
    "to": "db_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
   },
   {
    "from": "settle",
    "source_line": 928,
    "to": "db_token",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
   },
   {
    "from": "settle",
    "source_line": 928,
    "to": "db_payload",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L928"
   },
   {
    "from": "settle",
    "source_line": 941,
    "to": "external_state",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L941"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L941"
   },
   {
    "from": "settle",
    "source_line": 942,
    "to": "worker_request",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L942"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L942"
   },
   {
    "from": "update",
    "source_line": 642,
    "to": "db_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L642"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L642"
   },
   {
    "from": "update",
    "source_line": 666,
    "to": "db_token",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L666"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L666"
   },
   {
    "from": "task_lease",
    "source_line": 168,
    "to": "task_status",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L168"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L168"
   },
   {
    "from": "task_lease",
    "source_line": 170,
    "to": "task_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L170"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L170"
   },
   {
    "from": "task_release",
    "source_line": 177,
    "to": "task_lease",
    "type": "static-reference",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L177"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L177"
   }
  ],
+ "transaction_boundaries": [
+  {
+   "after": "fresh dispatch or read-only reconciliation route",
+   "before": "task subject to independent grant/head checks",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "require_current",
+    "read_unconfirmed_coding_worker_claim",
+    "reconcile"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "require_current",
+     "read_unconfirmed_coding_worker_claim",
+     "reconcile"
+    ],
+    "method_line": 239,
+    "sql_fragments_verified": []
+   },
+   "guard_sql": [],
+   "id": "admission",
+   "kind": "control",
+   "label": "0. CKR6: fresh admission or held-claim recovery",
+   "linked_method_id": "ckr_route",
+   "owner": "CKR6 protected controller",
+   "refusal": "No provider action if exact-head or owner grant is stale.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L239",
+   "writes": []
+  },
+  {
+   "after": "RUNNING; lease+claim token set; optional unconfirmed marker",
+   "before": "eligible draft/pending/approved/queued/retry_scheduled, no lease or token",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "commit"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "commit"
+    ],
+    "method_line": 594,
+    "sql_fragments_verified": [
+     "UPDATE tasks SET status",
+     "execution_claim_token IS NULL",
+     "lease_lock IS NULL",
+     "AND status IN"
+    ]
+   },
+   "guard_sql": [
+    "UPDATE tasks SET status",
+    "execution_claim_token IS NULL",
+    "lease_lock IS NULL",
+    "AND status IN"
+   ],
+   "id": "claim",
+   "kind": "write",
+   "label": "1. Atomic task claim: one winner",
+   "linked_method_id": "claim",
+   "owner": "SQLiteRepository.try_claim_execution",
+   "refusal": "Zero updated rows means no ownership; never infer a claim.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L594",
+   "writes": [
+    "tasks.status",
+    "tasks.lease_lock",
+    "tasks.execution_claim_token",
+    "tasks.updated_at",
+    "tasks.payload (optional)"
+   ]
+  },
+  {
+   "after": "payload.external_execution_state = dispatch_reserved",
+   "before": "RUNNING; matching token/request; external state unconfirmed",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "commit",
+    "rollback"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "commit",
+     "rollback"
+    ],
+    "method_line": 710,
+    "sql_fragments_verified": [
+     "BEGIN IMMEDIATE",
+     "SELECT status, payload, execution_claim_token",
+     "UPDATE tasks SET payload",
+     "json_extract(payload, '$.external_execution_state')"
+    ]
+   },
+   "guard_sql": [
+    "BEGIN IMMEDIATE",
+    "SELECT status, payload, execution_claim_token",
+    "UPDATE tasks SET payload",
+    "json_extract(payload, '$.external_execution_state')"
+   ],
+   "id": "reservation",
+   "kind": "write",
+   "label": "2. One-use external launch reservation",
+   "linked_method_id": "reserve",
+   "owner": "SQLiteRepository.reserve_coding_worker_launch",
+   "refusal": "Already reserved or ambiguous commit never allows relaunch.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L710",
+   "writes": [
+    "tasks.payload",
+    "tasks.updated_at"
+   ]
+  },
+  {
+   "after": "payload.guidance_delivery recorded once before provider I/O",
+   "before": "one-use launch already reserved; matching original claim",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "commit",
+    "rollback"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "commit",
+     "rollback"
+    ],
+    "method_line": 803,
+    "sql_fragments_verified": [
+     "BEGIN IMMEDIATE",
+     "UPDATE tasks SET payload",
+     "json_type(payload, '$.guidance_delivery') IS NULL"
+    ]
+   },
+   "guard_sql": [
+    "BEGIN IMMEDIATE",
+    "UPDATE tasks SET payload",
+    "json_type(payload, '$.guidance_delivery') IS NULL"
+   ],
+   "id": "guidance",
+   "kind": "write",
+   "label": "2a. Optional guidance binding (NOT provider receipt)",
+   "linked_method_id": "guidance_record",
+   "owner": "SQLiteRepository.record_coding_worker_guidance_launch",
+   "refusal": "Missing/changed guidance identity blocks launch.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L803",
+   "writes": [
+    "tasks.payload.guidance_delivery",
+    "tasks.updated_at"
+   ]
+  },
+  {
+   "after": "verified outcome OR uncertain held claim",
+   "before": "reserved original worker request",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "_invoke",
+    "_verify"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "_invoke",
+     "_verify"
+    ],
+    "method_line": 182,
+    "sql_fragments_verified": []
+   },
+   "guard_sql": [],
+   "id": "worker",
+   "kind": "control",
+   "label": "3. Worker result classification and independent verification",
+   "linked_method_id": "worker_stage",
+   "owner": "GovernedCodingWorkerTaskAdapter._execute_worker_stage",
+   "refusal": "Ambiguous provider/verification result retains held claim.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182",
+   "writes": []
+  },
+  {
+   "after": "task status/payload/retry updated; terminal release atomic with write",
+   "before": "matching execution_claim_token and nonterminal state",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "commit",
+    "rollback"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "commit",
+     "rollback"
+    ],
+    "method_line": 639,
+    "sql_fragments_verified": [
+     "UPDATE tasks SET status",
+     "WHERE id = ? AND execution_claim_token = ?",
+     "AND retry_count <= ?"
+    ]
+   },
+   "guard_sql": [
+    "UPDATE tasks SET status",
+    "WHERE id = ? AND execution_claim_token = ?",
+    "AND retry_count <= ?"
+   ],
+   "id": "normal",
+   "kind": "write",
+   "label": "4a. Normal fenced task settlement",
+   "linked_method_id": "update",
+   "owner": "SQLiteRepository.update_claimed_task",
+   "refusal": "Stale token, terminal row or retrograde retry refuses write.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L639",
+   "writes": [
+    "tasks.status",
+    "tasks.payload",
+    "tasks.retry_count",
+    "tasks.lease_lock (terminal)",
+    "tasks.execution_claim_token (terminal)"
+   ]
+  },
+  {
+   "after": "original opaque token OR refusal; no provider redispatch",
+   "before": "RUNNING; same workflow, owner, mode, request, lease and marker",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [],
+   "guard_proof": {
+    "method_calls_verified": [],
+    "method_line": 756,
+    "sql_fragments_verified": [
+     "SELECT workflow_id, owner, action, mode, production_ready",
+     "FROM tasks WHERE id = ? AND idempotency_key = ?"
+    ]
+   },
+   "guard_sql": [
+    "SELECT workflow_id, owner, action, mode, production_ready",
+    "FROM tasks WHERE id = ? AND idempotency_key = ?"
+   ],
+   "id": "readback",
+   "kind": "read",
+   "label": "4b. Read ORIGINAL held claim (no write)",
+   "linked_method_id": "recover",
+   "owner": "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+   "refusal": "No matching original claim means no recovery token.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L756",
+   "writes": []
+  },
+  {
+   "after": "verified outcome, still blocked, or uncertain without settlement",
+   "before": "held original token, current grant and exact-head binding",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "_verify",
+    "settle_unconfirmed_execution"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "_verify",
+     "settle_unconfirmed_execution"
+    ],
+    "method_line": 228,
+    "sql_fragments_verified": []
+   },
+   "guard_sql": [],
+   "id": "reconcile",
+   "kind": "control",
+   "label": "5. Independent result readback (no provider launch)",
+   "linked_method_id": "worker_reconcile",
+   "owner": "GovernedCodingWorkerTaskAdapter.reconcile",
+   "refusal": "Missing independent readback or invalid binding preserves claim.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228",
+   "writes": []
+  },
+  {
+   "after": "COMPLETED/FAILED; lease+token cleared; audit stored atomically",
+   "before": "RUNNING; matching token, lease, request and external marker",
+   "evidence_class": "source-defined-guard",
+   "execution_authorized": false,
+   "guard_calls": [
+    "commit",
+    "rollback",
+    "_insert_event"
+   ],
+   "guard_proof": {
+    "method_calls_verified": [
+     "commit",
+     "rollback",
+     "_insert_event"
+    ],
+    "method_line": 897,
+    "sql_fragments_verified": [
+     "BEGIN IMMEDIATE",
+     "UPDATE tasks SET status",
+     "lease_lock = NULL, execution_claim_token = NULL",
+     "AND status = ? AND execution_claim_token = ?"
+    ]
+   },
+   "guard_sql": [
+    "BEGIN IMMEDIATE",
+    "UPDATE tasks SET status",
+    "lease_lock = NULL, execution_claim_token = NULL",
+    "AND status = ? AND execution_claim_token = ?"
+   ],
+   "id": "terminal",
+   "kind": "write",
+   "label": "6. Recover and settle under the SAME original token",
+   "linked_method_id": "settle",
+   "owner": "SQLiteRepository.settle_unconfirmed_execution",
+   "refusal": "Missing/changed claim or uncertain result returns refusal; no new attempt.",
+   "runtime_verified": false,
+   "status": "source-guard-verified",
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L897",
+   "writes": [
+    "tasks.status",
+    "tasks.payload",
+    "tasks.lease_lock",
+    "tasks.execution_claim_token",
+    "audit event"
+   ]
+  }
+ ],
+ "transaction_sequence_edges": [
+  {
+   "from": "admission",
+   "label": "SCENARIO: new admitted attempt via Executor",
+   "runtime_verified": false,
+   "to": "claim",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "admission",
+   "label": "SCENARIO: already RUNNING; no new claim",
+   "runtime_verified": false,
+   "to": "readback",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "claim",
+   "label": "SCENARIO: one winner proceeds under held claim",
+   "runtime_verified": false,
+   "to": "reservation",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "reservation",
+   "label": "OPTIONAL: prompt identity recorded once",
+   "runtime_verified": false,
+   "to": "guidance",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "reservation",
+   "label": "SCENARIO: no guidance, reserved worker stage",
+   "runtime_verified": false,
+   "to": "worker",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "guidance",
+   "label": "SCENARIO: verified guidance, then provider stage",
+   "runtime_verified": false,
+   "to": "worker",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "worker",
+   "label": "SCENARIO: independently verified normal outcome",
+   "runtime_verified": false,
+   "to": "normal",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "worker",
+   "label": "SCENARIO: uncertain result; later trusted restart",
+   "runtime_verified": false,
+   "to": "readback",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "readback",
+   "label": "SCENARIO: original token and independent read",
+   "runtime_verified": false,
+   "to": "reconcile",
+   "type": "illustrative-conditional-sequence"
+  },
+  {
+   "from": "reconcile",
+   "label": "SCENARIO: verified result, same-token CAS",
+   "runtime_verified": false,
+   "to": "terminal",
+   "type": "illustrative-conditional-sequence"
+  }
+ ],
+ "transaction_source_defined": 9,
  "verified_static_calls": [
   {
    "from": "execute",
@@ -682,7 +1101,7 @@
    "source_line": 181,
    "to": "acquire",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L181"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L181"
   },
   {
    "from": "execute",
@@ -690,7 +1109,7 @@
    "source_line": 187,
    "to": "run_claimed",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L187"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L187"
   },
   {
    "from": "acquire",
@@ -698,7 +1117,7 @@
    "source_line": 444,
    "to": "claim",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L444"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L444"
   },
   {
    "from": "run_claimed",
@@ -706,7 +1125,7 @@
    "source_line": 259,
    "to": "worker_claimed",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L259"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L259"
   },
   {
    "from": "worker_claimed",
@@ -714,7 +1133,7 @@
    "source_line": 171,
    "to": "reserve",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L171"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L171"
   },
   {
    "from": "worker_claimed",
@@ -722,7 +1141,7 @@
    "source_line": 180,
    "to": "worker_stage",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
   },
   {
    "from": "worker_reconcile",
@@ -730,7 +1149,7 @@
    "source_line": 297,
    "to": "settle",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L297"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L297"
   },
   {
    "from": "persist",
@@ -738,7 +1157,7 @@
    "source_line": 427,
    "to": "update",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L427"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L427"
   },
   {
    "from": "run_claimed",
@@ -746,7 +1165,7 @@
    "source_line": 276,
    "to": "complete",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L276"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L276"
   },
   {
    "from": "run_claimed",
@@ -754,7 +1173,7 @@
    "source_line": 272,
    "to": "fail",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L272"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L272"
   },
   {
    "from": "complete",
@@ -762,7 +1181,7 @@
    "source_line": 332,
    "to": "settle_task",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L332"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L332"
   },
   {
    "from": "fail",
@@ -770,7 +1189,7 @@
    "source_line": 361,
    "to": "settle_task",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L361"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L361"
   },
   {
    "from": "settle_task",
@@ -778,7 +1197,7 @@
    "source_line": 414,
    "to": "persist",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L414"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L414"
   },
   {
    "from": "ckr_route",
@@ -786,7 +1205,7 @@
    "source_line": 303,
    "to": "recover",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L303"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L303"
   },
   {
    "from": "ckr_route",
@@ -794,7 +1213,7 @@
    "source_line": 318,
    "to": "worker_reconcile",
    "type": "ast-call-name",
-   "url": "https://github.com/Blummer92/agent-os/blob/6caebfeb63350e925824331cee29f39de0922985/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L318"
+   "url": "https://github.com/Blummer92/agent-os/blob/d3ec7eaca0dfebf0e8073587abb91d55d08fcb79/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L318"
   }
  ],
  "views": [
@@ -806,6 +1225,9 @@
   "scheduler_task_state",
   "scheduler_db_claim_state",
   "scheduler_worker_recovery_state",
-  "scheduler_claim_recovery"
+  "scheduler_claim_recovery",
+  "scheduler_transaction_ownership",
+  "scheduler_transaction_claim",
+  "scheduler_transaction_recovery"
  ]
 }
