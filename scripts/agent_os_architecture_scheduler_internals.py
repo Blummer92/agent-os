@@ -117,6 +117,16 @@ REFERENCES = (
     ("task_release", "task_lease"),
 )
 
+# These four mappings are verified from SQLiteRepository.get_task's Task(...)
+# keyword values and their exact row[<column>] subscription. The direction
+# is DB -> Task (readback); it does not assert an unverified write mapping.
+SCHEMA_MAPPINGS = (
+    ("db_status", "task_status", "status"),
+    ("db_lease", "task_lease", "lease_lock"),
+    ("db_payload", "task_payload", "payload"),
+    ("db_idempotency", "task_idempotency", "idempotency_key"),
+)
+
 # Not actual distributed runs: illustrative scenario to clarify safety.
 SCENARIO = (
     ("01", "Trusted admission and original task", "execute",
@@ -193,6 +203,28 @@ def _location(tree: ast.Module, source: str, symbol: str, kind: str) -> int | No
     raise ValueError("internals-anchor-kind-invalid")
 
 
+def _row_to_task_mapping(tree: ast.Module | None, field: str) -> int | None:
+    """Prove one DB-to-Task mapping at SQLiteRepository.get_task()."""
+    method = _node(tree, "SQLiteRepository.get_task") if tree is not None else None
+    if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    constructors = [n for n in ast.walk(method)
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and n.func.id == "Task"]
+    if len(constructors) != 1:
+        return None
+    matches = [kw for kw in constructors[0].keywords if kw.arg == field]
+    if len(matches) != 1:
+        return None
+    value = matches[0].value
+    row_reads = [n for n in ast.walk(value)
+                 if isinstance(n, ast.Subscript)
+                 and isinstance(n.value, ast.Name) and n.value.id == "row"
+                 and isinstance(n.slice, ast.Constant)
+                 and n.slice.value == field]
+    return value.lineno if row_reads else None
+
+
 def _call_line(caller: ast.AST | None, target: str, receiver: str) -> int | None:
     """Static call evidence: match the exact receiver, never name alone."""
     if not isinstance(caller, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -241,6 +273,19 @@ def build(*, head: str, read_committed: Callable[[str], str],
               for key, (path, name, label, kind) in STATES.items()]
     methods_by_id = {x["id"]: x for x in methods}
     fields_by_id = {x["id"]: x for x in fields}
+    # A row-to-Task link must have exact AST evidence, not just a matching
+    # name in the Task schema. Missing mappings stay missing, never guessed.
+    row_mappings = []
+    for db_id, task_id, column in SCHEMA_MAPPINGS:
+        if fields_by_id[db_id]["line"] is None or fields_by_id[task_id]["line"] is None:
+            continue
+        line = _row_to_task_mapping(trees.get(REPO), column)
+        if line is not None:
+            row_mappings.append({
+                "from": db_id, "to": task_id, "type": "verified-db-to-task-readback",
+                "source_method": "SQLiteRepository.get_task",
+                "source_line": line, "url": live.permalink(repo, head, REPO, line),
+            })
     objects_by_id = {x["id"]: x for x in objects}
     object_links = []
     for from_id, to_id, ref_name in CLASS_REFERENCES:
@@ -301,11 +346,14 @@ def build(*, head: str, read_committed: Callable[[str], str],
         "objects": objects, "methods": methods, "state_fields": fields,
         "object_references": object_links,
         "verified_static_calls": links, "static_state_references": refs,
+        "db_to_task_mappings": row_mappings,
         "illustrative_claim_recovery": sequence,
         "views": [
             "scheduler_objects", "scheduler_method_calls",
             "scheduler_normal_settlement", "scheduler_interrupted_recovery",
-            "scheduler_state_variables", "scheduler_claim_recovery",
+            "scheduler_state_variables", "scheduler_task_state",
+            "scheduler_db_claim_state", "scheduler_worker_recovery_state",
+            "scheduler_claim_recovery",
         ],
         "runtime_verified": False, "cross_runner_claim_verified": False,
         "provider_delivery_verified": False, "execution_authorized": False,
@@ -344,6 +392,22 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
         lines.append(
             f'  {key("object", ref["from"])} -> {key("object", ref["to"])} "source type reference"'
         )
+    # Source-defined state ownership: Task class declarations and the
+    # repository's SQL schema are distinct layers. Nested JSON members belong
+    # to DB payload; these are ownership/membership links, NOT method calls.
+    for field in profile["state_fields"]:
+        if field["url"] is None:
+            continue
+        field_id = key("state", field["id"])
+        if field["id"].startswith("task_"):
+            lines.append(f'  {key("object", "task")} -> {field_id} "declares field"')
+        elif field["id"].startswith("db_"):
+            lines.append(f'  {key("object", "repository")} -> {field_id} "persisted schema"')
+        elif field["id"] in ("external_state", "worker_request"):
+            lines.append(f'  {key("state", "db_payload")} -> {field_id} "JSON payload member"')
+    # Exact SQLite get_task() mappings; direction is DB readback -> Task.
+    for edge in profile["db_to_task_mappings"]:
+        lines.append(f'  {key("state", edge["from"])} -> {key("state", edge["to"])} "get_task() readback"')
     # Class ownership / declarations only. No runtime edges manufactured.
     for meth in profile["methods"]:
         if meth["url"] is None:
@@ -380,6 +444,15 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
     referenced_field_ids = {ref["to"] for ref in profile["static_state_references"]}
     def ids(*names: str) -> list[str]:
         return [key("method", x) for x in names if key("method", x) in present]
+    def object_ids(*names: str) -> list[str]:
+        existing = {key("object", x["id"]) for x in profile["objects"] if x["url"] is not None}
+        return [key("object", n) for n in names if key("object", n) in existing]
+
+    def state_ids(*names: str) -> list[str]:
+        return [key("state", n) for n in names if key("state", n) in present_fields]
+
+    # Overview: show how the TWO layers correspond, not all 30 method reads.
+    # More detailed reads are isolated in small task, claim and recovery views.
     groups = {
         "scheduler_objects": selected["objects"] + ids(
             "task_lease", "task_release", "adapter_execute"
@@ -395,20 +468,35 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
             "ckr_route", "recover", "worker_reconcile", "settle"
         ),
         "scheduler_state_variables": (
-            [x for x in selected["methods"]
-             if x in {key("method", n) for n in referenced_method_ids}]
-            + [x for x in selected["fields"]
-               if x in present_fields and x in {key("state", n) for n in referenced_field_ids}]
+            object_ids("task", "repository") + selected["fields"]
+        ),
+        "scheduler_task_state": (
+            object_ids("task")
+            + state_ids("task_status", "task_lease", "task_payload", "task_idempotency")
+            + ids("execute", "task_lease", "task_release")
+        ),
+        "scheduler_db_claim_state": (
+            object_ids("repository")
+            + state_ids("db_status", "db_lease", "db_idempotency", "db_token")
+            + ids("claim", "update")
+        ),
+        "scheduler_worker_recovery_state": (
+            object_ids("repository")
+            + state_ids("db_payload", "db_token", "external_state", "worker_request")
+            + ids("reserve", "recover", "settle")
         ),
         "scheduler_claim_recovery": selected["scenario"],
     }
     titles = {
         "scheduler_objects": "1 / Classes and local API contracts",
         "scheduler_method_calls": "2 / Claim-bound dispatch: one task, one launch",
-        "scheduler_normal_settlement": "3 / Ordinary result settlement under original claim",
-        "scheduler_interrupted_recovery": "4 / Uncertain result: CKR6 controller and original-claim recovery",
-        "scheduler_state_variables": "5 / State references: Task versus DB versus JSON",
-        "scheduler_claim_recovery": "6 / Illustrative crash and recovery sequence",
+        "scheduler_normal_settlement": "3 / Ordinary result settlement",
+        "scheduler_interrupted_recovery": "4 / Uncertain result recovery",
+        "scheduler_state_variables": "5 / State mapping: Task vs persisted DB",
+        "scheduler_task_state": "5a / In-memory Task state",
+        "scheduler_db_claim_state": "5b / Persisted claim and lease",
+        "scheduler_worker_recovery_state": "5c / Worker recovery JSON keys",
+        "scheduler_claim_recovery": "6 / Illustrative crash and recovery",
     }
     views: list[list[str]] = []
     for name in profile["views"]:
@@ -418,7 +506,7 @@ def render(profile: dict) -> tuple[list[str], list[list[str]]]:
             "    // Source links are pinned; call edges are static; the scenario is not runtime evidence.",
         ]
         lines_for_view.extend(f"    include {node}" for node in groups[name])
-        direction = "TopBottom" if name in ("scheduler_state_variables", "scheduler_claim_recovery") else "LeftRight"
+        direction = "TopBottom" if name in ("scheduler_claim_recovery", "scheduler_worker_recovery_state") else "LeftRight"
         lines_for_view.extend([f"    autoLayout {direction}", "  }"])
         views.append(lines_for_view)
     return lines, views
