@@ -1183,17 +1183,11 @@ def _strongest_case_evidence(
     aggregate = frozenset().union(*task_signals)
 
     def _specific(match: tuple[str, ...]) -> bool:
-        # #4375 / #4026: a two-word case can incidentally repeat a short,
-        # generic hint while a different hint describes the actual mechanism.
-        # Do not promote that lexical coincidence as positive applicability
-        # when several task hints contain at least five distinct terms.
-        # Retain exact two-token cases for single-hint/short-context tasks,
-        # and leave exclusion/veto scoring unchanged (it returns above).
-        # A match is an intersection with case_tokens, so its length is
-        # necessarily <= len(case_tokens); a separate len(match) < 3
-        # condition here would be redundant.
-        if len(case_tokens) <= 2 and len(task_signals) > 1 and len(aggregate) >= 5:
-            return False
+        # Independent #4416 QA F1: never reject a fully evidenced short case
+        # merely because another (possibly empty/negated) task hint exists.
+        # Preserve the pre-existing K1 stuffed-hint budget and veto exemption.
+        # The open #4026/F2 semantic-distinctiveness problem cannot be solved
+        # by counting hint fields; qualification requires #4054 labels.
         return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
 
     return max(
