@@ -13,6 +13,7 @@ on:
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py"
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_dispatch_provenance.py"
       - "docs/qa4391-exact-head-dispatch-architecture.md"
+      - "docs/qa4391-five-findings-remediation-ledger.md"
 permissions:
   contents: read
 concurrency:
