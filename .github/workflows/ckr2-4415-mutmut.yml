@@ -83,6 +83,7 @@ jobs:
               f.write("pytest_add_cli_args_test_selection = " + json.dumps(tests) + "\n")
               f.write('pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n')
               f.write('mutants_dir = "mutants"\n')
+              f.write('debug = true\n')
               f.write('process_isolation = "forkserver"\n')
               f.write('forkserver_warmup = "none"\n')
           (scratch / "src/qa_mutation_import_guard.py").write_text(IMPORT_GUARD)
