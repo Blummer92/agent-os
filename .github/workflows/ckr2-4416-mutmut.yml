@@ -89,24 +89,25 @@ jobs:
           # not the whole repository or a second copy of CKR2 source.
           # Import CKR2 from mutants/agent_memory_context_manager directly;
           # avoid a second src root and pytest pythonpath re-resolution.
-          # mutmut.run_stats calls pytest.main() in-process after chdir
-          # into mutants/. A root conftest is loaded before all selected test
-          # imports and pins the generated source root independently of the
-          # subprocess environment or pytest's import mode.
-          (scratch / "conftest.py").write_text(
-              "import importlib.util\n"
-              "import sys\n"
-              "from pathlib import Path\n"
-              "_mutation_root = Path(__file__).resolve().parent\n"
-              "sys.path.insert(0, str(_mutation_root))\n"
-              "_spec = importlib.util.find_spec('agent_memory_context_manager')\n"
-              "assert _spec is not None, 'CKR2 missing at ' + str(_mutation_root)\n"
-              "assert Path(_spec.origin).resolve().is_relative_to(_mutation_root / 'agent_memory_context_manager'), "
-              "'CKR2 origin mismatch: ' + str(_spec.origin)\n"
-              "print('CKR2 TEST IMPORT ROOT:', str(_mutation_root), 'spec:', _spec.origin)\n"
+          # pytest reliably imports the CKR2 test-directory conftest before
+          # collecting any of the seven selected files. Resolve mutants/
+          # from that conftest, not from a root-level conftest that mutmut's
+          # setup_source_paths has removed from pytest's import search.
+          test_conftest = scratch / "08_Tooling/agent-memory-context-manager/tests/conftest.py"
+          assert test_conftest.is_file()
+          test_conftest.write_text(
+              test_conftest.read_text() + "\n"
+              + "import importlib.util as _ckr2_import_util\n"
+              + "import sys as _ckr2_sys\n"
+              + "from pathlib import Path as _CKR2Path\n"
+              + "_ckr2_root = _CKR2Path(__file__).resolve().parents[3]\n"
+              + "_ckr2_sys.path.insert(0, str(_ckr2_root))\n"
+              + "_ckr2_spec = _ckr2_import_util.find_spec('agent_memory_context_manager')\n"
+              + "assert _ckr2_spec is not None, 'CKR2 missing at ' + str(_ckr2_root)\n"
+              + "assert _CKR2Path(_ckr2_spec.origin).resolve().is_relative_to(_ckr2_root / 'agent_memory_context_manager'), 'CKR2 origin mismatch: ' + str(_ckr2_spec.origin)\n"
+              + "print('CKR2 IMPORT VERIFIED', str(_ckr2_spec.origin))\n"
           )
           extras = [
-              "conftest.py",
               "pytest.ini",
               "08_Tooling/agent-memory-context-manager/tests",
               "08_Tooling/agent-os-execution-service/src",
