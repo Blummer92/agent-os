@@ -740,7 +740,10 @@ class SQLiteRepository:
                     "UPDATE tasks SET payload = ?, updated_at = ? "
                     "WHERE id = ? AND status = ? AND execution_claim_token = ? "
                     "AND lease_lock IS NOT NULL "
-                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed'",
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
+                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    "WHERE workflow_id = tasks.workflow_id "
+                    "AND status NOT IN ('draft','pending','running'))",
                     (json.dumps(payload), utc_storage_string(utc_now()), task_id,
                      TaskStatus.RUNNING.value, claim_token),
                 )
@@ -980,6 +983,82 @@ class SQLiteRepository:
                         "status_before": TaskStatus.RUNNING.value,
                         "status_after": status.value,
                         "details": detail,
+                    },
+                )
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def abort_unlaunched_coding_worker_claim(
+        self, task_id: str, request_id: str, *, claim_token: str,
+    ) -> bool:
+        """Block an unreserved original claim and audit the one-use release.
+
+        The caller must independently establish protected owner authorization,
+        current assignment and exact PR head. The opaque original token must
+        come from trusted readback, never task input or an untrusted worker.
+        Only the persisted 'unconfirmed' *pre-reservation* state qualifies;
+        a dispatch_reserved/unknown outcome is never released or retried.
+        """
+        if any(type(x) is not str or not x for x in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT status, payload, workflow_id, action, mode, "
+                    "idempotency_key, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ? AND idempotency_key = ?",
+                    (task_id, request_id),
+                ).fetchone()
+                if (
+                    row is None
+                    or row["status"] != TaskStatus.RUNNING.value
+                    or row["execution_claim_token"] != claim_token
+                    or not row["lease_lock"]
+                    or row["mode"] != TaskMode.PRODUCTION.value
+                    or not row["action"].startswith("coding-worker:")
+                ):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or set(payload) != {"coding_worker_request_id", "external_execution_state"}
+                    or payload["coding_worker_request_id"] != request_id
+                    or payload["external_execution_state"] != "unconfirmed"
+                ):
+                    conn.rollback()
+                    return False
+                payload.pop("external_execution_state")
+                payload["error"] = "unlaunched-original-claim-blocked"
+                stamp = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "execution_claim_token = NULL, lease_lock = NULL "
+                    "WHERE id = ? AND idempotency_key = ? AND status = ? "
+                    "AND execution_claim_token = ? AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ?",
+                    (TaskStatus.GOVERNANCE_BLOCKED.value, json.dumps(payload), stamp,
+                     task_id, request_id, TaskStatus.RUNNING.value, claim_token, request_id),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                self._insert_event(
+                    conn.cursor(), "task_governance_blocked", task_id, row["workflow_id"], {
+                        "__workflow_scheduler_audit_envelope_version__": 1,
+                        "timestamp": stamp,
+                        "event_type": "task_governance_blocked",
+                        "task_id": task_id,
+                        "workflow_id": row["workflow_id"],
+                        "status_before": TaskStatus.RUNNING.value,
+                        "status_after": TaskStatus.GOVERNANCE_BLOCKED.value,
+                        "details": {"reason": "unlaunched-original-claim-blocked"},
                     },
                 )
                 conn.commit()
