@@ -65,6 +65,10 @@ jobs:
           cp -a "$scratch/$SERVICE/src/workflow_scheduler" "$scratch/src/"
           python -m scripts.quality_ci.scheduler_claim_mutmut prepare \
             --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          # Debug is restricted to this disposable mutation checkout. It
+          # reveals the actual pytest error if mutmut stats collection fails.
+          printf '\ndebug = true\n' >> "$scratch/pyproject.toml"
+          cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
             > "$evidence/canonical.log" 2>&1 || {
@@ -91,7 +95,7 @@ jobs:
           timeout --signal=INT --kill-after=25s 39m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               echo 'Real mutation run failed or timed out; no pass can be asserted.'
-              tail -n 80 "$EVIDENCE/mutation.log"
+              tail -n 220 "$EVIDENCE/mutation.log"
               exit 1
             }
       - name: Report all target mutants and full survivor diffs
