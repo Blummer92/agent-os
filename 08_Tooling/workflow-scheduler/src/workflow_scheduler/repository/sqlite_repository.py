@@ -707,6 +707,155 @@ class SQLiteRepository:
             _remember(task, task.status.value, new_stamp)
             return True
 
+    def reserve_ruleset_enforcement_put(
+        self, task_id: str, authorization_id: str, prestate_sha256: str,
+        claim_token: str,
+    ) -> bool:
+        """Consume one durable, claim-bound ruleset PUT permit before effects."""
+        if any(type(x) is not str or not x for x in (
+            task_id, authorization_id, prestate_sha256, claim_token,
+        )):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or row["execution_claim_token"] != claim_token
+                        or not row["lease_lock"]):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (
+                    type(payload) is not dict
+                    or set(payload) != {
+                        "action", "repository", "ruleset_id",
+                        "expected_prestate_sha256", "authorization_id",
+                        "external_execution_state",
+                    }
+                    or payload.get("action") != "activate_protect_main_enforcement"
+                    or payload.get("repository") != "Blummer92/agent-os"
+                    or type(payload.get("ruleset_id")) is not int
+                    or payload["ruleset_id"] != 19123362
+                    or payload.get("authorization_id") != authorization_id
+                    or payload.get("expected_prestate_sha256") != prestate_sha256
+                    or payload.get("external_execution_state") != "unconfirmed"
+                ):
+                    conn.rollback()
+                    return False
+                payload["external_execution_state"] = "dispatch_reserved"
+                changed = conn.execute(
+                    "UPDATE tasks SET payload = ?, updated_at = ? "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
+                    "AND json_extract(payload, '$.authorization_id') = ? "
+                    "AND json_extract(payload, '$.expected_prestate_sha256') = ?",
+                    (json.dumps(payload), utc_storage_string(utc_now()),
+                     task_id, TaskStatus.RUNNING.value, claim_token,
+                     authorization_id, prestate_sha256),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def has_unconfirmed_enforcement_claim(
+        self, task_id: str, claim_token: str,
+    ) -> bool:
+        """Authenticate the original prearmed claim before external readback."""
+        if type(task_id) is not str or not task_id or type(claim_token) is not str or not claim_token:
+            return False
+        with self._lock:
+            row = self._get_connection().execute(
+                "SELECT status, lease_lock, payload FROM tasks "
+                "WHERE id = ? AND execution_claim_token = ?",
+                (task_id, claim_token),
+            ).fetchone()
+            if row is None or row["status"] != TaskStatus.RUNNING.value or not row["lease_lock"]:
+                return False
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                return False
+            return type(payload) is dict and payload.get("external_execution_state") in ("unconfirmed", "dispatch_reserved")
+
+    def settle_unconfirmed_enforcement(
+        self, task_id: str, *, claim_token: str, output: dict,
+    ) -> bool:
+        """CAS verified recovery and audit together; never send another PUT.
+
+        The caller must independently authenticate the grant and the external
+        receipt. Neither a task payload nor this method is an admission source.
+        """
+        if (type(task_id) is not str or not task_id
+                or type(claim_token) is not str or not claim_token
+                or type(output) is not dict
+                or output.get("reconciled_without_mutation") is not True
+                or output.get("ruleset_readback_verified") is not True
+                or output.get("effective_protection_verified") is not True):
+            raise ValueError("unconfirmed enforcement settlement input invalid")
+        try:
+            clean = json.loads(json.dumps(output, allow_nan=False))
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            raise ValueError("unconfirmed enforcement output invalid") from None
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, workflow_id, lease_lock, execution_claim_token "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                if (row is None or row["status"] != TaskStatus.RUNNING.value
+                        or not row["lease_lock"] or row["execution_claim_token"] != claim_token):
+                    conn.rollback()
+                    return False
+                payload = json.loads(row["payload"])
+                if (type(payload) is not dict
+                        or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
+                        or payload.get("authorization_id") != clean.get("authorization_id")
+                        or payload.get("expected_prestate_sha256") != clean.get("before")
+                        or payload.get("ruleset_id") != clean.get("ruleset_id")
+                        or payload.get("action") != "activate_protect_main_enforcement"):
+                    conn.rollback()
+                    return False
+                payload.pop("external_execution_state", None)
+                payload["result"] = clean
+                now = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "lease_lock = NULL, execution_claim_token = NULL "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL",
+                    (TaskStatus.COMPLETED.value, json.dumps(payload), now,
+                     task_id, TaskStatus.RUNNING.value, claim_token),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                self._insert_event(conn.cursor(), "task_completed", task_id, row["workflow_id"], {
+                    "__workflow_scheduler_audit_envelope_version__": 1,
+                    "timestamp": now, "event_type": "task_completed",
+                    "task_id": task_id, "workflow_id": row["workflow_id"],
+                    "status_before": TaskStatus.RUNNING.value,
+                    "status_after": TaskStatus.COMPLETED.value,
+                    "details": {"result": clean},
+                })
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
     def reserve_coding_worker_launch(self, task_id: str, request_id: str, claim_token: str) -> bool:
         """Atomically consume one launch permit on the original held claim.
 
