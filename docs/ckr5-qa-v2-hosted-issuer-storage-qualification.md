@@ -142,3 +142,38 @@ Negative:
 6. **Not proven by this campaign:** Tool-reported kills may include pytest exceptions rather than assertion-specific failures. The import guard and matching clean baselines rule out many accidental instrumented-target bypasses, but this is not an assertion-only mutation certificate. This does not qualify cross-run durable storage, a live issuer, network credential isolation, Notion publication or CKR6 lesson reuse.
 
 **Current boundary:** The tested code head has no target survivors in either CI lane. Updating this ledger moves the PR to a **documentation-only new head**; the same campaign must be observed at that new exact head before reporting present-head qualification. PR remains Draft, unmerged, no production issuer or storage activation.
+
+## ChatGPT situational QA — source-level adversarial scenarios (2026-12-18)
+
+**Scope:** PR #4422's **read-only** adapter and existing synthetic QA-v2 fixture ports only. No live issuer, Notion, cloud, production Scheduler or protected GitHub mutation. The exercise attempts to break the evidence-preservation and exact-currentness contracts, not authorize an autonomous writer.
+
+### Confirmed red test evidence — SQA-01, SQA-02, SQA-03
+
+**Failing test head:** `e61445598596033530bea6f65aacba6cce3456df`.  
+**Hosted readback QA:** [run 50364558174](https://github.com/Blummer92/agent-os/actions/runs/50364558174) failed in the expected new adversarial cases.
+
+**SQA-01 — Cached outcome changes between reads (CONFIRMED, fixed in source):** The bridge compares `original` and `repeated`, but `VerifiedEngineeringOutcome` is only shallowly frozen; its `candidate` dictionary remains mutable. A synthetic protected-reader callback reused a single outcome object and changed `reusable_rule_proven` from False to True between callbacks. Because both variables referenced **the same object**, their equality comparison incorrectly admitted the changed candidate. This scenario is a future cached-reader contract weakness; the current `qa_outcome_reader` normally constructs a new outcome per call, so this is **not evidence of a deployed issuer compromise**.
+
+**SQA-02 — Reader-owned candidate leaks to caller (CONFIRMED, fixed in source):** The bridge returned the exact `original` outcome object. Mutating the reader-owned object's nested dictionary *after* the return changed the caller's supposedly verified outcome too. The test demanded a detached snapshot and failed before the repair.
+
+**SQA-03 — Identity alias (CONFIRMED, fixed in source):** The returned result was the same object as the reader's cached outcome. A positive cached-reader test demonstrated the returned object was not detached, even without content mutation.
+
+**Fix:** `qa_v2_assignment_readback.resolve_verified_qa_for_pr` now calls `deepcopy(original)` immediately after the first verified identity check, compares the second authenticated reader result to that snapshot, and returns the **detached snapshot**, not the reader's shared reference. This keeps the existing signer, live head/grant/job checks and refusal behavior intact. The resulting `candidate` is still a **mutable dict within the recipient's own snapshot**; this does **not** provide cryptographic immutability or authorize downstream publication. A protected CKR5 consumer must continue fresh source/grant checks before staging or publishing.
+
+### Additional situational cases
+
+| Case | Scenario | Expected contract |
+| --- | --- | --- |
+| SQA-04 | Signed QA job changes success → cancelled between observations | Refuse and return None |
+| SQA-05 | Signed QA job head switches after first observation | Refuse |
+| SQA-06 | Pinned QA workflow ID changes | Refuse |
+| SQA-07 | Original owner grant issue is revoked | Refuse |
+| SQA-08 | Live PR head changes while sampling signed outcomes | Refuse |
+| SQA-09 | The signed store/reader disappears before second observation | Refuse |
+| SQA-10 | Validly signed QA verdict is `fail` | Refuse even though MAC is genuine |
+| SQA-11 | Stable cached reader returns the same unchanged outcome twice | Observe validly, but return a detached snapshot |
+| SQA-12 | Independently persisted protected SQLite on **different** isolated runners | Remains unqualified: each local store could accept one event, so cannot claim global exactly-once |
+
+**Additional architecture HOLD:** `type(reader) is AuthenticatedQAOutcomeReader` checks implementation shape, not issuer provenance. The port still must be installed by independently protected, non-PR-controlled code and a real durable store. No GitHub-hosted PR simulation can qualify that custody boundary.
+
+**Validation status at section creation:** The repaired code and these scenarios were committed, but final exact-head hosted CI was not yet read back. Historical 57/57 mutmut success remains evidence for the **previous** code head, not an automatic qualification of this code change. The new exact-head positive/negative mutmut and synthetic readback jobs must pass, and any new mutation survivors must be triaged from actual diffs.
