@@ -8,12 +8,15 @@ relax the assertion or modify the selector.
 
 from dataclasses import replace
 
+import pytest
+
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeCandidate,
     CodingKnowledgeRequest,
     KnowledgeCurrentness,
     SufficiencyStatus,
     select_coding_knowledge,
+    _strongest_case_evidence,
 )
 from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
 from agent_memory_context_manager.lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
@@ -163,3 +166,71 @@ def test_4375_negated_exclusion_still_vetoes_specific_positive():
     result = select_coding_knowledge(request, (lesson,))
     assert result.sufficiency_status is SufficiencyStatus.INSUFFICIENT
     assert result.selected == ()
+
+
+
+@pytest.mark.parametrize(
+    "case_tokens, task_signals, veto, expected",
+    [
+        pytest.param(
+            {"alpha", "beta", "zeta"}, ({"zeta"}, {"alpha", "beta"}),
+            True, ("alpha", "beta"), id="veto-prefers-longest-over-lexical",
+        ),
+        pytest.param(
+            {"alpha", "beta", "zeta"}, ({"zeta"}, {"alpha", "beta"}),
+            False, ("alpha", "beta"), id="positive-prefers-longest-over-lexical",
+        ),
+        pytest.param(
+            {"alpha", "beta", "gamma"},
+            ({"alpha", "beta", "gamma"}, {"delta", "epsilon"}),
+            False, ("alpha", "beta", "gamma"),
+            id="substantive-three-term-case-is-not-generic",
+        ),
+        pytest.param(
+            {"exact", "head"},
+            ({"exact", "head", "alpha", "beta", "gamma"},),
+            False, ("exact", "head"),
+            id="single-hint-is-not-multi-hint-refusal",
+        ),
+        pytest.param(
+            {"exact", "head"},
+            ({"exact", "head"}, {"selector", "guidance", "evaluation"}),
+            False, (), id="five-token-multi-hint-generic-cutoff",
+        ),
+        pytest.param(
+            {"alpha", "beta", "gamma", "delta"},
+            ({"alpha", "beta"}, {f"extra{i}" for i in range(10)}),
+            False, ("alpha", "beta"),
+            id="twelve-token-boundary-allows-weak-match",
+        ),
+        pytest.param(
+            {"alpha", "beta", "gamma", "delta"},
+            ({"alpha", "beta"}, {f"extra{i}" for i in range(11)}),
+            False, (), id="thirteen-token-boundary-refuses-weak-match",
+        ),
+        pytest.param(
+            {"alpha", "beta", "gamma", "delta"},
+            ({"alpha", "beta", "gamma", "delta"}, {f"extra{i}" for i in range(12)}),
+            False, ("alpha", "beta", "delta", "gamma"),
+            id="exact-quarter-coverage-is-sufficient",
+        ),
+        pytest.param(
+            {"alpha", "beta"}, (), False, (),
+            id="no-task-signals-stays-empty",
+        ),
+    ],
+)
+def test_4375_match_strength_and_specificity_boundaries(
+    case_tokens, task_signals, veto, expected,
+):
+    """Exercise observed mutmut boundaries without changing selector policy.
+
+    These controls distinguish an applicable multi-token mechanism from a
+    short incidental match, and preserve fail-closed veto priority.
+    """
+    selected = _strongest_case_evidence(
+        frozenset(case_tokens),
+        tuple(frozenset(signal) for signal in task_signals),
+        veto=veto,
+    )
+    assert selected == expected
