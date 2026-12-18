@@ -327,19 +327,26 @@ def independent_qa_reader(service: Ckr6AutonomyService,
             return None
         run_id = int(match.group(1))
         try:
+            # This dataclass is frozen only at the top level. Its candidate
+            # dict remains mutable; a cached protected reader could otherwise
+            # return the SAME object on both calls and mutate its candidate
+            # during the provenance check. Snapshot the FIRST observation
+            # before ANY other provider call and never return a shared alias.
+            snapshot = deepcopy(first)
+
             def qualified() -> None:
                 qualified_dispatch_run(
                     transport, run_id=run_id, workflow_id=workflow_id,
-                    pr_number=first.pr_number, expected_head=first.head_sha,
+                    pr_number=snapshot.pr_number, expected_head=snapshot.head_sha,
                     allow_merged_pr=True,
                 )
 
             qualified()
             second = authenticated(task_id)
-            if type(second) is not VerifiedEngineeringOutcome or second != first:
+            if type(second) is not VerifiedEngineeringOutcome or second != snapshot:
                 return None
             qualified()
-            return deepcopy(second)
+            return snapshot
         except Exception:
             # Bad issuer provenance or source drift never reaches CKR5 intake.
             return None
