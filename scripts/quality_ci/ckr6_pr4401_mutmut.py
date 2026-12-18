@@ -60,7 +60,7 @@ CAMPAIGNS = {
             ],
             CATALOG: [
                 "valid_supporting_cases", "_valid_value",
-                "entry_values", "validate_entry", "entry_for", "lesson_for",
+                "validate_entry", "entry_for", "lesson_for",
             ],
         },
         "tests": QUAL_TESTS,
@@ -69,11 +69,10 @@ CAMPAIGNS = {
         "targets": {
             RELEVANCE: [
                 "_qualify_readback", "qualify_active_readback",
-                "qualify_unenrolled_create", "qualify_reviewed_create",
+                "qualify_unenrolled_create",
             ],
             CATALOG: [
-                "_valid_supporting_ref", "valid_supporting_cases",
-                "_valid_value", "validate_entry", "entry_for",
+                "_valid_supporting_ref", "entry_values",
             ],
         },
         "tests": QUAL_TESTS,
@@ -83,7 +82,7 @@ CAMPAIGNS = {
             WRITER: [
                 "_lesson_properties", "_values", "_read_stable_duplicate",
                 "_reuse_scanned_duplicate", "_direct_duplicate",
-                "_create_protected_fields_safe", "execute", "_execute_entry",
+                "execute",
             ],
         },
         "tests": WRITER_TESTS,
@@ -143,6 +142,18 @@ def _patterns(targets: dict[str, list[str]]) -> list[str]:
 
 def prepare(lane: str, surface: str, scratch: Path, evidence: Path, head: str):
     config = CAMPAIGNS[(lane, surface)]
+    # Partition each function once across polarity lanes. Duplicate mutants
+    # waste hosted capacity without providing independent evidence.
+    other_lane = "negative" if lane == "positive" else "positive"
+    other_targets = CAMPAIGNS[(other_lane, surface)]["targets"]
+    duplicates = {
+        (module, function)
+        for module, functions in config["targets"].items()
+        for function in functions
+        if function in other_targets.get(module, ())
+    }
+    if duplicates:
+        raise ValueError(f"Overlapping polarity targets: {sorted(duplicates)}")
     source = scratch / "scripts" / "agent_os_notion_lessons_write"
     target = scratch / "src" / "scripts" / "agent_os_notion_lessons_write"
     if not source.is_dir() or target.exists():
@@ -253,7 +264,7 @@ def report(scratch: Path, evidence: Path):
         "head": config["head"], "lane": config["lane"],
         "surface": config["surface"], "counts": dict(counts),
         "total": sum(counts.values()), "missing_target_functions": missing,
-        "non_killed": selected[:100],
+        "non_killed": selected,
         "non_killed_count": len(selected),
         "complete": not missing and bool(counts["killed"])
                     and set(counts) <= {"killed", "survived"},
@@ -263,6 +274,22 @@ def report(scratch: Path, evidence: Path):
     (evidence / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
+    # Preserve a bounded mutmut diff for every residual, rather than only
+    # the first 100. Missing diffs are explicit unverified evidence.
+    with (evidence / "non-killed-diffs.txt").open("w", encoding="utf-8") as stream:
+        for name, state in selected:
+            stream.write(f"=== {name} [{state}] ===\n")
+            try:
+                shown = subprocess.run(
+                    ["mutmut", "show", name], cwd=scratch, capture_output=True,
+                    text=True, timeout=12,
+                )
+                if shown.returncode:
+                    stream.write(f"Diff unavailable (exit {shown.returncode})\n")
+                else:
+                    stream.write(shown.stdout[:2500] + "\n")
+            except subprocess.TimeoutExpired:
+                stream.write("Diff unavailable (12s timeout)\n")
     with Path(__import__("os").environ.get("GITHUB_STEP_SUMMARY", "/dev/null")).open("a") as f:
         f.write(
             "### CKR6 PR #4401 " + config["lane"] + " / " + config["surface"] + "\n\n"
