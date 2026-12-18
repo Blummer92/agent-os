@@ -101,6 +101,21 @@ jobs:
           project.write_text(text, encoding="utf-8")
           PY
           cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
+          # Mutmut's stats subprocess launches pytest with -p but does not
+          # inherit the parent scratch PYTHONPATH. Install the *strict*
+          # disposable guard under the pinned CI Python's site-packages so
+          # that import cannot silently fall back to an original module.
+          python - <<'PY'
+          import os
+          import site
+          from pathlib import Path
+          scratch = Path(os.environ["SCRATCH"])
+          code = (scratch / "qa_mutation_import_guard.py").read_text(encoding="utf-8")
+          installed = Path(site.getsitepackages()[0]) / "qa_mutation_import_guard.py"
+          assert installed.parent.is_dir()
+          installed.write_text(code, encoding="utf-8")
+          assert installed.read_text(encoding="utf-8") == code
+          PY
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
             > "$evidence/canonical.log" 2>&1 || {
