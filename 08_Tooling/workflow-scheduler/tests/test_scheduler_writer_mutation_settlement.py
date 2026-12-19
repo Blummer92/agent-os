@@ -30,6 +30,15 @@ def claimed(repo):
         payload={"coding_worker_request_id": REQUEST},
     )
     repo.create_task(task)
+    # Reservation requires an existing active parent (QA 4424 E4).
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute(
+            "INSERT INTO workflows (workflow_id, title, created_by, mode, status, "
+            "tasks, dependencies, metadata, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("workflow", "test", "owner", "production", "running", f'["{TASK_ID}"]',
+             "{}", "{}", "2026-12-18T00:00:00Z", "2026-12-18T00:00:00Z"),
+        )
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
     return token

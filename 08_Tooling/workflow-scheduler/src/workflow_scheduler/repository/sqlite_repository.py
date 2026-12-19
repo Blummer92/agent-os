@@ -81,6 +81,12 @@ def _exact_sqlite_fields(row: sqlite3.Row | None, required: tuple[str, ...]) -> 
     if row is None:
         return None
     names = row.keys()
+    # Deliberately fail closed on ANY casefold collision in the row, even an
+    # unrelated Foo/foo pair (Muse F05 sibling policy). Every protected
+    # writer SELECTs its own explicit column list, so a new aliased column
+    # pair in one of those SELECTs disables that writer visibly, in tests,
+    # instead of silently changing which value is read (QA 4424 N-2: kept
+    # as a documented, tested constraint rather than narrowed).
     if len(names) != len({name.casefold() for name in names}):
         return None
     columns = dict(zip(names, row))
@@ -935,9 +941,10 @@ class SQLiteRepository:
                     "AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' " 
                     "AND json_extract(payload, '$.coding_worker_request_id') = ? "
-                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    # A missing or stopped parent is not an active parent (F04).
+                    "AND EXISTS (SELECT 1 FROM workflows "
                     "WHERE workflow_id = tasks.workflow_id "
-                    "AND status NOT IN ('draft','pending','running'))",
+                    "AND status IN ('draft','pending','running'))",
                     (json.dumps(payload), utc_storage_string(utc_now()), task_id,
                      TaskStatus.RUNNING.value, claim_token, request_id),
                 )
@@ -1455,15 +1462,25 @@ class SQLiteRepository:
                 raise
 
     def release_execution_claim(self, task_id: str, token: str) -> bool:
-        """A different or superseded worker cannot release this claim."""
+        """The holder gives up an unstarted claim; the task is claimable again.
+
+        A different or superseded worker cannot release this claim, and an
+        external coding-worker claim never takes this path (its outcome may be
+        unknown). A released RUNNING task returns to PENDING so it is never
+        left running with no holder and no way to be claimed (F-03, D3).
+        A None or empty token never equals a held claim token in SQL.
+        """
         with self._lock, self._write_transaction():
             conn = self._get_connection()
             result = conn.execute(
                 "UPDATE tasks SET lease_lock = NULL, "
-                "execution_claim_token = NULL "
+                "execution_claim_token = NULL, "
+                "status = CASE WHEN status = ? THEN ? ELSE status END, "
+                "updated_at = ? "
                 "WHERE id = ? AND execution_claim_token = ? "
                 "AND json_type(payload, '$.external_execution_state') IS NULL",
-                (task_id, token),
+                (TaskStatus.RUNNING.value, TaskStatus.PENDING.value,
+                 utc_storage_string(utc_now()), task_id, token),
             )
             conn.commit()
             return result.rowcount == 1

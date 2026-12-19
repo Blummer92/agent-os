@@ -889,3 +889,126 @@ def test_claimed_retry_persists_schedule_and_snapshot(db):
     assert reloaded.next_retry_at is not None
     assert abs((reloaded.next_retry_at - task.next_retry_at).total_seconds()) < 1
     repo.close()
+
+
+# --------------------------------- QA 4424 (Dec 19) findings at the stack tip
+def delete_workflow(db):
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("DELETE FROM workflows WHERE workflow_id='wf'").rowcount == 1
+
+
+def test_reservation_refused_when_workflow_row_is_deleted_after_claim(db):
+    """QA 4424 E4: a missing parent is not an active parent."""
+    repo, token = protected(db)
+    delete_workflow(db)
+    before = row(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is False
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is False
+    assert row(db) == before
+    assert before["payload"]["external_execution_state"] == "unconfirmed"
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+@pytest.mark.parametrize("state", ["draft", "pending", "running"])
+def test_reservation_still_permitted_under_an_active_parent(db, state):
+    repo, token = protected(db)
+    stop_workflow(db, state)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert row(db)["payload"]["external_execution_state"] == "dispatch_reserved"
+    repo.close()
+
+
+@pytest.mark.parametrize("state", ["paused", "cancelled", "completed", "failed"])
+def test_reservation_refused_under_a_stopped_parent(db, state):
+    repo, token = protected(db)
+    stop_workflow(db, state)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is False
+    assert row(db)["payload"]["external_execution_state"] == "unconfirmed"
+    repo.close()
+
+
+def _ordinary(db):
+    repo = SQLiteRepository(db)
+    repo.create_task(Task(
+        id="plain", workflow_id="standalone", type="test", owner="owner",
+        action="read:test", idempotency_key="plain"))
+    token = repo.try_claim_execution("plain")
+    assert token
+    return repo, token
+
+
+def test_released_claim_is_claimable_again_not_stranded_running(db):
+    """QA 4424 D3: release must not leave an unclaimable RUNNING task."""
+    repo, token = _ordinary(db)
+    assert repo.release_execution_claim("plain", "wrong") is False
+    assert repo.get_task("plain").status is TaskStatus.RUNNING
+    assert repo.release_execution_claim("plain", token) is True
+    released = repo.get_task("plain")
+    assert released.status is TaskStatus.PENDING
+    assert released.lease_lock is None
+    assert raw(db, "SELECT execution_claim_token FROM tasks WHERE id='plain'")[0][
+        "execution_claim_token"] is None
+    assert repo.release_execution_claim("plain", token) is False
+    again = repo.try_claim_execution("plain")
+    assert again and again != token
+    assert repo.get_task("plain").status is TaskStatus.RUNNING
+    assert repo.release_execution_claim("plain", token) is False
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+@pytest.mark.parametrize("token", [None, "", 7, b"tok"])
+def test_release_refuses_malformed_tokens_without_writing(db, token):
+    repo, real = _ordinary(db)
+    assert repo.release_execution_claim("plain", token) is False
+    assert repo.get_task("plain").status is TaskStatus.RUNNING
+    assert repo.release_execution_claim("plain", real) is True
+    repo.close()
+
+
+def test_release_keeps_a_non_running_status_while_clearing_the_claim(db):
+    repo, token = _ordinary(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status='retry_scheduled' WHERE id='plain'")
+    assert repo.release_execution_claim("plain", token) is True
+    assert repo.get_task("plain").status is TaskStatus.RETRY_SCHEDULED
+    assert repo.get_task("plain").lease_lock is None
+    repo.close()
+
+
+def test_external_claim_is_never_released_generically(db):
+    repo, token = protected(db)
+    assert repo.release_execution_claim("job", token) is False
+    after = row(db)
+    assert after["status"] == "running" and after["execution_claim_token"] == token
+    repo.close()
+
+
+@pytest.mark.parametrize("token", [None, ""])
+def test_claim_helper_refuses_empty_or_missing_tokens(db, token):
+    """QA 4424 N-3: the shared helper itself rejects a None/empty token."""
+    repo, _ = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET execution_claim_token=NULL WHERE id='job'")
+        conn.row_factory = sqlite3.Row
+        held = conn.execute(
+            "SELECT status, execution_claim_token, lease_lock FROM tasks WHERE id='job'"
+        ).fetchone()
+    from workflow_scheduler.repository import sqlite_repository
+    assert sqlite_repository._holds_original_execution_claim(held, token) is False
+    repo.close()
+
+
+def test_stranded_claim_in_a_cancelled_workflow_is_recovered_behind_attestation(db):
+    """QA 4424 X1: claim held, workflow cancelled, holder lost, restart."""
+    repo, token = protected(db)
+    stop_workflow(db, "cancelled")
+    repo.close()
+    restarted = SQLiteRepository(db)
+    assert restarted.try_claim_execution("job") is None
+    assert restarted.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is True
+    assert row(db)["status"] == "governance_blocked"
+    assert row(db)["execution_claim_token"] is None
+    restarted.close()

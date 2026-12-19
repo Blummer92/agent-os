@@ -27,6 +27,9 @@ def claimed_worker(store, task_id="muse-claim", *, protected=True):
         payload={"coding_worker_request_id": "request-protected"},
     )
     store.create_task(task)
+    # Reservation requires an active parent (QA 4424 E4), so the protected
+    # claim is registered under a running plan before it is claimed.
+    register_parent(store, "running")
     token = store.try_claim_execution(
         task.id, prearm_external_reconciliation=protected,
     )
@@ -37,7 +40,7 @@ def claimed_worker(store, task_id="muse-claim", *, protected=True):
 def register_parent(store, state):
     with sqlite3.connect(store.db_path) as external:
         external.execute(
-            "INSERT INTO workflows "
+            "INSERT OR REPLACE INTO workflows "
             "(workflow_id,title,created_by,mode,status,tasks,dependencies,metadata,created_at,updated_at) "
             "VALUES(?,?,?,?,?,?,?,?,?,?)",
             ("parent","plan","owner","production",state,"[]","{}","{}",

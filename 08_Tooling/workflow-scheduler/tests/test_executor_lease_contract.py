@@ -670,6 +670,7 @@ def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo,
     """Coverage for the real repository writer, including its terminal audit."""
     repo = open_repo(SQLiteRepository)
     task = task_for(repo, "worker-single-use", payload={"coding_worker_request_id": "request-1"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
     prearm = repo.get_task(task.id)
@@ -707,6 +708,7 @@ def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open
     """Injected audit failure must roll back the release and retain the permit."""
     repo = open_repo(SQLiteRepository)
     task = task_for(repo, "worker-audit-rollback", payload={"coding_worker_request_id": "request-2"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)
     with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:

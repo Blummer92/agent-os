@@ -126,6 +126,7 @@ def _init(db):
     repo.create_task(helpers["task_for"](
         request, status=TaskStatus.DRAFT, lease_lock=None,
     ))
+    helpers["running_parent"](repo)
     repo.create_approval_request(ApprovalRequest(
         id="process-test-approved", task_id=request.task_id,
         requested_by="system", decision=ApprovalDecision.APPROVED,
