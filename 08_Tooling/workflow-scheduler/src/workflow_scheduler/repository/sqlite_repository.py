@@ -102,13 +102,18 @@ def _require_one_coding_worker_identity(task: Task) -> None:
     its idempotency key, so reservation, guidance, settlement and the
     protected recovery readback all name one request. A mismatched task is
     refused at registration instead of reserving a launch that its recovery
-    could never read back.
+    could never read back. The shared ID must also be non-empty: every
+    protected writer requires a non-empty request ID, so an empty identity
+    could claim but never reserve, abort, recover or settle, stranding the
+    task RUNNING with no exit (independent Linux QA P2).
     """
-    if (type(task.payload) is dict
-            and "coding_worker_request_id" in task.payload
-            and task.payload["coding_worker_request_id"] != task.idempotency_key):
-        raise ValueError(
-            "coding-worker request ID must equal the task idempotency key")
+    if type(task.payload) is dict and "coding_worker_request_id" in task.payload:
+        request_id = task.payload["coding_worker_request_id"]
+        if request_id != task.idempotency_key:
+            raise ValueError(
+                "coding-worker request ID must equal the task idempotency key")
+        if request_id == "":
+            raise ValueError("coding-worker request ID must be non-empty")
 
 
 def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
@@ -1424,8 +1429,19 @@ class SQLiteRepository:
         come from trusted readback, never task input or an untrusted worker.
         Only the persisted 'unconfirmed' *pre-reservation* state qualifies;
         a dispatch_reserved/unknown outcome is never released or retried.
+
+        An empty request_id is accepted for one legacy case only: a row
+        registered before registration refused the empty coding-worker
+        identity. The conditional UPDATE's payload equality means "" can
+        match only such a row, and reservation, guidance and dispatch
+        authorization all require a non-empty request ID, so that row can
+        never have authorized a provider launch. The exact original claim
+        token is still required; this is its one audited exit instead of a
+        permanently stranded RUNNING claim.
         """
-        if any(type(x) is not str or not x for x in (task_id, request_id, claim_token)):
+        if (type(task_id) is not str or not task_id
+                or type(request_id) is not str
+                or type(claim_token) is not str or not claim_token):
             return False
         with self._lock:
             conn = self._get_connection()

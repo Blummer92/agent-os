@@ -1067,3 +1067,107 @@ def test_legacy_mismatched_row_cannot_reserve_but_matching_row_can(db):
         conn.execute("UPDATE tasks SET idempotency_key=? WHERE id='job'", (REQ,))
     assert repo.reserve_coding_worker_launch("job", REQ, token) is True
     repo.close()
+
+
+# Empty identity (independent Linux QA P2): "" == "" satisfied the one-identity
+# rule, claimed, then every protected writer refused the empty request ID,
+# stranding the task RUNNING with no exit.
+def test_empty_coding_worker_identity_is_refused_at_create_task(db):
+    repo = SQLiteRepository(db)
+    # 1. Registering the empty identity is refused.
+    with pytest.raises(ValueError, match="request ID must be non-empty"):
+        repo.create_task(_worker_task(idem="", req=""))
+    # 2. Nothing was committed: no task row, no audit row, no open transaction.
+    actual_tasks = raw(db, "SELECT id FROM tasks")
+    assert actual_tasks == [], f"expected no task rows, got {actual_tasks}"
+    actual_audit = raw(db, "SELECT id FROM audit_log")
+    assert actual_audit == [], f"expected no audit rows, got {actual_audit}"
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+def test_empty_identity_workflow_registration_commits_nothing(db):
+    repo = SQLiteRepository(db)
+    plan = WorkflowPlan(workflow_id="wf2", title="t", created_by="owner",
+                        mode=WorkflowMode.PRODUCTION, tasks=["ok", "bad"])
+    # 1. One empty-identity task refuses the whole registration.
+    with pytest.raises(ValueError, match="request ID must be non-empty"):
+        repo.create_workflow_with_tasks(plan, [
+            _worker_task("ok", "r-ok", "r-ok", wf="wf2"),
+            _worker_task("bad", "", "", wf="wf2"),
+        ])
+    # 2. Workflow, both tasks and the creation audit are all absent.
+    assert repo.get_workflow("wf2") is None, "workflow must not be committed"
+    assert repo.get_task("ok") is None, "valid sibling task must not be committed"
+    assert repo.get_task("bad") is None, "empty-identity task must not be committed"
+    actual_audit = raw(db, "SELECT id FROM audit_log")
+    assert actual_audit == [], f"expected no audit rows, got {actual_audit}"
+    repo.close()
+
+
+def test_nonempty_identity_still_registers_claims_and_reserves(db):
+    repo, token = protected(db)
+    # The ordinary protected path is unchanged by the empty-identity refusal.
+    actual_reserved = repo.reserve_coding_worker_launch("job", REQ, token)
+    assert actual_reserved is True, "non-empty identity must still reserve"
+    repo.close()
+
+
+def test_whitespace_identity_behaviour_is_unchanged(db):
+    # Characterization only: whitespace-only identity was a separate P3
+    # owner call in the QA. This pins current behaviour (accepted, exactly
+    # like any other non-empty ID) so a future decision changes it on
+    # purpose, not as a side effect of the empty-identity fix.
+    repo = SQLiteRepository(db)
+    repo.create_task(_worker_task(idem=" ", req=" "))
+    actual = repo.get_task("w")
+    assert actual is not None and actual.idempotency_key == " ", \
+        "whitespace identity is currently accepted unchanged"
+    repo.close()
+
+
+def test_legacy_empty_identity_row_has_one_audited_abort_exit(db):
+    repo, token = protected(db)
+    # 1. Simulate a row registered before the empty identity was refused:
+    #    claimed and pre-armed, but naming the empty request.
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE tasks SET idempotency_key='', payload=? WHERE id='job'",
+            (json.dumps({"coding_worker_request_id": "",
+                         "external_execution_state": "unconfirmed"}),))
+    # 2. It can never have authorized a launch: reservation refuses "".
+    assert repo.reserve_coding_worker_launch("job", "", token) is False, \
+        "empty identity must never reserve a launch"
+    # 3. The abort exit still requires the exact original claim token.
+    assert repo.abort_unlaunched_coding_worker_claim(
+        "job", "", claim_token="wrong-token") is False, \
+        "abort with a wrong token must be refused"
+    assert row(db)["status"] == "running", "refused abort must change nothing"
+    # 4. With the token, abort is the one audited exit from the trap.
+    actual_aborted = repo.abort_unlaunched_coding_worker_claim(
+        "job", "", claim_token=token)
+    assert actual_aborted is True, "legacy empty-identity row must be abortable"
+    after = row(db)
+    assert after["status"] == "governance_blocked", \
+        f"expected governance_blocked, got {after['status']}"
+    assert after["lease_lock"] is None and after["execution_claim_token"] is None
+    events = [e for e in repo.get_audit_log(task_id="job")
+              if e["event_type"] == "task_governance_blocked"]
+    assert len(events) == 1, f"expected one abort audit event, got {len(events)}"
+    # 5. Exactly once: a replay refuses.
+    assert repo.abort_unlaunched_coding_worker_claim(
+        "job", "", claim_token=token) is False
+    repo.close()
+
+
+def test_empty_request_id_abort_never_matches_a_normal_row(db):
+    repo, token = protected(db)
+    # "" matches only an empty-payload row; a normal claim is untouched.
+    for bad_request_id in ("", None, 7):
+        actual = repo.abort_unlaunched_coding_worker_claim(
+            "job", bad_request_id, claim_token=token)
+        assert actual is False, \
+            f"abort with request_id={bad_request_id!r} must be refused"
+    assert row(db)["status"] == "running"
+    assert row(db)["execution_claim_token"] == token
+    repo.close()
