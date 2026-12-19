@@ -47,6 +47,8 @@ CAMPAIGN = {
             "SQLiteRepository.release_execution_claim",
             "SQLiteRepository.settle_unconfirmed_execution",
             "SQLiteRepository.try_claim_execution",
+            "SQLiteRepository.try_decide_pending_approval",
+            "SQLiteRepository.update_workflow",
         ]},
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
@@ -58,8 +60,12 @@ CAMPAIGN = {
             SERVICE + "/tests/test_scheduler_write_transaction.py",
             SERVICE + "/tests/test_repository.py",
             SERVICE + "/tests/test_scheduler_writer_mutation_settlement.py",
+            SERVICE + "/tests/test_scheduler_qa4437_operator_atomicity.py",
+            SERVICE + "/tests/test_approvals.py",
+            SERVICE + "/tests/test_recovery_and_transitions.py",
         ],
-        "intent": ("unconfirmed settlement only after a committed dispatch authorization, "
+        "intent": ("operator decisions and workflow cancel commit with their audit, "
+                   "unconfirmed settlement only after a committed dispatch authorization, "
                    "single-winner claim with its holder binding, claimed and unclaimed settlement refuse forged, duplicate or reordered audits, "
                    "roll back on audit failure, and release only claims with no recovery marker"),
     },

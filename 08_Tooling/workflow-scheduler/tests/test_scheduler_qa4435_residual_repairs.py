@@ -47,7 +47,7 @@ HOLDER: FakeHolderCgroup | None = None
 def holder(monkeypatch, tmp_path):
     """Every claim here is taken by a live holder in a disposable cgroup (Q-02)."""
     global HOLDER
-    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path)
+    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path, SQLiteRepository)
     yield HOLDER
     HOLDER = None
 
@@ -1211,6 +1211,37 @@ def test_coding_worker_task_with_a_different_request_id_is_refused(db, req):
         repo.create_task(_worker_task(req=req))
     assert repo.get_task("w") is None
     assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+class _StrSubclass(str):
+    pass
+
+
+@pytest.mark.parametrize("identity", [7, True, 7.0, _StrSubclass("req-w")])
+def test_non_string_coding_worker_identity_is_refused_at_registration(db, identity):
+    """QA #4437 Q-08 (I05-I08): an equal non-string identity used to register,
+    claim, and then strand RUNNING because every protected writer refused it."""
+    repo = SQLiteRepository(db)
+    with pytest.raises(ValueError, match="request ID must be an exact string"):
+        repo.create_task(_worker_task(idem=identity, req=identity))
+    assert raw(db, "SELECT id FROM tasks") == []
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+class _PayloadSubclass(dict):
+    pass
+
+
+def test_dict_subclass_payload_cannot_bypass_the_identity_rule(db):
+    """QA #4437 Q-12 F3: a dict-subclass payload is checked like a dict."""
+    repo = SQLiteRepository(db)
+    task = _worker_task(req="other-request")
+    task.payload = _PayloadSubclass(task.payload)
+    with pytest.raises(ValueError, match="request ID must equal"):
+        repo.create_task(task)
+    assert raw(db, "SELECT id FROM tasks") == []
     repo.close()
 
 

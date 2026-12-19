@@ -52,7 +52,7 @@ HOLDER: FakeHolderCgroup | None = None
 def holder(monkeypatch, tmp_path):
     """Claims here are taken by a live holder in a disposable cgroup (Q-02)."""
     global HOLDER
-    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path)
+    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path, SQLiteRepository)
     yield HOLDER
     HOLDER = None
 

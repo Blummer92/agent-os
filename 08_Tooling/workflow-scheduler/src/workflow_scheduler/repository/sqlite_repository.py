@@ -108,14 +108,23 @@ def _require_one_coding_worker_identity(task: Task) -> None:
     protected writer requires a non-empty request ID, so an empty identity
     could claim but never reserve, abort, recover or settle, stranding the
     task RUNNING with no exit (independent Linux QA P2).
+
+
+    The shared ID must also be an exact ``str`` (QA #4437 Q-08). An int,
+    bool or float equal to its idempotency key registered and claimed, then
+    every protected writer refused the non-string ID: the same permanent
+    RUNNING trap. A dict-subclass payload is checked like a dict, so it
+    cannot bypass the rule (Q-12 F3).
     """
-    if type(task.payload) is dict and "coding_worker_request_id" in task.payload:
+    if isinstance(task.payload, dict) and "coding_worker_request_id" in task.payload:
         request_id = task.payload["coding_worker_request_id"]
         if request_id != task.idempotency_key:
             raise ValueError(
                 "coding-worker request ID must equal the task idempotency key")
         if request_id == "":
             raise ValueError("coding-worker request ID must be non-empty")
+        if type(request_id) is not str or type(task.idempotency_key) is not str:
+            raise ValueError("coding-worker request ID must be an exact string")
 
 
 def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
@@ -539,7 +548,10 @@ class SQLiteRepository:
             _remember(workflow, row["status"], row["updated_at"])
             return workflow
 
-    def update_workflow(self, workflow: WorkflowPlan) -> bool:
+    def update_workflow(
+        self, workflow: WorkflowPlan, *,
+        audit_events: tuple[AuditEvent, ...] | None = None,
+    ) -> bool:
         """Update workflow in database.
 
         Conditional transition guard (Repair B): a terminal workflow is
@@ -555,7 +567,20 @@ class SQLiteRepository:
         snapshot must still match both the status and timestamp it read.
         Completion compares actual settled task identities under a SQLite
         write transaction; the number of completed tasks alone is not proof.
+
+        ``audit_events`` (one ``workflow_cancelled`` event for a cancel)
+        commits with the status write in the same transaction (QA #4437 Q-07).
         """
+        if audit_events is not None and (
+                workflow.status is not WorkflowStatus.CANCELLED
+                or type(audit_events) is not tuple or len(audit_events) != 1
+                or type(audit_events[0]) is not AuditEvent
+                or audit_events[0].event_type != "workflow_cancelled"
+                or audit_events[0].task_id is not None
+                or audit_events[0].workflow_id != workflow.workflow_id
+                or audit_events[0].status_after != WorkflowStatus.CANCELLED.value
+                or type(audit_events[0].details) is not dict):
+            raise ValueError("Workflow and transition audit mismatch")
         with self._lock:
             old_status, old_stamp = getattr(workflow, "_repository_snapshot", (None, None))
             new_stamp = _write_stamp(workflow, old_stamp)
@@ -564,8 +589,9 @@ class SQLiteRepository:
 
             task_ids = workflow.tasks
             with conn:
-                if workflow.status is WorkflowStatus.COMPLETED:
+                if workflow.status is WorkflowStatus.COMPLETED or audit_events is not None:
                     conn.execute("BEGIN IMMEDIATE")
+                if workflow.status is WorkflowStatus.COMPLETED:
                     if not self._completion_matches_persisted_tasks(cursor, workflow.workflow_id, task_ids):
                         return False
                 cursor.execute(
@@ -598,6 +624,10 @@ class SQLiteRepository:
                         workflow.status.value,
                     ),
                 )
+                if audit_events is not None and cursor.rowcount == 1:
+                    event = audit_events[0]
+                    self._insert_event(conn.cursor(), event.event_type, None,
+                                       event.workflow_id, event.to_record_details())
             if cursor.rowcount != 1:
                 return False
             _remember(workflow, workflow.status.value, new_stamp)
@@ -707,7 +737,9 @@ class SQLiteRepository:
             _remember(task, row["status"], row["updated_at"])
             return task
 
-    def _validate_transition_audits(self, task: Task, audit_events: tuple[AuditEvent, ...]) -> None:
+    def _validate_transition_audits(
+        self, task: Task, audit_events: tuple[AuditEvent, ...], *, claimed: bool = True,
+    ) -> None:
         # An ordinary method (not a staticmethod) so mutation testing can
         # instrument it; it reads no instance state.
         if type(audit_events) is not tuple or not audit_events:
@@ -724,6 +756,17 @@ class SQLiteRepository:
             TaskStatus.GOVERNANCE_BLOCKED: {("governance_blocked",)},
             TaskStatus.APPROVAL_PENDING: {("approval_requested",)},
         }
+        if not claimed:
+            # Operator transitions persisted by update_task with their audit
+            # in the same transaction (QA #4437 Q-07). A held claim never
+            # pauses, resumes or cancels, so these stay off the claimed path.
+            expected_sequences[TaskStatus.PAUSED] = {("task_paused",)}
+            expected_sequences[TaskStatus.CANCELLED] = {("task_cancelled",)}
+            for restored in (TaskStatus.DRAFT, TaskStatus.PENDING, TaskStatus.APPROVED,
+                             TaskStatus.QUEUED, TaskStatus.RUNNING,
+                             TaskStatus.RETRY_SCHEDULED, TaskStatus.APPROVAL_PENDING):
+                expected_sequences[restored] = (
+                    expected_sequences.get(restored, set()) | {("task_resumed",)})
         if task.status not in expected_sequences:
             raise ValueError("Unsupported atomic audit target status")
         expected_events = {
@@ -771,7 +814,7 @@ class SQLiteRepository:
         if approval_request is not None and approval_request.task_id != task.id:
             raise ValueError("Approval request belongs to a different task")
         if audit_events is not None:
-            self._validate_transition_audits(task, audit_events)
+            self._validate_transition_audits(task, audit_events, claimed=False)
         # Read once: the SQL fence and the approval provenance write below
         # must agree on whether this write requires a running workflow.
         require_running = getattr(task, "_require_running_workflow", False)
@@ -1808,7 +1851,13 @@ class SQLiteRepository:
         approver: str,
         reason: Optional[str] = None,
     ) -> Optional[ApprovalRequest]:
-        """Update the decision on a task's approval request.
+        """Decide a task's latest approval request, only while it is pending.
+
+        Not an operator path: it writes no audit and moves no task status
+        (the CLI decides through try_decide_pending_approval). It changes
+        only the task's most recent request and only while that request is
+        still pending; an older request or a decided one is never flipped
+        (QA #4437 Q-07). Returns the latest request either way.
 
         Calls the public get_approval_request() to build the return
         value while still holding self._lock. Safe only because
@@ -1823,7 +1872,10 @@ class SQLiteRepository:
                 """
                 UPDATE approval_requests
                 SET decision = ?, approver = ?, reason = ?, decided_at = ?
-                WHERE task_id = ?
+                WHERE id = (
+                    SELECT id FROM approval_requests WHERE task_id = ?
+                    ORDER BY created_at DESC, id DESC LIMIT 1
+                ) AND decision = 'pending'
                 """,
                 (decision.value, approver, reason, now, task_id),
             )
@@ -1834,10 +1886,29 @@ class SQLiteRepository:
     def try_decide_pending_approval(
         self, task_id: str, approver: str,
         decision: ApprovalDecision, reason: Optional[str] = None,
+        *, audit_events: tuple[AuditEvent, ...] | None = None,
     ) -> bool:
-        """One durable winner for an existing pending task approval."""
+        """One durable winner for an existing pending task approval.
+
+        With ``audit_events`` (the CLI always passes them), the decision, the
+        task transition and its exact audit commit in ONE transaction, so an
+        audit write failure leaves the task undecided (QA #4437 Q-07).
+        """
         if decision not in (ApprovalDecision.APPROVED, ApprovalDecision.REJECTED):
             raise ValueError("Unsupported approval decision")
+        if audit_events is not None:
+            expected = ("task_approved" if decision == ApprovalDecision.APPROVED
+                        else "task_cancelled")
+            status_after = (TaskStatus.APPROVED if decision == ApprovalDecision.APPROVED
+                            else TaskStatus.CANCELLED).value
+            if (type(audit_events) is not tuple or len(audit_events) != 1
+                    or type(audit_events[0]) is not AuditEvent
+                    or audit_events[0].event_type != expected
+                    or audit_events[0].task_id != task_id
+                    or type(audit_events[0].workflow_id) is not str
+                    or audit_events[0].status_after != status_after
+                    or type(audit_events[0].details) is not dict):
+                raise ValueError("Task and transition audit mismatch")
         with self._lock:
             conn = self._get_connection()
             conn.execute("BEGIN IMMEDIATE")
@@ -1909,6 +1980,12 @@ class SQLiteRepository:
                 if update.rowcount != 1:
                     conn.rollback()
                     return False
+                if audit_events is not None:
+                    event = audit_events[0]
+                    # The insert refuses a workflow ID that disagrees with
+                    # this same locked task row.
+                    self._insert_event(conn.cursor(), event.event_type, task_id,
+                                       event.workflow_id, event.to_record_details())
 
                 conn.commit()
                 return True

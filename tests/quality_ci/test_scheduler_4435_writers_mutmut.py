@@ -23,6 +23,9 @@ def test_writer_mutation_targets_are_disjoint_and_cover_the_changed_writers():
         "SQLiteRepository.reserve_coding_worker_launch",
         "SQLiteRepository.settle_unconfirmed_execution",
         "SQLiteRepository.try_claim_execution",
+        # Q-07: decision and workflow cancel now commit with their audit.
+        "SQLiteRepository.try_decide_pending_approval",
+        "SQLiteRepository.update_workflow",
     }
     selected = [
         item

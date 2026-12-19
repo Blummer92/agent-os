@@ -48,6 +48,7 @@ jobs:
             08_Tooling/workflow-scheduler/tests/test_adapter_continuation.py \
             08_Tooling/workflow-scheduler/tests/test_s8_qa_regressions.py \
             08_Tooling/workflow-scheduler/tests/test_scheduler_4435_writer_survivors.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_qa4437_operator_atomicity.py \
             --junitxml="$RUNNER_TEMP/scheduler-integrated.xml"
       - name: Upload test-only JUnit
         if: always()

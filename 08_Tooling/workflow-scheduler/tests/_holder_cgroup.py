@@ -13,16 +13,25 @@ import os
 
 
 class FakeHolderCgroup:
-    def __init__(self, monkeypatch, tmp_path, relative="/agent-os/holder-1"):
-        # Resolve at call time: the mutation harness may re-import the package.
-        module = importlib.import_module("workflow_scheduler.repository.sqlite_repository")
+    def __init__(self, monkeypatch, tmp_path, repository_cls, relative="/agent-os/holder-1"):
+        # The mutation harness may re-import the package after the test module
+        # imported SQLiteRepository, so patch the namespace that class's own
+        # methods read as well as whatever module is current now.
+        namespaces = {}
+        for namespace in (
+            repository_cls.__init__.__globals__,
+            importlib.import_module("workflow_scheduler.repository.sqlite_repository").__dict__,
+        ):
+            namespaces[id(namespace)] = namespace
         root = tmp_path / "cgroup2"
         root.mkdir()
         (root / "cgroup.controllers").write_text("", encoding="utf-8")
         self._proc = tmp_path / "proc-self-cgroup"
         self.root = str(root)
-        monkeypatch.setattr(module, "_CGROUP_V2_ROOT", self.root)
-        monkeypatch.setattr(module, "_PROC_SELF_CGROUP", str(self._proc))
+        for namespace in namespaces.values():
+            assert "_CGROUP_V2_ROOT" in namespace and "_PROC_SELF_CGROUP" in namespace
+            monkeypatch.setitem(namespace, "_CGROUP_V2_ROOT", self.root)
+            monkeypatch.setitem(namespace, "_PROC_SELF_CGROUP", str(self._proc))
         self.path = self.root + relative
         os.makedirs(self.path)
         self.become(relative)
