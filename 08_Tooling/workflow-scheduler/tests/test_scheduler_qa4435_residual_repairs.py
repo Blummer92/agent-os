@@ -231,7 +231,7 @@ def test_stranded_claim_without_termination_proof_is_never_released(db):
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ,
         attestation=attestation(token, evidence=unproven)) is False
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="^an exact HolderTerminationAttestation is required$"):
         repo.recover_stranded_coding_worker_claim(
             "job", REQ, attestation=None)
     assert row(db) == before
@@ -664,4 +664,228 @@ def test_recovery_refusals_for_unproven_or_released_claims_close(db):
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is False
     assert idle(repo)
+    repo.close()
+
+
+def test_recovery_reports_failure_when_its_update_is_silently_ignored(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TRIGGER ignore_recovery BEFORE UPDATE ON tasks "
+                     "WHEN NEW.id='job' BEGIN SELECT RAISE(IGNORE); END")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert idle(repo)
+    assert row(db)["execution_claim_token"] == token
+    assert not [e for e in repo.get_audit_log(task_id="job")
+                if e["event_type"] == "task_governance_blocked"]
+    repo.close()
+
+
+def test_recovery_refuses_a_claim_that_already_holds_a_dispatch_authorization(db):
+    """Defense in depth: a recorded authorization means the provider may run."""
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO coding_worker_dispatch_authorizations "
+            "(task_id, request_id, claim_token_sha256, authorized_at) VALUES (?, ?, ?, ?)",
+            ("job", REQ, hashlib.sha256(token.encode()).hexdigest(), "2026-12-19T00:00:00Z"))
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert idle(repo)
+    assert row(db)["execution_claim_token"] == token
+    repo.close()
+
+
+# --------------------------- F06 negative lane: claimed settlement writer
+def claimed(db):
+    repo, _ = plain(db)
+    token = repo.try_claim_execution("t1")
+    return repo, token, repo.get_task("t1")
+
+
+def ev(event_type="task_failed", status_after="failed", **changes):
+    fields = dict(timestamp="2026-01-01T00:00:00Z", event_type=event_type,
+                  task_id="t1", workflow_id="wf1", status_before="running",
+                  status_after=status_after, details={})
+    fields.update(changes)
+    return AuditEvent(**fields)
+
+
+def test_audit_events_must_be_a_nonempty_tuple(db):
+    repo, token, task = claimed(db)
+    task.mark_failed(error="x")
+    for events in ([ev()], ()):
+        with pytest.raises(ValueError, match="^At least one exact audit event required$"):
+            repo.update_claimed_task(task, token, audit_events=events)
+    assert row(db, "t1")["status"] == "running" and idle(repo)
+    repo.close()
+
+
+def test_running_target_status_has_no_atomic_audit(db):
+    repo, token, task = claimed(db)
+    with pytest.raises(ValueError, match="^Unsupported atomic audit target status$"):
+        repo.update_claimed_task(task, token, audit_events=(ev(status_after="running"),))
+    repo.close()
+
+
+@pytest.mark.parametrize("forged", [
+    {"timestamp": ""}, {"timestamp": 5}, {"event_type": ""}, {"event_type": 5},
+    {"details": []}, {"task_id": "other"}, {"workflow_id": "other"},
+    {"status_after": "completed"}, {"event_type": "task_completed"},
+])
+def test_each_forged_event_field_is_refused_unsettled(db, forged):
+    repo, token, task = claimed(db)
+    task.mark_failed(error="x")
+    with pytest.raises(ValueError, match="^Task and transition audit mismatch$"):
+        repo.update_claimed_task(task, token, audit_events=(ev(**forged),))
+    assert row(db, "t1")["status"] == "running" and audit_types(db) == []
+    repo.close()
+
+
+def test_non_event_objects_are_refused(db):
+    repo, token, task = claimed(db)
+    task.mark_failed(error="x")
+    with pytest.raises(ValueError, match="^Task and transition audit mismatch$"):
+        repo.update_claimed_task(task, token, audit_events=({"event_type": "task_failed"},))
+    repo.close()
+
+
+def test_duplicate_sequence_message_is_specific(db):
+    repo, token, task = claimed(db)
+    task.mark_failed(error="x")
+    with pytest.raises(ValueError, match="^Duplicate or unsupported transition audit sequence$"):
+        repo.update_claimed_task(task, token, audit_events=(ev(), ev()))
+    repo.close()
+
+
+def test_completed_status_accepts_its_single_audit_event(db):
+    repo, token, task = claimed(db)
+    task.mark_completed(result={"ok": 1})
+    assert repo.update_claimed_task(
+        task, token, audit_events=(ev("task_completed", "completed"),)) is True
+    assert audit_types(db) == ["task_completed"]
+    [stored] = [json.loads(e["details"]) for e in repo.get_audit_log(task_id="t1")]
+    assert stored["event_type"] == "task_completed" and stored["task_id"] == "t1"
+    assert stored["workflow_id"] == "wf1" and stored["status_after"] == "completed"
+    repo.close()
+
+
+def test_choosing_both_audit_modes_is_refused(db):
+    repo, token, task = claimed(db)
+    task.mark_completed(result={"ok": 1})
+    with pytest.raises(ValueError, match="^Choose exactly one audit write mode$"):
+        repo.update_claimed_task(
+            task, token, audit_events=(ev("task_completed", "completed"),),
+            completion_audit=ev("task_completed", "completed", details={"result": {"ok": 1}}))
+    repo.close()
+
+
+def _completion(**changes):
+    fields = dict(event_type="task_completed", status_after="completed",
+                  details={"result": {"ok": 1}})
+    fields.update(changes)
+    return ev(**fields)
+
+
+@pytest.mark.parametrize("forged", [
+    {"event_type": "task_failed"}, {"task_id": "other"}, {"workflow_id": "other"},
+    {"status_before": "pending"}, {"status_after": "failed"}, {"details": {"result": {}}},
+])
+def test_each_forged_completion_audit_field_is_refused(db, forged):
+    repo, token, task = claimed(db)
+    task.mark_completed(result={"ok": 1})
+    with pytest.raises(ValueError, match="^completion audit does not match claimed task$"):
+        repo.update_claimed_task(task, token, completion_audit=_completion(**forged))
+    assert row(db, "t1")["status"] == "running"
+    repo.close()
+
+
+def test_completion_audit_refuses_non_events_and_non_completed_tasks(db):
+    repo, token, task = claimed(db)
+    task.mark_completed(result={"ok": 1})
+    with pytest.raises(ValueError, match="^completion audit does not match claimed task$"):
+        repo.update_claimed_task(task, token, completion_audit={"event_type": "task_completed"})
+    failed = repo.get_task("t1")
+    failed.mark_failed(error="x")
+    with pytest.raises(ValueError, match="^completion audit does not match claimed task$"):
+        repo.update_claimed_task(failed, token, completion_audit=_completion())
+    repo.close()
+
+
+def _pending(task, **overrides):
+    task.approval_required = True
+    task.mark_approval_pending()
+    fields = dict(id="ap-new", task_id="t1", requested_by="system",
+                  decision=ApprovalDecision.PENDING)
+    fields.update(overrides)
+    return ApprovalRequest(**fields)
+
+
+@pytest.mark.parametrize("break_one", ["task_id", "decision", "approval_required", "status"])
+def test_each_broken_claimed_approval_field_is_refused(db, break_one):
+    repo, token, task = claimed(db)
+    approval = _pending(task)
+    if break_one == "task_id":
+        approval = ApprovalRequest(id="ap-new", task_id="other", requested_by="system",
+                                   decision=ApprovalDecision.PENDING)
+    elif break_one == "decision":
+        approval = ApprovalRequest(id="ap-new", task_id="t1", requested_by="system",
+                                   decision=ApprovalDecision.APPROVED)
+    elif break_one == "approval_required":
+        task.approval_required = False
+    else:
+        task.status = TaskStatus.FAILED
+    with pytest.raises(ValueError, match="^Claimed approval does not match the pending task$"):
+        repo.update_claimed_task(task, token, approval_request=approval)
+    repo.close()
+
+
+def test_claimed_deferral_refuses_a_second_request_and_writes_workflow_wait(db):
+    repo, token, task = claimed(db)
+    task._require_running_workflow = True
+    approval = _pending(task)
+    events = (ev("approval_requested", "approval_pending"),)
+    assert repo.update_claimed_task(task, token, approval_request=approval,
+                                    audit_events=events) is True
+    assert raw(db, "SELECT workflow_wait FROM approval_requests WHERE id='ap-new'") == [
+        {"workflow_wait": 1}]
+    repo.close()
+
+
+def test_claimed_deferral_without_workflow_requirement_records_no_wait(db):
+    repo, token, task = claimed(db)
+    approval = _pending(task)
+    assert repo.update_claimed_task(task, token, approval_request=approval,
+                                    audit_events=(ev("approval_requested", "approval_pending"),))
+    assert raw(db, "SELECT workflow_wait FROM approval_requests WHERE id='ap-new'") == [
+        {"workflow_wait": 0}]
+    repo.close()
+
+
+def test_claimed_deferral_with_an_existing_request_is_refused_atomically(db):
+    repo, token, task = claimed(db)
+    repo.create_approval_request(ApprovalRequest(
+        id="ap-old", task_id="t1", requested_by="system", decision=ApprovalDecision.PENDING))
+    approval = _pending(task)
+    assert repo.update_claimed_task(task, token, approval_request=approval,
+                                    audit_events=(ev("approval_requested", "approval_pending"),)
+                                    ) is False
+    assert idle(repo)
+    assert raw(db, "SELECT id FROM approval_requests") == [{"id": "ap-old"}]
+    assert row(db, "t1")["status"] == "running" and audit_types(db) == []
+    repo.close()
+
+
+def test_claimed_retry_persists_schedule_and_snapshot(db):
+    repo, token, task = claimed(db)
+    task.mark_failed(error="x", is_transient=True)
+    task.schedule_retry(30)
+    assert repo.update_claimed_task(
+        task, token, audit_events=(ev("retry_scheduled", "retry_scheduled"),)) is True
+    stored = raw(db, "SELECT next_retry_at, updated_at, status FROM tasks WHERE id='t1'")[0]
+    assert stored["next_retry_at"] and stored["status"] == "retry_scheduled"
+    assert task._repository_snapshot == ("retry_scheduled", stored["updated_at"])
+    reloaded = repo.get_task("t1")
+    assert reloaded.next_retry_at is not None
+    assert abs((reloaded.next_retry_at - task.next_retry_at).total_seconds()) < 1
     repo.close()
