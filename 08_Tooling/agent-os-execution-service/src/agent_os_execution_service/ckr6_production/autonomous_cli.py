@@ -327,19 +327,24 @@ def independent_qa_reader(service: Ckr6AutonomyService,
             return None
         run_id = int(match.group(1))
         try:
+            # Snapshot the FIRST authenticated observation before further
+            # external reads. A frozen dataclass may contain mutable nested
+            # candidate evidence, and cached readers may reuse one object.
+            snapshot = deepcopy(first)
+
             def qualified() -> None:
                 qualified_dispatch_run(
                     transport, run_id=run_id, workflow_id=workflow_id,
-                    pr_number=first.pr_number, expected_head=first.head_sha,
+                    pr_number=snapshot.pr_number, expected_head=snapshot.head_sha,
                     allow_merged_pr=True,
                 )
 
             qualified()
             second = authenticated(task_id)
-            if type(second) is not VerifiedEngineeringOutcome or second != first:
+            if type(second) is not VerifiedEngineeringOutcome or second != snapshot:
                 return None
             qualified()
-            return deepcopy(second)
+            return snapshot
         except Exception:
             # Bad issuer provenance or source drift never reaches CKR5 intake.
             return None
