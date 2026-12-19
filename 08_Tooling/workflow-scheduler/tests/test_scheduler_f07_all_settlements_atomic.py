@@ -122,3 +122,63 @@ def test_staging_does_not_emit_uncommitted_audits(repo):
         assert logger.events == []
         assert "task_failed" not in get_event_types(repo, task)
     assert logger.events == []
+
+
+def test_retry_schedule_atomic_event_success(repo):
+    task, token = claimed(repo, "retry")
+    outcome = Executor(FailureAdapter(), repo, AuditLogger(repo))._retry(task, token, "temporary", 12)
+    assert not outcome.success
+    saved = repo.get_task(task.id)
+    assert saved.status is TaskStatus.RETRY_SCHEDULED
+    assert saved.lease_lock is None
+    assert get_event_types(repo, task).count("retry_scheduled") == 1
+
+
+def test_retry_audit_failure_preserves_running_claim(repo):
+    task, token = claimed(repo, "retry-rejected")
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER reject_retry BEFORE INSERT ON audit_log "
+            "WHEN NEW.event_type='retry_scheduled' "
+            "BEGIN SELECT RAISE(ABORT,'retry audit rejected'); END"
+        )
+    logger = AuditLogger(repo)
+    outcome = Executor(FailureAdapter(), repo, logger)._retry(task, token, "temporary", 12)
+    assert not outcome.success
+    assert outcome.blockers == ["audit_persistence_failed"]
+    saved = repo.get_task(task.id)
+    assert saved.status is TaskStatus.RUNNING
+    assert saved.lease_lock is not None
+    assert "retry_scheduled" not in get_event_types(repo, task)
+    assert logger.events == []
+
+
+def test_approval_request_and_audit_commit_atomically(repo):
+    task, token = claimed(repo, "approval")
+    outcome = Executor(FailureAdapter(), repo, AuditLogger(repo))._defer(task, token, "owner-required")
+    assert not outcome.success
+    saved = repo.get_task(task.id)
+    assert saved.status is TaskStatus.APPROVAL_PENDING
+    assert saved.lease_lock is None
+    assert repo.get_approval_request(task.id) is not None
+    assert get_event_types(repo, task).count("approval_requested") == 1
+
+
+def test_approval_audit_failure_rolls_back_approval_and_original_claim(repo):
+    task, token = claimed(repo, "approval-rejected")
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER reject_approval BEFORE INSERT ON audit_log "
+            "WHEN NEW.event_type='approval_requested' "
+            "BEGIN SELECT RAISE(ABORT,'approval audit rejected'); END"
+        )
+    logger = AuditLogger(repo)
+    outcome = Executor(FailureAdapter(), repo, logger)._defer(task, token, "owner-required")
+    assert not outcome.success
+    assert outcome.blockers == ["audit_persistence_failed"]
+    saved = repo.get_task(task.id)
+    assert saved.status is TaskStatus.RUNNING
+    assert saved.lease_lock is not None
+    assert repo.get_approval_request(task.id) is None
+    assert "approval_requested" not in get_event_types(repo, task)
+    assert logger.events == []
