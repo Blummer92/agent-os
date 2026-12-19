@@ -1,9 +1,9 @@
 {
- "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+ "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 110,
    "outgoing": [
     {
-     "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.cohort_admission.admit_request_cohort",
      "target": "agent_os_execution_service.ckr6_model_gateway.contract.Trace.record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
     },
     {
-     "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -35,10 +35,10 @@
      "source": "agent_os_execution_service.cohort_admission.admit_request_cohort",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
     },
     {
-     "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -46,10 +46,10 @@
      "source": "agent_os_execution_service.cohort_admission.admit_request_cohort",
      "target": "agent_os_execution_service.ckr6_production.observability.AlertEvaluator.record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
     },
     {
-     "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -57,7 +57,7 @@
      "source": "agent_os_execution_service.cohort_admission.admit_request_cohort",
      "target": "agent_os_execution_service.ckr6_task_start.TaskRequestJournal.record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L172"
     }
    ],
    "outgoing_not_shown": 0,
@@ -67,7 +67,7 @@
     "repository",
     "request_interpretation"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/93a6f1bee313e42d9a20cea9e52c0f0c8566e947/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L110"
+   "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py#L110"
   }
  ]
 }

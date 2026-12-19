@@ -1,5 +1,5 @@
 {
- "commit": "93a6f1bee313e42d9a20cea9e52c0f0c8566e947",
+ "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -2956,6 +2956,13 @@
     "function"
    ]
   ],
+  "_is_prelaunch_claim": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._is_prelaunch_claim",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ]
+  ],
   "_is_private_directory": [
    [
     "agent_os_execution_service.ckr6_production.config._is_private_directory",
@@ -4070,6 +4077,13 @@
     "agent_os_execution_service.ckr6_production.host.TrustedCoderHost._recover",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json",
     "method"
+   ]
+  ],
+  "_recover_stranded_claim": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._recover_stranded_claim",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
    ]
   ],
   "_recv": [
@@ -5522,11 +5536,25 @@
     "function"
    ]
   ],
+  "authorize_dispatch": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._run_claimed_stage.authorize_dispatch",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ]
+  ],
   "authorized_head": [
    [
     "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService.authorized_head",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "method"
+   ]
+  ],
+  "authorized_provider": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._run_claimed_stage.authorized_provider",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
    ]
   ],
   "autonomous_aggregate": [
@@ -5589,6 +5617,13 @@
    [
     "agent_os_execution_service.ckr6_session_diagnostics.summarize_behavior.before",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_session_diagnostics.py.json",
+    "function"
+   ]
+  ],
+  "before_provider": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._run_claimed_stage.before_provider",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
     "function"
    ]
   ],
