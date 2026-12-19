@@ -1,0 +1,184 @@
+{
+ "anchors": [
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
+   "id": "scheduler",
+   "label": "Existing Scheduler Executor",
+   "line": 196,
+   "status": "source-defined",
+   "symbol": "Executor.execute",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "store",
+   "label": "Canonical SQLiteRepository",
+   "line": 248,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L248"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "claim",
+   "label": "Atomic one-use task claim",
+   "line": 904,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository.try_claim_execution",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L904"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "launch_reservation",
+   "label": "One-use coding worker reservation",
+   "line": 1072,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository.reserve_coding_worker_launch",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1072"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "recovery",
+   "label": "Unconfirmed claim readback",
+   "line": 1130,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1130"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "id": "settlement",
+   "label": "Original-claim result settlement",
+   "line": 1507,
+   "status": "source-defined",
+   "symbol": "SQLiteRepository.settle_unconfirmed_execution",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1507"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "id": "protected_store",
+   "label": "Protected Scheduler store preflight",
+   "line": 32,
+   "status": "source-defined",
+   "symbol": "require_protected_scheduler_store",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": ".github/workflows/agent-os-actions-qa-runner.yml",
+   "id": "hosted_qa",
+   "label": "Hosted QA runner (temporary filesystem)",
+   "line": 42,
+   "status": "source-defined",
+   "symbol": "runs-on: ubuntu-latest",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/.github/workflows/agent-os-actions-qa-runner.yml#L42"
+  },
+  {
+   "evidence_class": "source-defined",
+   "file": ".github/workflows/agent-os-ckr6-prewrite.yml",
+   "id": "protected_host",
+   "label": "Protected coding job (separately gated)",
+   "line": 116,
+   "status": "source-defined",
+   "symbol": "runs-on: [self-hosted, agent-os-ckr6-protected]",
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/.github/workflows/agent-os-ckr6-prewrite.yml#L116"
+  }
+ ],
+ "choices": [
+  {
+   "architecture": "Reuse canonical SQLite claim and recovery methods on one protected persistent store.",
+   "id": "persistent_sqlite",
+   "label": "Persistent SQLite on trusted host",
+   "must_prove": [
+    "host installation and restricted identity",
+    "same DB across independent runs",
+    "restart persistence",
+    "no duplicate external launch"
+   ],
+   "reuse": [
+    "store",
+    "claim",
+    "launch_reservation",
+    "recovery",
+    "settlement"
+   ],
+   "status": "deployment-unverified",
+   "tradeoff": "Additional host, disk, operator and credential maintenance."
+  },
+  {
+   "architecture": "Replace the SQLite persistence adapter behind the existing Scheduler interface, not Scheduler policy.",
+   "id": "managed_database",
+   "label": "Managed durable database",
+   "must_prove": [
+    "atomic one-winner conditional claims",
+    "transactional settlement fencing",
+    "schema and recovery parity",
+    "least-privilege identity and costs"
+   ],
+   "reuse": [
+    "scheduler",
+    "claim",
+    "recovery",
+    "settlement"
+   ],
+   "status": "design-only",
+   "tradeoff": "A new reviewed storage adapter/migration is required; no deployed backend established."
+  },
+  {
+   "architecture": "Evaluate a tightly protected Git ref transactional protocol, not Actions concurrency or artifacts.",
+   "id": "github_native",
+   "label": "GitHub-native claim state",
+   "must_prove": [
+    "server-enforced conditional claim across concurrent writers",
+    "protected refs and revocation",
+    "uncertain-result readback",
+    "no implicit replay after cancellation",
+    "rate limits and permissions"
+   ],
+   "reuse": [
+    "scheduler",
+    "claim",
+    "recovery"
+   ],
+   "status": "design-only",
+   "tradeoff": "GitHub workflow concurrency is not durable Scheduler ownership; API protocols need adversarial proof."
+  }
+ ],
+ "commit": "3e0c7b4423af6910e6d965f3633625b32cc36f0d",
+ "cross_runner_claim_verified": false,
+ "decision_status": "open-investigation",
+ "decision_url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/docs/AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md",
+ "deployed_host_verified": false,
+ "evidence_scope": "exact-commit source anchors only; design alternatives are NOT source/runtime implementations",
+ "evidence_sha256": "2399a73707e5996520de6aacbee3cb2305f01fd2b3ae445790b8905bbcbb24e2",
+ "execution_authorized": false,
+ "github_native_claim_verified": false,
+ "limitations": [
+  "Source-defined claim code is not evidence of live hosted sharing or runtime invocation.",
+  "The referenced Stage 2A PR #4419 and host PR #4420 are draft research, not main deployment.",
+  "A successful GitHub Actions test is not a scheduler claim or provider receipt.",
+  "Design alternatives are deliberately not inserted into the Pyan3 call graph."
+ ],
+ "managed_backend_verified": false,
+ "production_activated": false,
+ "question": "Should Agent OS preserve durable Scheduler claims on a protected host, a managed DB, or GitHub-native state?",
+ "repository": "Blummer92/agent-os",
+ "requirements": [
+  "one canonical Scheduler claim owner",
+  "independent exact-head owner/CKR6 admission",
+  "atomic one-winner reservation and fenced settlement",
+  "read-only recovery of ambiguous external outcomes",
+  "private provider and publisher credentials",
+  "live two-run and restart evidence before activation"
+ ],
+ "runtime_verified": false,
+ "schema": "agent-os-architecture-storage-options/v1",
+ "source_defined_count": 9
+}

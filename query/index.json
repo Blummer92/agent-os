@@ -1,5 +1,5 @@
 {
- "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
+ "commit": "3e0c7b4423af6910e6d965f3633625b32cc36f0d",
  "counts": {
   "edges": 6234,
   "nodes": 4237,
@@ -575,6 +575,18 @@
    "file": "query/paths/lesson-publishing.json",
    "name": "lesson-publishing",
    "question": "How are lessons learned and published after a task?"
+  },
+  {
+   "file": "query/paths/scheduler-state-options.json",
+   "kind": "source-linked-design-comparison",
+   "name": "scheduler-state-options",
+   "question": "Should Agent OS preserve durable Scheduler claims on a protected host, a managed DB, or GitHub-native state?"
+  },
+  {
+   "file": "query/paths/scheduler-internals.json",
+   "kind": "source-linked-scheduler-internals-and-transaction-ownership",
+   "name": "scheduler-internals",
+   "question": "Which Scheduler objects, state fields, atomic transaction guards and recovery paths exist in source?"
   }
  ],
  "repository": "Blummer92/agent-os",

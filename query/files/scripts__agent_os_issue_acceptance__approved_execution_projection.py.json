@@ -1,9 +1,9 @@
 {
- "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
+ "commit": "3e0c7b4423af6910e6d965f3633625b32cc36f0d",
  "file": "scripts/agent_os_issue_acceptance/approved_execution_projection.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/scripts/agent_os_issue_acceptance/approved_execution_projection.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/scripts/agent_os_issue_acceptance/approved_execution_projection.py",
  "symbols": [
   {
    "fields": [],
@@ -11,14 +11,14 @@
    "id": "scripts.agent_os_issue_acceptance.approved_execution_projection.ApprovedExecutionProjection",
    "incoming": [
     {
-     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
+     "commit": "3e0c7b4423af6910e6d965f3633625b32cc36f0d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.approved_execution_projection.ApprovedExecutionProjection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/scripts/agent_os_issue_acceptance/__init__.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -27,19 +27,19 @@
    "line": 53,
    "outgoing": [
     {
-     "commit": "aed22cc0307b1c39172c0333172dcd4892d32238",
+     "commit": "3e0c7b4423af6910e6d965f3633625b32cc36f0d",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.approved_execution_projection.ApprovedExecutionProjection",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/scripts/agent_os_issue_acceptance/approved_execution_projection.py#L53"
+     "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/scripts/agent_os_issue_acceptance/approved_execution_projection.py#L53"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/aed22cc0307b1c39172c0333172dcd4892d32238/scripts/agent_os_issue_acceptance/approved_execution_projection.py#L53"
+   "url": "https://github.com/Blummer92/agent-os/blob/3e0c7b4423af6910e6d965f3633625b32cc36f0d/scripts/agent_os_issue_acceptance/approved_execution_projection.py#L53"
   }
  ]
 }
