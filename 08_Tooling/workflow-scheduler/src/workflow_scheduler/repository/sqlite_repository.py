@@ -561,6 +561,10 @@ class SQLiteRepository:
         }
         if task.status not in expected_events:
             raise ValueError("Unsupported atomic audit target status")
+        event_types = [event.event_type for event in audit_events
+                       if type(event) is AuditEvent]
+        if len(event_types) != len(audit_events) or len(event_types) != len(set(event_types)):
+            raise ValueError("Duplicate or invalid transition audit event")
         for event in audit_events:
             if (type(event) is not AuditEvent
                     or type(event.event_type) is not str or not event.event_type
@@ -979,9 +983,9 @@ class SQLiteRepository:
                     "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
                     "AND json_type(payload, '$.guidance_delivery') IS NULL "
                     "AND json_extract(payload, '$.coding_worker_request_id')=? "
-                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    "AND EXISTS (SELECT 1 FROM workflows "
                     "WHERE workflow_id = tasks.workflow_id "
-                    "AND status NOT IN ('draft','pending','running'))",
+                    "AND status IN ('draft','pending','running'))",
                     (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
                      task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
