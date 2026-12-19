@@ -497,3 +497,171 @@ def test_supported_failure_audit_sequences_still_settle(db, events):
         task, token, audit_events=tuple(_event(e) for e in events)) is True
     assert audit_types(db) == list(events)
     repo.close()
+
+
+# ------------------------------- F06 strengthening for the changed writers
+def idle(repo):
+    """A refused writer must not leave its IMMEDIATE transaction open."""
+    return repo._get_connection().in_transaction is False
+
+
+def test_authorization_records_exact_identity_and_closes_every_refusal(db):
+    repo, token = protected(db)
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert idle(repo)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    for args in (("job", REQ, "other"), ("job", "req-other", token), ("", REQ, token),
+                 ("job", "", token), ("missing", REQ, token)):
+        assert repo.authorize_coding_worker_provider_dispatch(*args) is False
+        assert idle(repo)
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    assert idle(repo)
+    rows = raw(db, "SELECT * FROM coding_worker_dispatch_authorizations")
+    assert len(rows) == 1
+    assert rows[0]["task_id"] == "job" and rows[0]["request_id"] == REQ
+    assert rows[0]["claim_token_sha256"] == hashlib.sha256(token.encode()).hexdigest()
+    assert rows[0]["authorized_at"]
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert idle(repo)
+    assert repo.coding_worker_provider_dispatch_authorized("job", "req-other") is False
+    assert repo.coding_worker_provider_dispatch_authorized("job", "") is False
+    assert repo.coding_worker_provider_dispatch_authorized("", REQ) is False
+    repo.close()
+
+
+@pytest.mark.parametrize("payload", [
+    {"coding_worker_request_id": REQ, "external_execution_state": "unconfirmed"},
+    {"coding_worker_request_id": REQ, "external_execution_state": "dispatch_reserved",
+     "guidance_delivery": BIND, "extra": 1},
+    {"coding_worker_request_id": REQ, "external_execution_state": "DISPATCH_RESERVED"},
+    {"external_execution_state": "dispatch_reserved"},
+    {"coding_worker_request_id": REQ},
+    [], "text", None,
+])
+def test_authorization_refuses_every_noncanonical_payload(db, payload):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert idle(repo)
+    assert raw(db, "SELECT * FROM coding_worker_dispatch_authorizations") == []
+    repo.close()
+
+
+def test_authorization_with_recorded_guidance_is_accepted(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    repo.close()
+
+
+def test_guidance_refusals_close_their_transaction(db):
+    repo, token = protected(db)
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is False
+    assert idle(repo)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    stop_workflow(db, "cancelled")
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is False
+    assert idle(repo)
+    repo.close()
+
+
+def test_recovery_audit_carries_the_exact_envelope(db):
+    repo, token = protected(db)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is True
+    assert idle(repo)
+    [event] = [e for e in repo.get_audit_log(task_id="job")
+               if e["event_type"] == "task_governance_blocked"]
+    assert event["workflow_id"] == "wf"
+    envelope = json.loads(event["details"])
+    assert envelope == {
+        "__workflow_scheduler_audit_envelope_version__": 1,
+        "timestamp": envelope["timestamp"],
+        "event_type": "task_governance_blocked",
+        "task_id": "job",
+        "workflow_id": "wf",
+        "status_before": "running",
+        "status_after": "governance_blocked",
+        "details": {
+            "reason": "stranded-original-claim-recovered-after-holder-termination",
+            "review_evidence_identity": "review-1",
+            "holder_invocation": "/sys/fs/cgroup/agent-os/holder-1",
+            "unexpected_payload_keys": [],
+        },
+    }
+    assert envelope["timestamp"]
+    repo.close()
+
+
+def test_recovery_lists_several_unexpected_keys_in_order(db):
+    repo, token = protected(db)
+    payload = dict(row(db)["payload"], zeta=1, alpha=2)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is True
+    [event] = [e for e in repo.get_audit_log(task_id="job")
+               if e["event_type"] == "task_governance_blocked"]
+    assert json.loads(event["details"])["details"]["unexpected_payload_keys"] == ["alpha", "zeta"]
+    assert row(db)["payload"]["zeta"] == 1 and row(db)["payload"]["alpha"] == 2
+    repo.close()
+
+
+@pytest.mark.parametrize("payload", [
+    {"coding_worker_request_id": REQ, "external_execution_state": "unconfirmed",
+     "guidance_delivery": BIND},
+    {"coding_worker_request_id": "req-other", "external_execution_state": "unconfirmed"},
+    {"external_execution_state": "unconfirmed"},
+    {"coding_worker_request_id": REQ},
+    [], "text",
+])
+def test_recovery_refuses_noncanonical_payloads_and_closes(db, payload):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert idle(repo)
+    assert row(db)["execution_claim_token"] == token
+    repo.close()
+
+
+def test_recovery_refuses_unparseable_payload_and_closes(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload='{not json' WHERE id='job'")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert idle(repo)
+    repo.close()
+
+
+@pytest.mark.parametrize("task_id,request_id", [("", REQ), ("job", ""), ("missing", REQ)])
+def test_recovery_refuses_missing_identity_and_closes(db, task_id, request_id):
+    repo, token = protected(db)
+    proof = attestation(token, task_id=task_id or "x", request_id=request_id or "y")
+    assert repo.recover_stranded_coding_worker_claim(
+        task_id, request_id, attestation=proof) is False
+    assert idle(repo)
+    assert row(db)["execution_claim_token"] == token
+    repo.close()
+
+
+def test_recovery_refusals_for_unproven_or_released_claims_close(db):
+    repo, token = protected(db)
+    unproven = _evidence_type()(
+        invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+        child_exit_observed=True, communication_completed=True, return_code=0,
+        populated_confirmed_clear=False, cleanup_confirmed=True)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token, evidence=unproven)) is False
+    assert idle(repo)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET lease_lock=NULL WHERE id='job'")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert idle(repo)
+    repo.close()

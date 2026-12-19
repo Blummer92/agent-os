@@ -219,6 +219,18 @@ jobs:
           }
           cd "$SCRATCH"
           python -m scripts.quality_ci.scheduler_4435_writers_mutmut report --evidence "$EVIDENCE"
+      - name: Print survivor diffs to the job log for owner review
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          diffs="${EVIDENCE:-}/finding-diffs.txt"
+          if [ -f "$diffs" ]; then
+            echo "Survivor diffs ($(wc -l < "$diffs") lines):"
+            head -c 900000 "$diffs"
+          else
+            echo 'No survivor diff file was produced.'
+          fi
       - name: Independently replay every survivor in disposable checkout
         if: always()
         shell: bash
