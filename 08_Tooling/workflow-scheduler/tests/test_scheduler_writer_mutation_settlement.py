@@ -15,17 +15,9 @@ import pytest
 from workflow_scheduler.models import (
     ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus,
 )
-from workflow_scheduler.repository import SQLiteRepository
 
 TASK_ID = "worker-task"
 REQUEST = "worker-request"
-
-
-@pytest.fixture
-def repo(tmp_path):
-    database = SQLiteRepository(str(tmp_path / "f06-terminal.sqlite"))
-    yield database
-    database.close()
 
 
 def claimed(repo):

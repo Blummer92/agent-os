@@ -6,19 +6,11 @@ from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.audit import AuditLogger, AuditEvent
 from workflow_scheduler.execution import Executor
 from workflow_scheduler.models import Task, TaskStatus
-from workflow_scheduler.repository import SQLiteRepository
 
 
 class FailureAdapter(TaskAdapter):
     def execute(self, task):
         return {"success": False, "error": "test-failure"}
-
-
-@pytest.fixture
-def repo(tmp_path):
-    store = SQLiteRepository(str(tmp_path / "all-settlements.sqlite"))
-    yield store
-    store.close()
 
 
 def make_task(repo, name="item"):

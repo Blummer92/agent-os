@@ -16,12 +16,6 @@ class SuccessAdapter(TaskAdapter):
 class LoggerSubclass(AuditLogger):
     pass
 
-@pytest.fixture
-def repo(tmp_path):
-    db = SQLiteRepository(str(tmp_path / "f07-muse.sqlite"))
-    yield db
-    db.close()
-
 def task_for(repo):
     task = Task(id="task", workflow_id="workflow", type="test", owner="owner",
                 action="read:test", idempotency_key="task")

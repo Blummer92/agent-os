@@ -9,21 +9,21 @@ audit rows these writers commit. Real SQLite only; no provider dispatch.
 from __future__ import annotations
 
 import json
-import re
-import sqlite3
 from types import SimpleNamespace
 
 import pytest
 from workflow_scheduler.audit.audit_logger import AuditEvent
 from workflow_scheduler.models import (
-    ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus,
-    WorkflowMode, WorkflowPlan, WorkflowStatus,
+    ApprovalDecision, ApprovalRequest, Task, TaskStatus,
+    WorkflowPlan, WorkflowStatus,
 )
 from workflow_scheduler.repository import SQLiteRepository
 
 from _holder_cgroup import FakeHolderCgroup
-
-REQ = "req-job"
+from _scheduler_fixtures import (
+    REQ, claim_coding_worker, coding_worker_task, noncanonical, raw, schema, traced,
+    write,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -37,25 +37,8 @@ def db(tmp_path):
     return str(tmp_path / "qa4437-negative.sqlite")
 
 
-def raw(db, sql, args=()):
-    with sqlite3.connect(db) as conn:
-        conn.row_factory = sqlite3.Row
-        return [dict(r) for r in conn.execute(sql, args)]
-
-
-def write(db, sql, args=()):
-    with sqlite3.connect(db) as conn:
-        conn.execute(sql, args)
-
-
 def worker(repo, *, status=WorkflowStatus.RUNNING):
-    repo.create_workflow(WorkflowPlan(
-        workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
-        status=status, tasks=["job"]))
-    repo.create_task(Task(
-        id="job", workflow_id="wf", type="test", owner="owner", action="coding-worker:fix",
-        idempotency_key=REQ, mode=TaskMode.PRODUCTION, production_ready=True,
-        payload={"coding_worker_request_id": REQ}))
+    coding_worker_task(repo, workflow_status=status, approval=None)
 
 
 def pending(repo, task_id="t1", *, approval=True):
@@ -75,36 +58,6 @@ def event(event_type, *, task_id="t1", workflow_id="wf1", status_after="approved
                       task_id=task_id, workflow_id=workflow_id,
                       status_before="approval_pending", status_after=status_after,
                       details={} if details is None else details)
-
-
-def traced(repo, call):
-    sent = []
-    conn = repo._get_connection()
-    conn.set_trace_callback(sent.append)
-    try:
-        result = call()
-    finally:
-        conn.set_trace_callback(None)
-    return result, sent
-
-
-_KEYWORDS = frozenset("""
-    SELECT FROM WHERE AND OR NOT EXISTS IN IS NULL UPDATE SET INSERT INTO VALUES
-    ORDER BY DESC ASC LIMIT CASE WHEN THEN ELSE END BEGIN IMMEDIATE COMMIT ROLLBACK
-    COALESCE REPLACE
-""".split())
-
-
-def noncanonical(sent):
-    """Words breaking the one SQL spelling: KEYWORDS upper, identifiers lower."""
-    bad = {}
-    for statement in sent:
-        text = re.sub(r"'(?:[^']|'')*'", "''", statement)
-        words = [w for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text)
-                 if w != (w.upper() if w.upper() in _KEYWORDS else w.lower())]
-        if words:
-            bad[statement] = words
-    return bad
 
 
 # ------------------------------------------------------------ try_claim_execution
@@ -154,13 +107,8 @@ def test_claim_sends_canonical_sql(db):
 # ------------------------------------------------------ settle_unconfirmed_execution
 def authorized(db):
     repo = SQLiteRepository(db)
-    worker(repo)
-    repo.create_approval_request(ApprovalRequest(
-        id="ap", task_id="job", requested_by="owner", decision=ApprovalDecision.APPROVED))
-    token = repo.try_claim_execution("job", prearm_external_reconciliation=True)
-    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
-    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
-    return repo, token
+    coding_worker_task(repo, approval_id="ap")
+    return repo, claim_coding_worker(repo, authorize=True)
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
@@ -298,10 +246,10 @@ def test_decided_request_is_never_redecided(db):
 def test_decision_reports_failure_when_an_update_is_silently_ignored(db, table):
     repo = SQLiteRepository(db)
     pending(repo)
-    write(db, f"CREATE TRIGGER qa_ignore BEFORE UPDATE ON {table} "
+    schema(db, f"CREATE TRIGGER qa_ignore BEFORE UPDATE ON {table} "
               "BEGIN SELECT RAISE(IGNORE); END")
     assert repo.try_decide_pending_approval("t1", "owner", ApprovalDecision.APPROVED) is False
-    write(db, "DROP TRIGGER qa_ignore")
+    schema(db, "DROP TRIGGER qa_ignore")
     assert raw(db, "SELECT status FROM tasks")[0]["status"] == "approval_pending"
     assert raw(db, "SELECT decision FROM approval_requests")[0]["decision"] == "pending"
     repo.close()

@@ -13,8 +13,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import re
-import sqlite3
 from datetime import timedelta
 
 import pytest
@@ -29,13 +27,11 @@ from workflow_scheduler.repository import (
 from workflow_scheduler.time_utils import parse_utc_storage, utc_now, utc_storage_string
 
 from _holder_cgroup import FakeHolderCgroup
+from _scheduler_fixtures import (
+    BIND, REQ, claim_coding_worker, coding_worker_task, noncanonical, noncanonical_words, raw,
+    traced, write,
+)
 
-REQ = "req-job"
-BIND = {
-    "classification": "launch-bound-provider-receipt-unverified",
-    "guidance_identity_sha256": "a" * 64,
-    "launch_context_sha256": "b" * 64,
-}
 UNBINDABLE = ["job"]  # truthy, not a string, and SQLite cannot bind it
 
 
@@ -64,35 +60,9 @@ def holder(monkeypatch, tmp_path):
 def claimed(db, *, reserve=False, guidance=False, authorize=False,
             workflow_status=WorkflowStatus.RUNNING):
     repo = SQLiteRepository(db)
-    repo.create_workflow(WorkflowPlan(
-        workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
-        status=workflow_status, tasks=["job"]))
-    repo.create_task(Task(
-        id="job", workflow_id="wf", type="test", owner="owner", action="coding-worker:fix",
-        idempotency_key=REQ, mode=TaskMode.PRODUCTION, production_ready=True,
-        payload={"coding_worker_request_id": REQ}))
-    repo.create_approval_request(ApprovalRequest(
-        id="ap1", task_id="job", requested_by="owner", decision=ApprovalDecision.APPROVED))
-    token = repo.try_claim_execution("job", prearm_external_reconciliation=True)
-    assert token
-    if reserve or guidance or authorize:
-        assert repo.reserve_coding_worker_launch("job", REQ, token) is True
-    if guidance:
-        assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is True
-    if authorize:
-        assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
-    return repo, token
-
-
-def raw(db, sql, args=()):
-    with sqlite3.connect(db) as conn:
-        conn.row_factory = sqlite3.Row
-        return [dict(r) for r in conn.execute(sql, args)]
-
-
-def write(db, sql, args=()):
-    with sqlite3.connect(db) as conn:
-        assert conn.execute(sql, args).rowcount == 1
+    coding_worker_task(repo, workflow_status=workflow_status)
+    return repo, claim_coding_worker(
+        repo, reserve=reserve, guidance=guidance, authorize=authorize)
 
 
 def task_row(db, task_id="job"):
@@ -403,40 +373,14 @@ def test_recovery_audit_names_the_task_workflow(db):
 
 
 # ------------------------------------------ canonical SQL from every protected writer
-_KEYWORDS = frozenset("""
-    SELECT FROM WHERE AND OR NOT EXISTS IN IS NULL UPDATE SET INSERT INTO VALUES
-    ORDER BY DESC ASC LIMIT CASE WHEN THEN ELSE END BEGIN IMMEDIATE COMMIT ROLLBACK
-    COALESCE REPLACE
-""".split())
-_QUOTED = re.compile(r"'(?:[^']|'')*'")
-_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-
-def _noncanonical(statement):
-    """Words that break the one SQL spelling: KEYWORDS upper, identifiers lower."""
-    bad = []
-    for word in _WORD.findall(_QUOTED.sub("''", statement)):
-        wanted = word.upper() if word.upper() in _KEYWORDS else word.lower()
-        if word != wanted:
-            bad.append(word)
-    return bad
-
-
 def _traced(repo, call):
-    sent = []
-    conn = repo._get_connection()
-    conn.set_trace_callback(sent.append)
-    try:
-        call()
-    finally:
-        conn.set_trace_callback(None)
+    _, sent = traced(repo, call)
     assert sent, "the writer sent no SQL"
     return sent
 
 
 def _assert_canonical(sent):
-    offenders = {s: _noncanonical(s) for s in sent if _noncanonical(s)}
-    assert offenders == {}
+    assert noncanonical(sent) == {}
 
 
 def test_coding_worker_writers_send_canonical_sql(db):
@@ -510,9 +454,9 @@ def test_claim_ending_writers_send_canonical_sql(db, tmp_path):
 
 
 def test_the_canonical_check_catches_a_respelled_statement():
-    assert _noncanonical("select status FROM tasks WHERE id = 'Job'") == ["select"]
-    assert _noncanonical("SELECT STATUS FROM tasks") == ["STATUS"]
-    assert _noncanonical("SELECT status FROM tasks WHERE id = 'JOB'") == []
+    assert noncanonical_words("select status FROM tasks WHERE id = 'Job'") == ["select"]
+    assert noncanonical_words("SELECT STATUS FROM tasks") == ["STATUS"]
+    assert noncanonical_words("SELECT status FROM tasks WHERE id = 'JOB'") == []
 
 
 # ------------------------------------------ update_task (unclaimed writes)
