@@ -470,3 +470,43 @@ def test_unclaimed_operator_pause_is_audited_atomically(db):
     assert repo.update_task(task, audit_events=(paused,)) is True
     assert [r["event_type"] for r in raw(db, "SELECT event_type FROM audit_log")] == ["task_paused"]
     repo.close()
+
+
+# ------------------------------------------------- survivors reported at 10dfbdd
+def test_workflow_completion_sends_canonical_sql(db):
+    repo = SQLiteRepository(db)
+    worker(repo)
+    write(db, "UPDATE tasks SET status='completed'")
+    workflow = repo.get_workflow("wf")
+    workflow.mark_completed(completed_task_ids=["job"])
+    updated, sent = traced(repo, lambda: repo.update_workflow(workflow))
+    assert updated is True
+    assert "BEGIN IMMEDIATE" in sent
+    assert noncanonical(sent) == {}
+    repo.close()
+
+
+def test_settlement_refuses_an_unheld_claim_before_reading_its_payload(db):
+    repo, token = authorized(db)
+    write(db, "UPDATE tasks SET execution_claim_token='other', payload='not json'")
+    assert repo.settle_unconfirmed_execution(
+        "job", REQ, claim_token=token, success=True, output={"proof": True}) is False
+    assert raw(db, "SELECT status FROM tasks")[0]["status"] == "running"
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+@pytest.mark.parametrize(("status", "token"), [
+    (TaskStatus.APPROVAL_PENDING, "held"),
+    (TaskStatus.QUEUED, None),
+])
+def test_decision_refuses_a_wrong_task_before_checking_its_audit(db, status, token):
+    repo = SQLiteRepository(db)
+    pending(repo)
+    write(db, "UPDATE tasks SET status=?, execution_claim_token=? WHERE id='t1'",
+          (status.value, token))
+    assert repo.try_decide_pending_approval(
+        "t1", "owner", ApprovalDecision.APPROVED,
+        audit_events=(event("task_approved", workflow_id="other"),)) is False
+    assert raw(db, "SELECT decision FROM approval_requests")[0]["decision"] == "pending"
+    repo.close()
