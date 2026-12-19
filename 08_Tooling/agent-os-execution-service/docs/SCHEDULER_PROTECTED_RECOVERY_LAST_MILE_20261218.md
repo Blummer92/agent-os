@@ -3,14 +3,15 @@
 Stacked on PR #4433, which is stacked on pinned Muse-audited PR #4431.
 No existing branches were modified.
 
-F03 owner-authorized prelaunch recovery is wired into the existing protected
-Scheduler/CKR6 seam after (1) independently reverified current signed
-CKR6 head/owner authorization, (2) _require_bound_task workflow and original
-owner approval, and (3) original durable claim token readback. Only exact
-unconfirmed pre-reservation state is terminally blocked and audited through
-abort_unlaunched_coding_worker_claim, without new dispatch. A reserved,
-guidance-recorded, noncanonical or ambiguous claim stays held for independent
-read-only reconciliation; it is NEVER automatically retried or released.
+F03 protected recovery readback is wired into the existing protected
+Scheduler/CKR6 seam after current signed CKR6 head/owner authorization,
+task/approval/workflow validation and original-token readback. However a
+held pre-reservation unconfirmed claim is not proof that the original
+executor is dead. The protected route therefore refuses to release, abort
+or relaunch such a claim without independent holder-liveness proof. The
+existing abort_unlaunched_coding_worker_claim primitive remains available
+for a future authenticated controller that ALSO establishes the original
+holder has stopped. F03 runtime recovery remains OPEN.
 
 F04 adds _require_bound_task/reverified current owner status at the last
 host-owned pre-provider boundary, AFTER the SQLite guidance-launch record.
