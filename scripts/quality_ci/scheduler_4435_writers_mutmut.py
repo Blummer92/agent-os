@@ -34,8 +34,11 @@ CAMPAIGN = {
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
             SERVICE + "/tests/test_scheduler_f07_all_settlements_atomic.py",
             SERVICE + "/tests/test_scheduler_completion_audit_atomicity.py",
-            SERVICE + "/tests/test_executor_lease_contract.py",
+            # test_executor_lease_contract.py is not used here: its call-time
+            # imports do not survive mutmut's in-process pytest reruns once
+            # Executor settlement (update_claimed_task) is a target.
             SERVICE + "/tests/test_audit_persistence.py",
+            SERVICE + "/tests/test_atomic_execution_claim.py",
         ],
         "intent": "claimed settlement refuses forged, duplicate or reordered audits and rolls back on audit failure",
     },

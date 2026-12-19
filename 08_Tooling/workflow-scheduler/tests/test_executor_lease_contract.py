@@ -616,9 +616,7 @@ def test_completed_parent_cannot_claim_a_new_task(open_repo):
 
     extra = task_for(repo, task_id="extra")
     receipt, adapter = run_with(repo, extra, SUCCESS)
-    # Compare the exact value: mutmut reruns pytest in one process, so a
-    # call-time import can hold a newer enum class than the repository's.
-    assert repo.get_workflow(prior.workflow_id).status.value == WorkflowStatus.COMPLETED.value
+    assert repo.get_workflow(prior.workflow_id).status is WorkflowStatus.COMPLETED
     assert not receipt.success and adapter.calls == []
     assert repo.claims[-1] == (extra.id, None)
     observed = repo.get_task(extra.id)
