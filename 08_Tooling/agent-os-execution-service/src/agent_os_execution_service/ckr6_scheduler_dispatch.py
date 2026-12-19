@@ -320,20 +320,16 @@ def _run_claimed_stage(
     )
     if token is None:
         raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
-    # An original claim that never reached launch reservation is provably
-    # pre-provider under the registered one-use reservation contract.
-    # Reverify the live owner/head authority and block+audit this claim
-    # instead of stranding it forever. Never retry or dispatch it.
+    # A held claim with no launch reservation is NOT proof that its
+    # original worker process has stopped. An overlapping host might still
+    # be preparing that launch. Owner/head authorization is necessary but
+    # not evidence of holder death. Fail closed without releasing the token
+    # until an independent holder-liveness attestation exists.
     if held.payload == {
         "coding_worker_request_id": worker_request.request_id,
         "external_execution_state": "unconfirmed",
     }:
-        require_current()
-        if repository.abort_unlaunched_coding_worker_claim(
-            worker_request.task_id, worker_request.request_id, claim_token=token,
-        ) is not True:
-            raise CodingDispatchBlocked("ckr6-scheduler-unlaunched-abort-unconfirmed")
-        raise CodingDispatchBlocked("ckr6-scheduler-unlaunched-claim-blocked")
+        raise CodingDispatchBlocked("ckr6-scheduler-holder-liveness-unverified")
     if read_result is None or not callable(read_result):
         raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
     require_current()

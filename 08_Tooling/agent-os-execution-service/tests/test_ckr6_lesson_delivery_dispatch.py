@@ -596,38 +596,31 @@ def test_cancel_after_guidance_record_refuses_provider_at_last_mile(world, monke
         repository.close()
 
 
-def test_owner_verified_prelaunch_crash_blocks_original_claim_without_relaunch(world, monkeypatch, tmp_path):
-    """F03: a held pre-reservation claim is terminally blocked and audited."""
+def test_owner_verified_prelaunch_claim_is_not_released_without_holder_death_proof(world, monkeypatch, tmp_path):
+    """F03: live original worker may still be preparing the reservation."""
     rows = [lesson(1)]
     repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
-    never_invoked = []
+    invoked = []
     try:
         token = repository.try_claim_execution(
             request.task_id, prearm_external_reconciliation=True,
         )
         assert token
-        assert repository.get_task(request.task_id).payload["external_execution_state"] == "unconfirmed"
         refused(
             lambda: stage(
                 world, repository, request, claim,
                 guidance_reader=selected_reader(rows),
-                guided_launcher=launcher_factory([], run_calls=never_invoked),
+                guided_launcher=launcher_factory([], run_calls=invoked),
             ),
-            "ckr6-scheduler-unlaunched-claim-blocked",
+            "ckr6-scheduler-holder-liveness-unverified",
         )
-        saved = repository.get_task(request.task_id)
-        assert saved.status is TaskStatus.GOVERNANCE_BLOCKED
-        assert saved.lease_lock is None
-        assert "external_execution_state" not in saved.payload
-        assert never_invoked == []
-        assert len([x for x in repository.get_audit_log(task_id=request.task_id)
-                    if x["event_type"] == "task_governance_blocked"]) == 1
-        refused(
-            lambda: stage(world, repository, request, claim,
-                          guidance_reader=selected_reader(rows),
-                          guided_launcher=launcher_factory([], run_calls=never_invoked)),
-            "task-unbound",
-        )
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING
+        assert task.lease_lock is not None
+        assert task.payload["external_execution_state"] == "unconfirmed"
+        assert invoked == []
+        assert not any(event["event_type"] == "task_governance_blocked"
+                       for event in repository.get_audit_log(task_id=task.id))
     finally:
         repository.close()
 
