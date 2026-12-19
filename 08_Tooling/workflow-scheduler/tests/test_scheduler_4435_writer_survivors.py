@@ -463,6 +463,20 @@ def test_coding_worker_writers_send_canonical_sql(db):
     repo.close()
 
 
+@pytest.mark.parametrize("defect", ["wrong-token", "released"])
+def test_reserve_refuses_an_unheld_claim_before_reading_its_payload(db, defect):
+    """PR #4437 mutation lane: an unheld claim is refused before its payload is
+    parsed, so even an unparseable payload cannot raise out of the refusal."""
+    repo, token = claimed(db)
+    write(db, "UPDATE tasks SET payload='not json' WHERE id='job'")
+    if defect == "released":
+        write(db, "UPDATE tasks SET lease_lock=NULL WHERE id='job'")
+    candidate = "wrong-token" if defect == "wrong-token" else token
+    assert repo.reserve_coding_worker_launch("job", REQ, candidate) is False
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
 def test_prearmed_claim_sends_canonical_sql(db):
     repo = SQLiteRepository(db)
     repo.create_workflow(WorkflowPlan(

@@ -61,6 +61,7 @@ CAMPAIGN = {
             SERVICE + "/tests/test_repository.py",
             SERVICE + "/tests/test_scheduler_writer_mutation_settlement.py",
             SERVICE + "/tests/test_scheduler_qa4437_operator_atomicity.py",
+            SERVICE + "/tests/test_scheduler_qa4437_writer_survivors.py",
             SERVICE + "/tests/test_approvals.py",
             SERVICE + "/tests/test_recovery_and_transitions.py",
         ],

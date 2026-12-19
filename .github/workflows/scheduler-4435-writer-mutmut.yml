@@ -13,6 +13,7 @@ on:
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py"
       - "08_Tooling/workflow-scheduler/tests/_holder_cgroup.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4437_operator_atomicity.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4437_writer_survivors.py"
       - "tests/quality_ci/test_scheduler_4435_writers_mutmut.py"
       - "scripts/quality_ci/scheduler_4435_writers_mutmut.py"
       - ".github/workflows/scheduler-4435-writer-mutmut.yml"

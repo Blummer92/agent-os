@@ -97,6 +97,11 @@ def _exact_sqlite_fields(row: sqlite3.Row | None, required: tuple[str, ...]) -> 
     return columns
 
 
+def _refuse_nonfinite_json(token: str) -> None:
+    """json.loads parse_constant hook: NaN and infinities are not JSON results."""
+    raise ValueError("non-finite JSON number")
+
+
 def _require_one_coding_worker_identity(task: Task) -> None:
     """One coding-worker identity model (owner policy, QA 4424 N-1).
 
@@ -589,9 +594,10 @@ class SQLiteRepository:
 
             task_ids = workflow.tasks
             with conn:
-                if workflow.status is WorkflowStatus.COMPLETED or audit_events is not None:
-                    conn.execute("BEGIN IMMEDIATE")
+                # The status UPDATE and its audit INSERT share the implicit
+                # transaction that this `with conn` block commits or rolls back.
                 if workflow.status is WorkflowStatus.COMPLETED:
+                    conn.execute("BEGIN IMMEDIATE")
                     if not self._completion_matches_persisted_tasks(cursor, workflow.workflow_id, task_ids):
                         return False
                 cursor.execute(
@@ -756,7 +762,7 @@ class SQLiteRepository:
             TaskStatus.GOVERNANCE_BLOCKED: {("governance_blocked",)},
             TaskStatus.APPROVAL_PENDING: {("approval_requested",)},
         }
-        if not claimed:
+        if claimed is False:
             # Operator transitions persisted by update_task with their audit
             # in the same transaction (QA #4437 Q-07). A held claim never
             # pauses, resumes or cancels, so these stay off the claimed path.
@@ -1528,10 +1534,11 @@ class SQLiteRepository:
             or (not success and output is not None)
         ):
             raise ValueError("unconfirmed settlement input invalid")
-        payload_output = None
-        if output is not None:
+        if success:
             try:
-                payload_output = json.loads(json.dumps(output, allow_nan=False))
+                # NaN and infinities are refused when the text is parsed back.
+                payload_output = json.loads(
+                    json.dumps(output), parse_constant=_refuse_nonfinite_json)
             except (TypeError, ValueError, OverflowError, RecursionError):
                 raise ValueError("unconfirmed settlement output invalid") from None
         with self._lock:
@@ -1542,15 +1549,17 @@ class SQLiteRepository:
                     "SELECT status, payload, workflow_id, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if not _holds_original_execution_claim(row, claim_token):
+                fields = _exact_sqlite_fields(row, (
+                    "status", "payload", "workflow_id", "execution_claim_token", "lease_lock",
+                ))
+                if fields is None or not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
-                payload = json.loads(row["payload"])
-                if (
-                    type(payload) is not dict
-                    or payload.get("external_execution_state") != "dispatch_reserved"
-                    or payload.get("coding_worker_request_id") != request_id
-                ):
+                payload = json.loads(fields["payload"])
+                # The exact request ID and the 'dispatch_reserved' state are
+                # enforced by the conditional UPDATE below, in this same
+                # transaction (PR #4437 writer mutation lane).
+                if type(payload) is not dict:
                     conn.rollback()
                     return False
                 payload.pop("external_execution_state", None)
@@ -1574,7 +1583,7 @@ class SQLiteRepository:
                     "WHERE task_id = tasks.id AND request_id = ? "
                     "AND claim_token_sha256 = ?)",
                     (status.value, json.dumps(payload), updated, task_id,
-                     TaskStatus.RUNNING.value, row["execution_claim_token"], request_id,
+                     TaskStatus.RUNNING.value, claim_token, request_id,
                      request_id, hashlib.sha256(claim_token.encode()).hexdigest()),
                 )
                 if changed.rowcount != 1:
@@ -1590,12 +1599,14 @@ class SQLiteRepository:
                      "is_transient": False}
                 )
                 self._insert_event(
-                    conn.cursor(), event, task_id, row["workflow_id"], {
+                    # workflow_id None: _insert_event takes it from this same
+                    # locked task row, so the audit row cannot disagree with it.
+                    conn.cursor(), event, task_id, None, {
                         "__workflow_scheduler_audit_envelope_version__": 1,
                         "timestamp": updated,
                         "event_type": event,
                         "task_id": task_id,
-                        "workflow_id": row["workflow_id"],
+                        "workflow_id": fields["workflow_id"],
                         "status_before": TaskStatus.RUNNING.value,
                         "status_after": status.value,
                         "details": detail,
@@ -1921,10 +1932,10 @@ class SQLiteRepository:
             conn = self._get_connection()
             conn.execute("BEGIN IMMEDIATE")
             try:
-                row = conn.execute(
-                    "SELECT status, payload, execution_claim_token "
+                row = _exact_sqlite_fields(conn.execute(
+                    "SELECT status, payload, execution_claim_token, workflow_id "
                     "FROM tasks WHERE id = ?", (task_id,),
-                ).fetchone()
+                ).fetchone(), ("status", "payload", "execution_claim_token", "workflow_id"))
                 if (
                     row is None
                     or row["status"] != TaskStatus.APPROVAL_PENDING.value
@@ -1932,13 +1943,15 @@ class SQLiteRepository:
                 ):
                     conn.rollback()
                     return False
+                if audit_events is not None and audit_events[0].workflow_id != row["workflow_id"]:
+                    raise ValueError("Task and transition audit mismatch")
 
-                approval = conn.execute(
+                approval = _exact_sqlite_fields(conn.execute(
                     "SELECT id, decision FROM approval_requests "
                     "WHERE task_id = ? "
                     "ORDER BY created_at DESC, id DESC LIMIT 1",
                     (task_id,),
-                ).fetchone()
+                ).fetchone(), ("id", "decision"))
                 if approval and approval["decision"] != ApprovalDecision.PENDING.value:
                     conn.rollback()
                     return False
@@ -1989,11 +2002,10 @@ class SQLiteRepository:
                     conn.rollback()
                     return False
                 if audit_events is not None:
-                    event = audit_events[0]
-                    # The insert refuses a workflow ID that disagrees with
-                    # this same locked task row.
-                    self._insert_event(conn.cursor(), event.event_type, task_id,
-                                       event.workflow_id, event.to_record_details())
+                    # workflow_id None: taken from this same locked task row,
+                    # which the event's own workflow ID was checked against.
+                    self._insert_event(conn.cursor(), audit_events[0].event_type, task_id,
+                                       None, audit_events[0].to_record_details())
 
                 conn.commit()
                 return True
