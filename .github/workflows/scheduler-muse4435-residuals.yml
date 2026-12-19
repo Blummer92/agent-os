@@ -1,0 +1,43 @@
+name: Scheduler Muse 4435 independent residual repair
+on:
+  pull_request:
+    paths:
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_muse4435_residuals.py"
+      - ".github/workflows/scheduler-muse4435-residuals.yml"
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact PR head
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SHA"
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: Run Muse counterexamples plus existing Executor contracts
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_muse4435_residuals.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_f07_all_settlements_atomic.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_completion_audit_atomicity.py \
+            --junitxml="$RUNNER_TEMP/muse4435.xml"
+      - name: Archive JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76f024f # v7.0.0
+        with:
+          name: muse4435-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/muse4435.xml
+          if-no-files-found: warn

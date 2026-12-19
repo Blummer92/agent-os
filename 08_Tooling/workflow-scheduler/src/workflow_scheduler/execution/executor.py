@@ -145,6 +145,12 @@ class Executor:
     ):
         if type(max_workers) is not int or max_workers < 1:
             raise ValueError(f"max_workers must be >= 1, got {max_workers}")
+        if isinstance(repository, SQLiteRepository) and type(repository) is not SQLiteRepository:
+            raise ValueError("Unqualified SQLiteRepository subclass cannot ensure atomic audit")
+        if (type(repository) is SQLiteRepository
+                and (type(audit_logger) is not AuditLogger
+                     or audit_logger.repository is not repository)):
+            raise ValueError("Canonical SQLiteRepository requires its own exact AuditLogger")
         self.adapter = adapter
         self.repository = repository
         self.audit_logger = audit_logger
