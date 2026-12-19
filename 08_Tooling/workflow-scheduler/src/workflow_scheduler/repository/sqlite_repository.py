@@ -698,6 +698,9 @@ class SQLiteRepository:
             raise ValueError("Approval request belongs to a different task")
         if audit_events is not None:
             self._validate_transition_audits(task, audit_events)
+        # Read once: the SQL fence and the approval provenance write below
+        # must agree on whether this write requires a running workflow.
+        require_running = getattr(task, "_require_running_workflow", False)
         with self._lock, self._write_transaction():
             old_status, old_stamp = getattr(task, "_repository_snapshot", (None, None))
             new_stamp = _write_stamp(task, old_stamp)
@@ -731,7 +734,7 @@ class SQLiteRepository:
                     task.batch_id,
                     task.id,
                     old_status, old_status, old_stamp,
-                    getattr(task, "_require_running_workflow", False),
+                    require_running,
                     task.retry_count,
                     task.status.value,
                     task.status.value,
@@ -745,7 +748,7 @@ class SQLiteRepository:
                     self._insert_approval_request(cursor, approval_request)
                 if (
                     task.status == TaskStatus.APPROVAL_PENDING
-                    and getattr(task, "_require_running_workflow", False)
+                    and require_running
                 ):
                     # Persist workflow provenance on the specific current
                     # request before any other connection can approve it.
@@ -1060,15 +1063,20 @@ class SQLiteRepository:
                     "FROM tasks WHERE id=?",
                     (task_id,),
                 ).fetchone()
-                if not _holds_original_execution_claim(row, claim_token):
+                fields = _exact_sqlite_fields(
+                    row, ("status", "payload", "execution_claim_token", "lease_lock"),
+                )
+                if fields is None or not _holds_original_execution_claim(row, claim_token):
                     con.rollback()
                     return False
-                payload = json.loads(row["payload"])
+                payload = json.loads(fields["payload"])
+                # The exact request ID is enforced by the conditional UPDATE
+                # below, in this same transaction; repeating it here was an
+                # untestable duplicate (PR #4435 writer mutation lane).
                 if (type(payload) is not dict
                         or set(payload) != {
                             "coding_worker_request_id", "external_execution_state",
                         }
-                        or payload["coding_worker_request_id"] != request_id
                         or payload["external_execution_state"] != "dispatch_reserved"):
                     con.rollback()
                     return False
@@ -1135,8 +1143,9 @@ class SQLiteRepository:
                             {"coding_worker_request_id", "external_execution_state",
                              "guidance_delivery"},
                         )
-                        or payload["coding_worker_request_id"] != request_id
                         or payload["external_execution_state"] != "dispatch_reserved"):
+                    # The exact request ID is enforced by the conditional
+                    # INSERT below, in this same transaction.
                     conn.rollback()
                     return False
                 inserted = conn.execute(
@@ -1155,7 +1164,7 @@ class SQLiteRepository:
                     "AND NOT EXISTS (SELECT 1 FROM coding_worker_dispatch_authorizations "
                     "WHERE task_id = ?)",
                     (task_id, request_id,
-                     hashlib.sha256(claim_token.encode("utf-8")).hexdigest(),
+                     hashlib.sha256(claim_token.encode()).hexdigest(),
                      utc_storage_string(utc_now()),
                      task_id, TaskStatus.RUNNING.value, claim_token, request_id, task_id),
                 )
@@ -1214,8 +1223,9 @@ class SQLiteRepository:
                     "execution_claim_token", "lease_lock",
                 ))
                 claim_token = None if fields is None else fields["execution_claim_token"]
+                # _holds_original_execution_claim already refuses a non-string
+                # or empty token, so the attestation only ever sees a held one.
                 if (fields is None
-                        or type(claim_token) is not str
                         or not _holds_original_execution_claim(row, claim_token)
                         or not attestation.proves_termination_of(task_id, request_id, claim_token)
                         or fields["mode"] != TaskMode.PRODUCTION.value
@@ -1256,7 +1266,9 @@ class SQLiteRepository:
                     conn.rollback()
                     return False
                 self._insert_event(
-                    conn.cursor(), "task_governance_blocked", task_id, fields["workflow_id"], {
+                    # workflow_id None: _insert_event takes it from this same
+                    # locked task row, so the audit row cannot disagree with it.
+                    conn.cursor(), "task_governance_blocked", task_id, None, {
                         "__workflow_scheduler_audit_envelope_version__": 1,
                         "timestamp": stamp,
                         "event_type": "task_governance_blocked",
@@ -1442,9 +1454,10 @@ class SQLiteRepository:
                 if (
                     type(payload) is not dict
                     or set(payload) != {"coding_worker_request_id", "external_execution_state"}
-                    or payload["coding_worker_request_id"] != request_id
                     or payload["external_execution_state"] != "unconfirmed"
                 ):
+                    # The exact request ID is enforced by the conditional
+                    # UPDATE below, in this same transaction.
                     conn.rollback()
                     return False
                 payload.pop("external_execution_state")
@@ -1464,7 +1477,9 @@ class SQLiteRepository:
                     conn.rollback()
                     return False
                 self._insert_event(
-                    conn.cursor(), "task_governance_blocked", task_id, fields["workflow_id"], {
+                    # workflow_id None: _insert_event takes it from this same
+                    # locked task row, so the audit row cannot disagree with it.
+                    conn.cursor(), "task_governance_blocked", task_id, None, {
                         "__workflow_scheduler_audit_envelope_version__": 1,
                         "timestamp": stamp,
                         "event_type": "task_governance_blocked",

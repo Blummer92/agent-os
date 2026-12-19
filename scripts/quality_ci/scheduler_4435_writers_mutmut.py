@@ -25,6 +25,7 @@ CAMPAIGN = {
         # call-time imports do not survive mutmut's in-process reruns.
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
+            SERVICE + "/tests/test_scheduler_4435_writer_survivors.py",
             SERVICE + "/tests/test_scheduler_muse_qa_residuals.py",
             SERVICE + "/tests/test_scheduler_writer_mutation_inputs.py",
             SERVICE + "/tests/test_scheduler_prelaunch_abort.py",
@@ -43,6 +44,7 @@ CAMPAIGN = {
         ]},
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
+            SERVICE + "/tests/test_scheduler_4435_writer_survivors.py",
             SERVICE + "/tests/test_scheduler_f07_all_settlements_atomic.py",
             SERVICE + "/tests/test_scheduler_completion_audit_atomicity.py",
             SERVICE + "/tests/test_audit_persistence.py",

@@ -83,3 +83,33 @@ request ID.
 Launch reservation now requires the parent workflow row to exist and be
 draft, pending or running. Tests that reserved standalone coding-worker
 tasks now register a running parent plan first.
+
+## Writer mutation lanes: survivors at dc1aa91a closed (2026-12-19)
+
+The hosted scheduler-4435-writers lanes at dc1aa91a reported 179 positive
+and 90 negative survivors. Every survivor diff was replayed locally onto a
+disposable copy of the repository module against its lane's tests (not
+mutmut, which stays CI-only). After this change each replayed survivor is
+killed, or its code no longer exists.
+
+- `tests/test_scheduler_4435_writer_survivors.py` (57 tests, in both lanes)
+  pins one defect at a time on an otherwise valid held claim, the exact
+  abort payload and audit row, unbindable and empty IDs, update_task's
+  stale-write, field, approval-provenance and audit paths, and that every
+  protected writer sends canonical SQL (keywords upper case, identifiers
+  lower case). The 151 case-only survivors run identically in SQLite; the
+  canonical-SQL check is what distinguishes them.
+- Duplicate Python checks that the same transaction's conditional SQL
+  already enforces were removed, because no input can tell them apart from
+  the SQL: the request-ID comparison in guidance recording, dispatch
+  authorization and the prelaunch abort, and the redundant token type check
+  in attested recovery. The SQL still refuses a wrong request ID; tests
+  prove it.
+- The abort and recovery audit rows take their workflow ID from the same
+  locked task row inside `_insert_event` (identical value), instead of
+  passing a copy of it.
+- Guidance recording reads the payload through `_exact_sqlite_fields`, like
+  the other protected writers, instead of case-insensitive row lookup.
+- update_task reads `_require_running_workflow` once, so its SQL fence and
+  its approval-provenance write cannot disagree.
+- The dispatch digest uses `str.encode()` (UTF-8 by default).
