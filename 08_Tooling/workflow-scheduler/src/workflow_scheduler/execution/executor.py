@@ -1,5 +1,6 @@
 """Task executor with durable lease claims and guarded settlement."""
 
+import inspect
 import json
 import sqlite3
 import uuid
@@ -119,6 +120,59 @@ def _blocked(code: str, reason: str) -> ExecutionResult:
     return ExecutionResult(False, reason, None, status="blocked", blockers=[code], checks_failed=[code])
 
 
+# Private SQLite internals that make a settlement and its audit ONE
+# transaction. A store that replaces any of them is not certified.
+_ATOMIC_SETTLEMENT_INTERNALS = (
+    "_validate_transition_audits", "_insert_event", "_write_transaction",
+    "_insert_approval_request",
+)
+# Public settlement writers and the audit keyword each must accept.
+_ATOMIC_SETTLEMENT_WRITERS = {
+    "update_task": ("audit_events",),
+    "update_claimed_task": ("audit_events", "completion_audit"),
+}
+
+
+def _accepts_keywords(writer: Any, names: tuple[str, ...]) -> bool:
+    try:
+        parameters = inspect.signature(writer).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters):
+        return True
+    named = {p.name for p in parameters
+             if p.kind in (inspect.Parameter.KEYWORD_ONLY,
+                           inspect.Parameter.POSITIONAL_OR_KEYWORD)}
+    return set(names) <= named
+
+
+def _settlement_composition(repository: Any, audit_logger: Any) -> str:
+    """Classify the Executor's store wiring: 'atomic', 'invalid' or 'legacy'.
+
+    Any SQLite-family store, subclasses included, is settled ONLY through the
+    atomic path: the task and its audit go to one writer call. It can never
+    fall back to persist-then-audit and settle a task without its audit (F07).
+    A SQLite-family store with a detached or substituted logger, a replaced
+    transaction/audit internal, or a settlement writer that cannot carry the
+    audit is refused before any adapter side effect. Non-SQLite stores keep
+    the legacy path, which is not certified atomic.
+    """
+    if not isinstance(repository, SQLiteRepository):
+        return "legacy"
+    if type(audit_logger) is not AuditLogger or audit_logger.repository is not repository:
+        return "invalid"
+    instance_attributes = getattr(repository, "__dict__", {})
+    for name in _ATOMIC_SETTLEMENT_INTERNALS:
+        if (name in instance_attributes
+                or inspect.getattr_static(type(repository), name, None)
+                is not inspect.getattr_static(SQLiteRepository, name)):
+            return "invalid"
+    for name, keywords in _ATOMIC_SETTLEMENT_WRITERS.items():
+        if not _accepts_keywords(getattr(repository, name, None), keywords):
+            return "invalid"
+    return "atomic"
+
+
 def _task_copy(task: Task) -> Task:
     """Stage a transition independently, retaining repository snapshot metadata."""
     staged = copy(task)
@@ -153,14 +207,13 @@ class Executor:
 
     def execute(self, task: Task, ownership_registry: Optional[Dict[str, Any]] = None) -> ExecutionResult:
         """Reconcile the caller snapshot, claim once, then execute and settle once."""
-        # A canonical SQLite completion is unsafe with a detached or
-        # mismatched audit logger. Refuse before any external side effect.
-        if (type(self.repository) is SQLiteRepository
-                and (type(self.audit_logger) is not AuditLogger
-                     or self.audit_logger.repository is not self.repository)):
+        # A SQLite-family completion is unsafe with a detached or mismatched
+        # audit logger or a replaced settlement writer. Refuse before any
+        # external side effect.
+        if _settlement_composition(self.repository, self.audit_logger) == "invalid":
             return _blocked(
                 "audit_configuration_invalid",
-                "Canonical SQLite execution requires a matching durable AuditLogger",
+                "SQLite execution requires a matching durable AuditLogger and canonical writers",
             )
         try:
             current = self.repository.get_task(task.id)
@@ -340,19 +393,16 @@ class Executor:
         next_task.mark_completed(result=output)
         outcome = ExecutionResult(True, None, output, checks_passed=["execution"])
 
-        # Refuse invalid canonical wiring even for direct _complete callers.
-        if (type(self.repository) is SQLiteRepository
-                and (type(self.audit_logger) is not AuditLogger
-                     or self.audit_logger.repository is not self.repository)):
+        # Refuse invalid SQLite wiring even for direct _complete callers.
+        composition = _settlement_composition(self.repository, self.audit_logger)
+        if composition == "invalid":
             return _blocked(
                 "audit_configuration_invalid",
-                "Canonical SQLite completion requires a matching durable AuditLogger",
+                "SQLite completion requires a matching durable AuditLogger and canonical writers",
             )
-        # Alternate repository types still have a legacy compatibility path;
+        # Non-SQLite repository types still have a legacy compatibility path;
         # this change does not certify that their completion is atomic.
-        if (type(self.repository) is SQLiteRepository
-                and type(self.audit_logger) is AuditLogger
-                and self.audit_logger.repository is self.repository):
+        if composition == "atomic":
             event = AuditEvent(
                 timestamp=utc_storage_string(utc_now()),
                 event_type="task_completed", task_id=task.id,
@@ -455,6 +505,36 @@ class Executor:
             # An independently verified terminal result releases the recovery
             # marker together with the original claim; it is never a new attempt.
             next_task.payload.pop("external_execution_state", None)
+        # Persist the task and all audit events in ONE transaction. A
+        # SQLite-family store never reaches the persist-then-audit fallback.
+        composition = _settlement_composition(self.repository, self.audit_logger)
+        if composition == "invalid":
+            return _blocked(
+                "audit_configuration_invalid",
+                "SQLite settlement requires a matching durable AuditLogger and canonical writers",
+            )
+        if composition == "atomic" and audit is not None:
+            try:
+                with self.audit_logger.stage_events() as staged:
+                    audit()
+                if not staged:
+                    return _blocked("audit_persistence_failed", "No transition audit was recorded")
+                options = {"audit_events": tuple(staged)}
+                if approval_request is not None:
+                    options["approval_request"] = approval_request
+                if token is None:
+                    accepted = self.repository.update_task(next_task, **options)
+                else:
+                    accepted = self.repository.update_claimed_task(next_task, token, **options)
+            except Exception:
+                return _blocked("audit_persistence_failed", "Task audit could not be confirmed")
+            if accepted is not True:
+                return self._task_state_conflict()
+            self.audit_logger.events.extend(staged)
+            if token is not None and next_task.status is not TaskStatus.RUNNING:
+                next_task.release_lease()
+            vars(task).update(vars(next_task))
+            return outcome
         if not self._persist_task(next_task, token, approval_request=approval_request):
             return self._task_state_conflict()
         issue = self._audit(audit) if audit is not None else None

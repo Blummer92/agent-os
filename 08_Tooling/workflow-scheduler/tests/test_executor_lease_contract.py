@@ -44,13 +44,26 @@ class ObservedRepository(SQLiteRepository):
         self.claims.append((task_id, token))
         return token
 
-    def update_claimed_task(self, task, token, *, approval_request=None):
+    def update_claimed_task(self, task, token, **options):
         self.settlements.append((task.id, token, task.status))
-        return super().update_claimed_task(task, token, approval_request=approval_request)
+        written = super().update_claimed_task(task, token, **options)
+        self._observe_atomic_audits(written, task, options)
+        return written
 
     def update_task(self, task, **options):
         self.unclaimed_writes.append(task.status)
-        return super().update_task(task, **options)
+        written = super().update_task(task, **options)
+        self._observe_atomic_audits(written, task, options)
+        return written
+
+    def _observe_atomic_audits(self, written, task, options):
+        # F07: SQLite-family settlement commits its audit in the SAME writer
+        # call, so the committed status is the one the audit row carries.
+        if written is True:
+            events = tuple(options.get("audit_events") or ())
+            if options.get("completion_audit") is not None:
+                events += (options["completion_audit"],)
+            self.events.extend((event.event_type, task.status) for event in events)
 
     def log_event(self, *, event_type, task_id=None, workflow_id=None, details=None):
         row = self.get_task(task_id) if task_id else None
@@ -74,10 +87,21 @@ def open_repo(tmp_path):
 
 
 def task_for(repo, task_id="task", **kwargs):
+    kwargs.setdefault("idempotency_key", task_id)
     task = Task(id=task_id, workflow_id="workflow", type="test", owner="owner",
-                action="read:test", idempotency_key=task_id, **kwargs)
+                action="read:test", **kwargs)
     repo.create_task(task)
     return task
+
+
+def _running_parent(repo, task_id):
+    """Guidance requires an existing active parent workflow (F04)."""
+    # Imported at call time, like the other workflow-model uses in this file,
+    # so the mutation harness's package re-import cannot split enum identity.
+    from workflow_scheduler.models import WorkflowPlan, WorkflowStatus
+
+    repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
+                                      status=WorkflowStatus.RUNNING, tasks=[task_id]))
 
 
 def run_with(repo, task, raw):
@@ -192,7 +216,7 @@ def test_audit_reads_committed_transition(open_repo, raw, event, status):
                                   BLOCKED, RETRY, DEFERRAL, None])
 def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(open_repo, receipt, raw):
     class Refusing(ObservedRepository):
-        def update_claimed_task(self, task, token, *, approval_request=None):
+        def update_claimed_task(self, task, token, **options):
             self.settlements.append((task.id, token, task.status))
             if receipt == "raise":
                 raise sqlite3.OperationalError("synthetic-private-diagnostic")
@@ -202,7 +226,10 @@ def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(open_repo, rec
     caller = task_for(repo)
     result, adapter = run_with(repo, caller, raw)
     assert result.status == "blocked" and result.success is False
-    assert result.blockers == result.checks_failed == ["task_state_conflict"]
+    # F07: a raising SQLite-family settlement cannot be told apart from an
+    # audit write failure; either way it stays unsettled and unaudited.
+    expected = "audit_persistence_failed" if receipt == "raise" else "task_state_conflict"
+    assert result.blockers == result.checks_failed == [expected]
     assert "synthetic-private-diagnostic" not in result.error
     durable = repo.get_task(caller.id)
     assert caller.status is durable.status is TaskStatus.RUNNING
@@ -391,21 +418,22 @@ def test_empty_batch_has_no_results_or_side_effects(open_repo, workers):
     assert not repo.claims and not adapter.calls and not repo.events
 
 
-def test_postcommit_audit_failure_cannot_report_pass(open_repo):
-    class AuditFailure(ObservedRepository):
-        def log_event(self, *, event_type, **kwargs):
-            if event_type == "task_completed":
-                raise sqlite3.OperationalError("synthetic-private-diagnostic")
-            return super().log_event(event_type=event_type, **kwargs)
-
-    repo = open_repo(AuditFailure)
+def test_audit_failure_cannot_report_pass_or_settle(open_repo):
+    """F07: a SQLite-family subclass settles only together with its audit."""
+    repo = open_repo()
     task = task_for(repo)
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON audit_log "
+                     "WHEN NEW.event_type='task_completed' "
+                     "BEGIN SELECT RAISE(ABORT, 'synthetic-private-diagnostic'); END")
     result, adapter = run_with(repo, task, SUCCESS)
     assert result.success is False and result.blockers == ["audit_persistence_failed"]
     assert "synthetic-private-diagnostic" not in result.error
     saved = repo.get_task(task.id)
-    assert saved.status is TaskStatus.COMPLETED and saved.lease_lock is None
+    assert saved.status is TaskStatus.RUNNING and saved.lease_lock is not None
     assert not any(name == "task_completed" for name, _ in repo.events)
+    assert not any(e["event_type"] == "task_completed"
+                   for e in repo.get_audit_log(task_id=task.id))
     assert len(adapter.calls) == len(repo.settlements) == 1
 
 
@@ -642,7 +670,9 @@ def test_confirmed_worker_failure_still_settles_and_releases_claim(open_repo):
 def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo, success):
     """Coverage for the real repository writer, including its terminal audit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-single-use", payload={"coding_worker_request_id": "request-1"})
+    task = task_for(repo, "worker-single-use", idempotency_key="request-1",
+                    payload={"coding_worker_request_id": "request-1"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
     prearm = repo.get_task(task.id)
@@ -679,7 +709,9 @@ def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo,
 def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open_repo, tmp_path):
     """Injected audit failure must roll back the release and retain the permit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-audit-rollback", payload={"coding_worker_request_id": "request-2"})
+    task = task_for(repo, "worker-audit-rollback", idempotency_key="request-2",
+                    payload={"coding_worker_request_id": "request-2"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)
     with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
@@ -813,6 +845,7 @@ def test_original_claim_guard_rejects_conflicting_case_alias_values():
 def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
     repo = open_repo(SQLiteRepository)
     request = "protected-writer-refusal"
+    _running_parent(repo, request)
     task = task_for(repo, "protected-writer-refusal",
                     payload={"coding_worker_request_id": request})
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
@@ -854,6 +887,7 @@ def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
 def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer):
     repo = open_repo(SQLiteRepository)
     request = "rollback-" + writer
+    _running_parent(repo, request)
     task = task_for(repo, request,
                     payload={"coding_worker_request_id": request})
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)

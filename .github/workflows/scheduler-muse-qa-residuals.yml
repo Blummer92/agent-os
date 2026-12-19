@@ -4,6 +4,9 @@ on:
     paths:
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py"
       - ".github/workflows/scheduler-muse-qa-residuals.yml"
 permissions:
   contents: read
@@ -30,6 +33,9 @@ jobs:
           python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
           python -m pytest -q \
             08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_inputs.py \
+            08_Tooling/workflow-scheduler/tests/test_adapter_continuation.py \
             08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py \
             08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
             08_Tooling/workflow-scheduler/tests/test_scheduler_write_transaction.py \

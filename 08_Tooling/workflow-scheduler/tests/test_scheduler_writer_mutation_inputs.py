@@ -19,9 +19,15 @@ def repo(tmp_path):
     yield db
     db.close()
 
-def claim(repo):
+def claim(repo, *, with_parent=True):
+    # Guidance requires an existing active parent workflow (F04).
+    if with_parent:
+        from workflow_scheduler.models import WorkflowPlan, WorkflowStatus
+
+        repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
+                                          status=WorkflowStatus.RUNNING, tasks=[ID]))
     task = Task(id=ID, workflow_id="workflow", type="test", owner="owner",
-                action="coding-worker:fix", idempotency_key="unrelated-idempotency",
+                action="coding-worker:fix", idempotency_key=REQUEST,
                 mode=TaskMode.PRODUCTION, production_ready=True,
                 payload={"coding_worker_request_id": REQUEST})
     repo.create_task(task)
@@ -110,7 +116,7 @@ def test_guidance_rejects_unreserved_or_corrupt_state(repo, bad_payload):
     assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is False
     assert payload(repo) == before
 
-def test_guidance_records_exact_binding_once_with_distinct_idempotency(repo):
+def test_guidance_records_exact_binding_once_with_one_identity(repo):
     token = claim(repo)
     assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
     assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is True
@@ -222,7 +228,7 @@ def test_guidance_rejects_string_subclasses_in_digest(repo, key):
 @pytest.mark.parametrize("workflow_status", ["draft", "pending", "running"])
 def test_reserved_launch_still_allowed_for_nonstopped_registered_workflow(repo, workflow_status):
     # F04 protects cancellation without denying a legitimate active parent.
-    token = claim(repo)
+    token = claim(repo, with_parent=False)
     with sqlite3.connect(repo.db_path) as connection:
         connection.execute(
             "INSERT INTO workflows (workflow_id, title, created_by, mode, status, "

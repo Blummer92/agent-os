@@ -196,7 +196,7 @@ def test_racing_request_rolls_back_claimed_deferral(tmp_path, same_id):
     adapter = support.RecordingAdapter(support.DEFER)
     with support.open_cli(db) as peer:
         class RacingRepository(SQLiteRepository):
-            def update_claimed_task(self, task, token, *, approval_request=None):
+            def update_claimed_task(self, task, token, *, approval_request=None, **options):
                 if approval_request is not None:
                     request = ApprovalRequest(
                         id=approval_request.id if same_id else "racing-request",
@@ -204,7 +204,8 @@ def test_racing_request_rolls_back_claimed_deferral(tmp_path, same_id):
                     )
                     peer.repository.create_approval_request(request)
                     inserted.append(support.request_fields(request))
-                return super().update_claimed_task(task, token, approval_request=approval_request)
+                return super().update_claimed_task(
+                    task, token, approval_request=approval_request, **options)
 
         with support.open_cli(db, adapter, repository_type=RacingRepository) as cli:
             result = cli.run_workflow("wf")

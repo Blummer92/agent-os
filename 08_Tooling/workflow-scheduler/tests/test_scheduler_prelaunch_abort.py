@@ -50,11 +50,16 @@ def test_abort_uses_persisted_request_not_task_idempotency_key(repo):
     task = Task(
         id="distinct-identity", workflow_id="workflow", type="test",
         owner="owner", action="coding-worker:fix",
-        idempotency_key="independent-idempotency-key",
+        idempotency_key="request-identity",
         mode=TaskMode.PRODUCTION, production_ready=True,
         payload={"coding_worker_request_id": "request-identity"},
     )
     repo.create_task(task)
+    # A row registered before the one-identity rule (QA 4424 N-1) can still
+    # leave its stranded prelaunch claim through the persisted request ID.
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE tasks SET idempotency_key='independent-idempotency-key' "
+                   "WHERE id='distinct-identity'")
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token
     assert repo.abort_unlaunched_coding_worker_claim(
@@ -72,6 +77,15 @@ def test_abort_uses_persisted_request_not_task_idempotency_key(repo):
 
 def test_reserved_claim_is_never_released_by_prelaunch_abort(repo):
     task, token = claimed(repo)
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute(
+            "INSERT INTO workflows (workflow_id, title, created_by, mode, status, "
+            "tasks, dependencies, metadata, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("workflow", "test", "owner", "production", "running",
+             '["job"]', "{}", "{}", "2026-12-18T00:00:00Z",
+             "2026-12-18T00:00:00Z"),
+        )
     assert repo.reserve_coding_worker_launch(task.id, task.id, token) is True
     assert repo.abort_unlaunched_coding_worker_claim(task.id, task.id, claim_token=token) is False
     state = repo.get_task(task.id)

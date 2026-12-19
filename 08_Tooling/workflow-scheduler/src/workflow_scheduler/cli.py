@@ -646,6 +646,10 @@ class WorkflowSchedulerCLI:
                 elif (
                     "external_execution_outcome_uncertain" in result.blockers
                     or {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed)
+                    # F07: a rolled-back atomic settlement keeps the RUNNING
+                    # claim after the adapter ran; it is not a terminal block.
+                    or ("audit_persistence_failed" in result.blockers
+                        and task.status is TaskStatus.RUNNING)
                 ):
                     # An unconfirmed external outcome retains the running claim;
                     # never classify it as a terminal blocked task.
