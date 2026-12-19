@@ -1171,3 +1171,69 @@ def test_empty_request_id_abort_never_matches_a_normal_row(db):
     assert row(db)["status"] == "running"
     assert row(db)["execution_claim_token"] == token
     repo.close()
+
+
+# Abort guard survivors (positive mutmut lane at c66a01ae: 828/831, the 3
+# survivors all or->and in this guard). The claim-token type/non-empty
+# checks were removed from the outer guard because
+# _holds_original_execution_claim enforces the identical predicate in the
+# same transaction; the tests below pin that the refusal still happens,
+# and that the remaining task/request checks are load-bearing against
+# crafted legacy rows the conditional UPDATE would otherwise match.
+def test_abort_refuses_empty_task_id_even_for_a_crafted_empty_id_row(db):
+    repo, token = protected(db)
+    # 1. Craft a claimed row whose id is the empty string.
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET id='' WHERE id='job'")
+    # 2. An empty task ID is refused even though the UPDATE would match it.
+    actual = repo.abort_unlaunched_coding_worker_claim(
+        "", REQ, claim_token=token)
+    assert actual is False, "abort with empty task_id must be refused"
+    # 3. The crafted row is untouched and unaudited.
+    crafted = raw(db, "SELECT status, execution_claim_token FROM tasks WHERE id=''")
+    assert crafted[0]["status"] == "running", \
+        f"expected crafted row still running, got {crafted[0]['status']}"
+    assert crafted[0]["execution_claim_token"] == token
+    assert raw(db, "SELECT id FROM audit_log WHERE task_id=''") == [], \
+        "refused abort must write no audit row"
+    repo.close()
+
+
+def test_abort_refuses_empty_token_even_for_a_crafted_empty_token_row(db):
+    repo, token = protected(db)
+    # 1. Craft a claimed row whose stored claim token is empty: the token
+    #    is holder proof, so an empty presented token must never match it.
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET execution_claim_token='' WHERE id='job'")
+    # 2. Empty and non-string presented tokens are refused, without raising.
+    for bad_token in ("", None, 7, ["job"]):
+        actual = repo.abort_unlaunched_coding_worker_claim(
+            "job", REQ, claim_token=bad_token)
+        assert actual is False, \
+            f"abort with claim_token={bad_token!r} must be refused"
+    # 3. The crafted row is untouched.
+    assert row(db)["status"] == "running"
+    assert row(db)["execution_claim_token"] == ""
+    repo.close()
+
+
+def test_abort_refuses_nonstring_request_id_for_a_json_number_payload(db):
+    repo, token = protected(db)
+    # 1. Craft a payload whose request ID is a JSON number: json_extract
+    #    returns the integer 7, which SQL equality would match against a
+    #    presented integer request_id if the type check were absent.
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE tasks SET payload=? WHERE id='job'",
+            (json.dumps({"coding_worker_request_id": 7,
+                         "external_execution_state": "unconfirmed"}),))
+    # 2. Non-string request IDs are refused, without raising.
+    for bad_request_id in (7, True, b"req-job", ["req-job"]):
+        actual = repo.abort_unlaunched_coding_worker_claim(
+            "job", bad_request_id, claim_token=token)
+        assert actual is False, \
+            f"abort with request_id={bad_request_id!r} must be refused"
+    # 3. The crafted row is untouched.
+    assert row(db)["status"] == "running"
+    assert row(db)["execution_claim_token"] == token
+    repo.close()

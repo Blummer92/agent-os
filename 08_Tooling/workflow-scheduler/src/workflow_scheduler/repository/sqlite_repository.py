@@ -1439,9 +1439,12 @@ class SQLiteRepository:
         token is still required; this is its one audited exit instead of a
         permanently stranded RUNNING claim.
         """
+        # No claim_token check here: _holds_original_execution_claim below
+        # enforces the identical type-and-non-empty predicate in this same
+        # transaction, before the conditional UPDATE binds the token, so a
+        # duplicate guard would only be equivalent-mutant surface.
         if (type(task_id) is not str or not task_id
-                or type(request_id) is not str
-                or type(claim_token) is not str or not claim_token):
+                or type(request_id) is not str):
             return False
         with self._lock:
             conn = self._get_connection()
