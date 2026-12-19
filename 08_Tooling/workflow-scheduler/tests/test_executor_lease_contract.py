@@ -87,8 +87,9 @@ def open_repo(tmp_path):
 
 
 def task_for(repo, task_id="task", **kwargs):
+    kwargs.setdefault("idempotency_key", task_id)
     task = Task(id=task_id, workflow_id="workflow", type="test", owner="owner",
-                action="read:test", idempotency_key=task_id, **kwargs)
+                action="read:test", **kwargs)
     repo.create_task(task)
     return task
 
@@ -669,7 +670,8 @@ def test_confirmed_worker_failure_still_settles_and_releases_claim(open_repo):
 def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo, success):
     """Coverage for the real repository writer, including its terminal audit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-single-use", payload={"coding_worker_request_id": "request-1"})
+    task = task_for(repo, "worker-single-use", idempotency_key="request-1",
+                    payload={"coding_worker_request_id": "request-1"})
     _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
@@ -707,7 +709,8 @@ def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo,
 def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open_repo, tmp_path):
     """Injected audit failure must roll back the release and retain the permit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-audit-rollback", payload={"coding_worker_request_id": "request-2"})
+    task = task_for(repo, "worker-audit-rollback", idempotency_key="request-2",
+                    payload={"coding_worker_request_id": "request-2"})
     _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)

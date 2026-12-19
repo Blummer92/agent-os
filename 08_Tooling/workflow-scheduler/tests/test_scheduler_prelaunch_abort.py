@@ -50,11 +50,16 @@ def test_abort_uses_persisted_request_not_task_idempotency_key(repo):
     task = Task(
         id="distinct-identity", workflow_id="workflow", type="test",
         owner="owner", action="coding-worker:fix",
-        idempotency_key="independent-idempotency-key",
+        idempotency_key="request-identity",
         mode=TaskMode.PRODUCTION, production_ready=True,
         payload={"coding_worker_request_id": "request-identity"},
     )
     repo.create_task(task)
+    # A row registered before the one-identity rule (QA 4424 N-1) can still
+    # leave its stranded prelaunch claim through the persisted request ID.
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE tasks SET idempotency_key='independent-idempotency-key' "
+                   "WHERE id='distinct-identity'")
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token
     assert repo.abort_unlaunched_coding_worker_claim(

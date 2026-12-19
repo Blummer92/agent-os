@@ -1,7 +1,8 @@
 """F06: terminal writer mutation controls using real SQLite.
 
 Only same-host state, no provider dispatch or authorization grant.
-The task's idempotency key intentionally differs from its external request.
+The task's idempotency key equals its coding-worker request ID (owner
+policy, QA 4424 N-1); one test simulates a row registered before that rule.
 """
 import json
 import math
@@ -25,7 +26,7 @@ def repo(tmp_path):
 def claimed(repo):
     task = Task(
         id=TASK_ID, workflow_id="workflow", type="test", owner="owner",
-        action="coding-worker:fix", idempotency_key="unrelated-idempotency",
+        action="coding-worker:fix", idempotency_key=REQUEST,
         mode=TaskMode.PRODUCTION, production_ready=True,
         payload={"coding_worker_request_id": REQUEST},
     )
@@ -168,7 +169,11 @@ def test_terminal_settlement_payload_and_audit_are_exactly_once(repo, success, r
 
 
 def test_correct_request_differs_from_idempotency_and_wrong_claim_is_refused(repo):
+    """A row registered before the one-identity rule can still be settled."""
     token = claimed(repo)
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute("UPDATE tasks SET idempotency_key='legacy-idempotency' WHERE id=?",
+                     (TASK_ID,))
     before = state(repo)
     assert repo.settle_unconfirmed_execution(
         TASK_ID, "wrong-request", claim_token=token,

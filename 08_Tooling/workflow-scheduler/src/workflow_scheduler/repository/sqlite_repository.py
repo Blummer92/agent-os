@@ -95,6 +95,22 @@ def _exact_sqlite_fields(row: sqlite3.Row | None, required: tuple[str, ...]) -> 
     return columns
 
 
+def _require_one_coding_worker_identity(task: Task) -> None:
+    """One coding-worker identity model (owner policy, QA 4424 N-1).
+
+    A task that carries a coding-worker request ID must use that same ID as
+    its idempotency key, so reservation, guidance, settlement and the
+    protected recovery readback all name one request. A mismatched task is
+    refused at registration instead of reserving a launch that its recovery
+    could never read back.
+    """
+    if (type(task.payload) is dict
+            and "coding_worker_request_id" in task.payload
+            and task.payload["coding_worker_request_id"] != task.idempotency_key):
+        raise ValueError(
+            "coding-worker request ID must equal the task idempotency key")
+
+
 def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool:
     """Require an exact original RUNNING claim with a nonempty token."""
     if type(token) is not str or not token:
@@ -545,6 +561,7 @@ class SQLiteRepository:
 
     @staticmethod
     def _insert_task(cursor, task: Task) -> None:
+        _require_one_coding_worker_identity(task)
         cursor.execute(
             """
             INSERT INTO tasks
@@ -941,6 +958,9 @@ class SQLiteRepository:
                     "AND lease_lock IS NOT NULL "
                     "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' " 
                     "AND json_extract(payload, '$.coding_worker_request_id') = ? "
+                    # A row registered before the one-identity rule cannot
+                    # reserve a launch its recovery could never read (N-1).
+                    "AND idempotency_key = json_extract(payload, '$.coding_worker_request_id') "
                     # A missing or stopped parent is not an active parent (F04).
                     "AND EXISTS (SELECT 1 FROM workflows "
                     "WHERE workflow_id = tasks.workflow_id "

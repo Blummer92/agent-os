@@ -22,7 +22,7 @@ def store(tmp_path):
 def claimed_worker(store, task_id="muse-claim", *, protected=True):
     task = Task(
         id=task_id, workflow_id="parent", type="test", owner="owner",
-        action="coding-worker:fix", idempotency_key="idempotency-not-request",
+        action="coding-worker:fix", idempotency_key="request-protected",
         mode=TaskMode.PRODUCTION, production_ready=True,
         payload={"coding_worker_request_id": "request-protected"},
     )
@@ -143,9 +143,24 @@ def test_concurrent_schema_initialization_rolls_back_and_releases_lock(tmp_path,
 
 
 def test_readback_preserves_distinct_idempotency_and_request_refusal(store):
-    """Never relax the protected original-token readback without owner policy."""
+    """Owner policy (QA 4424 N-1): the IDs must match; readback stays strict.
+
+    A mismatched task is refused at registration. A row registered before the
+    rule can neither be read back nor reserve a launch, but can still leave
+    its prelaunch claim through the token-bound abort.
+    """
+    with pytest.raises(ValueError, match="request ID must equal"):
+        store.create_task(Task(
+            id="mismatched", workflow_id="parent", type="test", owner="owner",
+            action="coding-worker:fix", idempotency_key="idempotency-not-request",
+            mode=TaskMode.PRODUCTION, production_ready=True,
+            payload={"coding_worker_request_id": "request-protected"},
+        ))
+    assert store.get_task("mismatched") is None
     task, token = claimed_worker(store, task_id="readback-id")
-    assert task.idempotency_key != "request-protected"
+    with sqlite3.connect(store.db_path) as external:
+        external.execute("UPDATE tasks SET idempotency_key='idempotency-not-request' "
+                         "WHERE id='readback-id'")
     assert store.read_unconfirmed_coding_worker_claim(
         task.id, "request-protected", workflow_id="parent",
         owner="owner", operation="fix",
@@ -153,7 +168,12 @@ def test_readback_preserves_distinct_idempotency_and_request_refusal(store):
     assert store.get_task(task.id).status is TaskStatus.RUNNING
     assert store.reserve_coding_worker_launch(
         task.id, "request-protected", token,
+    ) is False
+    assert store.get_task(task.id).payload["external_execution_state"] == "unconfirmed"
+    assert store.abort_unlaunched_coding_worker_claim(
+        task.id, "request-protected", claim_token=token,
     ) is True
+    assert store.get_task(task.id).status is TaskStatus.GOVERNANCE_BLOCKED
 
 def test_authorized_binding_readback_requires_matching_idempotency(store):
     """Verify the original identity predicate remains separately restrictive."""

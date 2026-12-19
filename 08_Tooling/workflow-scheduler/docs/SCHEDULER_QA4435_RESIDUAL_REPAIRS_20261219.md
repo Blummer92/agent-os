@@ -63,20 +63,22 @@ SQLite stores only).
 | F-04 cancel/pause then reserve or guidance (E1, E2, E5) | fixed | fixed |
 | F-04 workflow row deleted, then reserve (E4) | reserve allowed | fixed: reservation requires an existing active parent, like guidance |
 | F-07 executor completion without audit (F3) | fixed | fixed |
-| N-1 recovery readback dead when idempotency key differs from request ID (B2, B3) | readback refuses | unchanged; owner decision (see below) |
+| N-1 recovery readback dead when idempotency key differs from request ID (B2, B3) | readback refuses | fixed by owner policy: the two IDs must match (see below) |
 | N-2 unrelated Foo/foo column pair disables protected writers (A4) | fail closed | unchanged by policy; documented at the helper |
 | N-3 helper accepts a None token (A5a) | fixed | fixed, regression test added |
 | X1 claim + cancel + holder lost | attested recovery exists | regression test added |
 | H4 no autonomous trigger, H5 multi-host duplicate claim | open | out of scope here: owner architecture items; multi-host stays prohibited |
 | B8, E3, F5, H3, C8 | characterizations | unchanged |
 
-N-1 needs an owner decision because two reviews pull in opposite
-directions. The Muse residual test keeps the protected readback bound to
-the idempotency key "without owner policy", while reservation, guidance and
-settlement bind the payload request ID (the #4429 decoupling). The CKR6
-dispatch layer already requires the two to be equal. Either the readback is
-relaxed to the payload request ID, or equality is enforced when the task is
-registered and refused otherwise.
+N-1 was settled by the owner on 2026-12-19: a coding-worker task's
+request ID must equal its idempotency key. Registration (create_task and
+create_workflow_with_tasks) refuses a mismatched task, so nothing is
+committed. Launch reservation also refuses a row registered before the rule,
+so such a row can never hold a launch that its recovery readback cannot
+read. The readback stays strict, as the Muse residual test requires. A
+legacy mismatched row can still leave its prelaunch claim through the
+token-bound abort, settlement or attested recovery, which bind the payload
+request ID.
 
 Launch reservation now requires the parent workflow row to exist and be
 draft, pending or running. Tests that reserved standalone coding-worker

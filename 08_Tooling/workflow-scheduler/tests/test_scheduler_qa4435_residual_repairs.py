@@ -1012,3 +1012,58 @@ def test_stranded_claim_in_a_cancelled_workflow_is_recovered_behind_attestation(
     assert row(db)["status"] == "governance_blocked"
     assert row(db)["execution_claim_token"] is None
     restarted.close()
+
+
+# ----------------------- owner policy: one coding-worker identity (QA 4424 N-1)
+def _worker_task(task_id="w", idem="req-w", req="req-w", wf="wf"):
+    return Task(id=task_id, workflow_id=wf, type="test", owner="owner",
+                action="coding-worker:fix", idempotency_key=idem,
+                mode=TaskMode.PRODUCTION, production_ready=True,
+                payload={"coding_worker_request_id": req})
+
+
+@pytest.mark.parametrize("req", ["other-request", None, 7, ""])
+def test_coding_worker_task_with_a_different_request_id_is_refused(db, req):
+    repo = SQLiteRepository(db)
+    with pytest.raises(ValueError, match="request ID must equal the task idempotency key"):
+        repo.create_task(_worker_task(req=req))
+    assert repo.get_task("w") is None
+    assert repo._get_connection().in_transaction is False
+    repo.close()
+
+
+def test_mismatched_workflow_registration_commits_nothing(db):
+    repo = SQLiteRepository(db)
+    plan = WorkflowPlan(workflow_id="wf2", title="t", created_by="owner",
+                        mode=WorkflowMode.PRODUCTION, tasks=["ok", "bad"])
+    with pytest.raises(ValueError, match="request ID must equal"):
+        repo.create_workflow_with_tasks(plan, [
+            _worker_task("ok", "r-ok", "r-ok", wf="wf2"),
+            _worker_task("bad", "r-bad", "r-other", wf="wf2"),
+        ])
+    assert repo.get_workflow("wf2") is None
+    assert repo.get_task("ok") is None and repo.get_task("bad") is None
+    repo.close()
+
+
+def test_matching_identity_and_ordinary_tasks_are_accepted(db):
+    repo = SQLiteRepository(db)
+    repo.create_task(_worker_task())
+    assert repo.get_task("w").idempotency_key == "req-w"
+    repo.create_task(Task(id="plain", workflow_id="wf", type="test", owner="owner",
+                          action="read:test", idempotency_key="plain",
+                          payload={"note": "no coding-worker request"}))
+    assert repo.get_task("plain") is not None
+    repo.close()
+
+
+def test_legacy_mismatched_row_cannot_reserve_but_matching_row_can(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET idempotency_key='legacy' WHERE id='job'")
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is False
+    assert row(db)["payload"]["external_execution_state"] == "unconfirmed"
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET idempotency_key=? WHERE id='job'", (REQ,))
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    repo.close()

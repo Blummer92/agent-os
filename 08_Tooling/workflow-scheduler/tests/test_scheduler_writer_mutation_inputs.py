@@ -27,7 +27,7 @@ def claim(repo, *, with_parent=True):
         repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
                                           status=WorkflowStatus.RUNNING, tasks=[ID]))
     task = Task(id=ID, workflow_id="workflow", type="test", owner="owner",
-                action="coding-worker:fix", idempotency_key="unrelated-idempotency",
+                action="coding-worker:fix", idempotency_key=REQUEST,
                 mode=TaskMode.PRODUCTION, production_ready=True,
                 payload={"coding_worker_request_id": REQUEST})
     repo.create_task(task)
@@ -116,7 +116,7 @@ def test_guidance_rejects_unreserved_or_corrupt_state(repo, bad_payload):
     assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is False
     assert payload(repo) == before
 
-def test_guidance_records_exact_binding_once_with_distinct_idempotency(repo):
+def test_guidance_records_exact_binding_once_with_one_identity(repo):
     token = claim(repo)
     assert repo.reserve_coding_worker_launch(ID, REQUEST, token)
     assert repo.record_coding_worker_guidance_launch(ID, REQUEST, token, dict(BINDING)) is True
