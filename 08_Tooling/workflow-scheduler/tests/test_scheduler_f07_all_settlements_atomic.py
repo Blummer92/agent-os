@@ -182,3 +182,34 @@ def test_approval_audit_failure_rolls_back_approval_and_original_claim(repo):
     assert repo.get_approval_request(task.id) is None
     assert "approval_requested" not in get_event_types(repo, task)
     assert logger.events == []
+
+
+def test_forced_completed_event_during_failure_rejected(repo):
+    task, token = claimed(repo, "forged-completed")
+    task.mark_failed(error="bad", is_transient=False)
+    false_event = AuditEvent(
+        timestamp="2026-12-18T00:00:00Z",
+        event_type="task_completed", task_id=task.id,
+        workflow_id=task.workflow_id, status_before="running",
+        status_after="failed", details={"result": {"fake": True}},
+    )
+    with pytest.raises(ValueError, match="Task and transition audit mismatch"):
+        repo.update_claimed_task(task, token, audit_events=(false_event,))
+    saved = repo.get_task(task.id)
+    assert saved.status is TaskStatus.RUNNING
+    assert saved.lease_lock is not None
+    assert "task_completed" not in get_event_types(repo, task)
+
+
+def test_atomic_audit_rejects_running_status_as_unqualified_transition(repo):
+    task, token = claimed(repo, "running-event")
+    false_event = AuditEvent(
+        timestamp="2026-12-18T00:00:00Z",
+        event_type="task_completed", task_id=task.id,
+        workflow_id=task.workflow_id, status_before="running",
+        status_after="running", details={},
+    )
+    with pytest.raises(ValueError, match="Unsupported atomic audit target status"):
+        repo.update_claimed_task(task, token, audit_events=(false_event,))
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    assert not get_event_types(repo, task)
