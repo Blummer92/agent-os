@@ -44,18 +44,6 @@ class ObservedRepository(SQLiteRepository):
         self.claims.append((task_id, token))
         return token
 
-    def update_claimed_task(self, task, token, **options):
-        self.settlements.append((task.id, token, task.status))
-        written = super().update_claimed_task(task, token, **options)
-        self._observe_atomic_audits(written, task, options)
-        return written
-
-    def update_task(self, task, **options):
-        self.unclaimed_writes.append(task.status)
-        written = super().update_task(task, **options)
-        self._observe_atomic_audits(written, task, options)
-        return written
-
     def _observe_atomic_audits(self, written, task, options):
         # F07: SQLite-family settlement commits its audit in the SAME writer
         # call, so the committed status is the one the audit row carries.
@@ -70,6 +58,39 @@ class ObservedRepository(SQLiteRepository):
         self.events.append((event_type, row.status if row else None))
         return super().log_event(event_type=event_type, task_id=task_id,
                                  workflow_id=workflow_id, details=details)
+
+
+@pytest.fixture(autouse=True)
+def _observe_canonical_writers(monkeypatch):
+    """Record settlement writes without overriding the writers.
+
+    The Executor certifies a store atomic only while its settlement writers
+    are SQLiteRepository's own (QA #4437 Q-03), so the observation wraps the
+    canonical writers on the base class for this test only.
+    """
+    base = SQLiteRepository
+    claimed_writer, unclaimed_writer = base.update_claimed_task, base.update_task
+
+    def update_claimed_task(self, task, token, **options):
+        observed = isinstance(self, ObservedRepository)
+        if observed:
+            self.settlements.append((task.id, token, task.status))
+        written = claimed_writer(self, task, token, **options)
+        if observed:
+            self._observe_atomic_audits(written, task, options)
+        return written
+
+    def update_task(self, task, **options):
+        observed = isinstance(self, ObservedRepository)
+        if observed:
+            self.unclaimed_writes.append(task.status)
+        written = unclaimed_writer(self, task, **options)
+        if observed:
+            self._observe_atomic_audits(written, task, options)
+        return written
+
+    monkeypatch.setattr(base, "update_claimed_task", update_claimed_task)
+    monkeypatch.setattr(base, "update_task", update_task)
 
 
 @pytest.fixture
@@ -102,6 +123,19 @@ def _running_parent(repo, task_id):
 
     repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
                                       status=WorkflowStatus.RUNNING, tasks=[task_id]))
+
+
+def _authorize(repo, task_id, request, token):
+    """Commit the one provider dispatch decision, as protected dispatch does.
+
+    Settlement requires it (QA #4437 Q-01): only an authorized launch can
+    have produced a result to settle.
+    """
+    repo.create_approval_request(ApprovalRequest(
+        id="approval-" + task_id, task_id=task_id, requested_by="owner",
+        decision=ApprovalDecision.APPROVED,
+    ))
+    assert repo.authorize_coding_worker_provider_dispatch(task_id, request, token) is True
 
 
 def run_with(repo, task, raw):
@@ -214,15 +248,18 @@ def test_audit_reads_committed_transition(open_repo, raw, event, status):
 @pytest.mark.parametrize("receipt", [False, 1, None, "raise"])
 @pytest.mark.parametrize("raw", [SUCCESS, CONTRACT_SUCCESS, FAILURE, CONTRACT_FAILURE,
                                   BLOCKED, RETRY, DEFERRAL, None])
-def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(open_repo, receipt, raw):
-    class Refusing(ObservedRepository):
-        def update_claimed_task(self, task, token, **options):
-            self.settlements.append((task.id, token, task.status))
-            if receipt == "raise":
-                raise sqlite3.OperationalError("synthetic-private-diagnostic")
-            return receipt
+def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(
+        open_repo, monkeypatch, receipt, raw):
+    # Fault injected into the canonical writer itself: a subclass override
+    # is refused before dispatch (QA #4437 Q-03), so it could not reach here.
+    def refusing(self, task, token, **options):
+        self.settlements.append((task.id, token, task.status))
+        if receipt == "raise":
+            raise sqlite3.OperationalError("synthetic-private-diagnostic")
+        return receipt
 
-    repo = open_repo(Refusing)
+    monkeypatch.setattr(SQLiteRepository, "update_claimed_task", refusing)
+    repo = open_repo()
     caller = task_for(repo)
     result, adapter = run_with(repo, caller, raw)
     assert result.status == "blocked" and result.success is False
@@ -509,15 +546,16 @@ def test_truthy_non_string_claim_token_never_dispatches(open_repo):
     assert not adapter.calls and not repo.settlements
 
 
-def test_adapter_output_is_snapshotted_before_durable_settlement(open_repo):
+def test_adapter_output_is_snapshotted_before_durable_settlement(open_repo, monkeypatch):
     raw = {"success": True, "output": {"items": ["initial"]}}
+    writer = SQLiteRepository.update_claimed_task
 
-    class AdapterReusesOutput(ObservedRepository):
-        def update_claimed_task(self, task, token, **options):
-            raw["output"]["items"].append("late mutation")
-            return super().update_claimed_task(task, token, **options)
+    def adapter_reuses_output(self, task, token, **options):
+        raw["output"]["items"].append("late mutation")
+        return writer(self, task, token, **options)
 
-    repo = open_repo(AdapterReusesOutput)
+    monkeypatch.setattr(SQLiteRepository, "update_claimed_task", adapter_reuses_output)
+    repo = open_repo()
     task = task_for(repo)
     result, _ = run_with(repo, task, raw)
     events = [json.loads(e["details"]) for e in repo.get_audit_log(task_id=task.id)
@@ -688,6 +726,12 @@ def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo,
     assert repo.has_unconfirmed_execution_claim(task.id, "request-1", token) is True
 
     result = {"parent_acceptance_verified": False, "independent_qa_verified": False} if success else None
+    # Reserved but never authorized: the provider never started (Q-01).
+    assert repo.settle_unconfirmed_execution(
+        task.id, "request-1", claim_token=token, success=success, output=result,
+    ) is False
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    _authorize(repo, task.id, "request-1", token)
     assert repo.settle_unconfirmed_execution(
         task.id, "request-1", claim_token="wrong-token", success=success, output=result,
     ) is False
@@ -714,6 +758,7 @@ def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open
     _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)
+    _authorize(repo, task.id, "request-2", token)
     with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
         connection.execute("""
             CREATE TRIGGER deny_worker_audit BEFORE INSERT ON audit_log
@@ -894,6 +939,8 @@ def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer)
     assert token
     if writer != "reserve":
         assert repo.reserve_coding_worker_launch(task.id, request, token)
+    if writer == "settle":
+        _authorize(repo, task.id, request, token)
     prior = repo.get_task(task.id)
     binding = {
         "classification": "launch-bound-provider-receipt-unverified",

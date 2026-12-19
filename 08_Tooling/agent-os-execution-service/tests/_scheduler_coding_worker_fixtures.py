@@ -94,3 +94,20 @@ def running_parent(repository, workflow_id="workflow-4267"):
              '["task:4267"]', "{}", "{}", "2026-12-19T00:00:00Z",
              "2026-12-19T00:00:00Z"),
         )
+
+
+def authorize_launch(repository, request, owner="system", workflow_id="workflow-4267"):
+    """Commit the ONE provider dispatch decision exactly as protected dispatch does.
+
+    Protected dispatch reads back the held claim and authorizes immediately
+    before provider I/O. Settlement requires that committed decision
+    (QA #4437 Q-01), so tests that model a real launch take this step first.
+    """
+    token = repository.read_unconfirmed_coding_worker_claim(
+        request.task_id, request.request_id, workflow_id=workflow_id,
+        owner=owner, operation=request.operation.value,
+    )
+    assert token is not None
+    assert repository.authorize_coding_worker_provider_dispatch(
+        request.task_id, request.request_id, token,
+    ) is True

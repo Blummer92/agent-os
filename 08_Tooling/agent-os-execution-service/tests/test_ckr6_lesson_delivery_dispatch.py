@@ -775,6 +775,30 @@ def test_cancel_committed_after_authorization_is_ordered_after_the_launch(
         repository.close()
 
 
+def _fake_holder_cgroup(monkeypatch, tmp_path):
+    """Point the repository's kernel cgroup paths at a disposable tree (QA #4437 Q-02).
+
+    The claim binds the claiming process's own cgroup; only that cgroup's
+    removal proves the holder terminated. Returns the bound holder path.
+    """
+    import importlib
+    import os
+    module = importlib.import_module("workflow_scheduler.repository.sqlite_repository")
+    root = tmp_path / "cgroup2"
+    root.mkdir()
+    (root / "cgroup.controllers").write_text("", encoding="utf-8")
+    proc = tmp_path / "proc-self-cgroup"
+    proc.write_text("0::/agent-os/holder-1\n", encoding="utf-8")
+    monkeypatch.setattr(module, "_CGROUP_V2_ROOT", str(root))
+    monkeypatch.setattr(module, "_PROC_SELF_CGROUP", str(proc))
+    path = str(root) + "/agent-os/holder-1"
+    os.makedirs(path)
+    return path
+
+
+HOLDER_PATH = {"path": None}
+
+
 def _holder_attestation(task_id, request_id, token, *, proven=True):
     import hashlib
     from workflow_scheduler.execution.posix_process_adapter import ContainedTerminationEvidence
@@ -783,7 +807,7 @@ def _holder_attestation(task_id, request_id, token, *, proven=True):
         task_id=task_id, request_id=request_id,
         claim_token_sha256=hashlib.sha256(token.encode()).hexdigest(),
         termination_evidence=ContainedTerminationEvidence(
-            invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+            invocation_cgroup_path=HOLDER_PATH["path"], contained=True,
             child_exit_observed=True, communication_completed=True,
             return_code=-9 if proven else None,
             populated_confirmed_clear=True, cleanup_confirmed=True),
@@ -793,6 +817,7 @@ def _holder_attestation(task_id, request_id, token, *, proven=True):
 def _stranded(world, monkeypatch, tmp_path, *, extra_key=False):
     rows = [lesson(1)]
     repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    HOLDER_PATH["path"] = _fake_holder_cgroup(monkeypatch, tmp_path)
     token = repository.try_claim_execution(request.task_id, prearm_external_reconciliation=True)
     assert token
     if extra_key:
@@ -823,7 +848,11 @@ def _attested_recovery(world, monkeypatch, tmp_path, *, extra_key):
     invoked, asked = [], []
 
     def holder_termination(bound):
+        import os
         asked.append(bound.request_id)
+        # The holder crashed: the kernel removed its emptied cgroup.
+        if os.path.isdir(HOLDER_PATH["path"]):
+            os.rmdir(HOLDER_PATH["path"])
         return _holder_attestation(bound.task_id, bound.request_id, token)
     try:
         refused(lambda: stage(world, repository, request, claim,
@@ -850,7 +879,7 @@ def _attested_recovery(world, monkeypatch, tmp_path, *, extra_key):
         repository.close()
 
 
-@pytest.mark.parametrize("port", ["unproven", "other-claim", "raises", "none"])
+@pytest.mark.parametrize("port", ["unproven", "other-claim", "raises", "none", "live-holder"])
 def test_live_or_unattested_holder_claim_is_never_released(world, monkeypatch, tmp_path, port):
     rows, repository, request, claim, token = _stranded(world, monkeypatch, tmp_path)
 
@@ -861,6 +890,10 @@ def test_live_or_unattested_holder_claim_is_never_released(world, monkeypatch, t
             return None
         if port == "unproven":
             return _holder_attestation(bound.task_id, bound.request_id, token, proven=False)
+        if port == "live-holder":
+            # QA #4437 Q-02: a well-formed, all-True attestation for the real
+            # holder while the kernel still shows its cgroup populated.
+            return _holder_attestation(bound.task_id, bound.request_id, token)
         return _holder_attestation(bound.task_id, bound.request_id, "earlier-claim")
     invoked = []
     try:

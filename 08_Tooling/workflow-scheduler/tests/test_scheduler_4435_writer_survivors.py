@@ -28,6 +28,8 @@ from workflow_scheduler.repository import (
 )
 from workflow_scheduler.time_utils import parse_utc_storage, utc_now, utc_storage_string
 
+from _holder_cgroup import FakeHolderCgroup
+
 REQ = "req-job"
 BIND = {
     "classification": "launch-bound-provider-receipt-unverified",
@@ -41,6 +43,18 @@ UNBINDABLE = ["job"]  # truthy, not a string, and SQLite cannot bind it
 @pytest.fixture
 def db(tmp_path):
     return str(tmp_path / "survivors.sqlite")
+
+
+HOLDER: FakeHolderCgroup | None = None
+
+
+@pytest.fixture(autouse=True)
+def holder(monkeypatch, tmp_path):
+    """Claims here are taken by a live holder in a disposable cgroup (Q-02)."""
+    global HOLDER
+    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path)
+    yield HOLDER
+    HOLDER = None
 
 
 def claimed(db, *, reserve=False, guidance=False, authorize=False,
@@ -101,7 +115,8 @@ def read(repo, task_id="job", request_id=REQ, **kw):
     return repo.read_unconfirmed_coding_worker_claim(task_id, request_id, **args)
 
 
-def proven_termination(path="/sys/fs/cgroup/agent-os/holder-1"):
+def proven_termination(path=None):
+    path = HOLDER.path if path is None else path
     # Resolved at call time, as the repository does.
     evidence = importlib.import_module(
         "workflow_scheduler.execution.posix_process_adapter").ContainedTerminationEvidence
@@ -372,6 +387,7 @@ def test_recovery_refuses_an_empty_lease_even_with_a_valid_attestation(db):
 
 def test_recovery_audit_names_the_task_workflow(db):
     repo, token = claimed(db)
+    HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is True
     [event] = audits(db)

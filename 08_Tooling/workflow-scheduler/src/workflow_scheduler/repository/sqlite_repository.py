@@ -33,6 +33,8 @@ out of scope.
 
 import hashlib
 import json
+import os
+import posixpath
 import sqlite3
 import uuid
 import threading
@@ -130,6 +132,57 @@ def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool
 
 _HEX = frozenset("0123456789abcdef")
 
+# QA #4437 Q-02: holder liveness is read from the kernel, never asserted by a
+# caller. The process that takes a coding-worker claim is bound, in the claim
+# transaction, to its own cgroup v2 directory as the kernel reports it. Only
+# that directory's removal (the kernel refuses rmdir while any process is in
+# it) proves the holder terminated. Tests point these at a disposable tree.
+_CGROUP_V2_ROOT = "/sys/fs/cgroup"
+_PROC_SELF_CGROUP = "/proc/self/cgroup"
+_MAX_HOLDER_CGROUP_LENGTH = 1024
+
+
+def _current_holder_cgroup() -> str | None:
+    """This process's own cgroup v2 directory, or None when it cannot be known.
+
+    Read from the kernel's per-process record, never from a caller argument.
+    Only the unified (``0::``) hierarchy counts; a host without cgroup v2
+    mounted at ``_CGROUP_V2_ROOT`` can bind no holder that recovery could
+    ever prove terminated.
+    """
+    try:
+        with open(_PROC_SELF_CGROUP, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not os.path.isfile(posixpath.join(_CGROUP_V2_ROOT, "cgroup.controllers")):
+        return None
+    for line in lines:
+        if line.startswith("0::"):
+            relative = line[3:]
+            if (not relative.startswith("/") or "\x00" in relative
+                    or posixpath.normpath(relative) != relative):
+                return None
+            path = _CGROUP_V2_ROOT if relative == "/" else _CGROUP_V2_ROOT + relative
+            return path if len(path) <= _MAX_HOLDER_CGROUP_LENGTH else None
+    return None
+
+
+def _holder_cgroup_removed(path: object) -> bool:
+    """Kernel proof that the bound holder cgroup is empty and gone.
+
+    The cgroup v2 root itself can never be removed, so a holder that ran in
+    it can never be proven terminated. Anything that is not the exact form
+    ``_current_holder_cgroup`` records is refused.
+    """
+    if (type(path) is not str
+            or not path.startswith(_CGROUP_V2_ROOT + "/")
+            or posixpath.normpath(path) != path
+            or len(path) > _MAX_HOLDER_CGROUP_LENGTH
+            or not os.path.isfile(posixpath.join(_CGROUP_V2_ROOT, "cgroup.controllers"))):
+        return False
+    return not os.path.lexists(path)
+
 
 def _is_sha256_hex(value: object) -> bool:
     return type(value) is str and len(value) == 64 and set(value) <= _HEX
@@ -137,12 +190,15 @@ def _is_sha256_hex(value: object) -> bool:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HolderTerminationAttestation:
-    """Independent proof that the process holding ONE claim has terminated.
+    """A recovery controller's claim that the process holding ONE claim terminated.
 
     The protected recovery controller binds the exact task, request and
     original claim token (by digest) to the canonical contained-termination
     evidence of the holder's invocation plus the review that authorized the
-    recovery. As in ``OrphanedLeaseRecoveryRequest``, there is no field for
+    recovery. Any caller can construct this object, so it is NOT proof on
+    its own (QA #4437 Q-02): recovery also requires that the attested
+    invocation cgroup is the one the repository bound when the claim was
+    taken, and that the kernel shows that cgroup removed. As in ``OrphanedLeaseRecoveryRequest``, there is no field for
     lease age, heartbeat absence, PID absence or a belief that the holder is
     probably dead, because none of those prove termination.
     """
@@ -303,6 +359,19 @@ class SQLiteRepository:
                     request_id TEXT NOT NULL,
                     claim_token_sha256 TEXT NOT NULL,
                     authorized_at TEXT NOT NULL
+                )
+                """
+            )
+
+            # Q-02: the kernel-reported cgroup of the process that took each
+            # prearmed coding-worker claim, bound to that claim's token digest.
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS coding_worker_claim_holders (
+                    task_id TEXT PRIMARY KEY,
+                    claim_token_sha256 TEXT NOT NULL,
+                    holder_cgroup TEXT,
+                    bound_at TEXT NOT NULL
                 )
                 """
             )
@@ -833,6 +902,17 @@ class SQLiteRepository:
                     TaskStatus.RETRY_SCHEDULED.value,
                 ),
             )
+            if result.rowcount == 1 and prearm_external_reconciliation:
+                # Bind this claim to the claiming process's own cgroup in the
+                # SAME transaction, so no later caller can choose the holder
+                # whose removal would "prove" termination (Q-02).
+                conn.execute(
+                    "INSERT OR REPLACE INTO coding_worker_claim_holders "
+                    "(task_id, claim_token_sha256, holder_cgroup, bound_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (task_id, hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                     _current_holder_cgroup(), now),
+                )
             conn.commit()
             return token if result.rowcount == 1 else None
 
@@ -1042,7 +1122,23 @@ class SQLiteRepository:
                         "unconfirmed", "dispatch_reserved",
                     )):
                 return None
-            return fields["execution_claim_token"]
+            token = fields["execution_claim_token"]
+            # Q-02: the opaque token goes only to the bound holder's own
+            # cgroup, or to a successor once the kernel shows that cgroup
+            # removed. Knowing task, request, workflow, owner and operation
+            # is not authority. A claim with no holder binding (taken before
+            # binding existed, or without prearm) is never read back.
+            holder = self._get_connection().execute(
+                "SELECT holder_cgroup FROM coding_worker_claim_holders "
+                "WHERE task_id = ? AND claim_token_sha256 = ?",
+                (task_id, hashlib.sha256(token.encode("utf-8")).hexdigest()),
+            ).fetchone()
+            if holder is None:
+                return None
+            bound = holder["holder_cgroup"]
+            if bound != _current_holder_cgroup() and not _holder_cgroup_removed(bound):
+                return None
+            return token
 
     def record_coding_worker_guidance_launch(
         self, task_id: str, request_id: str, claim_token: str,
@@ -1257,6 +1353,21 @@ class SQLiteRepository:
                         or "guidance_delivery" in payload):
                     conn.rollback()
                     return False
+                # Q-02: the attestation is a caller-built object, so it is
+                # never proof by itself. The holder is the cgroup bound when
+                # this exact claim was taken; the attested invocation must be
+                # that cgroup, and the kernel must show it removed now.
+                holder = conn.execute(
+                    "SELECT holder_cgroup FROM coding_worker_claim_holders "
+                    "WHERE task_id = ? AND claim_token_sha256 = ?",
+                    (task_id, hashlib.sha256(claim_token.encode("utf-8")).hexdigest()),
+                ).fetchone()
+                if (holder is None
+                        or holder["holder_cgroup"]
+                        != attestation.termination_evidence.invocation_cgroup_path
+                        or not _holder_cgroup_removed(holder["holder_cgroup"])):
+                    conn.rollback()
+                    return False
                 reason = "stranded-original-claim-recovered-after-holder-termination"
                 unexpected = sorted(
                     set(payload) - {"coding_worker_request_id", "external_execution_state"})
@@ -1344,8 +1455,18 @@ class SQLiteRepository:
 
         This writer is for a protected host after a separate independent
         verification step. Task input, worker reports and this method do not
-        confer authorization. Only the exact persisted unconfirmed request
-        may be settled, once, while its original claim remains held.
+        confer authorization. Only the exact persisted request may be
+        settled, once, while its original claim remains held.
+
+        A result can exist only for a provider that was actually started, so
+        settlement (success or failure) requires the one-use launch
+        reservation AND the one committed provider dispatch authorization
+        for this exact task, request and original claim token (QA #4437
+        Q-01). Authorization was itself committed only while the parent was
+        running and the latest approval was approved; a stop committed after
+        it is ordered after the launch, so the held claim still settles
+        once. A claim that was never reserved or never authorized cannot be
+        completed or failed here: its provider was never invoked.
         """
         if (
             type(task_id) is not str or not task_id
@@ -1376,7 +1497,7 @@ class SQLiteRepository:
                 payload = json.loads(row["payload"])
                 if (
                     type(payload) is not dict
-                    or payload.get("external_execution_state") not in ("unconfirmed", "dispatch_reserved")
+                    or payload.get("external_execution_state") != "dispatch_reserved"
                     or payload.get("coding_worker_request_id") != request_id
                 ):
                     conn.rollback()
@@ -1393,9 +1514,17 @@ class SQLiteRepository:
                     "lease_lock = NULL, execution_claim_token = NULL "
                     "WHERE id = ? AND status = ? AND execution_claim_token = ? "
                     "AND lease_lock IS NOT NULL "
-                    "AND json_extract(payload, '$.coding_worker_request_id') = ?",
+                    "AND json_extract(payload, '$.external_execution_state') = 'dispatch_reserved' "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ? "
+                    # Only a provider launch that was committed by the ONE
+                    # dispatch authorization for this exact original claim
+                    # can have produced a result to settle (Q-01).
+                    "AND EXISTS (SELECT 1 FROM coding_worker_dispatch_authorizations "
+                    "WHERE task_id = tasks.id AND request_id = ? "
+                    "AND claim_token_sha256 = ?)",
                     (status.value, json.dumps(payload), updated, task_id,
-                     TaskStatus.RUNNING.value, row["execution_claim_token"], request_id),
+                     TaskStatus.RUNNING.value, row["execution_claim_token"], request_id,
+                     request_id, hashlib.sha256(claim_token.encode("utf-8")).hexdigest()),
                 )
                 if changed.rowcount != 1:
                     conn.rollback()

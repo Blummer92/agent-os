@@ -41,6 +41,9 @@ token = os.environ.get("AOS_TOKEN", "")
 
 
 def invoke(bound):
+    # Protected dispatch commits the ONE provider authorization immediately
+    # before provider I/O; settlement requires it (QA #4437 Q-01).
+    helpers["authorize_launch"](repo, bound)
     with log.open("ab") as stream:
         stream.write((bound.request_id + "\n").encode())
         stream.flush()

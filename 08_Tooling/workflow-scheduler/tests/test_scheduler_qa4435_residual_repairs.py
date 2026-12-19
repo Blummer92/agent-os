@@ -24,6 +24,8 @@ from workflow_scheduler.repository import (
     HolderTerminationAttestation, SQLiteRepository,
 )
 
+from _holder_cgroup import FakeHolderCgroup
+
 REQ = "req-job"
 BIND = {
     "classification": "launch-bound-provider-receipt-unverified",
@@ -36,6 +38,18 @@ BIND = {
 @pytest.fixture
 def db(tmp_path):
     return str(tmp_path / "qa4435.sqlite")
+
+
+HOLDER: FakeHolderCgroup | None = None
+
+
+@pytest.fixture(autouse=True)
+def holder(monkeypatch, tmp_path):
+    """Every claim here is taken by a live holder in a disposable cgroup (Q-02)."""
+    global HOLDER
+    HOLDER = FakeHolderCgroup(monkeypatch, tmp_path)
+    yield HOLDER
+    HOLDER = None
 
 
 def protected(db, *, status=WorkflowStatus.RUNNING, approval=ApprovalDecision.APPROVED,
@@ -84,7 +98,8 @@ def _evidence_type():
         "workflow_scheduler.execution.posix_process_adapter").ContainedTerminationEvidence
 
 
-def proven_termination(path="/sys/fs/cgroup/agent-os/holder-1"):
+def proven_termination(path=None):
+    path = HOLDER.path if path is None else path
     return _evidence_type()(
         invocation_cgroup_path=path, contained=True, child_exit_observed=True,
         communication_completed=True, return_code=-9,
@@ -225,7 +240,7 @@ def test_stranded_claim_without_termination_proof_is_never_released(db):
     repo, token = protected(db)
     before = row(db)
     unproven = _evidence_type()(
-        invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+        invocation_cgroup_path=HOLDER.path, contained=True,
         child_exit_observed=True, communication_completed=True, return_code=None,
         populated_confirmed_clear=True, cleanup_confirmed=True)
     assert repo.recover_stranded_coding_worker_claim(
@@ -256,9 +271,101 @@ def test_attestation_for_another_claim_cannot_release_a_live_holder(db):
     repo.close()
 
 
+def test_fabricated_attestation_cannot_release_a_live_holder(db):
+    """QA #4437 Q-02 B4b: an all-True attestation for a cgroup that never
+    held the claim, and a correct attestation while the holder is still
+    alive, both leave the live holder's claim untouched."""
+    repo, token = protected(db)
+    before = row(db)
+    forged = attestation(token, evidence=proven_termination(
+        HOLDER.root + "/never-existed-12345"))
+    assert repo.recover_stranded_coding_worker_claim("job", REQ, attestation=forged) is False
+    # The real holder's own path, but the kernel still shows it populated.
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert row(db) == before
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    repo.close()
+
+
+def test_removed_but_unbound_cgroup_cannot_release_the_claim(db):
+    """A removed cgroup proves nothing about a claim it was never bound to."""
+    repo, token = protected(db)
+    os_path = HOLDER.root + "/other-scope"
+    import os
+    os.makedirs(os_path)
+    os.rmdir(os_path)
+    before = row(db)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token, evidence=proven_termination(os_path))) is False
+    assert row(db) == before
+    repo.close()
+
+
+def test_claim_taken_in_the_cgroup_root_is_never_recoverable(db):
+    """The cgroup v2 root can never be removed, so it never proves termination."""
+    HOLDER.become("/")
+    repo, token = protected(db)
+    bound = raw(db, "SELECT holder_cgroup FROM coding_worker_claim_holders")[0]["holder_cgroup"]
+    assert bound == HOLDER.root
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token, evidence=proven_termination(HOLDER.root))) is False
+    assert row(db)["status"] == "running"
+    repo.close()
+
+
+def test_claim_records_the_kernel_reported_holder_cgroup(db):
+    repo, token = protected(db)
+    rows = raw(db, "SELECT task_id, claim_token_sha256, holder_cgroup FROM coding_worker_claim_holders")
+    assert rows == [{
+        "task_id": "job",
+        "claim_token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+        "holder_cgroup": HOLDER.path,
+    }]
+    repo.close()
+
+
+def test_token_readback_is_only_for_the_holder_or_after_its_termination(db):
+    """QA #4437 Q-02: knowing the identifiers is not authority to read the token."""
+    repo, token = protected(db)
+    read = lambda: repo.read_unconfirmed_coding_worker_claim(  # noqa: E731
+        "job", REQ, workflow_id="wf", owner="owner", operation="fix")
+    assert read() == token
+    HOLDER.become("/agent-os/another-process")
+    assert read() is None
+    HOLDER.terminate()
+    assert read() == token
+    repo.close()
+
+
+def test_claim_without_a_holder_binding_is_never_read_back(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM coding_worker_claim_holders")
+    assert repo.read_unconfirmed_coding_worker_claim(
+        "job", REQ, workflow_id="wf", owner="owner", operation="fix") is None
+    HOLDER.terminate()
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    repo.close()
+
+
+def test_holder_binding_for_another_claim_does_not_authorize(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE coding_worker_claim_holders SET claim_token_sha256=?", ("0" * 64,))
+    assert repo.read_unconfirmed_coding_worker_claim(
+        "job", REQ, workflow_id="wf", owner="owner", operation="fix") is None
+    HOLDER.terminate()
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    repo.close()
+
+
 def test_crashed_prelaunch_claim_is_recovered_exactly_once(db):
     repo, token = protected(db)
     proof = attestation(token)
+    HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=proof) is True
     after = row(db)
@@ -274,7 +381,7 @@ def test_crashed_prelaunch_claim_is_recovered_exactly_once(db):
     details = json.loads(events[0]["details"])["details"]
     assert details["reason"] == "stranded-original-claim-recovered-after-holder-termination"
     assert details["review_evidence_identity"] == "review-1"
-    assert details["holder_invocation"] == "/sys/fs/cgroup/agent-os/holder-1"
+    assert details["holder_invocation"] == HOLDER.path
     # Exactly once: a replay, the late holder and a new claim all fail.
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=proof) is False
@@ -291,6 +398,7 @@ def test_extra_key_payload_is_recovered_not_stranded(db):
     payload["surprise"] = 1
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is True
     after = row(db)
@@ -336,6 +444,7 @@ def test_recovery_rolls_back_when_its_audit_cannot_be_written(db):
     with sqlite3.connect(db) as conn:
         conn.execute("CREATE TRIGGER qa_fail BEFORE INSERT ON audit_log "
                      "BEGIN SELECT RAISE(ABORT, 'injected'); END")
+    HOLDER.terminate()
     with pytest.raises(sqlite3.Error):
         repo.recover_stranded_coding_worker_claim(
             "job", REQ, attestation=attestation(token))
@@ -440,6 +549,76 @@ def test_repository_breaking_the_atomic_writer_contract_is_refused_before_the_ad
     assert result.blockers == ["audit_configuration_invalid"]
     assert adapter.runs == 0
     assert row(db, "t1")["status"] == "draft" and row(db, "t1")["lease_lock"] is None
+    repo.close()
+
+
+class _AuditDroppingRepository(SQLiteRepository):
+    """QA #4437 Q-03 H1: accepts the audit keywords and silently drops them."""
+
+    def update_claimed_task(self, task, token, **options):  # pragma: no cover
+        options.pop("audit_events", None)
+        options.pop("completion_audit", None)
+        return super().update_claimed_task(task, token, **options)
+
+    def update_task(self, task, **options):  # pragma: no cover
+        options.pop("audit_events", None)
+        return super().update_task(task, **options)
+
+
+class _FakeTrueRepository(SQLiteRepository):
+    """QA #4437 Q-03 H1: reports a settlement it never wrote."""
+
+    def update_claimed_task(self, task, token, **options):  # pragma: no cover
+        return True
+
+
+@pytest.mark.parametrize("repo_cls", [_AuditDroppingRepository, _FakeTrueRepository])
+def test_overridden_settlement_writer_is_refused_before_the_adapter(db, repo_cls):
+    """Q-03: a writer override is never classified atomic, whatever it accepts."""
+    repo, task = plain(db, repo_cls)
+    adapter = _Adapter()
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(task)
+    assert result.blockers == ["audit_configuration_invalid"] and adapter.runs == 0
+    assert row(db, "t1")["status"] == "draft" and row(db, "t1")["lease_lock"] is None
+    assert audit_types(db) == []
+    repo.close()
+
+
+@pytest.mark.parametrize("writer", ["update_claimed_task", "update_task"])
+def test_instance_shadowed_settlement_writer_is_refused_before_the_adapter(db, writer):
+    """Q-03: an instance attribute shadowing a writer is refused like a subclass."""
+    repo, task = plain(db)
+    canonical = getattr(repo, writer)
+    setattr(repo, writer, lambda *a, **k: canonical(*a, **{
+        key: value for key, value in k.items()
+        if key not in ("audit_events", "completion_audit")}))
+    adapter = _Adapter()
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(task)
+    assert result.blockers == ["audit_configuration_invalid"] and adapter.runs == 0
+    assert row(db, "t1")["status"] == "draft"
+    repo.close()
+
+
+@pytest.mark.parametrize("method", ["log_task_completed", "log_task_failed", "_log"])
+def test_audit_logger_instance_shadow_is_refused_before_the_adapter(db, method):
+    """Q-03 / Q-12 F12: a shadowed logger method cannot strand or forge audit."""
+    repo, task = plain(db)
+    logger = AuditLogger(repository=repo)
+    setattr(logger, method, lambda *a, **k: None)
+    adapter = _Adapter()
+    result = Executor(adapter, repo, logger).execute(task)
+    assert result.blockers == ["audit_configuration_invalid"] and adapter.runs == 0
+    assert row(db, "t1")["status"] == "draft" and row(db, "t1")["lease_lock"] is None
+    repo.close()
+
+
+def test_canonical_store_and_logger_stay_atomic(db):
+    """Q-03 oracle: the exact canonical composition still settles atomically."""
+    repo, task = plain(db)
+    result = Executor(_Adapter(), repo, AuditLogger(repository=repo)).execute(task)
+    assert result.success is True
+    assert row(db, "t1")["status"] == "completed"
+    assert audit_types(db).count("task_completed") == 1
     repo.close()
 
 
@@ -570,6 +749,7 @@ def test_guidance_refusals_close_their_transaction(db):
 
 def test_recovery_audit_carries_the_exact_envelope(db):
     repo, token = protected(db)
+    HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is True
     assert idle(repo)
@@ -588,7 +768,7 @@ def test_recovery_audit_carries_the_exact_envelope(db):
         "details": {
             "reason": "stranded-original-claim-recovered-after-holder-termination",
             "review_evidence_identity": "review-1",
-            "holder_invocation": "/sys/fs/cgroup/agent-os/holder-1",
+            "holder_invocation": HOLDER.path,
             "unexpected_payload_keys": [],
         },
     }
@@ -601,6 +781,7 @@ def test_recovery_lists_several_unexpected_keys_in_order(db):
     payload = dict(row(db)["payload"], zeta=1, alpha=2)
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is True
     [event] = [e for e in repo.get_audit_log(task_id="job")
@@ -653,7 +834,7 @@ def test_recovery_refuses_missing_identity_and_closes(db, task_id, request_id):
 def test_recovery_refusals_for_unproven_or_released_claims_close(db):
     repo, token = protected(db)
     unproven = _evidence_type()(
-        invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+        invocation_cgroup_path=HOLDER.path, contained=True,
         child_exit_observed=True, communication_completed=True, return_code=0,
         populated_confirmed_clear=False, cleanup_confirmed=True)
     assert repo.recover_stranded_coding_worker_claim(
@@ -1007,6 +1188,7 @@ def test_stranded_claim_in_a_cancelled_workflow_is_recovered_behind_attestation(
     repo.close()
     restarted = SQLiteRepository(db)
     assert restarted.try_claim_execution("job") is None
+    HOLDER.terminate()
     assert restarted.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is True
     assert row(db)["status"] == "governance_blocked"

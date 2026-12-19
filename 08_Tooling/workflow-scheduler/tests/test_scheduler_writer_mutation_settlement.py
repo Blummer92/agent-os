@@ -1,6 +1,9 @@
 """F06: terminal writer mutation controls using real SQLite.
 
-Only same-host state, no provider dispatch or authorization grant.
+Only same-host state, no provider dispatch. Settlement requires the
+one-use reservation and the one committed dispatch authorization for the
+exact original claim (QA #4437 Q-01), so tests that settle first commit
+both through the real writers.
 The task's idempotency key equals its coding-worker request ID (owner
 policy, QA 4424 N-1); one test simulates a row registered before that rule.
 """
@@ -9,7 +12,9 @@ import math
 import sqlite3
 
 import pytest
-from workflow_scheduler.models import Task, TaskMode, TaskStatus
+from workflow_scheduler.models import (
+    ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus,
+)
 from workflow_scheduler.repository import SQLiteRepository
 
 TASK_ID = "worker-task"
@@ -42,6 +47,17 @@ def claimed(repo):
         )
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
+    return token
+
+
+def authorized(repo, token):
+    """Reserve and commit the one provider dispatch decision, as dispatch does."""
+    repo.create_approval_request(ApprovalRequest(
+        id="approval-" + token, task_id=TASK_ID, requested_by="owner",
+        decision=ApprovalDecision.APPROVED,
+    ))
+    assert repo.reserve_coding_worker_launch(TASK_ID, REQUEST, token) is True
+    assert repo.authorize_coding_worker_provider_dispatch(TASK_ID, REQUEST, token) is True
     return token
 
 
@@ -119,11 +135,70 @@ def test_unknown_or_foreign_original_claim_is_never_settled(repo, bad_payload):
 
 
 @pytest.mark.parametrize("success", [True, False])
-@pytest.mark.parametrize("reserved", [False, True])
-def test_terminal_settlement_payload_and_audit_are_exactly_once(repo, success, reserved):
+@pytest.mark.parametrize("stage", ["claimed", "reserved"])
+def test_unlaunched_claim_is_never_settled(repo, success, stage):
+    """Q-01: no reservation, or no committed authorization, means no result."""
     token = claimed(repo)
-    if reserved:
+    if stage == "reserved":
         assert repo.reserve_coding_worker_launch(TASK_ID, REQUEST, token) is True
+    before = state(repo)
+    output = {"proof": True} if success else None
+    assert repo.settle_unconfirmed_execution(
+        TASK_ID, REQUEST, claim_token=token, success=success, output=output,
+    ) is False
+    assert state(repo) == before
+    assert repo._get_connection().in_transaction is False
+    assert not any(e["event_type"] in ("task_completed", "task_failed")
+                   for e in repo.get_audit_log(task_id=TASK_ID))
+
+
+@pytest.mark.parametrize("success", [True, False])
+def test_cancelled_parent_without_authorization_is_never_settled(repo, success):
+    """Q-01 B3: claim, then cancel, then settle-success must refuse."""
+    token = claimed(repo)
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE workflows SET status='cancelled' WHERE workflow_id='workflow'")
+    before = state(repo)
+    assert repo.settle_unconfirmed_execution(
+        TASK_ID, REQUEST, claim_token=token, success=success,
+        output={"proof": True} if success else None,
+    ) is False
+    assert state(repo) == before
+
+
+@pytest.mark.parametrize("column,value", [
+    ("request_id", "foreign-request"),
+    ("claim_token_sha256", "0" * 64),
+])
+def test_authorization_for_another_request_or_claim_does_not_settle(repo, column, value):
+    """Q-01: the authorization row must bind this request and this claim."""
+    token = authorized(repo, claimed(repo))
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute(f"UPDATE coding_worker_dispatch_authorizations SET {column}=?", (value,))
+    before = state(repo)
+    assert repo.settle_unconfirmed_execution(
+        TASK_ID, REQUEST, claim_token=token, success=True, output={"proof": True},
+    ) is False
+    assert state(repo) == before
+
+
+def test_authorized_launch_settles_once_after_a_later_cancel(repo):
+    """Q-01 B2: a stop committed after authorization is ordered after launch."""
+    token = authorized(repo, claimed(repo))
+    with sqlite3.connect(repo.db_path) as db:
+        db.execute("UPDATE workflows SET status='cancelled' WHERE workflow_id='workflow'")
+    assert repo.settle_unconfirmed_execution(
+        TASK_ID, REQUEST, claim_token=token, success=True, output={"proof": True},
+    ) is True
+    assert repo.get_task(TASK_ID).status is TaskStatus.COMPLETED
+    assert repo.settle_unconfirmed_execution(
+        TASK_ID, REQUEST, claim_token=token, success=True, output={"proof": True},
+    ) is False
+
+
+@pytest.mark.parametrize("success", [True, False])
+def test_terminal_settlement_payload_and_audit_are_exactly_once(repo, success):
+    token = authorized(repo, claimed(repo))
     output = {"nested": {"safe": True}, "values": [1, 2]} if success else None
     assert repo.settle_unconfirmed_execution(
         TASK_ID, REQUEST, claim_token=token, success=success, output=output,
@@ -170,7 +245,7 @@ def test_terminal_settlement_payload_and_audit_are_exactly_once(repo, success, r
 
 def test_correct_request_differs_from_idempotency_and_wrong_claim_is_refused(repo):
     """A row registered before the one-identity rule can still be settled."""
-    token = claimed(repo)
+    token = authorized(repo, claimed(repo))
     with sqlite3.connect(repo.db_path) as conn:
         conn.execute("UPDATE tasks SET idempotency_key='legacy-idempotency' WHERE id=?",
                      (TASK_ID,))
@@ -192,7 +267,7 @@ def test_correct_request_differs_from_idempotency_and_wrong_claim_is_refused(rep
 
 
 def test_sqlite_ignored_settlement_update_never_reports_success_or_audit(repo):
-    token = claimed(repo)
+    token = authorized(repo, claimed(repo))
     before = state(repo)
     with sqlite3.connect(repo.db_path) as conn:
         conn.execute(

@@ -18,7 +18,9 @@ from workflow_scheduler.execution.external_outcome import ExternalExecutionOutco
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
-from _scheduler_coding_worker_fixtures import worker_request, verified_result, task_for, running_parent
+from _scheduler_coding_worker_fixtures import (
+    authorize_launch, worker_request, verified_result, task_for, running_parent,
+)
 
 
 def test_real_verified_worker_stage_only_not_parent_acceptance():
@@ -234,6 +236,7 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
     ))
 
     def launched(_):
+        authorize_launch(first, request)
         launches.append(request.request_id)
         raise RuntimeError("lost receipt")
 
@@ -359,6 +362,7 @@ def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
     launches = []
 
     def abrupt_exit(_request):
+        authorize_launch(repo, request)
         launches.append(_request.request_id)
         claimed = repo.get_task(task.id)
         assert claimed.payload["external_execution_state"] == "dispatch_reserved"
@@ -472,6 +476,7 @@ def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_pat
     ))
     launches = []
     def lost_receipt(bound):
+        authorize_launch(repo, request)
         launches.append(bound.request_id)
         raise RuntimeError("unavailable worker result")
     adapter = GovernedCodingWorkerTaskAdapter(
