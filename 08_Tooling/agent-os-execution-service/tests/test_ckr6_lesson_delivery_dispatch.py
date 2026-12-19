@@ -556,3 +556,92 @@ def test_material_recovery_rejects_different_authenticated_selection(
         assert repository.get_task(request.task_id).status is TaskStatus.RUNNING
     finally:
         repository.close()
+
+
+
+def test_cancel_after_guidance_record_refuses_provider_at_last_mile(world, monkeypatch, tmp_path):
+    """F04: cancel in the gap between SQL guidance record and provider I/O."""
+    import sqlite3
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    original = repository.record_coding_worker_guidance_launch
+    invokes = []
+
+    def cancel_after_record(*args, **kwargs):
+        written = original(*args, **kwargs)
+        if written:
+            with sqlite3.connect(repository.db_path) as conn:
+                assert conn.execute(
+                    "UPDATE workflows SET status='cancelled' WHERE workflow_id=?",
+                    (claim["workflow_id"],)
+                ).rowcount == 1
+        return written
+
+    monkeypatch.setattr(repository, "record_coding_worker_guidance_launch", cancel_after_record)
+    try:
+        refused(
+            lambda: stage(
+                world, repository, request, claim,
+                guidance_reader=selected_reader(rows),
+                guided_launcher=launcher_factory([], run_calls=invokes),
+            ),
+            "ckr6-scheduler-workflow-not-running",
+        )
+        assert invokes == []
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING
+        assert task.payload["external_execution_state"] == "dispatch_reserved"
+        assert "guidance_delivery" in task.payload
+    finally:
+        repository.close()
+
+
+def test_owner_verified_prelaunch_claim_is_not_released_without_holder_death_proof(world, monkeypatch, tmp_path):
+    """F03: live original worker may still be preparing the reservation."""
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    invoked = []
+    try:
+        token = repository.try_claim_execution(
+            request.task_id, prearm_external_reconciliation=True,
+        )
+        assert token
+        refused(
+            lambda: stage(
+                world, repository, request, claim,
+                guidance_reader=selected_reader(rows),
+                guided_launcher=launcher_factory([], run_calls=invoked),
+            ),
+            "ckr6-scheduler-holder-liveness-unverified",
+        )
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING
+        assert task.lease_lock is not None
+        assert task.payload["external_execution_state"] == "unconfirmed"
+        assert invoked == []
+        assert not any(event["event_type"] == "task_governance_blocked"
+                       for event in repository.get_audit_log(task_id=task.id))
+    finally:
+        repository.close()
+
+
+def test_revoked_grant_cannot_release_original_prelaunch_claim(world, monkeypatch, tmp_path):
+    """Recovery authorization MUST fail before any durable claim mutation."""
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    try:
+        token = repository.try_claim_execution(
+            request.task_id, prearm_external_reconciliation=True,
+        )
+        assert token
+        world.gh.head = A
+        refused(
+            lambda: stage(world, repository, request, claim),
+            "ckr6-autonomous-head-unverified|ckr6-autonomous-worker-binding-mismatch",
+        )
+        saved = repository.get_task(request.task_id)
+        assert saved.status is TaskStatus.RUNNING
+        assert saved.lease_lock is not None
+        assert saved.payload["external_execution_state"] == "unconfirmed"
+    finally:
+        repository.close()

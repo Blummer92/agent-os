@@ -110,6 +110,7 @@ def _guided_invoke(
     preclaim: GuidanceCarriage,
     guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any],
     record_launch: Callable[[CodingWorkerRequest, GuidanceCarriage], bool],
+    before_provider: Callable[[CodingWorkerRequest], None],
 ) -> Callable[[CodingWorkerRequest], CodingWorkerResult]:
     """A provider invocation that cannot start unless the launch carries exactly the current guidance.
 
@@ -131,6 +132,10 @@ def _guided_invoke(
         # any external provider. An ambiguous acknowledgement blocks launch.
         if record_launch(bound, current) is not True:
             raise CodingDispatchBlocked("ckr6-guidance-launch-record-unconfirmed")
+        # Cancellation may arrive AFTER the durable guidance record and
+        # BEFORE the actual provider call. Recheck live workflow and owner
+        # authorization again at the last host-owned invocation boundary.
+        before_provider(bound)
         return launch[1]()
     return invoke
 
@@ -260,6 +265,12 @@ def _run_claimed_stage(
         task = repository.get_task(worker_request.task_id)
         return task is not None and task.status is TaskStatus.RUNNING
 
+    def before_provider(bound: CodingWorkerRequest) -> None:
+        # This is an extra last-mile fence, not atomic authorization of
+        # remote I/O: cancellation after this read can still race the call.
+        require_current()
+        _require_bound_task(repository, scheduler_claim, bound, recovery=True)
+
     if running():
         # Reconciling an already-launched claim never starts a provider, so it neither needs a launcher nor depends
         # on the lesson still resolving; currentness is still enforced by ``require_current`` below.
@@ -273,12 +284,13 @@ def _run_claimed_stage(
             lambda bound, current: _record_guided_launch(
                 repository, scheduler_claim, bound, current,
             ),
+            before_provider,
         ) if carriage.guidance else provider_invoke)
 
     def guarded_invoke(bound: CodingWorkerRequest) -> CodingWorkerResult:
         # The Executor has already reserved the one-use launch. A refusal
         # after a provider call leaves its durable claim for reconciliation.
-        require_current()
+        before_provider(bound)
         result = invoke(bound)
         require_current()
         return result
@@ -299,7 +311,7 @@ def _run_claimed_stage(
     # Never call Executor.execute on an already claimed stage: it would reject
     # RUNNING and strand the one-use claim after a host restart. Recovery is
     # read-only against the provider and settles the SAME held token.
-    _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
+    held = _require_bound_task(repository, scheduler_claim, worker_request, recovery=True)
     token = repository.read_unconfirmed_coding_worker_claim(
         worker_request.task_id, worker_request.request_id,
         workflow_id=scheduler_claim["workflow_id"],
@@ -308,6 +320,16 @@ def _run_claimed_stage(
     )
     if token is None:
         raise CodingDispatchBlocked("ckr6-scheduler-recovery-claim-unavailable")
+    # A held claim with no launch reservation is NOT proof that its
+    # original worker process has stopped. An overlapping host might still
+    # be preparing that launch. Owner/head authorization is necessary but
+    # not evidence of holder death. Fail closed without releasing the token
+    # until an independent holder-liveness attestation exists.
+    if held.payload == {
+        "coding_worker_request_id": worker_request.request_id,
+        "external_execution_state": "unconfirmed",
+    }:
+        raise CodingDispatchBlocked("ckr6-scheduler-holder-liveness-unverified")
     if read_result is None or not callable(read_result):
         raise CodingDispatchBlocked("ckr6-scheduler-reconciliation-required")
     require_current()
