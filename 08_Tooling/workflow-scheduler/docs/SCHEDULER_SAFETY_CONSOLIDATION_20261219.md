@@ -7,11 +7,11 @@
 ## Provenance and write ownership
 
 - **Frozen input baseline (read-only):** main `93a6f1bee313e42d9a20cea9e52c0f0c8566e947`.
-- **Primary integrated source:** PR #4435 at `c66a01ae9d5bc6e370580c472fa82006c7811435`, which already contains the stacked work from PRs #4431, #4433 and #4434, plus upstream F01–F07 donor repairs.
-- **Muse residual candidate:** PR #4436 at `5efc0b63a6d1e5534b15c4abd1c563de03018b02`. Do **not** replay its older Executor subclass blanket rejection: PR #4435 has newer subclass-composition qualification and tests. Its missing-parent guidance and duplicate audit-sequence cases are already present at the pinned #4435 head. Retain #4436's independent evidence for QA, not as an unconditional source overwrite.
+- **Primary integrated source:** PR #4435 at its final head `f26c256d` (closed unmerged), which already contains the stacked work from PRs #4431, #4433 and #4434, plus upstream F01–F07 donor repairs.
+- **Muse residual candidate:** PR #4436 at `5efc0b63a6d1e5534b15c4abd1c563de03018b02`. Do **not** replay its older Executor subclass blanket rejection: PR #4435 has newer subclass-composition qualification and tests. Its missing-parent guidance and duplicate audit-sequence cases are already present at the #4435 source head. Retain #4436's independent evidence for QA, not as an unconditional source overwrite.
 - **Additional separate safety scope:** PR #4272 at `ea81ef8503742430d7090972ac35097d6dd9df14` (NoopAdapter/CLI/Executor/claim protection against production-mode simulation), adapted to the pinned #4435 source. The dedicated `test_production_simulation_boundary.py` and updated Executor contract cover it.
 - **Intentionally excluded:** experimental SQLite trigger from PR #4432. Its own comparison favored the existing application-level atomic transaction.
-- All source PRs remain unchanged; none is automatically superseded or closed. This candidate is the **sole designated integration write target**, but a PR comment cannot technically lock source branches or establish exclusive control of other agents. Reconfirm live heads and coordinate before anyone resumes edits.
+- All source and donor PRs (#4272, #4424, #4428 to #4436) are now closed unmerged at their final heads; their heads are kept as evidence. This candidate is the **sole designated integration write target**, but a PR comment cannot technically lock branches or establish exclusive control of other agents. Reconfirm the live head before any push.
 
 ## Acceptance / non-regression requirements
 
@@ -24,13 +24,13 @@
 
 ## Known open blockers — do not represent as fixed
 
-- **F03:** authenticated original holder-liveness/termination proof and abnormal payload recovery;
+- **F03:** stranded-claim recovery and live reads now require the claim's kernel holder binding (cgroup v2 path recorded with the claim, removed cgroup as termination proof; QA #4437 Q-02). Source-defined and single-host tested only; not runtime cross-host verified;
 - **F04:** cancellation between last local authorization and provider I/O;
-- **F06:** 59 historical raw mutants (392 generated / 333 killed), pending independent equivalence adjudication and exact-candidate mutation evidence;
+- **F06:** the historical 59 raw survivors are superseded by the exact-candidate `scheduler-4435-writers` positive and negative lanes; results per head are reported on the PR, with no equivalence waiver adopted;
 - **F07:** alternate stores and other non-Executor settlement paths not certified atomic;
 - **F08:** authentic CKR6 exact-head producer admission and prior gate failure;
 - shared, durable, cross-run/cross-host single-winner claim, crash reconciliation and original-claim recovery not runtime verified.
 
 ## Workflow cleanup policy
 
-Retain focused QA and mutmut workflows in this first consolidation candidate **until** their required checks and evidence artifacts are mapped to replacement jobs. After validation, remove truly duplicate workflows in a follow-up commit only when no required check or independent coverage is lost. No production dispatch or secrets are introduced by this PR.
+The inert PR #4431 writer lane (branch-gated, never ran on this PR) was removed after the `scheduler-4435-writers` lanes covered its writers. Retain the other focused QA and mutmut workflows **until** their required checks and evidence artifacts are mapped to replacement jobs. After validation, remove truly duplicate workflows in a follow-up commit only when no required check or independent coverage is lost. No production dispatch or secrets are introduced by this PR.
