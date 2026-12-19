@@ -10,26 +10,42 @@ from __future__ import annotations
 
 import importlib
 import os
+import sys
+
+
+def _repository_namespaces(repository_cls):
+    """Every module namespace the repository's own code may read its kernel
+    paths from. The mutation harness re-imports the package after test
+    collection and wraps methods in trampolines, so collect the globals of
+    every function on the class (and its bases) plus every loaded copy of
+    the repository module, keeping only those that define the paths."""
+    found = {}
+    candidates = []
+    for klass in repository_cls.__mro__:
+        for value in vars(klass).values():
+            function = getattr(value, "__func__", value)
+            if callable(function) and hasattr(function, "__globals__"):
+                candidates.append(function.__globals__)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("workflow_scheduler") and module is not None:
+            candidates.append(vars(module))
+    candidates.append(vars(importlib.import_module(
+        "workflow_scheduler.repository.sqlite_repository")))
+    for namespace in candidates:
+        if "_CGROUP_V2_ROOT" in namespace and "_PROC_SELF_CGROUP" in namespace:
+            found[id(namespace)] = namespace
+    assert found, "repository kernel cgroup paths not found"
+    return list(found.values())
 
 
 class FakeHolderCgroup:
     def __init__(self, monkeypatch, tmp_path, repository_cls, relative="/agent-os/holder-1"):
-        # The mutation harness may re-import the package after the test module
-        # imported SQLiteRepository, so patch the namespace that class's own
-        # methods read as well as whatever module is current now.
-        namespaces = {}
-        for namespace in (
-            repository_cls.__init__.__globals__,
-            importlib.import_module("workflow_scheduler.repository.sqlite_repository").__dict__,
-        ):
-            namespaces[id(namespace)] = namespace
         root = tmp_path / "cgroup2"
         root.mkdir()
         (root / "cgroup.controllers").write_text("", encoding="utf-8")
         self._proc = tmp_path / "proc-self-cgroup"
         self.root = str(root)
-        for namespace in namespaces.values():
-            assert "_CGROUP_V2_ROOT" in namespace and "_PROC_SELF_CGROUP" in namespace
+        for namespace in _repository_namespaces(repository_cls):
             monkeypatch.setitem(namespace, "_CGROUP_V2_ROOT", self.root)
             monkeypatch.setitem(namespace, "_PROC_SELF_CGROUP", str(self._proc))
         self.path = self.root + relative
