@@ -1,0 +1,492 @@
+"""PR #4435 independent QA residuals F03, F04 and F07 (same-host SQLite only).
+
+Each test reproduces a residual the independent QA probe reported at
+17cc5ae5 and pins the repaired boundary. Nothing here establishes
+multi-host claims, provider receipt or production authorization.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+
+import pytest
+from workflow_scheduler.adapters import TaskAdapter
+from workflow_scheduler.audit import AuditLogger
+from workflow_scheduler.audit.audit_logger import AuditEvent
+from workflow_scheduler.execution import Executor
+from workflow_scheduler.execution.posix_process_adapter import ContainedTerminationEvidence
+from workflow_scheduler.models import (
+    ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus,
+    WorkflowMode, WorkflowPlan, WorkflowStatus,
+)
+from workflow_scheduler.repository import (
+    HolderTerminationAttestation, SQLiteRepository,
+)
+
+REQ = "req-job"
+BIND = {
+    "classification": "launch-bound-provider-receipt-unverified",
+    "guidance_identity_sha256": "a" * 64,
+    "launch_context_sha256": "b" * 64,
+}
+
+
+# ----------------------------------------------------------------- fixtures
+@pytest.fixture
+def db(tmp_path):
+    return str(tmp_path / "qa4435.sqlite")
+
+
+def protected(db, *, status=WorkflowStatus.RUNNING, approval=ApprovalDecision.APPROVED,
+              repo_cls=SQLiteRepository):
+    repo = repo_cls(db)
+    repo.create_workflow(WorkflowPlan(
+        workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
+        status=status, tasks=["job"]))
+    repo.create_task(Task(
+        id="job", workflow_id="wf", type="test", owner="owner", action="coding-worker:fix",
+        idempotency_key=REQ, mode=TaskMode.PRODUCTION, production_ready=True,
+        payload={"coding_worker_request_id": REQ}))
+    if approval is not None:
+        repo.create_approval_request(ApprovalRequest(
+            id="ap1", task_id="job", requested_by="owner", decision=approval))
+    token = repo.try_claim_execution("job", prearm_external_reconciliation=True)
+    assert token
+    return repo, token
+
+
+def raw(db, sql, args=()):
+    with sqlite3.connect(db) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = [dict(r) for r in conn.execute(sql, args)]
+    return rows
+
+
+def row(db, task_id="job"):
+    found = raw(db, "SELECT status, payload, lease_lock, execution_claim_token "
+                    "FROM tasks WHERE id=?", (task_id,))[0]
+    found["payload"] = json.loads(found["payload"])
+    return found
+
+
+def stop_workflow(db, state):
+    assert raw(db, "SELECT 1 FROM workflows WHERE workflow_id='wf'")
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("UPDATE workflows SET status=? WHERE workflow_id='wf'",
+                            (state,)).rowcount == 1
+
+
+def proven_termination(path="/sys/fs/cgroup/agent-os/holder-1"):
+    return ContainedTerminationEvidence(
+        invocation_cgroup_path=path, contained=True, child_exit_observed=True,
+        communication_completed=True, return_code=-9,
+        populated_confirmed_clear=True, cleanup_confirmed=True)
+
+
+def attestation(token, *, task_id="job", request_id=REQ, evidence=None, review="review-1"):
+    return HolderTerminationAttestation(
+        task_id=task_id, request_id=request_id,
+        claim_token_sha256=hashlib.sha256(token.encode()).hexdigest(),
+        termination_evidence=evidence or proven_termination(),
+        review_evidence_identity=review)
+
+
+# ---------------------------------------------- F04 guidance needs a parent
+def test_guidance_record_refused_when_workflow_row_is_missing(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM workflows WHERE workflow_id='wf'")
+    before = row(db)
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is False
+    assert row(db) == before
+    repo.close()
+
+
+# --------------------------------------- F04 atomic dispatch authorization
+def test_dispatch_authorization_is_one_shot_and_keeps_the_claim(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is True
+    before = row(db)
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    # The task row is unchanged: still the reserved, held original claim.
+    assert row(db) == {**before}
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert repo.coding_worker_provider_dispatch_authorized("job", REQ) is True
+    # A post-authorization guidance write cannot sneak in afterwards.
+    assert repo.record_coding_worker_guidance_launch("job", REQ, token, BIND) is False
+    repo.close()
+
+
+def test_dispatch_authorization_without_guidance_for_not_needed_launch(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    repo.close()
+
+
+@pytest.mark.parametrize("state", [
+    "cancelled", "paused", "failed", "governance_blocked", "completed", "draft", "pending",
+])
+def test_dispatch_authorization_requires_a_running_parent(db, state):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    stop_workflow(db, state)
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert repo.coding_worker_provider_dispatch_authorized("job", REQ) is False
+    assert row(db)["payload"]["external_execution_state"] == "dispatch_reserved"
+    repo.close()
+
+
+def test_dispatch_authorization_refused_when_workflow_row_is_missing(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM workflows WHERE workflow_id='wf'")
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    repo.close()
+
+
+@pytest.mark.parametrize("decision", [
+    None, ApprovalDecision.PENDING, ApprovalDecision.REJECTED,
+])
+def test_dispatch_authorization_requires_current_approval(db, decision):
+    repo, token = protected(db, approval=decision)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    repo.close()
+
+
+def test_dispatch_authorization_follows_a_newer_revoking_approval(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO approval_requests (id, task_id, requested_by, decision, created_at) "
+            "VALUES ('ap2', 'job', 'owner', 'rejected', '2999-01-01T00:00:00Z')")
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    repo.close()
+
+
+def test_dispatch_authorization_refuses_wrong_token_request_or_state(db):
+    repo, token = protected(db)
+    # Unreserved claim: no launch permit was consumed yet.
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, "other") is False
+    assert repo.authorize_coding_worker_provider_dispatch("job", "req-other", token) is False
+    for bad in ("", None, 7):
+        assert repo.authorize_coding_worker_provider_dispatch("job", REQ, bad) is False
+    payload = row(db)["payload"]
+    payload["surprise"] = 1
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+    assert repo.coding_worker_provider_dispatch_authorized("job", REQ) is False
+    repo.close()
+
+
+def test_cancel_committed_before_authorization_wins(db):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    workflow = repo.get_workflow("wf")
+    workflow.mark_cancelled()
+    assert repo.update_workflow(workflow) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is False
+
+
+def test_cancel_committed_after_authorization_is_ordered_after_launch(db):
+    """LL-45: a later cancel never releases the held claim of a launched task."""
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    workflow = repo.get_workflow("wf")
+    workflow.mark_cancelled()
+    repo.update_workflow(workflow)
+    after = row(db)
+    assert after["status"] == "running" and after["lease_lock"]
+    assert after["execution_claim_token"] == token
+    assert repo.coding_worker_provider_dispatch_authorized("job", REQ) is True
+    assert repo.has_unconfirmed_execution_claim("job", REQ, token) is True
+    repo.close()
+
+
+# ------------------------------------------ F03 holder-death recovery
+def test_stranded_claim_without_termination_proof_is_never_released(db):
+    repo, token = protected(db)
+    before = row(db)
+    unproven = ContainedTerminationEvidence(
+        invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+        child_exit_observed=True, communication_completed=True, return_code=None,
+        populated_confirmed_clear=True, cleanup_confirmed=True)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ,
+        attestation=attestation(token, evidence=unproven)) is False
+    with pytest.raises(TypeError):
+        repo.recover_stranded_coding_worker_claim(
+            "job", REQ, attestation=None)
+    assert row(db) == before
+    repo.close()
+
+
+def test_attestation_for_another_claim_cannot_release_a_live_holder(db):
+    repo, token = protected(db)
+    before = row(db)
+    stale = attestation("an-earlier-claim-token")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=stale) is False
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ,
+        attestation=attestation(token, task_id="other")) is False
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ,
+        attestation=attestation(token, request_id="req-other")) is False
+    assert row(db) == before
+    # The live holder keeps full authority over its own claim.
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    repo.close()
+
+
+def test_crashed_prelaunch_claim_is_recovered_exactly_once(db):
+    repo, token = protected(db)
+    proof = attestation(token)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=proof) is True
+    after = row(db)
+    assert after["status"] == "governance_blocked"
+    assert after["lease_lock"] is None and after["execution_claim_token"] is None
+    assert after["payload"] == {
+        "coding_worker_request_id": REQ,
+        "error": "stranded-original-claim-recovered-after-holder-termination",
+    }
+    events = [e for e in repo.get_audit_log(task_id="job")
+              if e["event_type"] == "task_governance_blocked"]
+    assert len(events) == 1
+    details = json.loads(events[0]["details"])["details"]
+    assert details["reason"] == "stranded-original-claim-recovered-after-holder-termination"
+    assert details["review_evidence_identity"] == "review-1"
+    assert details["holder_invocation"] == "/sys/fs/cgroup/agent-os/holder-1"
+    # Exactly once: a replay, the late holder and a new claim all fail.
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=proof) is False
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is False
+    assert repo.try_claim_execution("job", prearm_external_reconciliation=True) is None
+    assert len([e for e in repo.get_audit_log(task_id="job")
+                if e["event_type"] == "task_governance_blocked"]) == 1
+    repo.close()
+
+
+def test_extra_key_payload_is_recovered_not_stranded(db):
+    repo, token = protected(db)
+    payload = row(db)["payload"]
+    payload["surprise"] = 1
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is True
+    after = row(db)
+    assert after["status"] == "governance_blocked" and after["execution_claim_token"] is None
+    # Unknown keys are preserved for review, never silently dropped.
+    assert after["payload"]["surprise"] == 1
+    events = [e for e in repo.get_audit_log(task_id="job")
+              if e["event_type"] == "task_governance_blocked"]
+    assert json.loads(events[0]["details"])["details"]["unexpected_payload_keys"] == ["surprise"]
+    repo.close()
+
+
+@pytest.mark.parametrize("authorize", [False, True])
+def test_reserved_or_authorized_claims_are_never_recovered(db, authorize):
+    repo, token = protected(db)
+    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    if authorize:
+        assert repo.authorize_coding_worker_provider_dispatch("job", REQ, token) is True
+    before = row(db)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert row(db) == before
+    repo.close()
+
+
+def test_recovery_refused_for_non_production_or_non_coding_tasks(db):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET action='other:fix' WHERE id='job'")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET action='coding-worker:fix', mode='Draft' WHERE id='job'")
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert row(db)["execution_claim_token"] == token
+    repo.close()
+
+
+def test_recovery_rolls_back_when_its_audit_cannot_be_written(db):
+    repo, token = protected(db)
+    before = row(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TRIGGER qa_fail BEFORE INSERT ON audit_log "
+                     "BEGIN SELECT RAISE(ABORT, 'injected'); END")
+    with pytest.raises(sqlite3.Error):
+        repo.recover_stranded_coding_worker_claim(
+            "job", REQ, attestation=attestation(token))
+    assert row(db) == before
+    repo.close()
+
+
+def test_attestation_rejects_malformed_fields(db):
+    good = attestation("tok")
+    for field, value in (
+        ("task_id", ""), ("request_id", None), ("claim_token_sha256", "x" * 64),
+        ("claim_token_sha256", "A" * 64), ("review_evidence_identity", ""),
+        ("termination_evidence", object()),
+    ):
+        kwargs = {
+            "task_id": good.task_id, "request_id": good.request_id,
+            "claim_token_sha256": good.claim_token_sha256,
+            "termination_evidence": good.termination_evidence,
+            "review_evidence_identity": good.review_evidence_identity,
+        }
+        kwargs[field] = value
+        with pytest.raises((TypeError, ValueError)):
+            HolderTerminationAttestation(**kwargs)
+
+
+# --------------------------------------- F07 composition and duplicates
+class _Adapter(TaskAdapter):
+    def __init__(self, arm=None, result=None):
+        self.arm, self.result, self.runs = arm, result, 0
+
+    def execute(self, task):
+        self.runs += 1
+        if self.arm:
+            self.arm()
+        return self.result or {"success": True, "output": {"ok": 1}}
+
+
+def plain(db, repo_cls=SQLiteRepository):
+    repo = repo_cls(db)
+    repo.create_workflow(WorkflowPlan(workflow_id="wf1", title="t", created_by="system",
+                                      tasks=["t1"]))
+    task = Task(id="t1", workflow_id="wf1", type="test", owner="system",
+                action="test_action", idempotency_key="k1")
+    repo.create_task(task)
+    return repo, task
+
+
+def audit_types(db):
+    return [r["event_type"] for r in raw(
+        db, "SELECT event_type FROM audit_log WHERE task_id='t1' ORDER BY id")]
+
+
+def inject(db, event):
+    with sqlite3.connect(db) as conn:
+        conn.execute(f"CREATE TRIGGER qa_fail BEFORE INSERT ON audit_log "
+                     f"WHEN NEW.event_type='{event}' BEGIN SELECT RAISE(ABORT,'x'); END")
+
+
+class _InheritingRepository(SQLiteRepository):
+    """A subclass that keeps every canonical settlement writer."""
+
+
+def test_subclass_settlement_with_audit_failure_stays_unsettled(db):
+    repo, task = plain(db, _InheritingRepository)
+    adapter = _Adapter(arm=lambda: inject(db, "task_failed"),
+                       result={"success": False, "error": "boom", "is_transient": False})
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(task)
+    assert result.success is False and result.blockers == ["audit_persistence_failed"]
+    saved = row(db, "t1")
+    assert saved["status"] == "running" and saved["lease_lock"]
+    assert "task_failed" not in audit_types(db)
+    repo.close()
+
+
+def test_subclass_success_is_settled_atomically_with_its_audit(db):
+    repo, task = plain(db, _InheritingRepository)
+    result = Executor(_Adapter(), repo, AuditLogger(repository=repo)).execute(task)
+    assert result.success is True
+    assert row(db, "t1")["status"] == "completed"
+    assert audit_types(db).count("task_completed") == 1
+    repo.close()
+
+
+class _NarrowWriterRepository(SQLiteRepository):
+    """A pre-F07 double whose writer cannot carry the transition audit."""
+
+    def update_claimed_task(self, task, token, *, approval_request=None):  # pragma: no cover
+        return super().update_claimed_task(task, token, approval_request=approval_request)
+
+
+class _ReplacedAuditInternalRepository(SQLiteRepository):
+    @staticmethod
+    def _insert_event(cursor, event_type, task_id, workflow_id, details):  # pragma: no cover
+        return None
+
+
+@pytest.mark.parametrize("repo_cls", [_NarrowWriterRepository, _ReplacedAuditInternalRepository])
+def test_repository_breaking_the_atomic_writer_contract_is_refused_before_the_adapter(db, repo_cls):
+    repo, task = plain(db, repo_cls)
+    adapter = _Adapter()
+    result = Executor(adapter, repo, AuditLogger(repository=repo)).execute(task)
+    assert result.blockers == ["audit_configuration_invalid"]
+    assert adapter.runs == 0
+    assert row(db, "t1")["status"] == "draft" and row(db, "t1")["lease_lock"] is None
+    repo.close()
+
+
+class _LoggerSubclass(AuditLogger):
+    pass
+
+
+@pytest.mark.parametrize("make_logger", [
+    lambda repo: _LoggerSubclass(repository=repo),
+    lambda repo: AuditLogger(repository=None),
+    lambda repo: AuditLogger(repository=SQLiteRepository(":memory:")),
+])
+def test_subclass_repository_with_mismatched_logger_is_refused(db, make_logger):
+    repo, task = plain(db, _InheritingRepository)
+    adapter = _Adapter()
+    result = Executor(adapter, repo, make_logger(repo)).execute(task)
+    assert result.blockers == ["audit_configuration_invalid"] and adapter.runs == 0
+    repo.close()
+
+
+def _event(event_type, status_after="failed"):
+    return AuditEvent(timestamp="2026-01-01T00:00:00Z", event_type=event_type,
+                      task_id="t1", workflow_id="wf1", status_before="running",
+                      status_after=status_after, details={})
+
+
+@pytest.mark.parametrize("events", [
+    ("task_failed", "task_failed"),
+    ("retry_exhausted", "retry_exhausted", "task_failed"),
+    ("task_failed", "retry_exhausted"),
+    ("adapter_result_invalid", "task_failed"),
+    ("retry_exhausted",),
+])
+def test_duplicate_or_unsupported_audit_sequences_are_refused_unsettled(db, events):
+    repo, _ = plain(db)
+    token = repo.try_claim_execution("t1")
+    task = repo.get_task("t1")
+    task.mark_failed(error="x")
+    with pytest.raises(ValueError):
+        repo.update_claimed_task(task, token, audit_events=tuple(_event(e) for e in events))
+    assert row(db, "t1")["status"] == "running"
+    assert audit_types(db) == []
+    repo.close()
+
+
+@pytest.mark.parametrize("events", [
+    ("task_failed",), ("retry_exhausted", "task_failed"), ("adapter_result_invalid",),
+])
+def test_supported_failure_audit_sequences_still_settle(db, events):
+    repo, _ = plain(db)
+    token = repo.try_claim_execution("t1")
+    task = repo.get_task("t1")
+    task.mark_failed(error="x")
+    assert repo.update_claimed_task(
+        task, token, audit_events=tuple(_event(e) for e in events)) is True
+    assert audit_types(db) == list(events)
+    repo.close()

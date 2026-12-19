@@ -645,3 +645,252 @@ def test_revoked_grant_cannot_release_original_prelaunch_claim(world, monkeypatc
         assert saved.payload["external_execution_state"] == "unconfirmed"
     finally:
         repository.close()
+
+
+# ------------------------------------------- PR #4435 QA residuals F03/F04
+def _cancel_workflow(repository, claim):
+    import sqlite3
+    with sqlite3.connect(repository.db_path) as conn:
+        assert conn.execute(
+            "UPDATE workflows SET status='cancelled' WHERE workflow_id=?",
+            (claim["workflow_id"],)).rowcount == 1
+
+
+def _cancel_after(repository, claim, monkeypatch, method):
+    original = getattr(repository, method)
+
+    def wrapped(*args, **kwargs):
+        written = original(*args, **kwargs)
+        if written:
+            _cancel_workflow(repository, claim)
+        return written
+    monkeypatch.setattr(repository, method, wrapped)
+
+
+def _cancel_just_before_authorization(repository, claim, monkeypatch):
+    """The QA residual window: every read has passed; the stop lands last."""
+    original = repository.authorize_coding_worker_provider_dispatch
+
+    def wrapped(*args, **kwargs):
+        _cancel_workflow(repository, claim)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(repository, "authorize_coding_worker_provider_dispatch", wrapped)
+
+
+@pytest.mark.parametrize("point", [
+    "after-reservation", "after-guidance-record", "after-final-check",
+])
+def test_material_cancel_at_every_point_before_authorization_never_invokes_provider(
+        world, monkeypatch, tmp_path, point):
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    if point == "after-reservation":
+        _cancel_after(repository, claim, monkeypatch, "reserve_coding_worker_launch")
+    elif point == "after-guidance-record":
+        _cancel_after(repository, claim, monkeypatch, "record_coding_worker_guidance_launch")
+    else:
+        _cancel_just_before_authorization(repository, claim, monkeypatch)
+    invokes = []
+    try:
+        refused(
+            lambda: stage(world, repository, request, claim,
+                          guidance_reader=selected_reader(rows),
+                          guided_launcher=launcher_factory([], run_calls=invokes)),
+            "ckr6-scheduler-workflow-not-running|ckr6-scheduler-dispatch-authorization-refused"
+            "|ExternalExecutionOutcomeUncertain",
+        )
+        assert invokes == []
+        assert repository.coding_worker_provider_dispatch_authorized(
+            request.task_id, request.request_id) is False
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING and task.lease_lock is not None
+    finally:
+        repository.close()
+
+
+def test_not_needed_cancel_after_final_check_never_invokes_plain_provider(
+        world, monkeypatch, tmp_path):
+    registered(world)
+    world.cycle()
+    world.gh.head = B
+    world.tick()
+    world.cycle()
+    repository, request, claim = _protected_coding_fixture(world, tmp_path)
+    _cancel_just_before_authorization(repository, claim, monkeypatch)
+    calls = []
+    try:
+        refused(
+            lambda: stage(world, repository, request, claim,
+                          provider_invoke=lambda bound: calls.append(1) or verified_result(
+                              bound, files_inspected=("src/b.py",),
+                              files_changed=("src/b.py",))),
+            "ckr6-scheduler-dispatch-authorization-refused|ExternalExecutionOutcomeUncertain",
+        )
+        assert calls == []
+        assert repository.coding_worker_provider_dispatch_authorized(
+            request.task_id, request.request_id) is False
+        assert repository.get_task(request.task_id).lease_lock is not None
+    finally:
+        repository.close()
+
+
+def test_cancel_committed_after_authorization_is_ordered_after_the_launch(
+        world, monkeypatch, tmp_path):
+    """A stop after the committed decision cannot un-start the launch (LL-45)."""
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    order = []
+    original = repository.authorize_coding_worker_provider_dispatch
+
+    def authorize_then_cancel(*args, **kwargs):
+        written = original(*args, **kwargs)
+        order.append(("authorized", written))
+        _cancel_workflow(repository, claim)
+        order.append(("cancelled", True))
+        return written
+    monkeypatch.setattr(repository, "authorize_coding_worker_provider_dispatch",
+                        authorize_then_cancel)
+    invokes = []
+    launcher = launcher_factory([], run_calls=invokes)
+
+    def recording_launcher(bound, carriage):
+        prompt, run = launcher(bound, carriage)
+
+        def run_and_record():
+            order.append(("provider", bound.request_id))
+            return run()
+        return prompt, run_and_record
+    try:
+        try:
+            stage(world, repository, request, claim,
+                  guidance_reader=selected_reader(rows), guided_launcher=recording_launcher)
+        except Exception:  # noqa: BLE001 - only the ordering is under test here
+            pass
+        assert order[:3] == [("authorized", True), ("cancelled", True),
+                             ("provider", request.request_id)]
+        assert invokes == [request.request_id]
+        assert repository.coding_worker_provider_dispatch_authorized(
+            request.task_id, request.request_id) is True
+    finally:
+        repository.close()
+
+
+def _holder_attestation(task_id, request_id, token, *, proven=True):
+    import hashlib
+    from workflow_scheduler.execution.posix_process_adapter import ContainedTerminationEvidence
+    from workflow_scheduler.repository import HolderTerminationAttestation
+    return HolderTerminationAttestation(
+        task_id=task_id, request_id=request_id,
+        claim_token_sha256=hashlib.sha256(token.encode()).hexdigest(),
+        termination_evidence=ContainedTerminationEvidence(
+            invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
+            child_exit_observed=True, communication_completed=True,
+            return_code=-9 if proven else None,
+            populated_confirmed_clear=True, cleanup_confirmed=True),
+        review_evidence_identity="owner-review-1")
+
+
+def _stranded(world, monkeypatch, tmp_path, *, extra_key=False):
+    rows = [lesson(1)]
+    repository, request, claim, _ = ready(world, monkeypatch, tmp_path, rows)
+    token = repository.try_claim_execution(request.task_id, prearm_external_reconciliation=True)
+    assert token
+    if extra_key:
+        import json
+        import sqlite3
+        payload = dict(repository.get_task(request.task_id).payload, surprise=1)
+        with sqlite3.connect(repository.db_path) as conn:
+            conn.execute("UPDATE tasks SET payload=? WHERE id=?",
+                         (json.dumps(payload), request.task_id))
+    return rows, repository, request, claim, token
+
+
+def test_owner_verified_prelaunch_crash_blocks_original_claim_without_relaunch(
+        world, monkeypatch, tmp_path):
+    """F03: a crashed pre-reservation claim is blocked and audited once, but only
+    behind the host's independent holder-death attestation."""
+    _attested_recovery(world, monkeypatch, tmp_path, extra_key=False)
+
+
+def test_attested_crashed_holder_claim_with_extra_payload_key_is_not_stranded(
+        world, monkeypatch, tmp_path):
+    _attested_recovery(world, monkeypatch, tmp_path, extra_key=True)
+
+
+def _attested_recovery(world, monkeypatch, tmp_path, *, extra_key):
+    rows, repository, request, claim, token = _stranded(
+        world, monkeypatch, tmp_path, extra_key=extra_key)
+    invoked, asked = [], []
+
+    def holder_termination(bound):
+        asked.append(bound.request_id)
+        return _holder_attestation(bound.task_id, bound.request_id, token)
+    try:
+        refused(lambda: stage(world, repository, request, claim,
+                              guidance_reader=selected_reader(rows),
+                              guided_launcher=launcher_factory([], run_calls=invoked),
+                              holder_termination=holder_termination),
+                "ckr6-scheduler-stranded-claim-recovered")
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.GOVERNANCE_BLOCKED and task.lease_lock is None
+        assert invoked == [] and asked == [request.request_id]
+        blocks = [e for e in repository.get_audit_log(task_id=task.id)
+                  if e["event_type"] == "task_governance_blocked"]
+        assert len(blocks) == 1
+        # A second pass neither recovers again nor launches.
+        refused(lambda: stage(world, repository, request, claim,
+                              guidance_reader=selected_reader(rows),
+                              guided_launcher=launcher_factory([], run_calls=invoked),
+                              holder_termination=holder_termination),
+                "ckr6-scheduler-task-unbound")
+        assert invoked == []
+        assert len([e for e in repository.get_audit_log(task_id=task.id)
+                    if e["event_type"] == "task_governance_blocked"]) == 1
+    finally:
+        repository.close()
+
+
+@pytest.mark.parametrize("port", ["unproven", "other-claim", "raises", "none"])
+def test_live_or_unattested_holder_claim_is_never_released(world, monkeypatch, tmp_path, port):
+    rows, repository, request, claim, token = _stranded(world, monkeypatch, tmp_path)
+
+    def holder_termination(bound):
+        if port == "raises":
+            raise RuntimeError("liveness probe unavailable")
+        if port == "none":
+            return None
+        if port == "unproven":
+            return _holder_attestation(bound.task_id, bound.request_id, token, proven=False)
+        return _holder_attestation(bound.task_id, bound.request_id, "earlier-claim")
+    invoked = []
+    try:
+        refused(lambda: stage(world, repository, request, claim,
+                              guidance_reader=selected_reader(rows),
+                              guided_launcher=launcher_factory([], run_calls=invoked),
+                              holder_termination=holder_termination),
+                "ckr6-scheduler-holder-liveness-unverified")
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING and task.lease_lock is not None
+        assert task.payload["external_execution_state"] == "unconfirmed"
+        assert invoked == []
+        # The live original holder keeps its authority.
+        assert repository.reserve_coding_worker_launch(
+            request.task_id, request.request_id, token) is True
+    finally:
+        repository.close()
+
+
+def test_revoked_grant_blocks_stranded_recovery_before_any_mutation(world, monkeypatch, tmp_path):
+    rows, repository, request, claim, token = _stranded(world, monkeypatch, tmp_path)
+    world.gh.head = A
+    asked = []
+    try:
+        refused(lambda: stage(world, repository, request, claim,
+                              holder_termination=lambda bound: asked.append(1) or
+                              _holder_attestation(bound.task_id, bound.request_id, token)),
+                "ckr6-autonomous-head-unverified|ckr6-autonomous-worker-binding-mismatch")
+        assert asked == []
+        task = repository.get_task(request.task_id)
+        assert task.status is TaskStatus.RUNNING and task.lease_lock is not None
+    finally:
+        repository.close()

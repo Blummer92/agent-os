@@ -31,11 +31,13 @@ repository instance. It does not add cross-process locking, which is
 out of scope.
 """
 
+import hashlib
 import json
 import sqlite3
 import uuid
 import threading
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -98,6 +100,53 @@ def _holds_original_execution_claim(row: sqlite3.Row | None, token: str) -> bool
             and fields["status"] == TaskStatus.RUNNING.value
             and fields["execution_claim_token"] == token
             and bool(fields["lease_lock"]))
+
+_HEX = frozenset("0123456789abcdef")
+
+
+def _is_sha256_hex(value: object) -> bool:
+    return type(value) is str and len(value) == 64 and set(value) <= _HEX
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HolderTerminationAttestation:
+    """Independent proof that the process holding ONE claim has terminated.
+
+    The protected recovery controller binds the exact task, request and
+    original claim token (by digest) to the canonical contained-termination
+    evidence of the holder's invocation plus the review that authorized the
+    recovery. As in ``OrphanedLeaseRecoveryRequest``, there is no field for
+    lease age, heartbeat absence, PID absence or a belief that the holder is
+    probably dead, because none of those prove termination.
+    """
+
+    task_id: str
+    request_id: str
+    claim_token_sha256: str
+    termination_evidence: object
+    review_evidence_identity: str
+
+    def __post_init__(self) -> None:
+        from workflow_scheduler.execution.posix_process_adapter import (
+            ContainedTerminationEvidence,
+        )
+
+        for name in ("task_id", "request_id", "review_evidence_identity"):
+            value = getattr(self, name)
+            if type(value) is not str or not value or len(value) > 512:
+                raise ValueError(f"{name} must be a bounded non-empty string")
+        if not _is_sha256_hex(self.claim_token_sha256):
+            raise ValueError("claim_token_sha256 must be lowercase sha256 hex")
+        if type(self.termination_evidence) is not ContainedTerminationEvidence:
+            raise TypeError("termination_evidence must be an exact ContainedTerminationEvidence")
+
+    def proves_termination_of(self, task_id: str, request_id: str, claim_token: str) -> bool:
+        return (self.task_id == task_id
+                and self.request_id == request_id
+                and self.claim_token_sha256
+                == hashlib.sha256(claim_token.encode("utf-8")).hexdigest()
+                and self.termination_evidence.termination_proven is True)
+
 
 class SQLiteRepository:
     """SQLite-backed persistence layer for workflows, tasks, and audit events."""
@@ -217,6 +266,19 @@ class SQLiteRepository:
                     "ALTER TABLE approval_requests "
                     "ADD COLUMN workflow_wait INTEGER NOT NULL DEFAULT 0"
                 )
+
+            # F04: one row per task records the single committed provider
+            # dispatch authorization. Additive; the task row is unchanged.
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS coding_worker_dispatch_authorizations (
+                    task_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL,
+                    claim_token_sha256 TEXT NOT NULL,
+                    authorized_at TEXT NOT NULL
+                )
+                """
+            )
 
             cursor.execute(
                 """
@@ -548,19 +610,29 @@ class SQLiteRepository:
             _remember(task, row["status"], row["updated_at"])
             return task
 
-    @staticmethod
-    def _validate_transition_audits(task: Task, audit_events: tuple[AuditEvent, ...]) -> None:
+    def _validate_transition_audits(self, task: Task, audit_events: tuple[AuditEvent, ...]) -> None:
+        # An ordinary method (not a staticmethod) so mutation testing can
+        # instrument it; it reads no instance state.
         if type(audit_events) is not tuple or not audit_events:
             raise ValueError("At least one exact audit event required")
-        expected_events = {
-            TaskStatus.COMPLETED: {"task_completed"},
-            TaskStatus.FAILED: {"task_failed", "retry_exhausted", "adapter_result_invalid"},
-            TaskStatus.RETRY_SCHEDULED: {"retry_scheduled"},
-            TaskStatus.GOVERNANCE_BLOCKED: {"governance_blocked"},
-            TaskStatus.APPROVAL_PENDING: {"approval_requested"},
+        # Exact ordered sequences the Executor emits. A duplicate or reordered
+        # event would persist a second or contradictory audit row (F07).
+        expected_sequences = {
+            TaskStatus.COMPLETED: {("task_completed",)},
+            TaskStatus.FAILED: {
+                ("task_failed",), ("retry_exhausted", "task_failed"),
+                ("adapter_result_invalid",),
+            },
+            TaskStatus.RETRY_SCHEDULED: {("retry_scheduled",)},
+            TaskStatus.GOVERNANCE_BLOCKED: {("governance_blocked",)},
+            TaskStatus.APPROVAL_PENDING: {("approval_requested",)},
         }
-        if task.status not in expected_events:
+        if task.status not in expected_sequences:
             raise ValueError("Unsupported atomic audit target status")
+        expected_events = {
+            status: {name for sequence in sequences for name in sequence}
+            for status, sequences in expected_sequences.items()
+        }
         for event in audit_events:
             if (type(event) is not AuditEvent
                     or type(event.event_type) is not str or not event.event_type
@@ -571,6 +643,8 @@ class SQLiteRepository:
                     or event.status_after != task.status.value
                     or event.event_type not in expected_events[task.status]):
                 raise ValueError("Task and transition audit mismatch")
+        if tuple(event.event_type for event in audit_events) not in expected_sequences[task.status]:
+            raise ValueError("Duplicate or unsupported transition audit sequence")
 
     def update_task(
         self, task: Task, *, approval_request: ApprovalRequest | None = None,
@@ -979,9 +1053,13 @@ class SQLiteRepository:
                     "AND json_extract(payload, '$.external_execution_state')='dispatch_reserved' "
                     "AND json_type(payload, '$.guidance_delivery') IS NULL "
                     "AND json_extract(payload, '$.coding_worker_request_id')=? "
-                    "AND NOT EXISTS (SELECT 1 FROM workflows "
+                    # A missing parent is not an active parent (F04).
+                    "AND EXISTS (SELECT 1 FROM workflows "
                     "WHERE workflow_id = tasks.workflow_id "
-                    "AND status NOT IN ('draft','pending','running'))",
+                    "AND status IN ('draft','pending','running')) "
+                    # Guidance precedes the one provider authorization.
+                    "AND NOT EXISTS (SELECT 1 FROM coding_worker_dispatch_authorizations "
+                    "WHERE task_id = tasks.id)",
                     (json.dumps(payload, sort_keys=True), utc_storage_string(utc_now()),
                      task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
@@ -992,6 +1070,186 @@ class SQLiteRepository:
                 return True
             except BaseException:
                 con.rollback()
+                raise
+
+    def authorize_coding_worker_provider_dispatch(
+        self, task_id: str, request_id: str, claim_token: str,
+    ) -> bool:
+        """Commit the ONE provider dispatch decision, or refuse it (F04).
+
+        This transaction is the linearization point between a Scheduler stop
+        and provider start. A workflow cancel or approval change committed
+        first makes it refuse, so the caller never invokes the provider. A
+        stop committed afterwards is ordered after an authorized launch: the
+        original claim stays held for reconciliation and is never released
+        by the stop. Remote provider I/O itself cannot join this SQLite
+        transaction, so a stop after commit cannot un-start the launch.
+        """
+        if any(type(v) is not str or not v for v in (task_id, request_id, claim_token)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, execution_claim_token, lease_lock "
+                    "FROM tasks WHERE id = ?", (task_id,),
+                ).fetchone()
+                fields = _exact_sqlite_fields(
+                    row, ("status", "payload", "execution_claim_token", "lease_lock"),
+                )
+                if fields is None or not _holds_original_execution_claim(row, claim_token):
+                    conn.rollback()
+                    return False
+                payload = json.loads(fields["payload"])
+                if (type(payload) is not dict
+                        or set(payload) not in (
+                            {"coding_worker_request_id", "external_execution_state"},
+                            {"coding_worker_request_id", "external_execution_state",
+                             "guidance_delivery"},
+                        )
+                        or payload["coding_worker_request_id"] != request_id
+                        or payload["external_execution_state"] != "dispatch_reserved"):
+                    conn.rollback()
+                    return False
+                inserted = conn.execute(
+                    "INSERT INTO coding_worker_dispatch_authorizations "
+                    "(task_id, request_id, claim_token_sha256, authorized_at) "
+                    "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks "
+                    "WHERE id = ? AND status = ? AND execution_claim_token = ? "
+                    "AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'dispatch_reserved' "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ? "
+                    "AND EXISTS (SELECT 1 FROM workflows "
+                    "WHERE workflow_id = tasks.workflow_id AND status = 'running') "
+                    "AND EXISTS (SELECT 1 FROM approval_requests WHERE id = ("
+                    "SELECT id FROM approval_requests WHERE task_id = tasks.id "
+                    "ORDER BY created_at DESC, id DESC LIMIT 1) AND decision = 'approved')) "
+                    "AND NOT EXISTS (SELECT 1 FROM coding_worker_dispatch_authorizations "
+                    "WHERE task_id = ?)",
+                    (task_id, request_id,
+                     hashlib.sha256(claim_token.encode("utf-8")).hexdigest(),
+                     utc_storage_string(utc_now()),
+                     task_id, TaskStatus.RUNNING.value, claim_token, request_id, task_id),
+                )
+                if inserted.rowcount != 1:
+                    conn.rollback()
+                    return False
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def coding_worker_provider_dispatch_authorized(self, task_id: str, request_id: str) -> bool:
+        """Read-only: whether the one provider dispatch decision was committed."""
+        if any(type(v) is not str or not v for v in (task_id, request_id)):
+            return False
+        with self._lock:
+            found = self._get_connection().execute(
+                "SELECT 1 FROM coding_worker_dispatch_authorizations "
+                "WHERE task_id = ? AND request_id = ?", (task_id, request_id),
+            ).fetchone()
+            return found is not None
+
+    def recover_stranded_coding_worker_claim(
+        self, task_id: str, request_id: str, *,
+        attestation: HolderTerminationAttestation,
+    ) -> bool:
+        """Recover one pre-reservation claim whose holder provably terminated (F03).
+
+        Only a claim still in the 'unconfirmed' pre-reservation state, with no
+        committed dispatch authorization, qualifies: its provider was never
+        invoked. The claim is released ONCE into a terminal governance block,
+        audited in the same transaction, and never re-dispatched. A live
+        holder, a stale attestation, a reserved/authorized launch or an
+        unproven termination leaves the original claim untouched. Unexpected
+        payload keys are preserved for review instead of stranding the claim.
+        The controller never handles the opaque token: the attestation binds
+        the digest of the exact claim whose holder terminated, so a proof for
+        an earlier claim can never release a newer, live holder.
+        """
+        if type(attestation) is not HolderTerminationAttestation:
+            raise TypeError("an exact HolderTerminationAttestation is required")
+        if any(type(v) is not str or not v for v in (task_id, request_id)):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    "SELECT status, payload, workflow_id, action, mode, "
+                    "execution_claim_token, lease_lock FROM tasks WHERE id = ?",
+                    (task_id,),
+                ).fetchone()
+                fields = _exact_sqlite_fields(row, (
+                    "status", "payload", "workflow_id", "action", "mode",
+                    "execution_claim_token", "lease_lock",
+                ))
+                claim_token = None if fields is None else fields["execution_claim_token"]
+                if (fields is None
+                        or type(claim_token) is not str
+                        or not _holds_original_execution_claim(row, claim_token)
+                        or not attestation.proves_termination_of(task_id, request_id, claim_token)
+                        or fields["mode"] != TaskMode.PRODUCTION.value
+                        or type(fields["action"]) is not str
+                        or not fields["action"].startswith("coding-worker:")):
+                    conn.rollback()
+                    return False
+                try:
+                    payload = json.loads(fields["payload"])
+                except (TypeError, ValueError):
+                    conn.rollback()
+                    return False
+                if (type(payload) is not dict
+                        or payload.get("coding_worker_request_id") != request_id
+                        or payload.get("external_execution_state") != "unconfirmed"
+                        or "guidance_delivery" in payload):
+                    conn.rollback()
+                    return False
+                reason = "stranded-original-claim-recovered-after-holder-termination"
+                unexpected = sorted(
+                    set(payload) - {"coding_worker_request_id", "external_execution_state"})
+                payload.pop("external_execution_state")
+                payload["error"] = reason
+                stamp = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "execution_claim_token = NULL, lease_lock = NULL "
+                    "WHERE id = ? AND status = ? "
+                    "AND execution_claim_token = ? AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'unconfirmed' "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ? "
+                    "AND NOT EXISTS (SELECT 1 FROM coding_worker_dispatch_authorizations "
+                    "WHERE task_id = tasks.id)",
+                    (TaskStatus.GOVERNANCE_BLOCKED.value, json.dumps(payload), stamp,
+                     task_id, TaskStatus.RUNNING.value, claim_token, request_id),
+                )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                self._insert_event(
+                    conn.cursor(), "task_governance_blocked", task_id, fields["workflow_id"], {
+                        "__workflow_scheduler_audit_envelope_version__": 1,
+                        "timestamp": stamp,
+                        "event_type": "task_governance_blocked",
+                        "task_id": task_id,
+                        "workflow_id": fields["workflow_id"],
+                        "status_before": TaskStatus.RUNNING.value,
+                        "status_after": TaskStatus.GOVERNANCE_BLOCKED.value,
+                        "details": {
+                            "reason": reason,
+                            "review_evidence_identity": attestation.review_evidence_identity,
+                            "holder_invocation":
+                                attestation.termination_evidence.invocation_cgroup_path,
+                            "unexpected_payload_keys": unexpected,
+                        },
+                    },
+                )
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
                 raise
 
     def has_unconfirmed_execution_claim(

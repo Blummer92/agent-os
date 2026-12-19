@@ -2,7 +2,9 @@
 import json
 import sqlite3
 import pytest
-from workflow_scheduler.models import Task, TaskMode, TaskStatus
+from workflow_scheduler.models import (
+    Task, TaskMode, TaskStatus, WorkflowPlan, WorkflowStatus,
+)
 from workflow_scheduler.repository import SQLiteRepository
 
 ID = "different-task"
@@ -19,7 +21,11 @@ def repo(tmp_path):
     yield db
     db.close()
 
-def claim(repo):
+def claim(repo, *, with_parent=True):
+    # Guidance requires an existing active parent workflow (F04).
+    if with_parent:
+        repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
+                                          status=WorkflowStatus.RUNNING, tasks=[ID]))
     task = Task(id=ID, workflow_id="workflow", type="test", owner="owner",
                 action="coding-worker:fix", idempotency_key="unrelated-idempotency",
                 mode=TaskMode.PRODUCTION, production_ready=True,
@@ -222,7 +228,7 @@ def test_guidance_rejects_string_subclasses_in_digest(repo, key):
 @pytest.mark.parametrize("workflow_status", ["draft", "pending", "running"])
 def test_reserved_launch_still_allowed_for_nonstopped_registered_workflow(repo, workflow_status):
     # F04 protects cancellation without denying a legitimate active parent.
-    token = claim(repo)
+    token = claim(repo, with_parent=False)
     with sqlite3.connect(repo.db_path) as connection:
         connection.execute(
             "INSERT INTO workflows (workflow_id, title, created_by, mode, status, "
