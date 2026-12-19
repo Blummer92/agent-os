@@ -7,6 +7,7 @@ multi-host claims, provider receipt or production authorization.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import sqlite3
 
@@ -15,7 +16,6 @@ from workflow_scheduler.adapters import TaskAdapter
 from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.audit.audit_logger import AuditEvent
 from workflow_scheduler.execution import Executor
-from workflow_scheduler.execution.posix_process_adapter import ContainedTerminationEvidence
 from workflow_scheduler.models import (
     ApprovalDecision, ApprovalRequest, Task, TaskMode, TaskStatus,
     WorkflowMode, WorkflowPlan, WorkflowStatus,
@@ -77,8 +77,15 @@ def stop_workflow(db, state):
                             (state,)).rowcount == 1
 
 
+def _evidence_type():
+    # Resolve at call time, exactly as the repository does: the mutation
+    # harness may re-import the package after this test module loaded.
+    return importlib.import_module(
+        "workflow_scheduler.execution.posix_process_adapter").ContainedTerminationEvidence
+
+
 def proven_termination(path="/sys/fs/cgroup/agent-os/holder-1"):
-    return ContainedTerminationEvidence(
+    return _evidence_type()(
         invocation_cgroup_path=path, contained=True, child_exit_observed=True,
         communication_completed=True, return_code=-9,
         populated_confirmed_clear=True, cleanup_confirmed=True)
@@ -217,7 +224,7 @@ def test_cancel_committed_after_authorization_is_ordered_after_launch(db):
 def test_stranded_claim_without_termination_proof_is_never_released(db):
     repo, token = protected(db)
     before = row(db)
-    unproven = ContainedTerminationEvidence(
+    unproven = _evidence_type()(
         invocation_cgroup_path="/sys/fs/cgroup/agent-os/holder-1", contained=True,
         child_exit_observed=True, communication_completed=True, return_code=None,
         populated_confirmed_clear=True, cleanup_confirmed=True)

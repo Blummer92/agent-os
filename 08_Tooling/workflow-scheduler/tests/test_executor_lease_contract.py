@@ -14,9 +14,7 @@ from workflow_scheduler.audit import AuditLogger
 from workflow_scheduler.execution import Executor
 from workflow_scheduler.execution.executor import ExecutionResult
 from workflow_scheduler.governance import StopConditionChecker
-from workflow_scheduler.models import (
-    ApprovalDecision, ApprovalRequest, Task, TaskStatus, WorkflowPlan, WorkflowStatus,
-)
+from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
 from workflow_scheduler.repository.sqlite_repository import _holds_original_execution_claim
 
@@ -97,6 +95,10 @@ def task_for(repo, task_id="task", **kwargs):
 
 def _running_parent(repo, task_id):
     """Guidance requires an existing active parent workflow (F04)."""
+    # Imported at call time, like the other workflow-model uses in this file,
+    # so the mutation harness's package re-import cannot split enum identity.
+    from workflow_scheduler.models import WorkflowPlan, WorkflowStatus
+
     repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
                                       status=WorkflowStatus.RUNNING, tasks=[task_id]))
 

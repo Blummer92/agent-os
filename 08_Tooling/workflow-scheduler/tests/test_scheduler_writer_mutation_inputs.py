@@ -2,9 +2,7 @@
 import json
 import sqlite3
 import pytest
-from workflow_scheduler.models import (
-    Task, TaskMode, TaskStatus, WorkflowPlan, WorkflowStatus,
-)
+from workflow_scheduler.models import Task, TaskMode, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
 
 ID = "different-task"
@@ -24,6 +22,8 @@ def repo(tmp_path):
 def claim(repo, *, with_parent=True):
     # Guidance requires an existing active parent workflow (F04).
     if with_parent:
+        from workflow_scheduler.models import WorkflowPlan, WorkflowStatus
+
         repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
                                           status=WorkflowStatus.RUNNING, tasks=[ID]))
     task = Task(id=ID, workflow_id="workflow", type="test", owner="owner",
