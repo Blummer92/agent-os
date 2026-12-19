@@ -58,4 +58,9 @@ class FakeHolderCgroup:
 
     def terminate(self):
         """The kernel removes an emptied holder cgroup."""
-        os.rmdir(self.path)
+        if os.path.isdir(self.path):
+            os.rmdir(self.path)
+
+    def revive(self):
+        """A live holder: its cgroup directory exists."""
+        os.makedirs(self.path, exist_ok=True)

@@ -45,9 +45,13 @@ HOLDER: FakeHolderCgroup | None = None
 
 @pytest.fixture(autouse=True)
 def holder(monkeypatch, tmp_path):
-    """Every claim here is taken by a live holder in a disposable cgroup (Q-02)."""
+    """Every claim here is bound to a holder in a disposable cgroup (Q-02)."""
     global HOLDER
     HOLDER = FakeHolderCgroup(monkeypatch, tmp_path, SQLiteRepository)
+    # Terminated by default, so a recovery refusal test isolates the one
+    # condition it names instead of refusing at the holder check (PR #4437
+    # writer mutation lane). Tests about a live holder call HOLDER.revive().
+    HOLDER.terminate()
     yield HOLDER
     HOLDER = None
 
@@ -255,6 +259,8 @@ def test_stranded_claim_without_termination_proof_is_never_released(db):
 
 def test_attestation_for_another_claim_cannot_release_a_live_holder(db):
     repo, token = protected(db)
+    # Even with the bound holder cgroup removed, an attestation for another
+    # claim, task or request never releases this one.
     before = row(db)
     stale = attestation("an-earlier-claim-token")
     assert repo.recover_stranded_coding_worker_claim(
@@ -275,6 +281,7 @@ def test_fabricated_attestation_cannot_release_a_live_holder(db):
     """QA #4437 Q-02 B4b: an all-True attestation for a cgroup that never
     held the claim, and a correct attestation while the holder is still
     alive, both leave the live holder's claim untouched."""
+    HOLDER.revive()
     repo, token = protected(db)
     before = row(db)
     forged = attestation(token, evidence=proven_termination(
@@ -327,6 +334,7 @@ def test_claim_records_the_kernel_reported_holder_cgroup(db):
 
 def test_token_readback_is_only_for_the_holder_or_after_its_termination(db):
     """QA #4437 Q-02: knowing the identifiers is not authority to read the token."""
+    HOLDER.revive()
     repo, token = protected(db)
     read = lambda: repo.read_unconfirmed_coding_worker_claim(  # noqa: E731
         "job", REQ, workflow_id="wf", owner="owner", operation="fix")
@@ -359,6 +367,32 @@ def test_holder_binding_for_another_claim_does_not_authorize(db):
     HOLDER.terminate()
     assert repo.recover_stranded_coding_worker_claim(
         "job", REQ, attestation=attestation(token)) is False
+    repo.close()
+
+
+def test_unconfirmed_claim_that_recorded_guidance_is_never_recovered(db):
+    """A guidance record means a launch was prepared: never a pre-launch recovery."""
+    repo, token = protected(db)
+    payload = row(db)["payload"]
+    payload["guidance_delivery"] = dict(BIND)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET payload=? WHERE id='job'", (json.dumps(payload),))
+    before = row(db)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert row(db) == before
+    repo.close()
+
+
+@pytest.mark.parametrize("action", ["read:job", "coding-workerfix", "Coding-worker:fix"])
+def test_non_coding_action_is_never_recovered_even_after_holder_death(db, action):
+    repo, token = protected(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE tasks SET action=? WHERE id='job'", (action,))
+    before = row(db)
+    assert repo.recover_stranded_coding_worker_claim(
+        "job", REQ, attestation=attestation(token)) is False
+    assert row(db) == before
     repo.close()
 
 

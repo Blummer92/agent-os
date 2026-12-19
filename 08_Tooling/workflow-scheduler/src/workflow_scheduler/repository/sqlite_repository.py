@@ -236,7 +236,7 @@ class HolderTerminationAttestation:
         return (self.task_id == task_id
                 and self.request_id == request_id
                 and self.claim_token_sha256
-                == hashlib.sha256(claim_token.encode("utf-8")).hexdigest()
+                == hashlib.sha256(claim_token.encode()).hexdigest()
                 and self.termination_evidence.termination_proven is True)
 
 
@@ -953,7 +953,7 @@ class SQLiteRepository:
                     "INSERT OR REPLACE INTO coding_worker_claim_holders "
                     "(task_id, claim_token_sha256, holder_cgroup, bound_at) "
                     "VALUES (?, ?, ?, ?)",
-                    (task_id, hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                    (task_id, hashlib.sha256(token.encode()).hexdigest(),
                      _current_holder_cgroup(), now),
                 )
             conn.commit()
@@ -1080,14 +1080,19 @@ class SQLiteRepository:
                     "SELECT status, payload, execution_claim_token, lease_lock "
                     "FROM tasks WHERE id = ?", (task_id,),
                 ).fetchone()
-                if not _holds_original_execution_claim(row, claim_token):
+                fields = _exact_sqlite_fields(
+                    row, ("status", "payload", "execution_claim_token", "lease_lock"),
+                )
+                if fields is None or not _holds_original_execution_claim(row, claim_token):
                     conn.rollback()
                     return False
-                payload = json.loads(row["payload"])
+                payload = json.loads(fields["payload"])
+                # The exact request ID and the 'unconfirmed' state are both
+                # enforced by the conditional UPDATE below, in this same
+                # transaction; repeating them here was an untestable
+                # duplicate (PR #4437 writer mutation lane).
                 if (type(payload) is not dict
-                        or set(payload) != {"coding_worker_request_id", "external_execution_state"}
-                        or payload.get("coding_worker_request_id") != request_id
-                        or payload.get("external_execution_state") != "unconfirmed"):
+                        or set(payload) != {"coding_worker_request_id", "external_execution_state"}):
                     conn.rollback()
                     return False
                 payload["external_execution_state"] = "dispatch_reserved"
@@ -1174,8 +1179,9 @@ class SQLiteRepository:
             holder = self._get_connection().execute(
                 "SELECT holder_cgroup FROM coding_worker_claim_holders "
                 "WHERE task_id = ? AND claim_token_sha256 = ?",
-                (task_id, hashlib.sha256(token.encode("utf-8")).hexdigest()),
+                (task_id, hashlib.sha256(token.encode()).hexdigest()),
             ).fetchone()
+            holder = _exact_sqlite_fields(holder, ("holder_cgroup",))
             if holder is None:
                 return None
             bound = holder["holder_cgroup"]
@@ -1390,10 +1396,10 @@ class SQLiteRepository:
                 except (TypeError, ValueError):
                     conn.rollback()
                     return False
-                if (type(payload) is not dict
-                        or payload.get("coding_worker_request_id") != request_id
-                        or payload.get("external_execution_state") != "unconfirmed"
-                        or "guidance_delivery" in payload):
+                # The exact request ID and the 'unconfirmed' state are both
+                # enforced by the conditional UPDATE below, in this same
+                # transaction (PR #4437 writer mutation lane).
+                if type(payload) is not dict or "guidance_delivery" in payload:
                     conn.rollback()
                     return False
                 # Q-02: the attestation is a caller-built object, so it is
@@ -1403,8 +1409,9 @@ class SQLiteRepository:
                 holder = conn.execute(
                     "SELECT holder_cgroup FROM coding_worker_claim_holders "
                     "WHERE task_id = ? AND claim_token_sha256 = ?",
-                    (task_id, hashlib.sha256(claim_token.encode("utf-8")).hexdigest()),
+                    (task_id, hashlib.sha256(claim_token.encode()).hexdigest()),
                 ).fetchone()
+                holder = _exact_sqlite_fields(holder, ("holder_cgroup",))
                 if (holder is None
                         or holder["holder_cgroup"]
                         != attestation.termination_evidence.invocation_cgroup_path
@@ -1414,7 +1421,8 @@ class SQLiteRepository:
                 reason = "stranded-original-claim-recovered-after-holder-termination"
                 unexpected = sorted(
                     set(payload) - {"coding_worker_request_id", "external_execution_state"})
-                payload.pop("external_execution_state")
+                # A missing state key is refused by the conditional UPDATE.
+                payload.pop("external_execution_state", None)
                 payload["error"] = reason
                 stamp = utc_storage_string(utc_now())
                 changed = conn.execute(
@@ -1567,7 +1575,7 @@ class SQLiteRepository:
                     "AND claim_token_sha256 = ?)",
                     (status.value, json.dumps(payload), updated, task_id,
                      TaskStatus.RUNNING.value, row["execution_claim_token"], request_id,
-                     request_id, hashlib.sha256(claim_token.encode("utf-8")).hexdigest()),
+                     request_id, hashlib.sha256(claim_token.encode()).hexdigest()),
                 )
                 if changed.rowcount != 1:
                     conn.rollback()

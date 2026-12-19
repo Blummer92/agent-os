@@ -50,9 +50,13 @@ HOLDER: FakeHolderCgroup | None = None
 
 @pytest.fixture(autouse=True)
 def holder(monkeypatch, tmp_path):
-    """Claims here are taken by a live holder in a disposable cgroup (Q-02)."""
+    """Claims here are bound to a holder in a disposable cgroup (Q-02)."""
     global HOLDER
     HOLDER = FakeHolderCgroup(monkeypatch, tmp_path, SQLiteRepository)
+    # Terminated by default, so a recovery refusal test isolates the one
+    # condition it names instead of refusing at the holder check (PR #4437
+    # writer mutation lane). Tests about a live holder call HOLDER.revive().
+    HOLDER.terminate()
     yield HOLDER
     HOLDER = None
 
@@ -402,7 +406,7 @@ def test_recovery_audit_names_the_task_workflow(db):
 _KEYWORDS = frozenset("""
     SELECT FROM WHERE AND OR NOT EXISTS IN IS NULL UPDATE SET INSERT INTO VALUES
     ORDER BY DESC ASC LIMIT CASE WHEN THEN ELSE END BEGIN IMMEDIATE COMMIT ROLLBACK
-    COALESCE
+    COALESCE REPLACE
 """.split())
 _QUOTED = re.compile(r"'(?:[^']|'')*'")
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -440,13 +444,38 @@ def test_coding_worker_writers_send_canonical_sql(db):
     _assert_canonical(_traced(repo, lambda: read(repo)))
     _assert_canonical(_traced(
         repo, lambda: repo.has_unconfirmed_execution_claim("job", REQ, token)))
-    assert repo.reserve_coding_worker_launch("job", REQ, token) is True
+    sent = _traced(repo, lambda: repo.reserve_coding_worker_launch("job", REQ, token))
+    assert any(s.startswith("BEGIN IMMEDIATE") for s in sent)
+    assert any(s.startswith("UPDATE tasks SET payload") for s in sent)
+    _assert_canonical(sent)
+    assert task_row(db)["payload"]["external_execution_state"] == "dispatch_reserved"
     _assert_canonical(_traced(
         repo, lambda: repo.record_coding_worker_guidance_launch("job", REQ, token, BIND)))
     _assert_canonical(_traced(
         repo, lambda: repo.authorize_coding_worker_provider_dispatch("job", REQ, token)))
     _assert_canonical(_traced(
         repo, lambda: repo.coding_worker_provider_dispatch_authorized("job", REQ)))
+    sent = _traced(repo, lambda: repo.settle_unconfirmed_execution(
+        "job", REQ, claim_token=token, success=True, output={"proof": True}))
+    assert any(s.startswith("UPDATE tasks SET status") for s in sent)
+    _assert_canonical(sent)
+    assert task_row(db)["status"] == "completed"
+    repo.close()
+
+
+def test_prearmed_claim_sends_canonical_sql(db):
+    repo = SQLiteRepository(db)
+    repo.create_workflow(WorkflowPlan(
+        workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
+        status=WorkflowStatus.RUNNING, tasks=["job"]))
+    repo.create_task(Task(
+        id="job", workflow_id="wf", type="test", owner="owner", action="coding-worker:fix",
+        idempotency_key=REQ, mode=TaskMode.PRODUCTION, production_ready=True,
+        payload={"coding_worker_request_id": REQ}))
+    sent = _traced(repo, lambda: repo.try_claim_execution(
+        "job", prearm_external_reconciliation=True))
+    assert any(s.startswith("INSERT OR REPLACE INTO coding_worker_claim_holders") for s in sent)
+    _assert_canonical(sent)
     repo.close()
 
 
