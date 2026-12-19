@@ -136,6 +136,36 @@ def test_every_protected_reader_and_writer_refuses_bad_ids_without_raising(db, b
     repo.close()
 
 
+@pytest.mark.parametrize(("case", "task_id", "request_id", "bad_token"), [
+    ("empty-task-id", "", REQ, None),
+    ("non-string-request-id", "job", UNBINDABLE, None),
+    ("truthy-non-string-token", "job", REQ, 1),
+])
+def test_abort_rejects_invalid_arguments_before_database_access(
+    db, monkeypatch, case, task_id, request_id, bad_token,
+):
+    """Reject malformed recovery identity without even opening a transaction.
+
+    In addition to preserving the held claim, the abort entrypoint must
+    short-circuit malformed inputs. This catches mutant changes that combine
+    independent identity guards into an AND expression and accidentally
+    enter the SQLite writer on malformed input.
+    """
+    repo, token = claimed(db)
+    before = task_row(db)
+    with monkeypatch.context() as patch:
+        def forbidden_connection():
+            pytest.fail(f"{case}: malformed abort reached the database")
+        patch.setattr(repo, "_get_connection", forbidden_connection)
+        assert repo.abort_unlaunched_coding_worker_claim(
+            task_id, request_id,
+            claim_token=token if bad_token is None else bad_token,
+        ) is False
+    assert task_row(db) == before
+    assert audits(db) == []
+    repo.close()
+
+
 # ------------------------------------------ read_unconfirmed_coding_worker_claim
 def test_readback_returns_the_token_in_every_qualifying_state(db):
     repo, token = claimed(db)
