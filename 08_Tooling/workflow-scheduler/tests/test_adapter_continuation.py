@@ -190,24 +190,26 @@ def test_second_adapter_deferral_cannot_be_reapproved_by_a_delayed_task_id(tmp_p
 
 
 @pytest.mark.parametrize("same_id", [False, True], ids=["different-id", "same-id"])
-def test_racing_request_rolls_back_claimed_deferral(tmp_path, same_id):
+def test_racing_request_rolls_back_claimed_deferral(tmp_path, same_id, monkeypatch):
     db = support.make_plan(tmp_path)
     inserted = []
     adapter = support.RecordingAdapter(support.DEFER)
+    writer = SQLiteRepository.update_claimed_task
     with support.open_cli(db) as peer:
-        class RacingRepository(SQLiteRepository):
-            def update_claimed_task(self, task, token, *, approval_request=None, **options):
-                if approval_request is not None:
-                    request = ApprovalRequest(
-                        id=approval_request.id if same_id else "racing-request",
-                        task_id=task.id, requested_by="peer", reason="competing unbound request",
-                    )
-                    peer.repository.create_approval_request(request)
-                    inserted.append(support.request_fields(request))
-                return super().update_claimed_task(
-                    task, token, approval_request=approval_request, **options)
+        # The race is injected at the canonical writer: a subclass override
+        # is refused before dispatch (QA #4437 Q-03).
+        def racing(self, task, token, *, approval_request=None, **options):
+            if approval_request is not None and self is not peer.repository:
+                request = ApprovalRequest(
+                    id=approval_request.id if same_id else "racing-request",
+                    task_id=task.id, requested_by="peer", reason="competing unbound request",
+                )
+                peer.repository.create_approval_request(request)
+                inserted.append(support.request_fields(request))
+            return writer(self, task, token, approval_request=approval_request, **options)
 
-        with support.open_cli(db, adapter, repository_type=RacingRepository) as cli:
+        monkeypatch.setattr(SQLiteRepository, "update_claimed_task", racing)
+        with support.open_cli(db, adapter) as cli:
             result = cli.run_workflow("wf")
             assert result["status"] == "blocked"
             expect_blockers(result, "tasks_executing_elsewhere")

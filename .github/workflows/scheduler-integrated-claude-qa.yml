@@ -42,6 +42,12 @@ jobs:
             08_Tooling/workflow-scheduler/tests/test_repository.py \
             08_Tooling/workflow-scheduler/tests/test_audit_persistence.py \
             08_Tooling/workflow-scheduler/tests/test_cli.py \
+            08_Tooling/workflow-scheduler/tests/test_executor.py \
+            08_Tooling/workflow-scheduler/tests/test_adapters.py \
+            08_Tooling/workflow-scheduler/tests/test_request_compat.py \
+            08_Tooling/workflow-scheduler/tests/test_adapter_continuation.py \
+            08_Tooling/workflow-scheduler/tests/test_s8_qa_regressions.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_4435_writer_survivors.py \
             --junitxml="$RUNNER_TEMP/scheduler-integrated.xml"
       - name: Upload test-only JUnit
         if: always()

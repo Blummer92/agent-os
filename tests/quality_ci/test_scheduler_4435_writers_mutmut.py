@@ -18,6 +18,11 @@ def test_writer_mutation_targets_are_disjoint_and_cover_the_changed_writers():
         "SQLiteRepository.abort_unlaunched_coding_worker_claim",
         "SQLiteRepository.update_task",
         "SQLiteRepository.release_execution_claim",
+        # PR #4437 QA Q-06: folded in from the inert #4431 lane, plus the
+        # claim writer that now binds the holder cgroup (Q-02).
+        "SQLiteRepository.reserve_coding_worker_launch",
+        "SQLiteRepository.settle_unconfirmed_execution",
+        "SQLiteRepository.try_claim_execution",
     }
     selected = [
         item

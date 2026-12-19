@@ -120,30 +120,19 @@ def _blocked(code: str, reason: str) -> ExecutionResult:
     return ExecutionResult(False, reason, None, status="blocked", blockers=[code], checks_failed=[code])
 
 
-# Private SQLite internals that make a settlement and its audit ONE
-# transaction. A store that replaces any of them is not certified.
-_ATOMIC_SETTLEMENT_INTERNALS = (
+# SQLite internals AND public settlement writers that together make a
+# settlement and its audit ONE transaction. A store that replaces any of
+# them, on its class or on the instance, is not certified atomic. Writers
+# are identity-checked like internals (QA #4437 Q-03): a signature check
+# alone let an override accept and silently drop the audit keywords, or
+# report success without writing, while the store was classified atomic.
+_ATOMIC_SETTLEMENT_MEMBERS = (
     "_validate_transition_audits", "_insert_event", "_write_transaction",
-    "_insert_approval_request",
+    "_insert_approval_request", "update_task", "update_claimed_task",
 )
-# Public settlement writers and the audit keyword each must accept.
-_ATOMIC_SETTLEMENT_WRITERS = {
-    "update_task": ("audit_events",),
-    "update_claimed_task": ("audit_events", "completion_audit"),
-}
-
-
-def _accepts_keywords(writer: Any, names: tuple[str, ...]) -> bool:
-    try:
-        parameters = inspect.signature(writer).parameters.values()
-    except (TypeError, ValueError):
-        return False
-    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters):
-        return True
-    named = {p.name for p in parameters
-             if p.kind in (inspect.Parameter.KEYWORD_ONLY,
-                           inspect.Parameter.POSITIONAL_OR_KEYWORD)}
-    return set(names) <= named
+# The only instance state an AuditLogger carries. Any other instance
+# attribute shadows a logging method, so the logger is not certified.
+_AUDIT_LOGGER_INSTANCE_STATE = frozenset({"repository", "events", "_staged_events"})
 
 
 def _settlement_composition(repository: Any, audit_logger: Any) -> str:
@@ -152,23 +141,22 @@ def _settlement_composition(repository: Any, audit_logger: Any) -> str:
     Any SQLite-family store, subclasses included, is settled ONLY through the
     atomic path: the task and its audit go to one writer call. It can never
     fall back to persist-then-audit and settle a task without its audit (F07).
-    A SQLite-family store with a detached or substituted logger, a replaced
-    transaction/audit internal, or a settlement writer that cannot carry the
-    audit is refused before any adapter side effect. Non-SQLite stores keep
-    the legacy path, which is not certified atomic.
+    A SQLite-family store with a detached, substituted or shadowed logger, or
+    a replaced transaction/audit internal or settlement writer, is refused
+    before any adapter side effect. Other subclass extensions stay allowed.
+    Non-SQLite stores keep the legacy path, which is not certified atomic.
     """
     if not isinstance(repository, SQLiteRepository):
         return "legacy"
-    if type(audit_logger) is not AuditLogger or audit_logger.repository is not repository:
+    if (type(audit_logger) is not AuditLogger
+            or audit_logger.repository is not repository
+            or not set(getattr(audit_logger, "__dict__", {})) <= _AUDIT_LOGGER_INSTANCE_STATE):
         return "invalid"
     instance_attributes = getattr(repository, "__dict__", {})
-    for name in _ATOMIC_SETTLEMENT_INTERNALS:
+    for name in _ATOMIC_SETTLEMENT_MEMBERS:
         if (name in instance_attributes
                 or inspect.getattr_static(type(repository), name, None)
                 is not inspect.getattr_static(SQLiteRepository, name)):
-            return "invalid"
-    for name, keywords in _ATOMIC_SETTLEMENT_WRITERS.items():
-        if not _accepts_keywords(getattr(repository, name, None), keywords):
             return "invalid"
     return "atomic"
 

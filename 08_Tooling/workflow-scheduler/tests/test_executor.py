@@ -233,7 +233,10 @@ class TestExecutor:
             owner="system",
             action="test",
             idempotency_key="key-1",
-            production_ready=True,
+            # The simulation boundary (#4272) refuses production-marked work
+            # with Noop before approval, so approval deferral is exercised by
+            # an approval-required non-production task, as the donor did.
+            approval_required=True,
         )
         repository.create_task(task)
 

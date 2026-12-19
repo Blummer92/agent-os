@@ -2,7 +2,9 @@
 
 Independent QA found that the earlier 392-target campaign predates the
 guidance SQL, release guard and settlement changes. These lanes mutate the
-current writers only. Each lane's tests contain both granted and refused
+current writers only. PR #4437 QA Q-06: the launch reservation and the
+unconfirmed settlement writers (previously targeted only by the inert
+#4431 lane) and the prearmed claim's holder binding are folded in here. Each lane's tests contain both granted and refused
 authority cases. Equivalent mutants are never counted as killed; any
 survivor is reported with its full diff for owner review.
 """
@@ -20,6 +22,7 @@ CAMPAIGN = {
             "SQLiteRepository.read_unconfirmed_coding_worker_claim",
             "SQLiteRepository.has_unconfirmed_execution_claim",
             "SQLiteRepository.abort_unlaunched_coding_worker_claim",
+            "SQLiteRepository.reserve_coding_worker_launch",
         ]},
         # test_executor_lease_contract.py is left out of both lanes: its
         # call-time imports do not survive mutmut's in-process reruns.
@@ -31,8 +34,9 @@ CAMPAIGN = {
             SERVICE + "/tests/test_scheduler_prelaunch_abort.py",
             SERVICE + "/tests/test_scheduler_muse_f05_alias_siblings.py",
             SERVICE + "/tests/test_scheduler_combined_invariants.py",
+            SERVICE + "/tests/test_scheduler_writer_mutation_settlement.py",
         ],
-        "intent": ("guidance parent fence, one-shot dispatch authorization, attested recovery "
+        "intent": ("launch reservation, guidance parent fence, one-shot dispatch authorization, attested recovery "
                    "and the protected claim readers and abort, granted and refused"),
     },
     "negative": {
@@ -41,6 +45,8 @@ CAMPAIGN = {
             "SQLiteRepository._validate_transition_audits",
             "SQLiteRepository.update_task",
             "SQLiteRepository.release_execution_claim",
+            "SQLiteRepository.settle_unconfirmed_execution",
+            "SQLiteRepository.try_claim_execution",
         ]},
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
@@ -51,8 +57,10 @@ CAMPAIGN = {
             SERVICE + "/tests/test_atomic_execution_claim.py",
             SERVICE + "/tests/test_scheduler_write_transaction.py",
             SERVICE + "/tests/test_repository.py",
+            SERVICE + "/tests/test_scheduler_writer_mutation_settlement.py",
         ],
-        "intent": ("claimed and unclaimed settlement refuse forged, duplicate or reordered audits, "
+        "intent": ("unconfirmed settlement only after a committed dispatch authorization, "
+                   "single-winner claim with its holder binding, claimed and unclaimed settlement refuse forged, duplicate or reordered audits, "
                    "roll back on audit failure, and release only claims with no recovery marker"),
     },
 }
