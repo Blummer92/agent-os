@@ -1,0 +1,280 @@
+# Exact-head, CI-only, PR #4435 mutation qualification of the protected
+# Scheduler writers this PR changed (independent QA F06). Uses the existing
+# canonical mutmut harness and the same steps as the PR #4431 lanes. No
+# provider execution, credential or write grant.
+name: Scheduler 4435 changed-writer positive and negative mutmut
+
+on:
+  pull_request:
+    paths:
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_4435_writer_survivors.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py"
+      - "08_Tooling/workflow-scheduler/tests/_holder_cgroup.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4437_operator_atomicity.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4437_writer_survivors.py"
+      - "tests/quality_ci/test_scheduler_4435_writers_mutmut.py"
+      - "scripts/quality_ci/scheduler_4435_writers_mutmut.py"
+      - ".github/workflows/scheduler-4435-writer-mutmut.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduler-4435-writers-mutmut-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    # Same-repository PRs only; not tied to one branch name, so the lane keeps
+    # qualifying these writers after merge (PR #4437 QA Q-06).
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == 'Blummer92/agent-os' }}
+    name: Writer SQL ${{ matrix.lane }} real mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      CAMPAIGN: scheduler-4435-writers
+      LANE: ${{ matrix.lane }}
+      SERVICE: 08_Tooling/workflow-scheduler
+    steps:
+      - name: Check out exact PR branch commit without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up pinned Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install existing runtime and pinned real mutmut
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            08_Tooling/workflow-scheduler -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          python -m pytest -q tests/quality_ci/test_scheduler_4435_writers_mutmut.py
+          mutmut --version
+      - name: Prepare independent lane and canonical/isolated baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/scheduler-4435-writers-$LANE"
+          evidence="$RUNNER_TEMP/scheduler-4435-writers-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          export SCRATCH="$scratch" EVIDENCE="$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/workflow_scheduler" "$scratch/src/"
+          python -m scripts.quality_ci.scheduler_4435_writers_mutmut prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          # Debug is restricted to this disposable mutation checkout. It
+          # reveals the actual pytest error if mutmut stats collection fails.
+          printf '\ndebug = true\n' >> "$scratch/pyproject.toml"
+          # Keep the import guard loadable from pytest's working directory,
+          # even when mutmut's stats subprocess sanitizes PYTHONPATH.
+          # This is a disposable diagnostic copy, not a production source edit.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          scratch = Path(os.environ["SCRATCH"])
+          guard = scratch / "src/qa_mutation_import_guard.py"
+          code = guard.read_text(encoding="utf-8")
+          original = '"Uninstrumented mutation import: " + module_name)'
+          replacement = ('"Uninstrumented mutation import: " + module_name '
+                         '+ " actual=" + str(Path(module.__file__).resolve()) '
+                         '+ " expected=" + str(expected.resolve()))')
+          assert original in code
+          code = code.replace(original, replacement)
+          # Pytest's mutmut subprocess may import the installed wheel even
+          # when an outer PYTHONPATH prioritizes mutants/src. Rebuild the
+          # package path on pytest_sessionstart, before test collection.
+          # Verify the exact expected mutated source is present and retain
+          # the canonical guard's exact __file__ and __mutmut_orig checks.
+          marker = "def pytest_sessionstart(session):\n"
+          bootstrap = (
+              "    import sys\n"
+              "    from pathlib import Path\n"
+              "    mutant_package_root = Path(os.environ['SCRATCH']) / 'mutants/src'\n"
+              "    expected = mutant_package_root / 'workflow_scheduler/repository/sqlite_repository.py'\n"
+              "    if not expected.is_file():\n"
+              "        raise pytest.UsageError('Missing instrumented Scheduler source')\n"
+              "    sys.path.insert(0, str(mutant_package_root))\n"
+              "    for loaded in tuple(sys.modules):\n"
+              "        if loaded == 'workflow_scheduler' or loaded.startswith('workflow_scheduler.'):\n"
+              "            sys.modules.pop(loaded, None)\n"
+              "    importlib.invalidate_caches()\n"
+          )
+          assert code.count(marker) == 1
+          code = code.replace(marker, marker + bootstrap, 1)
+          guard.write_text(code, encoding="utf-8")
+          (scratch / "qa_mutation_import_guard.py").write_text(code, encoding="utf-8")
+          project = scratch / "pyproject.toml"
+          text = project.read_text(encoding="utf-8")
+          # The canonical harness copies every repo folder by default.
+          # For this nested Scheduler package that creates a SECOND, original
+          # package under mutants/08_Tooling/... which pytest imports first.
+          # Copy only the required test files, shared scripts and config:
+          # exclude that extra original package, keep mutmut's src/ instrumented.
+          source_line = next(line for line in text.splitlines()
+                             if line.startswith("also_copy = "))
+          selected = ('also_copy = ["08_Tooling/workflow-scheduler/tests", '
+                      '"scripts", "pytest.ini", "qa_mutation_import_guard.py"]')
+          text = text.replace(source_line, selected, 1)
+          project.write_text(text, encoding="utf-8")
+          PY
+          cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
+          # Mutmut's stats subprocess launches pytest with -p but does not
+          # inherit the parent scratch PYTHONPATH. Install the *strict*
+          # disposable guard under the pinned CI Python's site-packages so
+          # that import cannot silently fall back to an original module.
+          python - <<'PY'
+          import os
+          import site
+          from pathlib import Path
+          scratch = Path(os.environ["SCRATCH"])
+          code = (scratch / "qa_mutation_import_guard.py").read_text(encoding="utf-8")
+          installed = Path(site.getsitepackages()[0]) / "qa_mutation_import_guard.py"
+          assert installed.parent.is_dir()
+          installed.write_text(code, encoding="utf-8")
+          assert installed.read_text(encoding="utf-8") == code
+          # Editable installation maps Scheduler back to GITHUB_WORKSPACE,
+          # even inside mutmut's isolated pytest subprocess. A CI-only
+          # sitecustomize ensures the instrumented package wins every time.
+          # The strict guard still checks the *exact* real mutant file path.
+          startup = installed.parent / "sitecustomize.py"
+          assert not startup.exists(), "refusing to replace existing startup hooks"
+          mutants_src = scratch / "mutants/src"
+          startup.write_text(
+              "import sys\nfrom pathlib import Path\n"
+              + "root = Path(" + repr(str(mutants_src)) + ")\n"
+              + "if root.is_dir():\n    sys.path.insert(0, str(root))\n",
+              encoding="utf-8",
+          )
+          assert str(mutants_src) in startup.read_text(encoding="utf-8")
+          PY
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
+            > "$evidence/canonical.log" 2>&1 || {
+              tail -n 80 "$evidence/canonical.log"
+              exit 1
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" "${tests[@]}"
+          ) > "$evidence/isolated.log" 2>&1 || {
+            tail -n 80 "$evidence/isolated.log"
+            exit 1
+          }
+          python -m scripts.quality_ci.scheduler_4435_writers_mutmut verify-baselines --evidence "$evidence"
+      - name: Mutate the changed protected Scheduler writers against the exact-head tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          # Stats and test subprocesses must import the instrumented module
+          # from mutants/src first; otherwise the fail-closed import guard
+          # correctly refuses the run as uninstrumented (pytest exit 4).
+          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 39m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo 'Real mutation run failed or timed out; no pass can be asserted.'
+              tail -n 65 "$EVIDENCE/mutation.log"
+              # A mutmut exit code 4 can hide a pytest UsageError. Reproduce
+              # its test command read-only in the disposable mutant checkout.
+              # This diagnostic is never counted as a mutant kill.
+              if [ -d "$SCRATCH/mutants" ]; then
+                cd "$SCRATCH/mutants"
+                set +e
+                PYTHONPATH="$SCRATCH/src:$SCRATCH" \
+                  python -m pytest -q -x -p qa_mutation_import_guard "${tests[@]}" \
+                  > "$EVIDENCE/pytest-mutant-smoke.log" 2>&1
+                smoke=$?
+                echo "Mutant smoke exit: $smoke"
+                tail -n 100 "$EVIDENCE/pytest-mutant-smoke.log"
+                PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH" \
+                  python -m pytest -q -x -p qa_mutation_import_guard "${tests[@]}" \
+                  > "$EVIDENCE/pytest-mutant-priority.log" 2>&1
+                echo "Mutant-priority smoke exit: $?"
+                tail -n 100 "$EVIDENCE/pytest-mutant-priority.log"
+              fi
+              exit 1
+            }
+      - name: Report all target mutants and full survivor diffs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants" || {
+            echo 'Mutation instrumentation missing; cannot claim kills.'
+            exit 1
+          }
+          cd "$SCRATCH"
+          python -m scripts.quality_ci.scheduler_4435_writers_mutmut report --evidence "$EVIDENCE"
+      - name: Print survivor diffs to the job log for owner review
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          diffs="${EVIDENCE:-}/finding-diffs.txt"
+          if [ -f "$diffs" ]; then
+            echo "Survivor diffs ($(wc -l < "$diffs") lines):"
+            head -c 900000 "$diffs"
+          else
+            echo 'No survivor diff file was produced.'
+          fi
+      - name: Independently replay every survivor in disposable checkout
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$EVIDENCE/summary.json" || {
+            echo 'Mutation summary missing; fail closed.'
+            exit 1
+          }
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python -m scripts.quality_ci.scheduler_4435_writers_mutmut replay \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Assert complete zero-survivor evidence for this lane
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
+          assert summary["head"] == os.environ["EXPECTED_HEAD"]
+          assert summary["lane"] == os.environ["LANE"]
+          assert summary["campaign"] == os.environ["CAMPAIGN"]
+          assert summary["reported_target_results"] > 0
+          assert summary["states"].get("killed", 0) > 0
+          assert summary["states"].get("survived", 0) == 0, summary["findings"]
+          print("SCOPED_ZERO_SURVIVORS", summary["lane"], summary["reported_target_results"])
+          PY
+      - name: Preserve per-mutant results, baselines, diffs and replay evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: scheduler-4435-writers-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/scheduler-4435-writers-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
