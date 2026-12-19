@@ -552,6 +552,15 @@ class SQLiteRepository:
     def _validate_transition_audits(task: Task, audit_events: tuple[AuditEvent, ...]) -> None:
         if type(audit_events) is not tuple or not audit_events:
             raise ValueError("At least one exact audit event required")
+        expected_events = {
+            TaskStatus.COMPLETED: {"task_completed"},
+            TaskStatus.FAILED: {"task_failed", "retry_exhausted", "adapter_result_invalid"},
+            TaskStatus.RETRY_SCHEDULED: {"retry_scheduled"},
+            TaskStatus.GOVERNANCE_BLOCKED: {"governance_blocked"},
+            TaskStatus.APPROVAL_PENDING: {"approval_requested"},
+        }
+        if task.status not in expected_events:
+            raise ValueError("Unsupported atomic audit target status")
         for event in audit_events:
             if (type(event) is not AuditEvent
                     or type(event.event_type) is not str or not event.event_type
@@ -559,7 +568,8 @@ class SQLiteRepository:
                     or type(event.timestamp) is not str or not event.timestamp
                     or event.task_id != task.id
                     or event.workflow_id != task.workflow_id
-                    or event.status_after != task.status.value):
+                    or event.status_after != task.status.value
+                    or event.event_type not in expected_events[task.status]):
                 raise ValueError("Task and transition audit mismatch")
 
     def update_task(
