@@ -12,6 +12,12 @@ def test_writer_mutation_targets_are_disjoint_and_cover_the_changed_writers():
         "SQLiteRepository.recover_stranded_coding_worker_claim",
         "SQLiteRepository.update_claimed_task",
         "SQLiteRepository._validate_transition_audits",
+        "SQLiteRepository.coding_worker_provider_dispatch_authorized",
+        "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+        "SQLiteRepository.has_unconfirmed_execution_claim",
+        "SQLiteRepository.abort_unlaunched_coding_worker_claim",
+        "SQLiteRepository.update_task",
+        "SQLiteRepository.release_execution_claim",
     }
     selected = [
         item

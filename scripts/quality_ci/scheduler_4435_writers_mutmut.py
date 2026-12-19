@@ -16,31 +16,42 @@ CAMPAIGN = {
             "SQLiteRepository.record_coding_worker_guidance_launch",
             "SQLiteRepository.authorize_coding_worker_provider_dispatch",
             "SQLiteRepository.recover_stranded_coding_worker_claim",
+            "SQLiteRepository.coding_worker_provider_dispatch_authorized",
+            "SQLiteRepository.read_unconfirmed_coding_worker_claim",
+            "SQLiteRepository.has_unconfirmed_execution_claim",
+            "SQLiteRepository.abort_unlaunched_coding_worker_claim",
         ]},
+        # test_executor_lease_contract.py is left out of both lanes: its
+        # call-time imports do not survive mutmut's in-process reruns.
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
             SERVICE + "/tests/test_scheduler_muse_qa_residuals.py",
             SERVICE + "/tests/test_scheduler_writer_mutation_inputs.py",
-            SERVICE + "/tests/test_executor_lease_contract.py",
+            SERVICE + "/tests/test_scheduler_prelaunch_abort.py",
+            SERVICE + "/tests/test_scheduler_muse_f05_alias_siblings.py",
+            SERVICE + "/tests/test_scheduler_combined_invariants.py",
         ],
-        "intent": "guidance parent fence, one-shot dispatch authorization and attested recovery, granted and refused",
+        "intent": ("guidance parent fence, one-shot dispatch authorization, attested recovery "
+                   "and the protected claim readers and abort, granted and refused"),
     },
     "negative": {
         "targets": {MODULE: [
             "SQLiteRepository.update_claimed_task",
             "SQLiteRepository._validate_transition_audits",
+            "SQLiteRepository.update_task",
+            "SQLiteRepository.release_execution_claim",
         ]},
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
             SERVICE + "/tests/test_scheduler_f07_all_settlements_atomic.py",
             SERVICE + "/tests/test_scheduler_completion_audit_atomicity.py",
-            # test_executor_lease_contract.py is not used here: its call-time
-            # imports do not survive mutmut's in-process pytest reruns once
-            # Executor settlement (update_claimed_task) is a target.
             SERVICE + "/tests/test_audit_persistence.py",
             SERVICE + "/tests/test_atomic_execution_claim.py",
+            SERVICE + "/tests/test_scheduler_write_transaction.py",
+            SERVICE + "/tests/test_repository.py",
         ],
-        "intent": "claimed settlement refuses forged, duplicate or reordered audits and rolls back on audit failure",
+        "intent": ("claimed and unclaimed settlement refuse forged, duplicate or reordered audits, "
+                   "roll back on audit failure, and release only claims with no recovery marker"),
     },
 }
 canonical.SERVICE = SERVICE
