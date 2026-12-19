@@ -8,6 +8,8 @@ on:
       - "scripts/agent_os_independent_qa.py"
       - "tests/test_agent_os_independent_qa.py"
       - "tests/test_qa4391_dispatch_provenance.py"
+      - "tests/test_qa4391_dispatch_reader_snapshot.py"
+      - "docs/qa4391-five-findings-remediation-ledger.md"
       - "08_Tooling/agent-os-execution-service/tests/test_ckr6_production_connection.py"
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py"
       - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_dispatch_provenance.py"
@@ -58,6 +60,7 @@ jobs:
           set -euo pipefail
           python -m pytest -q -rs tests/test_agent_os_independent_qa.py \
             tests/test_qa4391_dispatch_provenance.py \
+            tests/test_qa4391_dispatch_reader_snapshot.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_connection.py \
             --junitxml="$RUNNER_TEMP/qa4391-dispatch-junit.xml"
       - name: Archive bounded non-authorizing results
