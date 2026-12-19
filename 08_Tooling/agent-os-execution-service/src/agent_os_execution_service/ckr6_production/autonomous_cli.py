@@ -238,6 +238,17 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
     store = _qa_store(env)
     transport = _read_transport(env)
     task_id = service.assignment(GITHUB_REPOSITORY, pr).task_id
+    from .qa_dispatch_provenance import qualified_dispatch_run
+
+    def read_proven_qa_run(requested_run_id: int) -> dict:
+        # Before the existing signer sees GitHub's true run object, verify
+        # that the PR-ref workflow definition is byte-for-byte identical to
+        # the protected main definition. A run ID/job success alone does not
+        # prove the PR branch executed independent QA code.
+        return qualified_dispatch_run(
+            transport, run_id=requested_run_id, workflow_id=workflow_id,
+            pr_number=pr, expected_head=head,
+        )
 
     def read_job(job: int) -> object:
         rows = [row for row in transport.list_run_jobs(str(run_id)) if row.get("id") == job]
@@ -261,7 +272,7 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
         store=store, task_id=task_id, repository=GITHUB_REPOSITORY, pr_number=pr,
         head_sha=head, qa_run_id=run_id, qa_run_attempt=run_attempt, qa_job_id=job_id,
         trusted_workflow_id=workflow_id, trusted_job_name=job_name,
-        read_run=lambda run: transport.read_workflow_run(str(run)),
+        read_run=read_proven_qa_run,
         read_job=read_job,
         read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
         read_assessment=read_assessment,
@@ -287,13 +298,58 @@ def independent_qa_reader(service: Ckr6AutonomyService,
                  if head is not None and head["assignment_id"] == task]
         return bound[0] if len(bound) == 1 else None
 
-    return qa_outcome_reader(
+    from copy import deepcopy
+    from .learning import VerifiedEngineeringOutcome
+    from .qa_dispatch_provenance import qualified_dispatch_run
+
+    authenticated = qa_outcome_reader(
         _qa_store(env), qa_key=_qa_key(env), trusted_workflow_id=workflow_id,
         trusted_job_name=job_name, expected_repository=GITHUB_REPOSITORY,
         read_run=lambda run: transport.read_workflow_run(str(run)), read_job=transport.read_job,
         read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
         read_authorized_task=read_authorized_task,
         read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number))
+
+    def verified_dispatch_outcome(task_id: str) -> VerifiedEngineeringOutcome | None:
+        # Signature verification alone does not prove the PR-selected workflow
+        # file was trusted. Requalify the immutable workflow source at READ
+        # time too, even for a previously signed, durable record. Do not make
+        # the protected source gate depend on issuer-only memory or a CI label.
+        from re import fullmatch
+
+        first = authenticated(task_id)
+        if type(first) is not VerifiedEngineeringOutcome:
+            return None
+        match = (fullmatch(r"qa-run:([1-9][0-9]*)[.]([1-9][0-9]*):([1-9][0-9]*)",
+                           first.qa_evidence_id)
+                 if type(first.qa_evidence_id) is str else None)
+        if match is None:
+            return None
+        run_id = int(match.group(1))
+        try:
+            # Snapshot the FIRST authenticated observation before further
+            # external reads. A frozen dataclass may contain mutable nested
+            # candidate evidence, and cached readers may reuse one object.
+            snapshot = deepcopy(first)
+
+            def qualified() -> None:
+                qualified_dispatch_run(
+                    transport, run_id=run_id, workflow_id=workflow_id,
+                    pr_number=snapshot.pr_number, expected_head=snapshot.head_sha,
+                    allow_merged_pr=True,
+                )
+
+            qualified()
+            second = authenticated(task_id)
+            if type(second) is not VerifiedEngineeringOutcome or second != snapshot:
+                return None
+            qualified()
+            return snapshot
+        except Exception:
+            # Bad issuer provenance or source drift never reaches CKR5 intake.
+            return None
+
+    return verified_dispatch_outcome
 
 
 def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:

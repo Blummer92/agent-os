@@ -1,0 +1,212 @@
+"""Read-only tests for protected QA-v2 workflow_dispatch provenance.
+
+Fake GitHub endpoints are untrusted external data. Production issuer must
+still independently verify owner grant, exact job, signing key, store.
+"""
+from __future__ import annotations
+
+import base64
+from copy import deepcopy
+
+import pytest
+
+from agent_os_execution_service.ckr6_production import qa_dispatch_provenance as proof
+
+REPO = "Blummer92/agent-os"
+HEAD = "a" * 40
+MAIN = "b" * 40
+WORKFLOW = ".github/workflows/agent-os-independent-qa.yml"
+RUN_ID = 901
+WORKFLOW_ID = 134
+PR = 4321
+SOURCE = b"name: Agent OS Independent QA\non:\n  workflow_dispatch:\n"
+
+
+class GitHub:
+    def __init__(self):
+        self.run = {
+            "id": RUN_ID, "workflow_id": WORKFLOW_ID,
+            "event": "workflow_dispatch",
+            "head_sha": HEAD, "head_branch": "approved-pr",
+            "status": "completed", "conclusion": "success",
+            "repository": {"full_name": REPO},
+            "head_repository": {"full_name": REPO},
+        }
+        self.pull = {
+            "number": PR, "state": "open",
+            "head": {"sha": HEAD, "ref": "approved-pr",
+                     "repo": {"full_name": REPO}},
+            "base": {"ref": "main"},
+        }
+        self.main = MAIN
+        self.blobs = {MAIN: SOURCE, HEAD: SOURCE}
+        self.reads = []
+
+    def read_workflow_run(self, run):
+        self.reads.append("run")
+        assert run == str(RUN_ID)
+        return deepcopy(self.run)
+
+    def read_pull(self, pr):
+        self.reads.append("pull")
+        assert pr == PR
+        return deepcopy(self.pull)
+
+    def read_branch_head(self, branch):
+        self.reads.append("main")
+        assert branch == "main"
+        return self.main
+
+    def read_json(self, path, params):
+        self.reads.append("source")
+        assert path == f"/repos/{REPO}/contents/{WORKFLOW}"
+        data = self.blobs[params["ref"]]
+        return {
+            "type": "file", "path": WORKFLOW,
+            "size": len(data), "encoding": "base64",
+            "content": base64.b64encode(data).decode("ascii"),
+        }
+
+
+@pytest.fixture
+def github(monkeypatch):
+    monkeypatch.setattr(proof, "GitHubRestTransport", GitHub)
+    return GitHub()
+
+
+def inspect(github, **kw):
+    return proof.qualified_dispatch_run(
+        github, run_id=kw.get("run_id", RUN_ID),
+        workflow_id=kw.get("workflow_id", WORKFLOW_ID),
+        pr_number=kw.get("pr", PR),
+        expected_head=kw.get("head", HEAD),
+        allow_merged_pr=kw.get("allow_merged_pr", False),
+    )
+
+
+def test_positive_protected_workflow_matches_immutable_pr_commit(github):
+    observed = inspect(github)
+    assert observed["head_sha"] == HEAD
+    assert observed["event"] == "workflow_dispatch"
+    assert github.reads.count("run") == 2
+    assert github.reads.count("pull") == 2
+    assert github.reads.count("source") == 4
+
+
+@pytest.mark.parametrize(("group", "field", "wrong"), [
+    ("run", "event", "pull_request_target"),
+    ("run", "head_sha", MAIN),
+    ("run", "head_branch", "other"),
+    ("run", "workflow_id", WORKFLOW_ID + 1),
+    ("run", "status", "queued"),
+    ("run", "conclusion", "failure"),
+    ("run", "repository", {"full_name": "rogue/repo"}),
+    ("run", "head_repository", {"full_name": "rogue/repo"}),
+    ("pull", "number", PR + 1),
+    ("pull", "state", "closed"),
+])
+def test_negative_incorrect_run_or_pr_data_is_refused(github, group, field, wrong):
+    getattr(github, group)[field] = wrong
+    with pytest.raises(ValueError):
+        inspect(github)
+
+
+@pytest.mark.parametrize(("bad", "reason"), [
+    ({"head": MAIN}, "independent-qa-dispatch-source-mismatch"),
+    ({"workflow_id": 0}, "independent-qa-dispatch-invalid"),
+    ({"run_id": -1}, "independent-qa-dispatch-invalid"),
+    ({"pr": True}, "independent-qa-dispatch-invalid"),
+    ({"head": "not-a-sha"}, "independent-qa-dispatch-invalid"),
+])
+def test_negative_invalid_issuer_inputs_refused(github, bad, reason):
+    with pytest.raises(ValueError, match=reason):
+        inspect(github, **bad)
+
+
+def test_negative_workflow_on_pr_differs_from_protected_main(github):
+    github.blobs[HEAD] = SOURCE + b"\npermissions: write-all\n"
+    with pytest.raises(ValueError, match="definition-differs"):
+        inspect(github)
+
+
+def test_negative_missing_protected_workflow_is_not_a_signature(github):
+    del github.blobs[MAIN]
+    with pytest.raises((KeyError, ValueError)):
+        inspect(github)
+
+
+def test_negative_changed_protected_main_between_reads(github):
+    original = github.read_branch_head
+    calls = 0
+
+    def moving(branch):
+        nonlocal calls
+        calls += 1
+        return original(branch) if calls == 1 else HEAD
+
+    github.read_branch_head = moving
+    with pytest.raises(ValueError, match="source-drift"):
+        inspect(github)
+
+
+def test_negative_changed_run_during_source_readback(github):
+    original = github.read_workflow_run
+    times = 0
+
+    def moving(run):
+        nonlocal times
+        times += 1
+        value = original(run)
+        if times == 2:
+            value["conclusion"] = "cancelled"
+        return value
+
+    github.read_workflow_run = moving
+    with pytest.raises(ValueError, match="source-drift"):
+        inspect(github)
+
+
+def test_negative_changed_pr_during_source_readback(github):
+    original = github.read_pull
+    times = 0
+
+    def moving(number):
+        nonlocal times
+        times += 1
+        value = original(number)
+        if times == 2:
+            value["head"]["sha"] = MAIN
+        return value
+
+    github.read_pull = moving
+    with pytest.raises(ValueError, match="source-drift"):
+        inspect(github)
+
+
+
+def test_negative_new_attestation_cannot_issue_for_closed_merged_pr(github):
+    github.pull.update(state="closed", merged=True)
+    with pytest.raises(ValueError, match="source-mismatch"):
+        inspect(github)
+
+
+def test_positive_existing_signed_record_can_be_read_after_verified_merge(github):
+    github.pull.update(state="closed", merged=True)
+    assert inspect(github, allow_merged_pr=True)["head_sha"] == HEAD
+
+
+@pytest.mark.parametrize(("state", "merged"), [
+    ("closed", False), ("closed", None), ("closed", 1),
+    ("draft", True),
+])
+def test_negative_closed_unmerged_and_invalid_merge_flags_refused(
+    github, state, merged,
+):
+    github.pull.update(state=state, merged=merged)
+    with pytest.raises(ValueError, match="source-mismatch"):
+        inspect(github, allow_merged_pr=True)
+
+
+def test_negative_a_nonboolean_merge_readback_flag_is_not_a_bypass(github):
+    with pytest.raises(ValueError, match="dispatch-invalid"):
+        inspect(github, allow_merged_pr=1)
