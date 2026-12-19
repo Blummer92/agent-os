@@ -4,7 +4,6 @@ on:
     paths:
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_muse_f07_audit_wiring.py"
-      - "08_Tooling/workflow-scheduler/tests/conftest.py"
       - "08_Tooling/workflow-scheduler/tests/_scheduler_fixtures.py"
       - ".github/workflows/scheduler-muse-f07-audit.yml"
 permissions:

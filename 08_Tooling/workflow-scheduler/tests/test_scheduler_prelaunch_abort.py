@@ -6,6 +6,14 @@ import sqlite3
 import pytest
 
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
+from workflow_scheduler.repository import SQLiteRepository
+
+
+@pytest.fixture
+def repo(tmp_path):
+    db = SQLiteRepository(str(tmp_path / "store.sqlite"))
+    yield db
+    db.close()
 
 
 def claimed(repo, name="job"):

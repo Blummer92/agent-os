@@ -5,7 +5,6 @@ on:
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
-      - "08_Tooling/workflow-scheduler/tests/conftest.py"
       - "08_Tooling/workflow-scheduler/tests/_scheduler_fixtures.py"
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py"

@@ -9,11 +9,19 @@ from workflow_scheduler.adapters.base_adapter import TaskAdapter
 from workflow_scheduler.audit import AuditLogger, AuditEvent
 from workflow_scheduler.execution import Executor
 from workflow_scheduler.models import Task, TaskStatus
+from workflow_scheduler.repository import SQLiteRepository
 
 
 class Adapter(TaskAdapter):
     def execute(self, task):
         return {"success": True, "output": {"checked": True}}
+
+
+@pytest.fixture
+def repo(tmp_path):
+    store = SQLiteRepository(str(tmp_path / "task.sqlite"))
+    yield store
+    store.close()
 
 
 def new_task(repo, name="worker"):

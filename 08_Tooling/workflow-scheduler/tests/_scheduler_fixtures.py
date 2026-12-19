@@ -3,15 +3,19 @@
 One copy of the raw SQLite readers, the protected coding-worker task and its
 claim chain, and the canonical-SQL checker that several test files repeated.
 
-Workflow-scheduler names are imported when a helper runs, never when this
-module is imported: the mutation harness replaces the installed package with
-the instrumented copy at session start, and a helper must use the same
-classes as the test that calls it. Repositories are always passed in.
+Scheduler names are imported at module level, exactly as the test files
+import them, so a helper and the test that calls it share one set of model
+classes under the mutation harness. Repositories are always passed in.
 """
 from __future__ import annotations
 
 import re
 import sqlite3
+
+from workflow_scheduler.models import (
+    ApprovalDecision, ApprovalRequest, Task, TaskMode, WorkflowMode,
+    WorkflowPlan, WorkflowStatus,
+)
 
 REQ = "req-job"
 BIND = {
@@ -48,11 +52,6 @@ def coding_worker_task(repo, *, workflow_status=None, approval="approved",
 
     ``approval`` is an ApprovalDecision, its value, or None for no request.
     """
-    from workflow_scheduler.models import (
-        ApprovalDecision, ApprovalRequest, Task, TaskMode, WorkflowMode,
-        WorkflowPlan, WorkflowStatus,
-    )
-
     repo.create_workflow(WorkflowPlan(
         workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
         status=WorkflowStatus.RUNNING if workflow_status is None else workflow_status,

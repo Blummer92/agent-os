@@ -9,6 +9,13 @@ from workflow_scheduler.models import ApprovalDecision, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
 
 
+@pytest.fixture
+def repo(tmp_path):
+    r = SQLiteRepository(str(tmp_path / "claims.sqlite"))
+    yield r
+    r.close()
+
+
 def task_for(repo, ident):
     task = Task(id=ident, workflow_id="workflow", type="test", owner="owner",
                 action="read:test", idempotency_key=ident)

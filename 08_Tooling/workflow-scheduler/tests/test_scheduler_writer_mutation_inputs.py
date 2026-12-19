@@ -2,7 +2,8 @@
 import json
 import sqlite3
 import pytest
-from workflow_scheduler.models import Task, TaskMode
+from workflow_scheduler.models import Task, TaskMode, TaskStatus
+from workflow_scheduler.repository import SQLiteRepository
 
 ID = "different-task"
 REQUEST = "different-request"
@@ -11,6 +12,12 @@ BINDING = {
     "guidance_identity_sha256": "a" * 64,
     "launch_context_sha256": "b" * 64,
 }
+
+@pytest.fixture
+def repo(tmp_path):
+    db = SQLiteRepository(str(tmp_path / "f06.sqlite"))
+    yield db
+    db.close()
 
 def claim(repo, *, with_parent=True):
     # Guidance requires an existing active parent workflow (F04).
