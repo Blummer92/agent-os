@@ -1,0 +1,53 @@
+name: Scheduler combined QA F01-F07
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "08_Tooling/workflow-scheduler/**"
+      - ".github/workflows/scheduler-integrated-claude-qa.yml"
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify source identity
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install and run combined regression tests
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_write_transaction.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_completion_audit_atomicity.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_combined_invariants.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_inputs.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_f06_equivalence_probes.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py \
+            08_Tooling/workflow-scheduler/tests/test_production_simulation_boundary.py \
+            08_Tooling/workflow-scheduler/tests/test_repository.py \
+            08_Tooling/workflow-scheduler/tests/test_audit_persistence.py \
+            08_Tooling/workflow-scheduler/tests/test_cli.py \
+            --junitxml="$RUNNER_TEMP/scheduler-integrated.xml"
+      - name: Upload test-only JUnit
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: integrated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scheduler-integrated.xml
+          retention-days: 20
+          if-no-files-found: warn

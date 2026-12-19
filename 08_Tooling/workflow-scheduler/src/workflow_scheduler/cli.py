@@ -448,16 +448,21 @@ class WorkflowSchedulerCLI:
                 error="Workflow is paused; resume it with resume-workflow before running.",
             )
 
-        if (
+        # A Draft/Gate parent can still contain production-marked tasks.
+        # Refuse simulation before marking a plan running or claiming work.
+        if getattr(self.executor.adapter, "simulation_only", False) is True and (
             workflow.mode is WorkflowMode.PRODUCTION
-            and getattr(self.executor.adapter, "simulation_only", False) is True
+            or any(
+                task.mode is TaskMode.PRODUCTION or task.production_ready
+                for task in self.repository.list_workflow_tasks(workflow_id)
+            )
         ):
             return self._format_response(
                 status="blocked",
                 blockers=["production_adapter_required"],
                 checks_failed=["workflow_not_in_runnable_state"],
                 next_owner="user",
-                error="Production workflows require a real execution adapter.",
+                error="Production workflows or tasks require a real execution adapter.",
             )
 
         if workflow.status != WorkflowStatus.RUNNING:
@@ -646,6 +651,10 @@ class WorkflowSchedulerCLI:
                 elif (
                     "external_execution_outcome_uncertain" in result.blockers
                     or {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed)
+                    # F07: a rolled-back atomic settlement keeps the RUNNING
+                    # claim after the adapter ran; it is not a terminal block.
+                    or ("audit_persistence_failed" in result.blockers
+                        and task.status is TaskStatus.RUNNING)
                 ):
                     # An unconfirmed external outcome retains the running claim;
                     # never classify it as a terminal blocked task.

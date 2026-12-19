@@ -4,6 +4,8 @@ from dataclasses import replace
 from datetime import timedelta
 import json
 import sqlite3
+import ast
+import inspect
 
 import pytest
 
@@ -14,6 +16,7 @@ from workflow_scheduler.execution.executor import ExecutionResult
 from workflow_scheduler.governance import StopConditionChecker
 from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, Task, TaskStatus
 from workflow_scheduler.repository import SQLiteRepository
+from workflow_scheduler.repository.sqlite_repository import _holds_original_execution_claim
 
 
 class Adapter(TaskAdapter):
@@ -41,13 +44,26 @@ class ObservedRepository(SQLiteRepository):
         self.claims.append((task_id, token))
         return token
 
-    def update_claimed_task(self, task, token, *, approval_request=None):
+    def update_claimed_task(self, task, token, **options):
         self.settlements.append((task.id, token, task.status))
-        return super().update_claimed_task(task, token, approval_request=approval_request)
+        written = super().update_claimed_task(task, token, **options)
+        self._observe_atomic_audits(written, task, options)
+        return written
 
     def update_task(self, task, **options):
         self.unclaimed_writes.append(task.status)
-        return super().update_task(task, **options)
+        written = super().update_task(task, **options)
+        self._observe_atomic_audits(written, task, options)
+        return written
+
+    def _observe_atomic_audits(self, written, task, options):
+        # F07: SQLite-family settlement commits its audit in the SAME writer
+        # call, so the committed status is the one the audit row carries.
+        if written is True:
+            events = tuple(options.get("audit_events") or ())
+            if options.get("completion_audit") is not None:
+                events += (options["completion_audit"],)
+            self.events.extend((event.event_type, task.status) for event in events)
 
     def log_event(self, *, event_type, task_id=None, workflow_id=None, details=None):
         row = self.get_task(task_id) if task_id else None
@@ -71,10 +87,21 @@ def open_repo(tmp_path):
 
 
 def task_for(repo, task_id="task", **kwargs):
+    kwargs.setdefault("idempotency_key", task_id)
     task = Task(id=task_id, workflow_id="workflow", type="test", owner="owner",
-                action="read:test", idempotency_key=task_id, **kwargs)
+                action="read:test", **kwargs)
     repo.create_task(task)
     return task
+
+
+def _running_parent(repo, task_id):
+    """Guidance requires an existing active parent workflow (F04)."""
+    # Imported at call time, like the other workflow-model uses in this file,
+    # so the mutation harness's package re-import cannot split enum identity.
+    from workflow_scheduler.models import WorkflowPlan, WorkflowStatus
+
+    repo.create_workflow(WorkflowPlan(workflow_id="workflow", title="t", created_by="owner",
+                                      status=WorkflowStatus.RUNNING, tasks=[task_id]))
 
 
 def run_with(repo, task, raw):
@@ -189,7 +216,7 @@ def test_audit_reads_committed_transition(open_repo, raw, event, status):
                                   BLOCKED, RETRY, DEFERRAL, None])
 def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(open_repo, receipt, raw):
     class Refusing(ObservedRepository):
-        def update_claimed_task(self, task, token, *, approval_request=None):
+        def update_claimed_task(self, task, token, **options):
             self.settlements.append((task.id, token, task.status))
             if receipt == "raise":
                 raise sqlite3.OperationalError("synthetic-private-diagnostic")
@@ -199,7 +226,10 @@ def test_unproven_settlement_keeps_fence_and_has_no_outcome_audit(open_repo, rec
     caller = task_for(repo)
     result, adapter = run_with(repo, caller, raw)
     assert result.status == "blocked" and result.success is False
-    assert result.blockers == result.checks_failed == ["task_state_conflict"]
+    # F07: a raising SQLite-family settlement cannot be told apart from an
+    # audit write failure; either way it stays unsettled and unaudited.
+    expected = "audit_persistence_failed" if receipt == "raise" else "task_state_conflict"
+    assert result.blockers == result.checks_failed == [expected]
     assert "synthetic-private-diagnostic" not in result.error
     durable = repo.get_task(caller.id)
     assert caller.status is durable.status is TaskStatus.RUNNING
@@ -388,21 +418,22 @@ def test_empty_batch_has_no_results_or_side_effects(open_repo, workers):
     assert not repo.claims and not adapter.calls and not repo.events
 
 
-def test_postcommit_audit_failure_cannot_report_pass(open_repo):
-    class AuditFailure(ObservedRepository):
-        def log_event(self, *, event_type, **kwargs):
-            if event_type == "task_completed":
-                raise sqlite3.OperationalError("synthetic-private-diagnostic")
-            return super().log_event(event_type=event_type, **kwargs)
-
-    repo = open_repo(AuditFailure)
+def test_audit_failure_cannot_report_pass_or_settle(open_repo):
+    """F07: a SQLite-family subclass settles only together with its audit."""
+    repo = open_repo()
     task = task_for(repo)
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON audit_log "
+                     "WHEN NEW.event_type='task_completed' "
+                     "BEGIN SELECT RAISE(ABORT, 'synthetic-private-diagnostic'); END")
     result, adapter = run_with(repo, task, SUCCESS)
     assert result.success is False and result.blockers == ["audit_persistence_failed"]
     assert "synthetic-private-diagnostic" not in result.error
     saved = repo.get_task(task.id)
-    assert saved.status is TaskStatus.COMPLETED and saved.lease_lock is None
+    assert saved.status is TaskStatus.RUNNING and saved.lease_lock is not None
     assert not any(name == "task_completed" for name, _ in repo.events)
+    assert not any(e["event_type"] == "task_completed"
+                   for e in repo.get_audit_log(task_id=task.id))
     assert len(adapter.calls) == len(repo.settlements) == 1
 
 
@@ -639,7 +670,9 @@ def test_confirmed_worker_failure_still_settles_and_releases_claim(open_repo):
 def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo, success):
     """Coverage for the real repository writer, including its terminal audit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-single-use", payload={"coding_worker_request_id": "request-1"})
+    task = task_for(repo, "worker-single-use", idempotency_key="request-1",
+                    payload={"coding_worker_request_id": "request-1"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert isinstance(token, str) and token
     prearm = repo.get_task(task.id)
@@ -676,7 +709,9 @@ def test_sqlite_coding_worker_claim_reservation_and_atomic_settlement(open_repo,
 def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open_repo, tmp_path):
     """Injected audit failure must roll back the release and retain the permit."""
     repo = open_repo(SQLiteRepository)
-    task = task_for(repo, "worker-audit-rollback", payload={"coding_worker_request_id": "request-2"})
+    task = task_for(repo, "worker-audit-rollback", idempotency_key="request-2",
+                    payload={"coding_worker_request_id": "request-2"})
+    _running_parent(repo, task.id)
     token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
     assert token and repo.reserve_coding_worker_launch(task.id, "request-2", token)
     with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
@@ -702,3 +737,189 @@ def test_sqlite_coding_worker_settlement_audit_failure_keeps_original_claim(open
         output={"parent_acceptance_verified": False},
     ) is True
     assert repo.get_task(task.id).status is TaskStatus.COMPLETED
+
+
+# Shared original-claim guard reused by reservation, guidance and recovery.
+@pytest.mark.parametrize(
+    ("status", "token", "lease", "candidate", "expected"),
+    [
+        (TaskStatus.RUNNING.value, "original", "2026-12-18T00:00:00Z", "original", True),
+        (TaskStatus.RUNNING.value, "original", "2026-12-18T00:00:00Z", "other", False),
+        (TaskStatus.RUNNING.value, "original", None, "original", False),
+        (TaskStatus.RUNNING.value, "original", "", "original", False),
+        (TaskStatus.QUEUED.value, "original", "2026-12-18T00:00:00Z", "original", False),
+        (TaskStatus.COMPLETED.value, "original", "2026-12-18T00:00:00Z", "original", False),
+        (TaskStatus.FAILED.value, "original", "2026-12-18T00:00:00Z", "original", False),
+        (TaskStatus.RUNNING.value, None, "2026-12-18T00:00:00Z", "original", False),
+    ],
+)
+def test_shared_claim_row_preflight_matches_sqlite_rows(status, token, lease, candidate, expected):
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            "SELECT ? AS status, ? AS execution_claim_token, ? AS lease_lock",
+            (status, token, lease),
+        ).fetchone()
+        assert _holds_original_execution_claim(row, candidate) is expected
+    finally:
+        connection.close()
+
+
+def test_missing_row_fails_closed_and_does_not_infer_original_claim():
+    assert _holds_original_execution_claim(None, "original") is False
+
+
+@pytest.mark.parametrize(
+    "renamed", ["status", "execution_claim_token", "lease_lock"],
+)
+def test_original_claim_guard_requires_exact_column_names(renamed):
+    # sqlite3.Row silently folds name case: a wrong/renamed column would
+    # otherwise appear to be the expected identity or claim fence.
+    fields = ["status", "execution_claim_token", "lease_lock"]
+    labels = [name.upper() if name == renamed else name for name in fields]
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            f"SELECT ? AS {labels[0]}, ? AS {labels[1]}, ? AS {labels[2]}",
+            (TaskStatus.RUNNING.value, "original", "2026-12-18T00:00:00Z"),
+        ).fetchone()
+        # Prove the SQLite behavior that makes the original mutant equivalent.
+        assert row[renamed] is not None
+        assert renamed not in row.keys()
+        # The protected preflight refuses the noncanonical result shape;
+        # its caller rolls back a failed transaction.
+        assert _holds_original_execution_claim(row, "original") is False
+    finally:
+        connection.close()
+
+
+def test_all_three_protected_writers_reuse_preflight_but_keep_own_cas():
+    # AST prevents accidental removal of the shared check from any writer.
+    tree = ast.parse(inspect.getsource(SQLiteRepository))
+    methods = {m.name: m for m in tree.body[0].body if isinstance(m, ast.FunctionDef)}
+    for name in (
+        "reserve_coding_worker_launch",
+        "record_coding_worker_guidance_launch",
+        "settle_unconfirmed_execution",
+    ):
+        method = methods[name]
+        checks = [
+            node for node in ast.walk(method)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_holds_original_execution_claim"
+        ]
+        assert len(checks) == 1, name
+        # Preserve transaction ownership within each specific method.
+        assert any(
+            isinstance(node, ast.Constant) and node.value == "BEGIN IMMEDIATE"
+            for node in ast.walk(method)
+        ), name
+        # Retain a *separate* conditional UPDATE in each writer.
+        assert any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "UPDATE tasks SET" in node.value
+            for node in ast.walk(method)
+        ), name
+
+
+def test_original_claim_guard_rejects_conflicting_case_alias_values():
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            "SELECT 'running' AS STATUS, 'failed' AS status, "
+            "'original' AS execution_claim_token, 'held' AS lease_lock"
+        ).fetchone()
+        assert row[0] == TaskStatus.RUNNING.value
+        assert row[1] == TaskStatus.FAILED.value
+        # Equal-folded but unequal exact column keys are never permitted.
+        assert _holds_original_execution_claim(row, "original") is False
+    finally:
+        connection.close()
+
+
+def test_three_protected_writers_refuse_wrong_request_and_token(open_repo):
+    repo = open_repo(SQLiteRepository)
+    request = "protected-writer-refusal"
+    _running_parent(repo, request)
+    task = task_for(repo, "protected-writer-refusal",
+                    payload={"coding_worker_request_id": request})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token
+    original = repo.get_task(task.id).payload
+    assert repo.reserve_coding_worker_launch(task.id, "wrong-request", token) is False
+    assert repo.reserve_coding_worker_launch(task.id, request, "wrong-token") is False
+    assert repo.get_task(task.id).payload == original
+    assert repo.reserve_coding_worker_launch(task.id, request, token) is True
+    reserved = repo.get_task(task.id).payload
+    binding = {
+        "classification": "launch-bound-provider-receipt-unverified",
+        "guidance_identity_sha256": "a" * 64,
+        "launch_context_sha256": "b" * 64,
+    }
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, "wrong-request", token, binding,
+    ) is False
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, request, "wrong-token", binding,
+    ) is False
+    assert repo.get_task(task.id).payload == reserved
+    assert repo.settle_unconfirmed_execution(
+        task.id, "wrong-request", claim_token=token,
+        success=True, output={"parent_acceptance_verified": False},
+    ) is False
+    assert repo.settle_unconfirmed_execution(
+        task.id, request, claim_token="wrong-token",
+        success=True, output={"parent_acceptance_verified": False},
+    ) is False
+    assert repo.get_task(task.id).payload == reserved
+    assert repo.get_task(task.id).status is TaskStatus.RUNNING
+    assert repo.record_coding_worker_guidance_launch(
+        task.id, request, token, binding,
+    ) is True
+
+
+@pytest.mark.parametrize("writer", ["reserve", "guidance", "settle"])
+def test_protected_writer_update_failure_rolls_back(open_repo, tmp_path, writer):
+    repo = open_repo(SQLiteRepository)
+    request = "rollback-" + writer
+    _running_parent(repo, request)
+    task = task_for(repo, request,
+                    payload={"coding_worker_request_id": request})
+    token = repo.try_claim_execution(task.id, prearm_external_reconciliation=True)
+    assert token
+    if writer != "reserve":
+        assert repo.reserve_coding_worker_launch(task.id, request, token)
+    prior = repo.get_task(task.id)
+    binding = {
+        "classification": "launch-bound-provider-receipt-unverified",
+        "guidance_identity_sha256": "a" * 64,
+        "launch_context_sha256": "b" * 64,
+    }
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute(
+            "CREATE TRIGGER refuse_protected_update BEFORE UPDATE ON tasks "
+            f"WHEN NEW.id = 'rollback-{writer}' "
+            "BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        if writer == "reserve":
+            repo.reserve_coding_worker_launch(task.id, request, token)
+        elif writer == "guidance":
+            repo.record_coding_worker_guidance_launch(task.id, request, token, binding)
+        else:
+            repo.settle_unconfirmed_execution(
+                task.id, request, claim_token=token,
+                success=True, output={"parent_acceptance_verified": False},
+            )
+    after = repo.get_task(task.id)
+    assert after.status is TaskStatus.RUNNING
+    assert after.lease_lock == prior.lease_lock
+    assert after.payload == prior.payload
+    assert repo.has_unconfirmed_execution_claim(task.id, request, token)
+    with sqlite3.connect(str(tmp_path / "scheduler.sqlite")) as connection:
+        connection.execute("DROP TRIGGER refuse_protected_update")

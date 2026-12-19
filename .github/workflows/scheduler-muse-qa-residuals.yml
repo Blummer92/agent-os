@@ -1,0 +1,51 @@
+name: Muse Scheduler QA residual repair (read-only)
+on:
+  pull_request:
+    paths:
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py"
+      - ".github/workflows/scheduler-muse-qa-residuals.yml"
+permissions:
+  contents: read
+jobs:
+  residuals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact PR head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install and run focused + existing tests
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_inputs.py \
+            08_Tooling/workflow-scheduler/tests/test_adapter_continuation.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_write_transaction.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_completion_audit_atomicity.py \
+            --junitxml="$RUNNER_TEMP/muse-scheduler-residuals.xml"
+      - name: Archive JUnit only
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: muse-scheduler-residuals-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/muse-scheduler-residuals.xml
+          if-no-files-found: warn
+          retention-days: 21

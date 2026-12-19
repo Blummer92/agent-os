@@ -74,14 +74,15 @@ def crash_probe(db, receipt, mode):
     """Exit the test process at the public claimed-settlement boundary."""
 
     class CrashRepository(SQLiteRepository):
-        def update_claimed_task(self, task, token, *, approval_request=None):
+        def update_claimed_task(self, task, token, *, approval_request=None, **options):
+            # F07: forward the atomic transition audit with the settlement.
             if approval_request is None:
-                return super().update_claimed_task(task, token)
+                return super().update_claimed_task(task, token, **options)
             Path(receipt).write_text(json.dumps(request_fields(approval_request)), encoding="utf-8")
             if mode == "before":
                 os._exit(BEFORE)
             settled = 1 if mode == "truthy" else super().update_claimed_task(
-                task, token, approval_request=approval_request,
+                task, token, approval_request=approval_request, **options,
             )
             os._exit(COMMITTED if settled is True else REFUSED if settled is False else NONBOOL)
 
