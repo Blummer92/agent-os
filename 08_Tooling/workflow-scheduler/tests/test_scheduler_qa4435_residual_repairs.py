@@ -25,13 +25,7 @@ from workflow_scheduler.repository import (
 )
 
 from _holder_cgroup import FakeHolderCgroup
-
-REQ = "req-job"
-BIND = {
-    "classification": "launch-bound-provider-receipt-unverified",
-    "guidance_identity_sha256": "a" * 64,
-    "launch_context_sha256": "b" * 64,
-}
+from _scheduler_fixtures import BIND, REQ, claim_coding_worker, coding_worker_task, raw
 
 
 # ----------------------------------------------------------------- fixtures
@@ -59,26 +53,8 @@ def holder(monkeypatch, tmp_path):
 def protected(db, *, status=WorkflowStatus.RUNNING, approval=ApprovalDecision.APPROVED,
               repo_cls=SQLiteRepository):
     repo = repo_cls(db)
-    repo.create_workflow(WorkflowPlan(
-        workflow_id="wf", title="t", created_by="owner", mode=WorkflowMode.PRODUCTION,
-        status=status, tasks=["job"]))
-    repo.create_task(Task(
-        id="job", workflow_id="wf", type="test", owner="owner", action="coding-worker:fix",
-        idempotency_key=REQ, mode=TaskMode.PRODUCTION, production_ready=True,
-        payload={"coding_worker_request_id": REQ}))
-    if approval is not None:
-        repo.create_approval_request(ApprovalRequest(
-            id="ap1", task_id="job", requested_by="owner", decision=approval))
-    token = repo.try_claim_execution("job", prearm_external_reconciliation=True)
-    assert token
-    return repo, token
-
-
-def raw(db, sql, args=()):
-    with sqlite3.connect(db) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = [dict(r) for r in conn.execute(sql, args)]
-    return rows
+    coding_worker_task(repo, workflow_status=status, approval=approval)
+    return repo, claim_coding_worker(repo)
 
 
 def row(db, task_id="job"):
