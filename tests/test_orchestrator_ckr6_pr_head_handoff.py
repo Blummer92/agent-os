@@ -76,7 +76,9 @@ def test_result_requires_postback_revalidation_not_a_forged_green():
     revalidator = REVALIDATOR.read_text(encoding="utf-8")
     assert "def _completed_result_for_owner(" in revalidator
     assert "def evaluate(event, token, *, postback_complete=False):" in revalidator
-    assert 'f"/actions/runs/{run_id}/rerun"' in revalidator
+    # #3690: only the boundary-verdict job is rerun; same-run QA evidence is kept.
+    assert 'f"/actions/jobs/{job_id}/rerun"' in revalidator
+    assert 'f"/actions/runs/{run_id}/rerun"' not in revalidator
 
 
 def test_documentation_does_not_claim_a_deployed_unattended_dispatcher():
