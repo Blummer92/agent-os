@@ -33,6 +33,7 @@ AUTHORITY_PATHS = frozenset({
     "scripts/ci-coverage-suites.tsv",
     "scripts/ci-branch-coverage.ini",
     "scripts/agent_os_aggregate_gate.py",
+    "scripts/agent_os_ready_aggregate_reuse.py",
     "scripts/agent_os_ci_test_completeness.py",
     "scripts/agent_os_ci_junit_diff.py",
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
@@ -158,7 +159,11 @@ RETIRED_RECOVERY_STEPS = frozenset({
     "Recover missing exact-current main aggregate evidence",
     "Stop candidate while exact-current main recovery runs",
 })
-REVIEWED_DIRECT_STEPS = frozenset({"Upload branch coverage evidence"})
+# #3690 live Ready reuse: the step runs on every admitted Ready event. When it
+# reuses, the aggregate step is skipped. Like the legacy shape, provider step
+# names cannot prove the source run's producer, so reuse stays non-certifying.
+LIVE_REUSE_STEP = "Reuse exact-head Draft aggregate evidence"
+REVIEWED_DIRECT_STEPS = frozenset({"Upload branch coverage evidence", LIVE_REUSE_STEP})
 REVIEWED_AGGREGATE_POST_STEPS = frozenset({
     "Post Check out workflow source for ingress verification",
     "Post Check out repository",
@@ -374,6 +379,9 @@ def evaluate(
                 continue
             if seen.keys() - DIRECT_AGGREGATE_STEPS:
                 return result("error", "Unreviewed aggregate step evidence")
+            if seen.get(LIVE_REUSE_STEP) == "success" and seen.get("Run aggregate validation") == "skipped":
+                reuse_observed = True
+                continue
         for required in REQUIRED_STEPS.get(name, ()):
             if seen.get(required) != "success":
                 return result("error", f"Required step not proven: {required}")
