@@ -26,7 +26,9 @@ concurrency:
 jobs:
   admit:
     name: Check owner approval
-    if: github.repository == 'Blummer92/agent-os'
+    # Never run in the default branch's context: subject code must not share
+    # main's Actions cache scope (CodeQL cache-poisoning). admit() also refuses.
+    if: github.repository == 'Blummer92/agent-os' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -63,7 +65,7 @@ jobs:
   base:
     name: Full suite on the base
     needs: admit
-    if: needs.admit.outputs.admission != ''
+    if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -103,7 +105,7 @@ jobs:
   head:
     name: Full suite on the pull request head
     needs: admit
-    if: needs.admit.outputs.admission != ''
+    if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

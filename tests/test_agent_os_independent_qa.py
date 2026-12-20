@@ -285,6 +285,22 @@ def test_only_the_head_job_sees_pull_request_code():
     assert not any("GITHUB_TOKEN" in s.get("env", {}) for s in jobs["head"]["steps"])
 
 
+def test_no_job_runs_subject_code_in_the_default_branch_context():
+    """A main-ref dispatch shares main's Actions cache scope (cache poisoning).
+
+    admit() already refuses refs/heads/main; the workflow also says so, so the
+    guard is visible where GitHub evaluates it, before any checkout.
+    """
+    guard = "github.ref != format('refs/heads/{0}', github.event.repository.default_branch)"
+    jobs = flow()["jobs"]
+    for name in ("admit", "base", "head"):
+        assert guard in jobs[name]["if"], name
+    assert jobs["base"]["if"].startswith("needs.admit.outputs.admission != '' && ")
+    assert jobs["head"]["if"].startswith("needs.admit.outputs.admission != '' && ")
+    # assess has no if of its own: it needs base and head, so it skips with them.
+    assert {"base", "head"} <= set(jobs["assess"]["needs"])
+
+
 def test_the_assessment_matches_what_the_host_pins():
     job = flow()["jobs"]["assess"]
     assert job["name"] == qa.JOB_NAME and "if" not in job
