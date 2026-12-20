@@ -1,9 +1,9 @@
 {
- "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+ "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_gate_revalidate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
   },
   {
    "fields": [],
@@ -36,124 +36,135 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 270,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L270"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 131,
+     "line": 137,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L137"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 151,
+     "line": 157,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L157"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 320,
+     "line": 326,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L320"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L326"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 189,
+     "line": 195,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L195"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 363,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L369"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 104,
+     "line": 110,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L110"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 407,
+     "line": 413,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L413"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 504,
+     "line": 541,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L504"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L541"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 224,
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L501"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 230,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L230"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "class",
    "label": "RevalidationBlocked",
-   "line": 53,
+   "line": 59,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L53"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L59"
   },
   {
    "fields": [],
@@ -161,115 +172,126 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 270,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L270"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 131,
+     "line": 137,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L137"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 151,
+     "line": 157,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L157"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 320,
+     "line": 326,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L320"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L326"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 189,
+     "line": 195,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L195"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 363,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L369"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 104,
+     "line": 110,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L110"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 407,
+     "line": 413,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L413"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 224,
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L501"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 230,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L230"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "__init__",
-   "line": 66,
+   "line": 72,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "code"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L66"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L72"
   },
   {
    "fields": [],
@@ -277,38 +299,38 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.triggered",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 204,
+     "line": 210,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.current_targets",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.triggered",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L210"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 396,
+     "line": 402,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.triggered",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L396"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L402"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "triggered",
-   "line": 70,
+   "line": 76,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "event"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L70"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L76"
   },
   {
    "fields": [],
@@ -316,87 +338,87 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.api",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 269,
+     "line": 275,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner.fetch_page",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L275"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 165,
+     "line": 171,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L171"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 334,
+     "line": 340,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest.fetch_page",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L334"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L340"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 361,
+     "line": 367,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L361"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L367"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 411,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L411"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "api",
-   "line": 89,
+   "line": 95,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 104,
+     "line": 110,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L110"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 104,
+     "line": 110,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L110"
     }
    ],
    "outgoing_not_shown": 0,
@@ -405,7 +427,7 @@
     "method",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L89"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L95"
   },
   {
    "fields": [],
@@ -413,49 +435,49 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 263,
+     "line": 269,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L263"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L269"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 130,
+     "line": 136,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L136"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 150,
+     "line": 156,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L156"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_unedited_comment",
-   "line": 120,
+   "line": 126,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "comment"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L120"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L126"
   },
   {
    "fields": [],
@@ -463,76 +485,76 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 300,
+     "line": 306,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L306"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 153,
+     "line": 159,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L159"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_parse_owner_request",
-   "line": 129,
+   "line": 135,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 131,
+     "line": 137,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L137"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 131,
+     "line": 137,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L137"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 130,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
-     "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L130"
-    },
-    {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 136,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L136"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 142,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "target": "agent_os_execution_service.ckr6_github_bridge.envelope_from_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L136"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L142"
     }
    ],
    "outgoing_not_shown": 0,
@@ -540,7 +562,7 @@
     "comment",
     "event"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L129"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L135"
   },
   {
    "fields": [],
@@ -548,87 +570,87 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 181,
+     "line": 187,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L187"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_request_for_event",
-   "line": 143,
+   "line": 149,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 151,
+     "line": 157,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L157"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 151,
+     "line": 157,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L157"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 153,
+     "line": 159,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L159"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 150,
+     "line": 156,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L156"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 165,
+     "line": 171,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L171"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 155,
+     "line": 161,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "target": "agent_os_execution_service.ckr6_github_bridge.parse_ckr6_result_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L155"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L161"
     }
    ],
    "outgoing_not_shown": 0,
@@ -636,7 +658,7 @@
     "event",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L143"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L149"
   },
   {
    "fields": [],
@@ -644,65 +666,65 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._target",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 206,
+     "line": 212,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.current_targets",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L212"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 398,
+     "line": 404,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L398"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L404"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_target",
-   "line": 179,
+   "line": 185,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 189,
+     "line": 195,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L195"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 189,
+     "line": 195,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L195"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 181,
+     "line": 187,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_for_event",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L187"
     }
    ],
    "outgoing_not_shown": 0,
@@ -710,7 +732,7 @@
     "event",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L179"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L185"
   },
   {
    "fields": [],
@@ -720,29 +742,29 @@
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "current_targets",
-   "line": 202,
+   "line": 208,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 206,
+     "line": 212,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.current_targets",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L212"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 204,
+     "line": 210,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.current_targets",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.triggered",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L210"
     }
    ],
    "outgoing_not_shown": 0,
@@ -750,7 +772,7 @@
     "event",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L202"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L208"
   },
   {
    "fields": [],
@@ -758,18 +780,18 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.is_runnable_gate_outcome",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 452,
+     "line": 458,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.is_runnable_gate_outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L452"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L458"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 476,
@@ -777,19 +799,19 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._refresh_gate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.is_runnable_gate_outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L476"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L476"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "is_runnable_gate_outcome",
-   "line": 210,
+   "line": 216,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "run"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L210"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L216"
   },
   {
    "fields": [],
@@ -797,18 +819,18 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 427,
+     "line": 433,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L427"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L433"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 462,
@@ -816,35 +838,35 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._latest_run",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L462"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L462"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "select_run",
-   "line": 215,
+   "line": 221,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 224,
+     "line": 230,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L230"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 224,
+     "line": 230,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L224"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L230"
     }
    ],
    "outgoing_not_shown": 0,
@@ -852,7 +874,7 @@
     "listing",
     "pr"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L215"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L221"
   },
   {
    "fields": [],
@@ -860,98 +882,98 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 401,
+     "line": 407,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L401"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_completed_result_for_owner",
-   "line": 260,
+   "line": 266,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 270,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L270"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 264,
+     "line": 270,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L270"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 275,
+     "line": 281,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner.fetch_page",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L281"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 300,
+     "line": 306,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_owner_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L300"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L306"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 263,
+     "line": 269,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._unedited_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L263"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L269"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 286,
+     "line": 292,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_github_bridge.parse_ckr6_result_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L292"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 275,
+     "line": 281,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_github_reader.read_bounded_comment_pages",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L281"
     }
    ],
    "outgoing_not_shown": 0,
@@ -959,7 +981,7 @@
     "event",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L260"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L266"
   },
   {
    "fields": [],
@@ -967,39 +989,39 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner.fetch_page",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 275,
+     "line": 281,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner.fetch_page",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L281"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "fetch_page",
-   "line": 268,
+   "line": 274,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 269,
+     "line": 275,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner.fetch_page",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L275"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "page"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L268"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L274"
   },
   {
    "fields": [],
@@ -1007,98 +1029,98 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 480,
+     "line": 486,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L480"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L486"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_request_is_still_latest",
-   "line": 308,
+   "line": 314,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 320,
+     "line": 326,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L320"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L326"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 320,
+     "line": 326,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L320"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L326"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 340,
+     "line": 346,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest.fetch_page",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L340"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L346"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 340,
+     "line": 346,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_github_reader.read_bounded_comment_pages",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L340"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L346"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 318,
+     "line": 324,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_mutation_gate._pr_parent_issue",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L318"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L324"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 349,
+     "line": 355,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_mutation_gate._request_applies_to_pr",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L349"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L355"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 342,
+     "line": 348,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_mutation_gate._trusted_boundary_requests",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L342"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L348"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1107,7 +1129,7 @@
     "pr",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L308"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L314"
   },
   {
    "fields": [],
@@ -1115,39 +1137,39 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest.fetch_page",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 340,
+     "line": 346,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest.fetch_page",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L340"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L346"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "fetch_page",
-   "line": 333,
+   "line": 339,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 334,
+     "line": 340,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest.fetch_page",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L334"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L340"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "page"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L333"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L339"
   },
   {
    "fields": [],
@@ -1155,65 +1177,65 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 479,
+     "line": 485,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L479"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L485"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_verify_current_target",
-   "line": 359,
+   "line": 365,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 363,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L369"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 363,
+     "line": 369,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L363"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L369"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 361,
+     "line": 367,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L361"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L367"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 376,
+     "line": 382,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "target": "agent_os_execution_service.ckr6_mutation_gate._pr_parent_issue",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L376"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L382"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1224,7 +1246,7 @@
     "sha",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L359"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L365"
   },
   {
    "fields": [],
@@ -1232,27 +1254,27 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate._parse_time",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 471,
+     "line": 477,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_time",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L477"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "_parse_time",
-   "line": 385,
+   "line": 391,
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L385"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L391"
   },
   {
    "fields": [],
@@ -1260,164 +1282,175 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 503,
+     "line": 540,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L503"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L540"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 488,
+     "line": 525,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.revalidate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L488"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L525"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "evaluate",
-   "line": 394,
+   "line": 400,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 407,
+     "line": 413,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L413"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 413,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L413"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 407,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
-     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
-     "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
-    },
-    {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
-     "evidence": "pyan3-approximate",
-     "evidence_class": "source-defined",
-     "line": 401,
-     "location": "reference-in-source",
-     "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._completed_result_for_owner",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L401"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L407"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 471,
+     "line": 477,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._parse_time",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L477"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 480,
+     "line": 486,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._request_is_still_latest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L480"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L486"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 398,
+     "line": 404,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L398"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L404"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 479,
+     "line": 485,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate._verify_current_target",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L479"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L485"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 405,
+     "line": 411,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.api",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L405"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L411"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 452,
+     "line": 458,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.is_runnable_gate_outcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L452"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L458"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 427,
+     "line": 488,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L488"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 433,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.select_run",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L427"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L433"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 396,
+     "line": 402,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.triggered",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L396"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L402"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 420,
+     "line": 426,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "target": "agent_os_execution_service.ckr6_mutation_gate._linked_issue_from_pr_body",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L420"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L426"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1426,7 +1459,59 @@
     "postback_complete",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L394"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L400"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
+   "id": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+   "incoming": [
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 488,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L488"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "select_gate_job",
+   "line": 493,
+   "outgoing": [
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L501"
+    },
+    {
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_gate_revalidate.select_gate_job",
+     "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L501"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "listing",
+    "run_id"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L493"
   },
   {
    "fields": [],
@@ -1436,18 +1521,18 @@
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "revalidate",
-   "line": 486,
+   "line": 523,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 488,
+     "line": 525,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.revalidate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L488"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L525"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1455,7 +1540,7 @@
     "event",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L486"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L523"
   },
   {
    "fields": [],
@@ -1463,58 +1548,58 @@
    "id": "agent_os_execution_service.ckr6_gate_revalidate.main",
    "incoming": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_gate_revalidate",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py"
     }
    ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "main",
-   "line": 491,
+   "line": 528,
    "outgoing": [
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 504,
+     "line": 541,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.RevalidationBlocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L504"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L541"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 503,
+     "line": 540,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "target": "agent_os_execution_service.ckr6_gate_revalidate.evaluate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L503"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L540"
     },
     {
-     "commit": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 501,
+     "line": 538,
      "location": "reference-in-source",
      "source": "agent_os_execution_service.ckr6_gate_revalidate.main",
      "target": "agent_os_execution_service.ckr6_model_gateway.worker_client.GatewayClient.open",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L501"
+     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L538"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9102f4ccceb9cddcdcd66771121d1779b7bca31d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L491"
+   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py#L528"
   }
  ]
 }
