@@ -26,9 +26,9 @@ from scripts.agent_os_notion_lessons_write.catalog import WRITABLE_TYPES
 from scripts.agent_os_notion_lessons_write.runner import main
 from scripts.agent_os_notion_lessons_write.sanitize_receipt import sanitize
 from scripts.agent_os_notion_read_request.binding_verification import LESSONS_LEARNED_REFERENCE_PAGE_ID
+from tests.agent_os_notion_lessons_write.test_writer import SOURCE_ID
 
 PR, HEAD, FIX, MOVED = 4400, "a" * 40, "b" * 40, "c" * 40
-SOURCE_ID = "00000000-0000-0000-0000-000000000001"
 STAMP = "2026-12-16T12:00:00Z"
 BASE = f"https://github.com/{REPOSITORY}"
 API = f"https://api.github.com/repos/{REPOSITORY}"
@@ -223,7 +223,7 @@ def test_one_approved_lesson_is_published_once_and_read_back(world, tmp_path):
     code, public, result = world.publish(proposal, tmp_path)
 
     assert (code, public["status"], public["independent_state"]) == (0, "persisted", "verified-current-state")
-    assert result["lesson_id"] == "LL-138"
+    assert (result["lesson_id"], result["comment_id"]) == ("LL-138", 99)
     assert world.posts == len(world.pages) == 1
     written = world.pages[0]["properties"]
     assert written["Guardrail"]["rich_text"][0]["text"]["content"] == proposal.properties["Guardrail"]
