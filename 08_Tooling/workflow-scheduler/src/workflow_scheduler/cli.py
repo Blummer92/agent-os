@@ -448,16 +448,21 @@ class WorkflowSchedulerCLI:
                 error="Workflow is paused; resume it with resume-workflow before running.",
             )
 
-        if (
+        # A Draft/Gate parent can still contain production-marked tasks.
+        # Refuse simulation before marking a plan running or claiming work.
+        if getattr(self.executor.adapter, "simulation_only", False) is True and (
             workflow.mode is WorkflowMode.PRODUCTION
-            and getattr(self.executor.adapter, "simulation_only", False) is True
+            or any(
+                task.mode is TaskMode.PRODUCTION or task.production_ready
+                for task in self.repository.list_workflow_tasks(workflow_id)
+            )
         ):
             return self._format_response(
                 status="blocked",
                 blockers=["production_adapter_required"],
                 checks_failed=["workflow_not_in_runnable_state"],
                 next_owner="user",
-                error="Production workflows require a real execution adapter.",
+                error="Production workflows or tasks require a real execution adapter.",
             )
 
         if workflow.status != WorkflowStatus.RUNNING:
@@ -646,6 +651,10 @@ class WorkflowSchedulerCLI:
                 elif (
                     "external_execution_outcome_uncertain" in result.blockers
                     or {"lease_acquisition", "task_state_conflict"}.intersection(result.checks_failed)
+                    # F07: a rolled-back atomic settlement keeps the RUNNING
+                    # claim after the adapter ran; it is not a terminal block.
+                    or ("audit_persistence_failed" in result.blockers
+                        and task.status is TaskStatus.RUNNING)
                 ):
                     # An unconfirmed external outcome retains the running claim;
                     # never classify it as a terminal blocked task.
@@ -859,6 +868,12 @@ class WorkflowSchedulerCLI:
 
         return grouped
 
+    def _staged(self, log):
+        """Capture one audit intent for an atomic repository write (Q-07)."""
+        with self.audit_logger.stage_events() as staged:
+            log()
+        return tuple(staged)
+
     def _decide_task(self, task_id, approver, decision, reason=None):
         task = self.repository.get_task(task_id)
         if task is None:
@@ -874,8 +889,17 @@ class WorkflowSchedulerCLI:
                 next_owner="user",
                 error=f"Task is not awaiting approval (status: {task.status.value})",
             )
+        # The decision, the task transition and its audit commit in ONE
+        # transaction (QA #4437 Q-07): an audit failure leaves it undecided.
+        if decision == ApprovalDecision.APPROVED:
+            staged = self._staged(lambda: self.audit_logger.log_task_approved(
+                task, approved_by=approver))
+        else:
+            staged = self._staged(lambda: self.audit_logger.log_task_cancelled(
+                task, previous_status=TaskStatus.APPROVAL_PENDING.value,
+                reason=reason))
         if not self.repository.try_decide_pending_approval(
-            task_id, approver, decision, reason
+            task_id, approver, decision, reason, audit_events=staged,
         ):
             return None, self._format_response(
                 status="blocked",
@@ -884,6 +908,7 @@ class WorkflowSchedulerCLI:
                 next_owner="user",
                 error="Approval already decided or task state changed",
             )
+        self.audit_logger.events.extend(staged)
         return self.repository.get_task(task_id), None
 
     def approve(self, task_id: str, approver: str) -> Dict[str, Any]:
@@ -892,7 +917,6 @@ class WorkflowSchedulerCLI:
         )
         if error is not None:
             return error
-        self.audit_logger.log_task_approved(task, approved_by=approver)
         result = self._format_response(
             status="pass", checks_passed=["approval_granted"],
             next_owner="system", task_id=task_id,
@@ -919,10 +943,6 @@ class WorkflowSchedulerCLI:
         )
         if error is not None:
             return error
-        self.audit_logger.log_task_cancelled(
-            task, previous_status=TaskStatus.APPROVAL_PENDING.value,
-            reason=reason,
-        )
         return self._format_response(
             status="pass", checks_passed=["approval_rejected"],
             next_owner="user", task_id=task_id,
@@ -1113,7 +1133,9 @@ class WorkflowSchedulerCLI:
         task.mark_paused()
         # Persist the pause and stale local lease cleanup under the same claim guard.
         task.release_lease()
-        if not self.repository.update_task(task):
+        staged = self._staged(lambda: self.audit_logger.log_task_paused(
+            task, previous_status=previous_status))
+        if not self.repository.update_task(task, audit_events=staged):
             # D1 fix: a guarded write refusal (e.g. an execution claim
             # held by another runner, with an expired lease timestamp)
             # must not be reported — or audited — as a pause.
@@ -1125,7 +1147,7 @@ class WorkflowSchedulerCLI:
                 error="Task pause was refused by the guarded update; the task was not paused",
                 task_id=task_id,
             )
-        self.audit_logger.log_task_paused(task, previous_status=previous_status)
+        self.audit_logger.events.extend(staged)
 
         return self._format_response(
             status="pass",
@@ -1174,7 +1196,9 @@ class WorkflowSchedulerCLI:
             )
 
         restored_status = task.status.value
-        if not self.repository.update_task(task):
+        staged = self._staged(lambda: self.audit_logger.log_task_resumed(
+            task, restored_status=restored_status))
+        if not self.repository.update_task(task, audit_events=staged):
             return self._format_response(
                 status="blocked",
                 blockers=["task_update_refused"],
@@ -1183,7 +1207,7 @@ class WorkflowSchedulerCLI:
                 error="Task resume was refused by the guarded update; the task was not resumed",
                 task_id=task_id,
             )
-        self.audit_logger.log_task_resumed(task, restored_status=restored_status)
+        self.audit_logger.events.extend(staged)
 
         return self._format_response(
             status="pass",
@@ -1232,7 +1256,9 @@ class WorkflowSchedulerCLI:
 
         previous_status = task.status.value
         task.mark_cancelled(reason=reason)
-        if not self.repository.update_task(task):
+        staged = self._staged(lambda: self.audit_logger.log_task_cancelled(
+            task, previous_status=previous_status, reason=reason))
+        if not self.repository.update_task(task, audit_events=staged):
             # D1 fix: see pause_task — a refused write is not a cancel.
             return self._format_response(
                 status="blocked",
@@ -1242,7 +1268,7 @@ class WorkflowSchedulerCLI:
                 error="Task cancel was refused by the guarded update; the task was not cancelled",
                 task_id=task_id,
             )
-        self.audit_logger.log_task_cancelled(task, previous_status=previous_status, reason=reason)
+        self.audit_logger.events.extend(staged)
 
         return self._format_response(
             status="pass",
@@ -1396,7 +1422,9 @@ class WorkflowSchedulerCLI:
 
         previous_status = workflow.status.value
         workflow.mark_cancelled(reason=reason)
-        if not self.repository.update_workflow(workflow):
+        staged = self._staged(lambda: self.audit_logger.log_workflow_cancelled(
+            workflow, previous_status=previous_status, reason=reason))
+        if not self.repository.update_workflow(workflow, audit_events=staged):
             return self._format_response(
                 status="blocked",
                 blockers=["workflow_update_refused"],
@@ -1405,7 +1433,7 @@ class WorkflowSchedulerCLI:
                 error="Workflow cancel was refused by the guarded update; the workflow was not cancelled",
                 workflow_id=workflow_id,
             )
-        self.audit_logger.log_workflow_cancelled(workflow, previous_status=previous_status, reason=reason)
+        self.audit_logger.events.extend(staged)
 
         # Cascade: cancel every non-terminal task, sequentially. Tasks
         # already COMPLETED, FAILED, CANCELLED, or GOVERNANCE_BLOCKED are
@@ -1420,13 +1448,15 @@ class WorkflowSchedulerCLI:
                 continue
 
             task_previous_status = task.status.value
-            task.mark_cancelled(reason=f"{reason} (cascaded from workflow cancellation)")
-            if not self.repository.update_task(task):
+            cascade_reason = f"{reason} (cascaded from workflow cancellation)"
+            task.mark_cancelled(reason=cascade_reason)
+            # Each cascaded cancel commits with its own audit (Q-07).
+            staged = self._staged(lambda: self.audit_logger.log_task_cancelled(
+                task, previous_status=task_previous_status, reason=cascade_reason))
+            if not self.repository.update_task(task, audit_events=staged):
                 refused_task_ids.append(task.id)
                 continue
-            self.audit_logger.log_task_cancelled(
-                task, previous_status=task_previous_status, reason=f"{reason} (cascaded from workflow cancellation)"
-            )
+            self.audit_logger.events.extend(staged)
             cancelled_task_ids.append(task.id)
 
         if refused_task_ids:
