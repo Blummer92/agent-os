@@ -40,14 +40,16 @@ def _die_after_settled_persist(db, result):
     if pid == 0:  # pragma: no cover - child
         cli = WorkflowSchedulerCLI(db_path=db)
         cli.executor.adapter = _Adapter(result)
-        original = cli.repository.update_claimed_task
+        original = SQLiteRepository.update_claimed_task
 
-        def persist_then_die(task, token, **kwargs):
-            if original(task, token, **kwargs):
+        def persist_then_die(self, task, token, **kwargs):
+            if original(self, task, token, **kwargs):
                 os._exit(137)
             os._exit(3)
 
-        cli.repository.update_claimed_task = persist_then_die
+        # Forked child only: wrap the canonical writer on the class, since an
+        # instance override is refused before dispatch (QA #4437 Q-03).
+        SQLiteRepository.update_claimed_task = persist_then_die
         cli.run_workflow("wf")
         os._exit(4)
     _, status = os.waitpid(pid, 0)
