@@ -265,21 +265,12 @@ def test_the_definition_comes_from_main_and_holds_no_authority():
     assert document["permissions"] == {}
     for job in document["jobs"].values():
         assert set(job["permissions"].values()) == {"read"}
-        assert "secrets" not in job
+        assert "environment" not in job and "secrets" not in job
         assert job["runs-on"] == "ubuntu-latest"
     jobs = {name: {key: value for key, value in job.items() if key != "cache-mode"}
             for name, job in document["jobs"].items()}
     assert "secrets." not in text and "cache" not in json.dumps(jobs)
     assert "allow-unsafe-pr-checkout" not in text
-
-
-def test_only_the_jobs_that_run_pull_request_code_wait_for_owner_approval():
-    # A protected environment is the approval gate for running subject code.
-    # It must stay secret-free, and the trusted jobs must not need it.
-    jobs = flow()["jobs"]
-    assert {name: job.get("environment") for name, job in jobs.items()} == {
-        "admit": None, "base": "independent-qa-subject",
-        "head": "independent-qa-subject", "assess": None}
 
 
 def test_no_job_can_restore_or_save_an_actions_cache():
@@ -449,8 +440,8 @@ def test_dispatch_workflow_is_read_only_and_no_pr_has_signing_key():
     assert "pull_request_target:" not in text
     assert "id-token: write" not in text
     assert "secrets." not in text
-    for name, job in doc["jobs"].items():
-        assert job.get("environment") == ("independent-qa-subject" if name in {"base", "head"} else None)
+    for job in doc["jobs"].values():
+        assert "environment" not in job
         assert set(job["permissions"].values()) <= {"read"}
         for step in job["steps"]:
             if step.get("uses", "").startswith("actions/checkout@"):
