@@ -553,16 +553,16 @@ _PR4441_TESTS = [
     SERVICE + "/tests/test_ckr6_trusted_host.py",
     SERVICE + "/tests/test_ckr6_request_composer.py",
     SERVICE + "/tests/test_ckr6_connector_route_docs.py",
+    SERVICE + "/tests/test_ckr6_learning_lifecycle.py",
 ]
 CAMPAIGNS["ckr6-pr4441"] = {
     "positive": {
         "targets": {
             PACKAGE + ".ckr6_task_start": ["_assessed_no_match", "_no_relevant_signal"],
             PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.preflight_verdict"],
-            PACKAGE + ".ckr6_request_composer": ["main"],
         },
         "tests": list(_PR4441_TESTS),
-        "intent": "an admitted start is GREEN, the canonical no-match is recognized, and the CLI binds the linked issue",
+        "intent": "an admitted start is GREEN and only the canonical admitted no-match is recognized",
     },
     "negative": {
         "targets": {

@@ -1275,3 +1275,75 @@ def _assessed_no_match_observation():
         "execution_authorized": False, "github_writes_authorized": False, "merge_authorized": False,
         "closure_authorized": False, "side_effects_performed": False,
     })
+
+
+@pytest.mark.parametrize("fault", [
+    "reason", "request-id-missing", "request-id-zero", "not-mapping", "wrong-request", "wrong-repository",
+    "wrong-issue", "wrong-operation", "blocked-status", "boundary-refused",
+])
+def test_enforce_gate_rejects_any_observation_that_is_not_the_correlated_admission(tmp_path, fault):
+    from agent_os_execution_service.ckr6_production.host import TaskSession
+    from agent_os_execution_service.ckr6_production.config import Ckr6Mode
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
+    task = meta(task_id="tamper", hints=_ROUTINE_HINTS)
+    obs = _assessed_no_match_observation()
+    obs = replace(obs, result={**obs.result, "issue_number": 4026})
+    good = TaskSession(task, Ckr6Mode.ENFORCE, obs, 1, "recorded")
+    host._sessions["tamper"] = good
+    assert host.preflight_verdict("tamper") == "green"
+    result = dict(obs.result)
+    if fault == "reason":
+        obs = replace(obs, reason="result-pending")
+    elif fault == "request-id-missing":
+        obs = replace(obs, request_comment_id=None)
+    elif fault == "request-id-zero":
+        obs = replace(obs, request_comment_id=0)
+        result["request_comment_id"] = 0
+    elif fault == "not-mapping":
+        result = None
+    elif fault == "wrong-request":
+        result["request_comment_id"] = obs.request_comment_id + 1
+    elif fault == "wrong-repository":
+        result["repository"] = "another/repo"
+    elif fault == "wrong-issue":
+        result["issue_number"] = 4027
+    elif fault == "wrong-operation":
+        result["operation"] = "failed-repair"
+        result["mutation_admissible"] = True
+    elif fault == "blocked-status":
+        result["status"] = "manual-review"
+    else:
+        result["notion_read_performed"] = False
+    if fault != "reason" and fault != "request-id-missing":
+        obs = replace(obs, result=result)
+    host._sessions["tamper"] = replace(good, observation=obs)
+    assert host.preflight_verdict("tamper") == "red"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("tamper", str(tmp_path / "f"), b"x")
+    assert sim.posts == 0
+
+
+def test_request_comment_id_one_is_a_valid_admission(tmp_path):
+    from agent_os_execution_service.ckr6_production.host import TaskSession
+    from agent_os_execution_service.ckr6_production.config import Ckr6Mode
+
+    service, _, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    obs = _assessed_no_match_observation()
+    obs = replace(obs, request_comment_id=1, result={**obs.result, "request_comment_id": 1})
+    host._sessions["one"] = TaskSession(meta(task_id="one"), Ckr6Mode.ENFORCE, obs, 1, "recorded")
+    assert host.preflight_verdict("one") == "green"
+
+
+def test_strict_preflight_refuses_observe_mode_with_its_own_code(tmp_path):
+    from dataclasses import replace as dc_replace
+
+    service, sim, _ = build(tmp_path)
+    service.config = dc_replace(service.config, require_verified_task_preflight=True)
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
+    host.start_task(meta(task_id="strict"))
+    assert host.preflight_verdict("strict") == "red"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-enforcing$"):
+        host.edit("strict", str(tmp_path / "f"), b"x")

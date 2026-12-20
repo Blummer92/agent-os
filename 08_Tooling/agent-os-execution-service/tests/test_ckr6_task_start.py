@@ -653,3 +653,34 @@ def test_assessed_no_match_is_not_recognized_without_a_consumed_result():
         assert not stale.assessed_no_match and not stale.verified_no_match
     moved = TaskStartObservation(observation.reason, observation.request_comment_id + 1, observation.result)
     assert not moved.assessed_no_match
+
+
+def test_assessed_no_match_rejects_other_admitted_shapes():
+    connector = FakeConnector()
+    connector.comments = [result_comment(**_ASSESSED)]
+    base = connector.start()
+    assert base.assessed_no_match
+    rid = base.request_comment_id
+    for result in (
+        {**base.result, "status": "sufficient", "selected_lesson_ids": ["LL-111"]},
+        {**base.result, "operation": "failed-repair", "mutation_admissible": True},
+        {**base.result, "substantial_hypothesis_admissible": False},
+        {**base.result, "materiality_source": "caller-asserted-material"},
+        {**base.result, "selected_lessons": [{"lesson_id": "LL-111"}]},
+    ):
+        assert not TaskStartObservation("result-consumed", rid, result).assessed_no_match
+    assert not TaskStartObservation("result-consumed", None, {**base.result, "request_comment_id": None}).assessed_no_match
+    assert not TaskStartObservation("result-consumed", rid, None).assessed_no_match
+
+
+@pytest.mark.parametrize("handoff", [
+    None, ["coding-knowledge-selection-basis:no-relevant-signal"], {"known_facts": None},
+    {"known_facts": "coding-knowledge-selection-basis:no-relevant-signal"},
+    {"known_facts": [7, "coding-knowledge-selection-basis:no-relevant-signal"]},
+])
+def test_no_match_basis_requires_a_well_formed_fact_list(handoff):
+    from agent_os_execution_service.ckr6_task_start import _no_relevant_signal
+
+    assert _no_relevant_signal({"handoff_projection": handoff}) is False
+    assert _no_relevant_signal({"handoff_projection": {"known_facts": [
+        "coding-knowledge-selection-basis:no-relevant-signal"]}}) is True

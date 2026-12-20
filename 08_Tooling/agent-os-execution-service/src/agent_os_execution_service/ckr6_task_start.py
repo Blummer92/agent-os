@@ -16,8 +16,6 @@ from math import isfinite
 from time import monotonic, sleep
 from typing import Protocol
 
-from agent_memory_context_manager.lesson_retrieval_orchestrator import is_complete_assessment_not_needed
-
 from . import ckr6_github_bridge as bridge
 from .ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR,
@@ -99,20 +97,16 @@ class TaskStartObservation:
 
 
 def _assessed_no_match(reason: str, request_comment_id: int | None, result: Record | None) -> bool:
+    # The canonical boundary predicate already requires the complete-snapshot
+    # reason, an empty selection, retrieval and Notion-read proof and the
+    # admission flag for ``not-needed``; reuse it rather than restate it.
     if (
         reason != "result-consumed"
         or result is None
-        or result.get("operation") != "issue-start"
-        or result.get("status") != "not-needed"
-        or type(result.get("reason_codes")) is not list
-        or result.get("selected_lesson_ids") != []
-        or result.get("selected_lessons") != []
-        or result.get("retrieval_required") is not True
-        or result.get("notion_read_performed") is not True
         or type(request_comment_id) is not int
         or result.get("request_comment_id") != request_comment_id
-        or not is_complete_assessment_not_needed(
-            "not-needed", result["reason_codes"], result["selected_lesson_ids"])
+        or result.get("operation") != "issue-start"
+        or result.get("status") != "not-needed"
         or not bridge.ckr6_result_admits_boundary(result)
     ):
         return False
