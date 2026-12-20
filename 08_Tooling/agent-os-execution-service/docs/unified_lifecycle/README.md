@@ -175,7 +175,3 @@ Running the checker in CI needs a workflow change, which is an excluded surface 
   later readbacks carry their own timestamps.
 * An independent QA pass re-derived 82 evidence items with its own script and found no blockers. Its
   findings are what the claims above are corrected to (`EV-QA-004`).
-
-## CKR6 startup admission: six clickable LikeC4 views
-
-Open the [CKR6 admission walkthrough](CKR6_ADMISSION_MAP.md) and choose the **ckr6_admission_start_here** view. The new [admission overlay](ckr6_admission.c4) reuses this project's existing source-pinned nodes and edges, while labeling manual, unverified and proposed connections. It does not change the generated model or assert that a protected runner is deployed.

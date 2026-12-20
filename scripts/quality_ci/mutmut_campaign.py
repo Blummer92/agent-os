@@ -546,7 +546,7 @@ CAMPAIGNS["ckr6-pr4409"] = {
     },
 }
 
-# PR #4441: protected-runtime startup GREEN/RED gate and the verified
+# PR #4441: protected-runtime startup admission gate and the verified
 # complete-assessment no-match handoff into the existing CKR5 intake.
 _PR4441_TESTS = [
     SERVICE + "/tests/test_ckr6_task_start.py",
@@ -567,11 +567,11 @@ CAMPAIGNS["ckr6-pr4441"] = {
     "negative": {
         "targets": {
             PACKAGE + ".ckr6_production.host": [
-                "TrustedCoderHost._require_preflight", "TrustedCoderHost._record_learning",
+                "TrustedCoderHost._require_preflight", "TrustedCoderHost._verify_current", "TrustedCoderHost._record_learning",
             ],
         },
         "tests": list(_PR4441_TESTS),
-        "intent": "an unadmitted, timed-out or unlinked start is RED and a forged no-match never stages a gap",
+        "intent": "an unadmitted, timed-out or unlinked start is BLOCKED and a forged no-match never stages a gap",
     },
 }
 

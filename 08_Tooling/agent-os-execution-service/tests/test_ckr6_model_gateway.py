@@ -1982,9 +1982,9 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
                 assert session.observation.completed_no_match is not match
                 assert sim.posts == 1
                 if not match:
-                    # ENFORCE gates coding: an unadmitted (insufficient) start is RED and
+                    # ENFORCE gates coding: an unadmitted (insufficient) start is BLOCKED and
                     # no worker, model prompt, or edit can begin.
-                    assert host.preflight_verdict(task.task_id) == "red"
+                    assert host.preflight_verdict(task.task_id) == "blocked"
                     with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
                         host.spawn_worker(
                             task.task_id, [sys.executable, "-I", str(script)],

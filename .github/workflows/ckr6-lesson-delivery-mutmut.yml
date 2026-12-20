@@ -12,7 +12,7 @@ jobs:
   mutation:
     if: >-
       ${{ github.event.pull_request.head.repo.full_name == github.repository &&
-          contains(fromJSON('[4389,4393,4394,4395,4397,4409]'), github.event.pull_request.number) }}
+          contains(fromJSON('[4389,4393,4394,4395,4397,4409,4441]'), github.event.pull_request.number) }}
     name: PR${{ github.event.pull_request.number }} ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 55

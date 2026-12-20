@@ -44,6 +44,8 @@ def verify_producer(
     thread: int, kind: str, request_id: int, request_created: str,
     request_body: str, selector_created: str,
     expected_issue: int,
+    expected_result: Mapping[str, Any] | None = None,
+    now: datetime | None = None,
 ) -> int:
     """Return verified result comment ID, or fail without authorizing work.
 
@@ -52,7 +54,8 @@ def verify_producer(
     """
     selected_at = utc_time(selector_created)
     request_at = utc_time(request_created)
-    now = datetime.now(timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
     if not (request_at <= selected_at <= now
             and selected_at - request_at <= MAX_AGE
             and now - selected_at <= MAX_AGE):
@@ -71,6 +74,8 @@ def verify_producer(
         )
     except (ValueError, TypeError):
         raise ProducerUnproven("ckr6-producer-result-unavailable") from None
+    if expected_result is not None and payload != expected_result:
+        raise ProducerUnproven("ckr6-producer-result-changed")
     if not ckr6_result_admits_boundary(payload):
         raise ProducerUnproven("ckr6-producer-result-blocked")
     records = []

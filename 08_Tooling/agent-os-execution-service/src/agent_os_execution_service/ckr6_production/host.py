@@ -4,7 +4,7 @@ This is the trusted task-init seam. It runs in the trusted host process only.
 Ordering is enforced in code, not documentation:
 
 * ``start_task`` reuses its recorded session, except after a proven pre-POST
-  failure with the journal claim safely released;
+  failure or when resuming a known pending request without reposting;
 * ``edit`` and ``spawn_worker`` raise ``TaskNotStarted`` until ``start_task``
   has completed for that task, so neither the host nor a worker can change the
   workspace before CKR6 has run;
@@ -19,7 +19,7 @@ Ordering is enforced in code, not documentation:
 In ``off`` mode task start records ``disabled`` and does no I/O. In ``observe``
 mode it posts one request and observes the result without gating work. In
 ``enforce`` mode the same observation runs and is a real startup gate: edits,
-``run`` work and workers stay blocked (``preflight_verdict`` is ``red``) until
+``run`` work and workers stay blocked (``preflight_verdict`` is ``pending`` or ``blocked``) until
 the consumer-verified, correlated task result admits the first substantial
 hypothesis (``green``); model access additionally goes through the admitted
 gateway. ``require_verified_task_preflight`` also refuses work in every
@@ -44,8 +44,11 @@ from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
 from ..ckr6_github_reader import GitHubIssueCommentReadUnavailable
 from ..ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING, _HEAD_REFERENCE_RE, _HEAD_SHA_RE,
-    _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests,
+    _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests, run_gate,
 )
+from ..ckr6_producer_verification import ProducerUnproven, verify_producer
+from ..ckr6_request_composer import ComposeBlocked, compose_request_comment
+from ..ckr_guidance_delivery import selection_from_verified_result
 from ..ckr6_task_start import TaskStartObservation, observe_task_start
 from .config import Ckr6Mode
 from .github_transport import GitHubTransportError, PullRequestBinding, bind_live_pull_request
@@ -74,6 +77,8 @@ class TrustedTaskMetadata:
     linked_issue_numbers: tuple[int, ...]
     task_reference: str
     hints: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    pr_number: int | None = None
+    head_sha: str | None = None
 
     def validate(self) -> None:
         if type(self.task_id) is not str or not _TASK_ID.fullmatch(self.task_id):
@@ -92,6 +97,14 @@ class TrustedTaskMetadata:
             if (type(values) is not tuple or len(values) > _MAX_HINTS_PER_FIELD
                     or any(type(v) is not str for v in values)):
                 raise ValueError("task-hints-invalid")
+
+    def request_body(self) -> str:
+        if self.pr_number is None and (_target_pr_numbers(self.task_reference)
+                                       or _HEAD_REFERENCE_RE.search(self.task_reference)):
+            raise ComposeBlocked("task-pr-binding-required")
+        return compose_request_comment(self.issue_start_request(), pr_number=self.pr_number,
+                                       head_sha=self.head_sha,
+                                       linked_issue_number=_task_issue(self) if self.pr_number is not None else None)
 
     def issue_start_request(self) -> dict[str, object]:
         issue = self.linked_issue_numbers[0] if len(self.linked_issue_numbers) == 1 else None
@@ -139,7 +152,7 @@ def link_pr_description(metadata: TrustedTaskMetadata, body: str) -> str:
     return body
 
 
-@dataclass
+@dataclass(frozen=True)
 class TaskSession:
     metadata: TrustedTaskMetadata
     mode: Ckr6Mode
@@ -176,7 +189,7 @@ class TrustedCoderHost:
             if existing is not None:
                 if existing.metadata != metadata:
                     raise TaskNotStarted("task-id-binding-mismatch")
-                if existing.observation.reason != "request-post-not-attempted":
+                if existing.observation.reason not in ("request-post-not-attempted", "result-pending"):
                     return existing
             starting = self._starting.get(task_id)
             owner = starting is None
@@ -197,7 +210,10 @@ class TrustedCoderHost:
                 raise TaskNotStarted("task-id-binding-mismatch")
             return session
         try:
-            session = self._run_task_start(metadata)
+            if existing is not None and existing.observation.reason == "result-pending":
+                session = self._run_task_start(metadata, resume_id=existing.observation.request_comment_id)
+            else:
+                session = self._run_task_start(metadata)
             with self._lock:
                 self._sessions[task_id] = session
                 self.events.append(("task-start-completed", task_id))
@@ -274,7 +290,7 @@ class TrustedCoderHost:
 
     def _run_task_start(
         self, metadata: TrustedTaskMetadata, *, post_comment: Callable[[int, str], int] | None = None,
-        key_by_task: bool = False,
+        key_by_task: bool = False, resume_id: int | None = None,
     ) -> TaskSession:
         service = self._service
         started = time.monotonic()
@@ -295,13 +311,31 @@ class TrustedCoderHost:
             return TaskSession(metadata, mode, observation, 0, "corrupt")
         before = transport.calls["list_page"]
         request = metadata.issue_start_request()
+        if mode is Ckr6Mode.ENFORCE and not key_by_task and len(metadata.linked_issue_numbers) == 1:
+            try:
+                metadata.request_body()
+            except (ValueError, TypeError):
+                return TaskSession(metadata, mode, TaskStartObservation("request-invalid"), 0, "absent")
+
+        def producer_ready(comment_id: int, created_at: str, body: str, result: Mapping[str, object]) -> bool:
+            if (service.clock() - _parse_github_ts(created_at)).total_seconds() >= service.config.deadline_seconds:
+                raise ValueError("task-start-deadline-expired")
+            try:
+                self._verify_producer(_task_issue(metadata), comment_id, created_at, body, result)
+            except ProducerUnproven as exc:
+                if str(exc) == "ckr6-producer-unproven":
+                    return False
+                raise
+            return True
 
         def observe() -> TaskStartObservation:
             return observe_task_start(
                 enabled=True, verified_linked_issues=metadata.linked_issue_numbers, request=request,
                 read_issue=transport.read_issue, post_comment=post_comment or transport.post_comment,
                 read_comment=transport.read_comment, read_comment_page=transport.read_comment_page,
-                request_journal=journal, release_unposted=journal.release_unposted,
+                request_journal=journal if resume_id is None else None, resume_request_comment_id=resume_id,
+                release_unposted=journal.release_unposted,
+                producer_ready=producer_ready if mode is Ckr6Mode.ENFORCE and not key_by_task else None,
                 now=service.monotonic, wait=service.wait,
                 max_polls=service.config.max_polls, poll_spacing_seconds=service.config.poll_spacing_seconds,
                 deadline_seconds=service.config.deadline_seconds)
@@ -319,7 +353,6 @@ class TrustedCoderHost:
     def _recover(self, metadata: TrustedTaskMetadata, journal: FileTaskRequestJournal,
                  pending: TaskStartObservation, observe: Callable[[], TaskStartObservation]) -> TaskStartObservation:
         """Crash recovery for a pending claim: adopt an existing request, never post."""
-        from ..ckr6_request_composer import ComposeBlocked, compose_request_comment
 
         issue = metadata.linked_issue_numbers[0] if len(metadata.linked_issue_numbers) == 1 else None
         if issue is None:
@@ -346,7 +379,6 @@ class TrustedCoderHost:
 
     @staticmethod
     def _journal_state(journal: FileTaskRequestJournal, request: Mapping[str, object]) -> str:
-        from ..ckr6_request_composer import ComposeBlocked, compose_request_comment
         issue = request.get("issue_number")
         if type(issue) is not int:
             return "absent"
@@ -364,41 +396,35 @@ class TrustedCoderHost:
         return session
 
     def preflight_verdict(self, task_id: str) -> str:
-        """Finite GREEN/RED startup verdict for one started task.
-
-        ``green``: enforcing and the consumed task-start result is admitted.
-        ``red``: enforcing (or strictly configured) and coding stays blocked.
-        ``observe-only``: an advisory mode that never gates; ``disabled``: OFF.
-        The verdict is evidence only; it grants no write, merge, or Notion authority.
-        """
-        session = self._session(task_id)
+        """Report CKR6 admission only. No verdict supplies write authority."""
+        with self._lock:
+            if task_id in self._starting:
+                return "pending"
+            session = self._sessions.get(task_id)
+        if session is None:
+            return "blocked"
+        if (session.observation.reason == "result-pending" and session.mode is Ckr6Mode.ENFORCE
+                and self._service.mode.current() is Ckr6Mode.ENFORCE):
+            return "pending"
         try:
-            gated = self._require_preflight(session)
+            if self._require_preflight(session):
+                return "green"
         except TaskNotStarted:
-            return "red"
-        if gated:
-            return "green"
-        return "disabled" if self._service.mode.current() is Ckr6Mode.OFF else "observe-only"
+            return "blocked"
+        return "disabled" if session.mode is Ckr6Mode.OFF else "observe-only"
 
     def _require_preflight(self, session: TaskSession) -> bool:
-        """Block coding unless the verified task-start result admits it.
-
-        ENFORCE mode always gates edits and workers on a consumer-verified,
-        correlated, admitting ``issue-start`` result: enforcement is not a
-        separate opt-in. ``require_verified_task_preflight`` additionally refuses
-        every non-enforcing mode. Returns True when the gate was evaluated and
-        passed, False when the mode is advisory and nothing is gated.
-        """
+        """Never turn a protected task into advisory work by lowering the switch."""
         service = self._service
         mode = service.mode.current()
         if mode is not Ckr6Mode.ENFORCE:
-            if service.config.require_verified_task_preflight:
+            if service.config.require_verified_task_preflight or service.config.ceiling is Ckr6Mode.ENFORCE:
                 raise TaskNotStarted("task-preflight-not-enforcing")
             return False
         obs = session.observation
         result = obs.result
         if (
-            obs.reason != "result-consumed"
+            session.mode is not Ckr6Mode.ENFORCE or obs.reason != "result-consumed"
             or type(obs.request_comment_id) is not int or obs.request_comment_id < 1
             or not isinstance(result, Mapping)
             or result.get("request_comment_id") != obs.request_comment_id
@@ -409,7 +435,57 @@ class TrustedCoderHost:
             or not ckr6_result_admits_boundary(result)
         ):
             raise TaskNotStarted("task-preflight-not-admitted")
+        try:
+            self._verify_current(session)
+        except Exception:
+            raise TaskNotStarted("task-preflight-not-admitted") from None
         return True
+
+    def _verify_producer(self, issue: int, comment_id: int, created_at: str, body: str,
+                         result: Mapping[str, object]) -> None:
+        transport = self._service.transport
+        now = self._service.clock()
+        verify_producer(transport, transport.gate_reader(), thread=issue, kind="issue", request_id=comment_id,
+                        request_created=created_at, request_body=body, selector_created=now.isoformat(),
+                        expected_issue=issue, expected_result=result, now=now)
+
+    def _verify_current(self, session: TaskSession) -> None:
+        """Recheck the exact task, producer and latest owner request at each controlled boundary."""
+        service = self._service
+        transport = service.transport
+        meta, obs = session.metadata, session.observation
+        issue = _task_issue(meta)
+        pr, sha = meta.pr_number, meta.head_sha
+        body = meta.request_body()
+        journal = FileTaskRequestJournal(service.config.journal_dir, task_id=meta.task_id, clock=service.clock)
+        if not journal.owns_request(issue, body, obs.request_comment_id):
+            raise ValueError("task-request-not-owned")
+        if obs.result["status"] == "sufficient":
+            selection_from_verified_result(obs.result)
+        request = transport.read_comment(obs.request_comment_id)
+        self._verify_producer(issue, obs.request_comment_id, request["created_at"], body, obs.result)
+        # Proof downloads can outlive the request or its PR. Recheck both afterwards.
+        issue_record = transport.read_issue(issue)
+        if (request["body"] != body or request.get("user", {}).get("id") != DEFAULT_ALLOWED_ACTOR_ID
+                or request["user"].get("login") != DEFAULT_ALLOWED_ACTOR or request["updated_at"] != request["created_at"]
+                or issue_record.get("number") != issue or "pull_request" in issue_record
+                or issue_record.get("state") != "open"):
+            raise ValueError("task-request-changed")
+
+        def current_pr() -> PullRequestBinding:
+            return bind_live_pull_request(transport.read_pull(pr), repository=meta.repository,
+                                          pr_number=pr, head_sha=sha, issue_number=issue)
+
+        binding = current_pr() if pr is not None else None
+        fresh = run_gate(reader=transport.gate_reader(), repository=meta.repository, issue_number=issue, pr_number=pr,
+                         head_repository=meta.repository, head_branch=binding.head_ref if binding else None,
+                         head_sha=sha)
+        if (fresh.admitted is not True or fresh.operation != "issue-start"
+                or fresh.request_comment_id != obs.request_comment_id or fresh.status != obs.result["status"]
+                or transport.read_comment(obs.request_comment_id) != request
+                or (binding is not None and current_pr() != binding)
+                or not service.mode.enforcing()):
+            raise ValueError("task-admission-revoked")
 
     def edit(self, task_id: str, path: str, data: bytes) -> None:
         self._require_preflight(self._session(task_id))
@@ -520,6 +596,15 @@ class TrustedCoderHost:
         parent, child = socket.socketpair()
         try:
             child_fd = child.fileno()
+            try:
+                journal = FileTaskRequestJournal(service.config.journal_dir, task_id=task_id, clock=service.clock)
+                reserved = journal.reserve_startup_worker(request_id)
+            except (JournalUnavailable, OSError):
+                raise WorkerRefused("task-start-receipt-unavailable") from None
+            if not reserved:
+                raise WorkerRefused("startup-worker-already-claimed")
+            if not service.mode.enforcing():
+                raise WorkerRefused("ckr6-not-enforcing")
             proc = self._spawn(list(argv), pass_fds=(child_fd,), env={"AOS_GATEWAY_FD": str(child_fd)})
         except BaseException:
             parent.close()

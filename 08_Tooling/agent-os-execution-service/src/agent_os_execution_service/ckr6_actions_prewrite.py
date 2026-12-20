@@ -176,34 +176,14 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             transport, pr=pr, head=head, issue=issue,
             request_id=request_id, task_hash=task_hash,
             selector_at=event_comment["created_at"])
-        # One canonical gate read is sufficient when it is the LAST
-        # assessment, after independent producer proof and final currentness
-        # readbacks. Never reuse this receipt without a fresh downstream gate.
         verified_result_comment_id = verify_producer(
             transport, reader, thread=thread, kind=kind,
             request_id=request_id, request_created=request_at,
             request_body=request_body, selector_created=event_comment["created_at"],
             expected_issue=issue,
         )
-        # The second CKR6 read is not the last authority read: an owner may
-        # revoke/edit the selector or the PR head while that read is in flight.
-        # Recheck both immediately before issuing even a bounded receipt.
-        final_comment = transport.read_comment(event_comment["id"])
-        if not _same_owner_comment(event_comment, final_comment):
-            raise PrewriteBlocked("prewrite-comment-changed")
-        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
-            raise PrewriteBlocked("prewrite-pr-changed")
-        # Refuse a late request edit or deletion before issuing the receipt.
-        if _request_scope(
-            transport, pr=pr, head=head, issue=issue,
-            request_id=request_id, task_hash=task_hash,
-            selector_at=event_comment["created_at"],
-        ) != (thread, kind, request_at, request_body):
-            raise PrewriteBlocked("prewrite-request-changed")
-        # Re-read the complete CKR6 population exactly once, last: this
-        # includes the newest owner request, both issue/PR threads and the
-        # exact head observation. Producer verification and immutable selector
-        # checks above do not substitute for a late revocation check.
+        # One fresh gate after producer proof. Its paginated reads can outlive
+        # the selector, request or head, so recheck those before issuing a receipt.
         fresh = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
             issue_number=issue, pr_number=pr,
@@ -214,6 +194,18 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                 or fresh.status not in ("sufficient", "not-needed")
                 or fresh.request_comment_id != request_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
+        final_comment = transport.read_comment(event_comment["id"])
+        if not _same_owner_comment(event_comment, final_comment):
+            raise PrewriteBlocked("prewrite-comment-changed")
+        # Refuse a late request edit or deletion before issuing the receipt.
+        if _request_scope(
+            transport, pr=pr, head=head, issue=issue,
+            request_id=request_id, task_hash=task_hash,
+            selector_at=event_comment["created_at"],
+        ) != (thread, kind, request_at, request_body):
+            raise PrewriteBlocked("prewrite-request-changed")
+        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
+            raise PrewriteBlocked("prewrite-pr-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id,

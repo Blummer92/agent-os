@@ -133,6 +133,7 @@ def observe_task_start(
     read_comment: Callable[[int], Record],
     read_comment_page: Callable[[int, int], list[Record]],
     resume_request_comment_id: int | None = None,
+    producer_ready: Callable[[int, str, str, Record], bool] | None = None,
     request_journal: TaskRequestJournal | None = None,
     release_unposted: Callable[[int, str], bool] | None = None,
     now: Callable[[], float] = monotonic,
@@ -321,7 +322,18 @@ def observe_task_start(
                 if str(exc) != _NO_RESULT:
                     return outcome("result-refused")
             else:
-                return outcome("result-consumed", result)
+                # A result comment can precede the completed Actions run and
+                # its attestation. Use the same polling budget, never repost.
+                if producer_ready is None or not bridge.ckr6_result_admits_boundary(result):
+                    return outcome("result-consumed", result)
+                try:
+                    ready = producer_ready(comment_id, trusted[0].created_at, body, result)
+                except Exception:
+                    return outcome("result-refused")
+                if clock() >= deadline:
+                    break
+                if ready is True:
+                    return outcome("result-consumed", result)
             if resuming:
                 return outcome("result-pending")
             if attempt + 1 < polls and clock() + poll_spacing_seconds < deadline:

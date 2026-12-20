@@ -1,19 +1,7 @@
 # Agent OS ChatGPT MCP Facade — #1966
 
-> **Scope clarification — December 20, 2026:** This file documents an
-> **optional** Agent OS MCP façade for explicitly selected callers, not the
-> default or required ChatGPT coding-preflight route. The default ChatGPT
-> CKR6 issue-start workflow uses the **already-connected GitHub connector**
-> to post the canonical `/agent-os ckr6 <json-object>` command, executes the
-> existing default-branch GitHub Actions CKR6 bridge, and independently
-> consumes its verified result comment before a coding hypothesis or write.
-> A custom ChatGPT MCP server, `agent-os-mcp` installation or separate ChatGPT
-> host is **not required**. See
-> [GitHub connector pre-coding procedure](CKR6_GITHUB_MCP_ONLY.md) and
-> [CKR6 GitHub Actions bridge](../CKR6_GITHUB_BRIDGE.md).
-> This note does not remove the optional MCP API, relax fail-closed admission,
-> or claim that the repository can enforce native ChatGPT tool ordering.
-
+> This façade is optional. ChatGPT uses the [existing GitHub connector and Actions preflight](CKR6_GITHUB_MCP_ONLY.md)
+> by default. That route requires deliberate verification before coding and no separate MCP installation.
 
 ## Purpose
 

@@ -139,8 +139,8 @@ def test_completed_no_match_delivers_no_lesson_and_dispatches_zero_provider_call
     host = service.host(spawn_worker=plain_subprocess_spawner)
     observation = host.start_task(meta(task_id="task-none")).observation
     assert observation.completed_no_match
-    # A blocked no-match is RED under ENFORCE: no worker is spawned at all.
-    assert host.preflight_verdict("task-none") == "red"
+    # A blocked no-match is BLOCKED under ENFORCE: no worker is spawned at all.
+    assert host.preflight_verdict("task-none") == "blocked"
     with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
         _run_worker(host, "task-none", tmp_path)
     assert sim.posts == 1

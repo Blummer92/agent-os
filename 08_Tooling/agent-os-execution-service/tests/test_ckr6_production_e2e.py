@@ -148,6 +148,7 @@ def stack(tmp_path, request):
         service = build_production_ckr6_service(
             env, github_http=github_http, notion_adapter=notion_adapter(pager), clock=clock, sleep=clock.sleep,
             monotonic=lambda: clock().timestamp(), wait=clock.sleep)
+        sim.install_actions_reads(service.transport)
         yield service, sim, provider, clock, tmp_path
 
 
@@ -277,8 +278,8 @@ def test_e2e_confirmed_no_match_passes_landing_without_lessons(stack):
     assert check.passed and check.reason == "verified-complete-no-match"
 
 
-def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
-    """Advisory OBSERVE mode never gates work; the landing gate still stays red."""
+def test_e2e_lowering_protected_mode_does_not_enable_work(stack):
+    """An ENFORCE deployment cannot turn a missing result into work by lowering its mode."""
     from pathlib import Path
 
     service, sim, provider, clock, tmp_path = stack
@@ -287,8 +288,9 @@ def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
     host = service.host(write_file=lambda p, d: None)
     session = host.start_task(meta(task_id="task-down"))
     assert session.observation.reason == "result-timeout" and session.polls <= 12
-    assert host.preflight_verdict("task-down") == "observe-only"
-    host.edit("task-down", "x.py", b"")  # Coder keeps working in observe mode
+    assert host.preflight_verdict("task-down") == "blocked"
+    with pytest.raises(TaskNotStarted, match="task-preflight-not-enforcing"):
+        host.edit("task-down", "x.py", b"")
     post_exact_head_request(service, clock, HEAD)
     check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
     assert not check.passed and check.reason == "lookup-unavailable"
@@ -300,8 +302,8 @@ def test_e2e_unavailable_lookup_blocks_work_and_keeps_landing_red(stack):
     host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
     session = host.start_task(meta(task_id="task-down"))
     assert session.observation.reason == "result-timeout" and session.polls <= 12
-    # ENFORCE is a real startup gate: a missing result is RED and no edit runs.
-    assert host.preflight_verdict("task-down") == "red"
+    # ENFORCE is a real startup gate: a missing result is BLOCKED and no edit runs.
+    assert host.preflight_verdict("task-down") == "blocked"
     with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
         host.edit("task-down", "x.py", b"")
     assert ("edit", "task-down") not in host.events
@@ -348,11 +350,9 @@ def test_worker_does_not_replace_a_changed_preflight_request(stack):
     row = next(x for x in sim.comments if x["id"] == obs.request_comment_id)
     row["body"] += " "
     script = stage_worker_script(tmp_path / "changed.py")
-    proc, _server = host.spawn_worker("changed", [sys.executable, "-I", str(script)], prompt_binding="Write the patch.")
-    out, err = proc.communicate(timeout=120)
-    assert proc.returncode == 0, err
-    first = json.loads(out)["first"]
-    assert (first["admitted"], first["reason"]) == (False, "request-readback-mismatch:body")
+    with pytest.raises(TaskNotStarted, match="task-preflight-not-admitted"):
+        host.spawn_worker("changed", [sys.executable, "-I", str(script)], prompt_binding="Write the patch.")
+    assert ("worker-spawned", "changed") not in host.events
     assert sim.posts == 1 and not provider.prompts and service.gateway.stats.receipts_issued == 0
 
 @pytest.mark.parametrize("stack", ["strict"], indirect=True)
