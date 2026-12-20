@@ -65,7 +65,10 @@ jobs:
           admission_rc=0
           python -m agent_os_execution_service.ckr6_actions_prewrite \
             > "$RUNNER_TEMP/ckr6-prewrite-receipt.json" || admission_rc=$?
-          python -m agent_os_execution_service.ckr6_actions_prewrite_summary
+          # Best-effort diagnostic only: a summary crash must not block an
+          # admitted run or mask a refusal. The exit-code test and the
+          # independent receipt guard below still decide the step outcome.
+          python -m agent_os_execution_service.ckr6_actions_prewrite_summary || true
           # Keep the existing independent receipt guard mandatory. A zero
           # producer exit or a claimed admitted field never grants coding.
           test "$admission_rc" -eq 0

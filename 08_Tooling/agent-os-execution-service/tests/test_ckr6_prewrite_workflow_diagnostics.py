@@ -202,3 +202,39 @@ def test_real_decision_refusal_round_trips_to_the_summary(tmp_path, capsys):
     stdout, _ = _summarise(tmp_path, capsys, json.dumps(decision, sort_keys=True).encode())
     assert _shown_reason(stdout) == decision["reason"]
     assert decision["reason"] != UNLISTED
+
+def test_summary_step_is_best_effort_and_gate_ordering_unchanged():
+    """A summary crash cannot fail the step; test + guard still decide."""
+    source = WORKFLOW.read_text(encoding="utf-8")
+    assert source.count(SUMMARY_COMMAND + " || true") == 1
+    assert source.index(SUMMARY_COMMAND) < source.index('test "$admission_rc" -eq 0')
+    assert source.index('test "$admission_rc" -eq 0') < source.index(
+        "python -m agent_os_execution_service.ckr6_actions_receipt_guard"
+    )
+    # Best-effort applies to the diagnostic only, never to the gate lines.
+    for line in source.splitlines():
+        if 'test "$admission_rc"' in line or "ckr6_actions_receipt_guard" in line:
+            assert "|| true" not in line
+
+
+@pytest.mark.parametrize("env", [
+    {},
+    {"RUNNER_TEMP": "/nonexistent-runner-temp"},
+    {"GITHUB_STEP_SUMMARY": "/nonexistent-dir/summary.md"},
+])
+def test_main_never_raises_on_missing_environment(tmp_path, capsys, env):
+    env = {k: v.replace("/nonexistent-runner-temp", str(tmp_path / "absent"))
+           for k, v in env.items()}
+    assert summary.main(env) == 0
+    assert _shown_reason(capsys.readouterr().out) == UNAVAILABLE
+
+
+def test_main_survives_unwritable_summary_path(tmp_path, capsys):
+    runner_temp = tmp_path / "runner"
+    runner_temp.mkdir()
+    (runner_temp / "ckr6-prewrite-receipt.json").write_text(
+        json.dumps({"admitted": False, "reason": "prewrite-pr-changed"}))
+    # A directory as the summary path makes open() raise IsADirectoryError.
+    env = {"RUNNER_TEMP": str(runner_temp), "GITHUB_STEP_SUMMARY": str(tmp_path)}
+    assert summary.main(env) == 0
+    assert _shown_reason(capsys.readouterr().out) == "prewrite-pr-changed"

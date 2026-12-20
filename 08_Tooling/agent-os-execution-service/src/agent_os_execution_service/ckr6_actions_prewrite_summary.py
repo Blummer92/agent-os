@@ -73,10 +73,25 @@ def render(admitted: bool, reason: str) -> str:
 
 
 def main(env: Mapping[str, str] | None = None) -> int:
+    """Best-effort diagnostic: never raise, never decide admission.
+
+    A missing runner temp, missing step-summary path, or unwritable summary
+    file loses only this diagnostic. The workflow's admission exit-code test
+    and the independent receipt guard still decide the step outcome.
+    """
     env = os.environ if env is None else env
-    admitted, reason = read_receipt(Path(env["RUNNER_TEMP"]) / RECEIPT_NAME)
-    with open(env["GITHUB_STEP_SUMMARY"], "ab") as out:
-        out.write(render(admitted, reason).encode())
+    runner_temp = env.get("RUNNER_TEMP")
+    if runner_temp:
+        admitted, reason = read_receipt(Path(runner_temp) / RECEIPT_NAME)
+    else:
+        admitted, reason = False, UNAVAILABLE
+    summary_path = env.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        try:
+            with open(summary_path, "ab") as out:
+                out.write(render(admitted, reason).encode())
+        except OSError:
+            pass
     print(f"CKR6 prewrite finite reason: {reason}")
     return 0
 
