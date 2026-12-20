@@ -207,6 +207,29 @@ class Ll39SelectionTests(unittest.TestCase):
         )
         self.assertEqual(_selected(METADATA_ONLY, _after_row())[0], [])
 
+    def test_a_retrieval_failure_alone_selects_ll39(self):
+        # The positive clause is about failed retrieval, not only about
+        # replacement guidance: this request names no guidance at all.
+        request = _request(
+            "Lesson retrieval failed and returned no qualified lesson for this repair.",
+            "lesson retrieval", "no qualified lesson",
+        )
+        self.assertEqual(_match_candidate(request, _candidate(_after_row())), (2, EVIDENCE))
+        self.assertEqual(_selected(request, _after_row())[0], ["LL-39"])
+
+    def test_each_half_of_the_exclusion_fires_on_its_own(self):
+        positive = ("Lesson retrieval returned no qualified lesson and replacement "
+                    "guidance must not be invented; ")
+        for extra, keyword in (("only ranking order is disputed.", "ranking order"),
+                               ("a verified record is present.", "verified record")):
+            with self.subTest(keyword=keyword):
+                request = _request(positive + extra, "no qualified lesson",
+                                   "replacement guidance", keyword)
+                self.assertEqual(
+                    _match_candidate(request, _candidate(_after_row())),
+                    (0, ("applicability-exclusion-fired",)),
+                )
+
     def test_positive_case_selects_through_the_retrieval_orchestrator(self):
         def read(row):
             return lambda query: {"results": [row], "has_more": False, "next_cursor": None}
