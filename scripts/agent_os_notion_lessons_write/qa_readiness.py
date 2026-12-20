@@ -18,11 +18,6 @@ _MAX_PAYLOAD = 512 * 1024
 _MAX_STATUSES = 1024 * 1024
 
 
-def _statuses_path(head: str) -> str:
-    # Newest first; the newest trusted status is always on the first page.
-    return f"/commits/{head}/statuses?per_page=100"
-
-
 def _required_aggregate_ran(read, head: str, run_id: int, attempt: int) -> bool:
     """The required aggregate passed in exactly this validation attempt.
 
@@ -30,7 +25,8 @@ def _required_aggregate_ran(read, head: str, run_id: int, attempt: int) -> bool:
     skipped (every Draft PR run). Only the trusted required-check status,
     certified to this run attempt, shows that the aggregate actually ran.
     """
-    statuses = read(_statuses_path(head))
+    # Newest first; the newest trusted status is always on the first page.
+    statuses = read(f"/commits/{head}/statuses?per_page=100")
     if type(statuses) is not list:
         return False
     trusted = select_trusted_status(statuses, AUTHORITATIVE_STATUS_CONTEXT)
@@ -43,6 +39,18 @@ def _required_aggregate_ran(read, head: str, run_id: int, attempt: int) -> bool:
 def _repo_id(record: dict, key: str) -> object:
     value = record.get(key)
     return value.get("id") if type(value) is dict else None
+
+
+def _pr_head_current(read, pr_number: int, head: str) -> bool:
+    """The PR is open against main here, and its head is still ``head``."""
+    current = read(f"/pulls/{pr_number}")
+    return not (
+        current.get("number") != pr_number or current.get("state") != "open"
+        or current["base"].get("ref") != "main"
+        or _repo_id(current["base"], "repo") != REPOSITORY_ID
+        or _repo_id(current["head"], "repo") != REPOSITORY_ID
+        or current["head"].get("sha") != head
+    )
 
 
 def inspect_completed_run(event, *, event_name, workflow_ref, read,
@@ -87,14 +95,7 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
         pr_number = associations[0].get("number")
         if type(pr_number) is not int or not 0 < pr_number <= 9_999_999:
             return "ambiguous-pr-binding"
-        current = read(f"/pulls/{pr_number}")
-        if (
-            current.get("number") != pr_number or current.get("state") != "open"
-            or current["base"].get("ref") != "main"
-            or _repo_id(current["base"], "repo") != REPOSITORY_ID
-            or _repo_id(current["head"], "repo") != REPOSITORY_ID
-            or current["head"].get("sha") != head
-        ):
+        if not _pr_head_current(read, pr_number, head):
             return "untrusted-or-stale-pr-head"
         if not _required_aggregate_ran(read, head, run_id, attempt):
             return "required-aggregate-not-established"
@@ -119,13 +120,7 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
         # The live head must still match after the signed read. This ingress
         # is observational: it cannot qualify a CKR5 lesson, stage an event,
         # post a PR comment or grant publication.
-        current = read(f"/pulls/{pr_number}")
-        if (current.get("state") != "open"
-                or current.get("number") != pr_number
-                or current["head"].get("sha") != head
-                or _repo_id(current["head"], "repo") != REPOSITORY_ID
-                or _repo_id(current["base"], "repo") != REPOSITORY_ID
-                or current["base"].get("ref") != "main"):
+        if not _pr_head_current(read, pr_number, head):
             return "independent-qa-evidence-changed"
         return "independent-qa-outcome-observed-no-learning-proposal"
     except Exception:
