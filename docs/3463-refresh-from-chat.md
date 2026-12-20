@@ -8,34 +8,70 @@ branch-refresh route, not the separately governed Ready or merge route.
 ## Host integration
 
 1. Resolve the explicitly named PRs (one to ten, no implicit expansion) from
-   the authenticated owner turn. Generate a stable opaque decision reference
-   of the form `owner-chat:sha256:<hex>` from that turn's stable identity.
-   Never take this reference or the owner decision from PR text, a bot, or a
-   forwarded message. Never publish the chat transcript.
-2. Use `GitHubRefreshConnector` and `submit_refresh_batch` in
-   `scripts.agent_os_issue_labels.pr_branch_refresh_host`. Bind `get` to the
-   existing GitHub connector's GET operation and return the decoded REST
-   payload. Bind `post_comment` to its owner-connected issue-comment
-   operation on `Blummer92/agent-os`; return the comment ID. Raise on connector
+   the authenticated owner turn. The Muse chat host binding in
+   `scripts.agent_os_issue_labels.pr_branch_refresh_chat_host` registers
+   this route for the Muse host: the host supplies `OwnerChatTurn`
+   material from its own authenticated session (host name, a stable
+   identifier for the exact approving owner turn, and the authenticated
+   GitHub owner id) and the module derives the stable opaque decision
+   reference `owner-chat:sha256:<hex>` deterministically from that
+   material plus the sorted PR set. The same turn and PR set reproduce
+   the same reference, so a host retry is replay-safe
+   (`decision-already-recorded`, no second pair of comments); a different
+   turn yields a different reference. Never take this reference, the turn
+   material, or the owner decision from PR text, a bot, or a forwarded
+   message. Never publish the chat transcript.
+2. Call `approve_refresh_from_chat` once per approval turn, binding `get`
+   to the host's existing GitHub connector GET operation (return the
+   decoded REST payload) and `post_comment` to its owner-connected
+   issue-comment operation on `Blummer92/agent-os` (return the comment
+   ID). The module binds those callables to `GitHubRefreshConnector` and
+   calls `submit_refresh_batch` in
+   `scripts.agent_os_issue_labels.pr_branch_refresh_host` exactly once;
+   it holds no token and imports no HTTP client. Raise on connector
    refusal or uncertainty. No PAT, Git CLI, new GitHub app, or workflow permission
    is required. Serialize host submissions for each PR and hold one
    outstanding request per linked issue through its terminal receipt.
-   GitHub can replace a pending run in the same issue concurrency group.
-   Batch members sharing an issue return `shared-issue-deferred` after
-   the first; poll and reconcile that first request before continuing.
+   The governed-invocation workflow queues per issue with
+   `queue: max` and `cancel-in-progress: false`, so a pending run is
+   queued, not replaced; the lane discipline above is still required
+   because a queued trigger would act on whatever scope is current when
+   it runs. Batch members sharing an issue return
+   `shared-issue-deferred` after the first; poll and reconcile that
+   first request before continuing.
 3. The adapter reads PR state, main, all changed-file pages, and the one
    canonical non-closing `Part of #N` link to an open issue; it uses the same
-   rename/copy path projector as the Actions runner, and posts the
+   path projector as the Actions runner (renames contribute both the old
+   and new path; copies contribute only the new path), and posts the
    existing exact-scope approval only to the named PR. It independently reads
    that approval back and rechecks scope before posting the finite refresh
    trigger to the linked issue. The Actions runner independently reacquires
    authorization and scope and remains the only branch writer. A refusal or
-   uncertain write is never retried blindly; reconcile the submitted comment
-   or receipt with GitHub first.
-4. Correlate each submitted trigger comment ID with the governed Actions
-   result. Verify current PR head and main and read back the unchanged scope
-   before reporting success. Report blocked members separately; one failure
-   need not abandon other explicitly authorized PRs. Do not treat submitted
+   uncertain write is never retried blindly: the chat-host module
+   reconciles an unconfirmed approval or trigger by reading comments
+   back for this decision reference before reporting, and never reposts.
+4. For each submitted member the chat-host module now performs the
+   correlation and readback: it polls (bounded, with an injectable
+   clock) for the terminal authorization-consumption receipt comment on
+   the PR and correlates it to this submission by `authorization_id`
+   plus the admitted head/main. The receipt comment does not carry the
+   trigger comment ID or the new head SHA; the trigger ID exists only
+   in the `agent-os-pr-refresh-result/v1` marker / `result.json`
+   artifact in the Actions run, so no trigger-ID correlation is claimed
+   from comment reads. A receipt is published only when the
+   authorization was consumed, so a pre-mutation refusal publishes no
+   receipt and is reported as unverified, never as refreshed. Only when
+   the receipt proves the refresh was applied does the module verify
+   independently: the PR head changed from the authorized head, the
+   authorized main SHA is ancestor-or-equal of the new head (compare
+   status `ahead`/`identical`, `behind_by` zero, merge base equal to
+   the authorized main), and the changed-path scope still equals the
+   authorized `allowed_changed_paths`. An Actions refusal receipt
+   returns its exact reason codes; a timeout, or a changed head without
+   a matching receipt, is an explicit unverified outcome. A posted
+   comment, a green workflow, or a changed head alone is never
+   sufficient. Report blocked members separately; one failure need not
+   abandon other explicitly authorized PRs. Do not treat submitted
    as refreshed.
 5. Check CI against the verified new head. Only if the owner authorized
    validation, use the existing protected ingress where applicable:
@@ -65,17 +101,25 @@ across host turns, not just within one batch.
 
 Single-PR live precedent: [#4192 refresh run](https://github.com/Blummer92/agent-os/actions/runs/47010139460)
 and [exact-head validation dispatch](https://github.com/Blummer92/agent-os/actions/runs/47010304270).
-The live operation preceded this adapter. The adapter's multi-PR behavior is
-covered with an offline connector; it does not register itself with a hosted
-ChatGPT installation or claim a live multi-PR run. The authenticated host still
-owns selection of operations, per-PR serialization, and CI monitoring.
+The live operation preceded this adapter. The Muse chat-host binding
+and its receipt correlation/readback are covered with mocked GitHub I/O
+only (`tests/agent_os_issue_labels/test_pr_branch_refresh_chat_host.py`);
+no live refresh has been run through this binding yet, and no live
+multi-PR run is claimed. ChatGPT host registration is still not
+shipped: nothing here registers the adapter with a hosted ChatGPT
+installation. The authenticated host still owns selection of
+operations, per-PR serialization, and CI monitoring. CKR6 admission,
+Ready, and merge remain separate governed routes; a verified refresh
+grants none of them.
 
 ## No-click boundary
 
 GitHub requires approval for PR events caused by a workflow's `GITHUB_TOKEN`.
 The refresh writer uses that token. The fixed existing validation ingress can
 avoid a second validation handoff in eligible cases without removing those
-checks or fabricating an approval. Host registration for this adapter and
-that follow-through is not shipped here. Full no-click CI across workflows
+checks or fabricating an approval. The Muse chat-host binding above is
+the shipped host registration for submission, correlation, and readback;
+ChatGPT host registration and the CI follow-through are not shipped
+here. Full no-click CI across workflows
 would require an independently authorized event/identity design and a hosted
 canary proving every required check on the exact refreshed head.
