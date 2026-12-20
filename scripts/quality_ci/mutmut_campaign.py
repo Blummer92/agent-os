@@ -558,13 +558,11 @@ CAMPAIGNS["ckr6-pr4409"] = {
 # are not corrected-behavior evidence. Diagnostic survivors are NOT
 # harmless: genuinely behavioral ones are retained findings requiring
 # follow-up triage, never silently deleted.
-# The scratch mirror is a full `git archive` of the head (workflow
-# prepare step), so test modules imported as helpers by a selected
-# test (test_ckr6_prewrite_mutation_replay imports
-# test_ckr6_actions_prewrite, test_ckr6_result_consumption and
-# test_ckr6_mutation_gate) are present in the lane even when only the
-# importing test is selected; test_ckr6_result_consumption is therefore
-# not itself a selected lane test.
+# test_ckr6_prewrite_mutation_replay is deliberately NOT a lane test:
+# it builds an exact-source mutant of prewrite_decision, which cannot
+# admit under mutmut-instrumented source, so it breaks mutmut stats
+# collection and fails both lanes before mutation (0ca8c12b evidence).
+# It remains covered by focused QA and the full-suite baseline.
 _PR4441_TESTS = [
     SERVICE + "/tests/test_ckr6_task_start.py",
     SERVICE + "/tests/test_ckr6_trusted_host.py",
@@ -575,7 +573,6 @@ _PR4441_TESTS = [
     SERVICE + "/tests/test_ckr6_production_journal.py",
     SERVICE + "/tests/test_ckr6_producer_verification.py",
     SERVICE + "/tests/test_ckr6_mutation_gate.py",
-    SERVICE + "/tests/test_ckr6_prewrite_mutation_replay.py",
 ]
 CAMPAIGNS["ckr6-pr4441"] = {
     "positive": {

@@ -617,6 +617,8 @@ def test_pr4441_focused_gate_and_diagnostic_campaigns_are_exact():
     }
     for config in (positive, negative):
         assert c.SERVICE + "/tests/test_ckr6_mutation_gate.py" in config["tests"]
+        # Exact-source replay cannot run under mutmut instrumentation;
+        # it is covered by focused QA/baseline, never the lane baseline.
         assert c.SERVICE + "/tests/test_ckr6_prewrite_mutation_replay.py" \
-            in config["tests"]
+            not in config["tests"]
         assert "diagnostic" in config["intent"]
