@@ -554,24 +554,35 @@ _PR4441_TESTS = [
     SERVICE + "/tests/test_ckr6_request_composer.py",
     SERVICE + "/tests/test_ckr6_connector_route_docs.py",
     SERVICE + "/tests/test_ckr6_learning_lifecycle.py",
+    SERVICE + "/tests/test_ckr6_actions_prewrite.py",
+    SERVICE + "/tests/test_ckr6_production_journal.py",
+    SERVICE + "/tests/test_ckr6_producer_verification.py",
 ]
 CAMPAIGNS["ckr6-pr4441"] = {
     "positive": {
         "targets": {
             PACKAGE + ".ckr6_task_start": ["_assessed_no_match", "_no_relevant_signal"],
-            PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.preflight_verdict"],
+            PACKAGE + ".ckr6_production.host": [
+                "TrustedCoderHost.preflight_verdict", "TrustedCoderHost.spawn_worker",
+            ],
+            PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
         },
         "tests": list(_PR4441_TESTS),
-        "intent": "an admitted start is GREEN and only the canonical admitted no-match is recognized",
+        "intent": "an admitted start is GREEN, the prewrite receipt admits, a worker launches once, and only the canonical admitted no-match is recognized",
     },
     "negative": {
         "targets": {
             PACKAGE + ".ckr6_production.host": [
                 "TrustedCoderHost._require_preflight", "TrustedCoderHost._verify_current", "TrustedCoderHost._record_learning",
+                "TrustedCoderHost.spawn_worker",
             ],
+            PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
+            PACKAGE + ".ckr6_mutation_gate": ["recheck_mutation_boundary"],
+            PACKAGE + ".ckr6_producer_verification": ["verify_producer"],
+            PACKAGE + ".ckr6_production.journal": ["FileTaskRequestJournal.release_startup_worker"],
         },
         "tests": list(_PR4441_TESTS),
-        "intent": "an unadmitted, timed-out or unlinked start is BLOCKED and a forged no-match never stages a gap",
+        "intent": "an unadmitted, superseded, timed-out or unlinked start is BLOCKED, a forged no-match never stages a gap, and a burned worker slot is never resurrected",
     },
 }
 

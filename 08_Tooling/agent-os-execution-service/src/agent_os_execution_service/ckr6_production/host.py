@@ -28,6 +28,8 @@ connector's own direct GitHub writes are outside it.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import socket
@@ -44,7 +46,8 @@ from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
 from ..ckr6_github_reader import GitHubIssueCommentReadUnavailable
 from ..ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR, DEFAULT_ALLOWED_ACTOR_ID, ISSUE_LINK_AMBIGUOUS, ISSUE_LINK_MISSING, _HEAD_REFERENCE_RE, _HEAD_SHA_RE,
-    _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests, run_gate,
+    _linked_issue_from_pr_body, _parse_github_ts, _target_pr_numbers, _trusted_boundary_requests,
+    recheck_mutation_boundary, run_gate,
 )
 from ..ckr6_producer_verification import ProducerUnproven, verify_producer
 from ..ckr6_request_composer import ComposeBlocked, compose_request_comment
@@ -175,6 +178,9 @@ class TrustedCoderHost:
         self._learning_intake = learning_intake
         self._lock = threading.Lock()
         self._sessions: dict[str, TaskSession] = {}
+        # Session-only producer-provenance receipts, exact-keyed; a restart
+        # (new host) re-proves from GitHub. Freshness is never cached.
+        self._proven_producer: dict[tuple[object, ...], int] = {}
         self._starting: dict[str, tuple[TrustedTaskMetadata, threading.Event]] = {}
         self.events: list[tuple[str, str]] = []  # (event, task_id) ordering evidence
 
@@ -268,7 +274,8 @@ class TrustedCoderHost:
             match.group(0).lower() for match in _HEAD_REFERENCE_RE.finditer(task_reference)
         } != {sha}:
             return TaskStartObservation("pr-request-context-conflict")
-        bound = replace(metadata, task_id=f"pr:{pr_number}:{sha}", task_reference=task_reference)
+        bound = replace(metadata, task_id=f"pr:{pr_number}:{sha}", task_reference=task_reference,
+                        pr_number=pr_number, head_sha=sha)
 
         def verify_current() -> None:
             if self._service.mode.current() is Ckr6Mode.OFF or current_binding() != initial:
@@ -343,7 +350,7 @@ class TrustedCoderHost:
         observation = observe()
         if observation.reason == "request-state-unconfirmed":
             observation = self._recover(metadata, journal, observation, observe)
-        body_state = self._journal_state(journal, request)
+        body_state = self._journal_state(journal, metadata)
         polls = transport.calls["list_page"] - before
         service.observer.task_start(
             task_id=metadata.task_id, reason=observation.reason, request_comment_id=observation.request_comment_id,
@@ -358,7 +365,7 @@ class TrustedCoderHost:
         if issue is None:
             return pending
         try:
-            body = compose_request_comment(metadata.issue_start_request())
+            body = metadata.request_body()
             comments = self._service.transport.list_issue_comments(metadata.repository, issue)
         except (ComposeBlocked, Exception):  # noqa: BLE001 - recovery failure leaves the claim pending
             return pending
@@ -378,13 +385,12 @@ class TrustedCoderHost:
         return observe()  # the journal now returns the known ID: resume path, never a new post
 
     @staticmethod
-    def _journal_state(journal: FileTaskRequestJournal, request: Mapping[str, object]) -> str:
-        issue = request.get("issue_number")
-        if type(issue) is not int:
+    def _journal_state(journal: FileTaskRequestJournal, metadata: TrustedTaskMetadata) -> str:
+        if len(metadata.linked_issue_numbers) != 1:
             return "absent"
         try:
-            return journal.state(issue, compose_request_comment(dict(request)))
-        except ComposeBlocked:
+            return journal.state(metadata.linked_issue_numbers[0], metadata.request_body())
+        except (ComposeBlocked, ValueError):
             return "absent"
 
     # ---------------------------------------------------------- edit ordering
@@ -442,12 +448,15 @@ class TrustedCoderHost:
         return True
 
     def _verify_producer(self, issue: int, comment_id: int, created_at: str, body: str,
-                         result: Mapping[str, object]) -> None:
+                         result: Mapping[str, object],
+                         proven_result_comment_id: int | None = None) -> int:
         transport = self._service.transport
         now = self._service.clock()
-        verify_producer(transport, transport.gate_reader(), thread=issue, kind="issue", request_id=comment_id,
-                        request_created=created_at, request_body=body, selector_created=now.isoformat(),
-                        expected_issue=issue, expected_result=result, now=now)
+        return verify_producer(
+            transport, transport.gate_reader(), thread=issue, kind="issue", request_id=comment_id,
+            request_created=created_at, request_body=body, selector_created=now.isoformat(),
+            expected_issue=issue, expected_result=result, now=now,
+            proven_result_comment_id=proven_result_comment_id)
 
     def _verify_current(self, session: TaskSession) -> None:
         """Recheck the exact task, producer and latest owner request at each controlled boundary."""
@@ -463,7 +472,27 @@ class TrustedCoderHost:
         if obs.result["status"] == "sufficient":
             selection_from_verified_result(obs.result)
         request = transport.read_comment(obs.request_comment_id)
-        self._verify_producer(issue, obs.request_comment_id, request["created_at"], body, obs.result)
+        # Cache only immutable producer provenance, exact-keyed to this task,
+        # request and result; every freshness check below still runs per op.
+        cache_key = (
+            meta.task_id, issue, "issue", obs.request_comment_id, request["created_at"],
+            hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            hashlib.sha256(json.dumps(
+                dict(obs.result), sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest(),
+        )
+        with self._lock:
+            proven = self._proven_producer.get(cache_key)
+        try:
+            proven = self._verify_producer(
+                issue, obs.request_comment_id, request["created_at"], body, obs.result,
+                proven_result_comment_id=proven)
+        except BaseException:
+            with self._lock:
+                self._proven_producer.pop(cache_key, None)
+            raise
+        with self._lock:
+            self._proven_producer[cache_key] = proven
         # Proof downloads can outlive the request or its PR. Recheck both afterwards.
         issue_record = transport.read_issue(issue)
         if (request["body"] != body or request["user"].get("id") != DEFAULT_ALLOWED_ACTOR_ID
@@ -483,8 +512,15 @@ class TrustedCoderHost:
         if (fresh.admitted is not True or fresh.operation != "issue-start"
                 or fresh.request_comment_id != obs.request_comment_id or fresh.status != obs.result["status"]
                 or transport.read_comment(obs.request_comment_id) != request
-                or (binding is not None and current_pr() != binding)
-                or not service.mode.enforcing()):
+                or (binding is not None and current_pr() != binding)):
+            raise ValueError
+        # Last read before work proceeds: a newer applicable owner request
+        # posted after the gate snapshot supersedes this admission.
+        if not recheck_mutation_boundary(
+                transport.gate_reader(), repository=meta.repository,
+                issue_number=issue, pr_number=pr, head_sha=sha, expected=fresh):
+            raise ValueError
+        if not service.mode.enforcing():
             raise ValueError
 
     def edit(self, task_id: str, path: str, data: bytes) -> None:
@@ -604,6 +640,13 @@ class TrustedCoderHost:
             if not reserved:
                 raise WorkerRefused("startup-worker-already-claimed")
             if not service.mode.enforcing():
+                # Proven pre-spawn refusal by the reserving caller: release
+                # only this call's reservation so a restored enforce mode
+                # can still launch once. Release failure stays burned.
+                try:
+                    journal.release_startup_worker(request_id)
+                except (JournalUnavailable, OSError):
+                    pass
                 raise WorkerRefused("ckr6-not-enforcing")
             proc = self._spawn(list(argv), pass_fds=(child_fd,), env={"AOS_GATEWAY_FD": str(child_fd)})
         except BaseException:

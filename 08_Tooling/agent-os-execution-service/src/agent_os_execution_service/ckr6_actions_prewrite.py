@@ -206,6 +206,13 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             raise PrewriteBlocked("prewrite-request-changed")
         if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
             raise PrewriteBlocked("prewrite-pr-changed")
+        # Last read before the receipt: a different, newer applicable owner
+        # request posted after the gate snapshot supersedes this admission
+        # even though selector, old request and PR are unchanged.
+        if not gate.recheck_mutation_boundary(
+                reader, repository=GITHUB_REPOSITORY, issue_number=issue,
+                pr_number=pr, head_sha=head, expected=fresh):
+            raise PrewriteBlocked("prewrite-ckr6-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id,

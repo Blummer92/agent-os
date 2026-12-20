@@ -143,3 +143,48 @@ def test_synthetic_bot_record_without_matching_run_is_refused(monkeypatch):
     transport.run["conclusion"] = "failure"
     with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
         verify(transport, record)
+
+
+class _NoProvenanceReads:
+    def list_workflow_runs(self, *args):
+        raise AssertionError("provenance re-read despite proven receipt")
+
+    list_run_jobs = download_run_artifact = list_workflow_runs
+
+
+def _verify_proven(record, proven, *, records=None, selector=SELECTOR_AT, **kwargs):
+    return verify_producer(
+        _NoProvenanceReads(), Reader(records if records is not None else [record]),
+        thread=PR, kind="pr", request_id=700, request_created=REQUEST_AT,
+        request_body=REQUEST_BODY, selector_created=selector,
+        expected_issue=2425, proven_result_comment_id=proven, **kwargs)
+
+
+def test_proven_receipt_skips_only_immutable_provenance_reads(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    _, record = fixture()
+    assert _verify_proven(record, 900) == 900
+
+
+@pytest.mark.parametrize("proven", [901, 0, -1, True, "900"])
+def test_proven_receipt_must_name_the_freshly_selected_record(monkeypatch, proven):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    _, record = fixture()
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+        _verify_proven(record, proven)
+
+
+def test_proven_receipt_never_bypasses_freshness_checks(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    duplicate = dict(record, id=902)
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-ambiguous"):
+        _verify_proven(record, 900, records=[record, duplicate])
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+        _verify_proven(record, 900, expected_result=dict(result, status="not-needed"))
+    monkeypatch.setattr(module, "datetime", TwoDaysLater)
+    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+        _verify_proven(record, 900)

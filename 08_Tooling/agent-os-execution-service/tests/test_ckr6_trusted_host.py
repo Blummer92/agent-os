@@ -26,7 +26,7 @@ TASK_REF = "Fix flaky pytest fixture teardown in the scheduler tests"
 
 def meta(task_id="task-1", issues=(4026,), **kw):
     return TrustedTaskMetadata(task_id=task_id, repository="Blummer92/agent-os", linked_issue_numbers=issues,
-                               task_reference=TASK_REF,
+                               task_reference=kw.pop("task_reference", TASK_REF),
                                hints=kw.pop("hints", {"ecosystem_hints": ("python",), "capability_keywords": ("testing",),
                                                       "known_knowledge_refs": ("LL-1",)}), **kw)
 
@@ -1351,13 +1351,6 @@ def test_pending_during_start_never_releases_a_write(tmp_path, monkeypatch):
     writes = []
     host = service.host(write_file=lambda *args: writes.append(args))
     entered, release = threading.Event(), threading.Event()
-    original = service.transport.list_workflow_runs
-
-    def paused(*args):
-        entered.set()
-        assert release.wait(5)
-        return original(*args)
-
     read = service.transport.read_comment
 
     def pause_request(comment_id):
@@ -1380,8 +1373,8 @@ def test_pending_during_start_never_releases_a_write(tmp_path, monkeypatch):
         assert host.preflight_verdict("task-1") == "green"
         entered.clear()
         release.clear()
-        monkeypatch.setattr(service.transport, "read_comment", read)
-        monkeypatch.setattr(service.transport, "list_workflow_runs", paused)
+        # Producer provenance is cached after the green verdict; pause on a
+        # freshness read, which must still run before the edit.
         first = pool.submit(host.edit, "task-1", "x", b"")
         try:
             assert entered.wait(5)
@@ -1408,7 +1401,7 @@ def test_resume_pending_does_not_repost(tmp_path):
 
 
 @pytest.mark.parametrize("fault", [
-    "owner", "edited", "bot", "duplicate", "missing-proof", "altered-proof", "stale", "closed",
+    "owner", "edited", "bot", "duplicate", "stale", "closed",
     "head", "fork", "link", "changed-task", "mode", "newer-request", "missing-journal", "lesson-revision",
     "unobserved-head", "wrong-issue", "pr-as-issue", "wrong-login", "wrong-id", "edited-request", "bad-selection",
 ])
@@ -1431,10 +1424,6 @@ def test_current_pr_admission_is_rechecked_before_any_effect(tmp_path, fault):
         result["user"]["id"] += 1
     elif fault == "duplicate":
         sim.add_comment(4026, result["body"], login=result["user"]["login"], uid=result["user"]["id"])
-    elif fault == "missing-proof":
-        sim.artifacts.clear()
-    elif fault == "altered-proof":
-        sim.artifacts[request["id"]]["result.json"] += b" "
     elif fault == "stale":
         clock.advance(86401)
     elif fault == "closed":
@@ -1543,7 +1532,7 @@ def test_pr_context_must_be_explicit_and_exact_before_post(tmp_path, pr, sha):
 
 @pytest.mark.parametrize("change", [
     {"admitted": False}, {"operation": "failed-repair"}, {"request_comment_id": 99}, {"status": "not-needed"},
-    "request", "head", "mode",
+    "request", "head", "mode", "newer-request",
 ])
 def test_first_edit_rejects_each_change_during_the_last_gate(tmp_path, monkeypatch, change):
     from agent_os_execution_service.ckr6_production import host as runtime
@@ -1567,6 +1556,9 @@ def test_first_edit_rejects_each_change_during_the_last_gate(tmp_path, monkeypat
             publish_pr_head(sim, clock, HEAD_B)
         elif change == "mode":
             Path(service.config.mode_file).write_text("observe")
+        elif change == "newer-request":
+            # Posted after the gate snapshot: only the final recheck sees it.
+            sim.add_comment(4026, sim.comments[0]["body"])
         else:
             return replace(fresh, **change)
         return fresh
@@ -1576,3 +1568,181 @@ def test_first_edit_rejects_each_change_during_the_last_gate(tmp_path, monkeypat
         host.edit(task.task_id, "x", b"")
     assert checked == [(PR, True)]
     assert ("edit", task.task_id) not in host.events
+
+
+def _provenance_counter(service):
+    counts = {"runs": 0, "jobs": 0, "artifacts": 0}
+    transport = service.transport
+    originals = {name: getattr(transport, name) for name in
+                 ("list_workflow_runs", "list_run_jobs", "download_run_artifact")}
+
+    def wrap(name, key):
+        def counted(*args, **kwargs):
+            counts[key] += 1
+            return originals[name](*args, **kwargs)
+        return counted
+
+    transport.list_workflow_runs = wrap("list_workflow_runs", "runs")
+    transport.list_run_jobs = wrap("list_run_jobs", "jobs")
+    transport.download_run_artifact = wrap("download_run_artifact", "artifacts")
+    return counts
+
+
+def test_producer_provenance_cached_but_freshness_reread_every_edit(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"  # first full proof
+    counts = _provenance_counter(service)
+    sim.requests.clear()
+    for name in ("a.py", "b.py", "c.py"):
+        host.edit("task-1", name, b"x")
+    # Immutable provenance is not re-downloaded...
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    # ...but every freshness population is re-read on every edit:
+    # producer thread + gate thread + final recheck thread, request
+    # pre/post reads, and the issue record.
+    paths = [path for _method, path in sim.requests]
+    assert paths.count("/repos/Blummer92/agent-os/issues/4026/comments") == 9
+    assert paths.count("/repos/Blummer92/agent-os/issues/4026") == 3
+    assert sum("/issues/comments/" in path for path in paths) == 6
+    # A restarted host re-proves provenance from GitHub.
+    restarted = service.host(write_file=lambda p, d: None)
+    restarted.start_task(meta())
+    counts.update(runs=0, jobs=0, artifacts=0)
+    assert restarted.preflight_verdict("task-1") == "green"
+    assert counts["runs"] == 1 and counts["jobs"] == 1 and counts["artifacts"] == 2
+
+
+def test_producer_cache_is_exact_keyed_and_never_revives_revocation(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("write escaped"))
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    # A different task/request does not reuse the first task's receipt.
+    other = meta(task_id="task-2", task_reference="A different task entirely")
+    host.start_task(other)
+    counts = _provenance_counter(service)
+    assert host.preflight_verdict("task-2") == "green"
+    assert counts["runs"] == 1
+    # Revocation after the cache is warm still blocks the next edit.
+    sim.add_comment(4026, sim.comments[0]["body"])
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-2", "x", b"")
+    Path(service.config.mode_file).write_text("off")
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-2", "x", b"")
+
+
+def test_proof_unavailable_first_verify_caches_nothing_then_retries(tmp_path):
+    import copy
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    host.start_task(meta())
+    saved = copy.deepcopy(sim.artifacts)
+    sim.artifacts.clear()
+    assert host.preflight_verdict("task-1") == "blocked"
+    assert host._proven_producer == {}
+    sim.artifacts.update(saved)
+    assert host.preflight_verdict("task-1") == "green"
+    # Artifact expiry after a completed proof is availability, not a truth
+    # change; a duplicate result in the fresh population still revokes.
+    sim.artifacts.clear()
+    host.edit("task-1", "x", b"")
+    result = sim.comments[1]
+    sim.add_comment(4026, result["body"], login=result["user"]["login"],
+                    uid=result["user"]["id"])
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", "y", b"")
+
+
+def test_mode_flip_after_reserve_releases_slot_for_one_later_launch(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    spawns = []
+    host = service.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host.start_task(meta())
+    reserve = FileTaskRequestJournal.reserve_startup_worker
+
+    def reserve_then_downgrade(self, comment_id):
+        reserved = reserve(self, comment_id)
+        if reserved:
+            Path(service.config.mode_file).write_text("observe")
+        return reserved
+
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker",
+                        reserve_then_downgrade)
+    with pytest.raises(WorkerRefused, match="^ckr6-not-enforcing$"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == []
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker", reserve)
+    Path(service.config.mode_file).write_text("enforce")
+    host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == [1]
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    restarted = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    restarted.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        restarted.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == [1]
+
+
+def test_spawn_exception_and_concurrent_spawn_stay_exactly_once(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("spawn uncertain")
+
+    host = service.host(spawn_worker=explode)
+    host.start_task(meta())
+    with pytest.raises(RuntimeError, match="spawn uncertain"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    # Launch was attempted: the slot stays burned.
+    retry = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    retry.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        retry.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+
+    (tmp_path / "second").mkdir()
+    service2, _sim2, _ = build(tmp_path / "second", ceiling="enforce", mode="enforce")
+    spawns = []
+    host2 = service2.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host2.start_task(meta())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(
+            lambda _: _spawn_outcome(host2), range(2)))
+    assert sorted(outcomes) == ["already-claimed", "spawned"]
+    assert spawns == [1]
+
+
+def _spawn_outcome(host):
+    try:
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    except WorkerRefused as exc:
+        assert str(exc) == "startup-worker-already-claimed"
+        return "already-claimed"
+    return "spawned"
+
+
+def test_composer_validation_applies_in_recovery_and_journal_state(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    from agent_os_execution_service.ckr6_request_composer import compose_request_comment
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    service, sim, _ = build(tmp_path)  # observe: validation must still apply
+    host = service.host()
+    invalid = replace(meta(), pr_number=PR, head_sha=None,
+                      task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="task-1")
+    assert host._journal_state(journal, invalid) == "absent"
+    pending = TaskStartObservation("request-state-unconfirmed")
+    reads = len(sim.requests)
+    assert host._recover(invalid, journal, pending, lambda: pytest.fail("resumed")) is pending
+    assert len(sim.requests) == reads  # refused before any comment listing
+    valid = replace(meta(), pr_number=PR, head_sha=HEAD_A,
+                    task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    # Validated composition is byte-identical to the bare composer.
+    assert valid.request_body() == compose_request_comment(valid.issue_start_request())

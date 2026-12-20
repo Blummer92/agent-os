@@ -365,6 +365,22 @@ class FileTaskRequestJournal:
         """Burn the one-shot startup launch before spawn, including across restarts."""
         return self._stage_once(f"startup-{comment_id}", {"task": self._task_id}, "startup-worker-conflict")
 
+    def release_startup_worker(self, comment_id: int) -> bool:
+        """Release only this task's exact reservation after a pre-spawn refusal.
+
+        The caller must hold its own ``True`` reserve from this call and not
+        have attempted spawn; a crashed or launched reservation is never
+        released here because later callers only ever see ``False``.
+        """
+        slot = f"startup-{comment_id}"
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved != {"task": self._task_id}:
+                return False
+            os.unlink(self._path(slot))
+            self._sync_directory()
+            return True
+
     def release_unposted(self, issue: int, body: str) -> bool:
         """Release only this thread's fresh claim after a proven pre-write refusal."""
         identity = getattr(self._fresh_claim, "identity", None)

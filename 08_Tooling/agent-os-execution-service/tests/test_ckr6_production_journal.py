@@ -418,3 +418,26 @@ def test_learning_discovery_after_process_exits_before_dispatch(tmp_path):
     recovery = FileTaskRequestJournal(directory, task_id="publisher")
     assert recovery.staged_learning_keys() == (key,)
     assert recovery.read_staged_learning(key) == {"publication_authorized": False, "activation_authorized": False}
+
+
+def test_startup_worker_release_only_exact_own_reservation(tmp_path):
+    j = journal(tmp_path)
+    assert j.release_startup_worker(77) is False  # nothing reserved
+    assert j.reserve_startup_worker(77) is True
+    assert j.reserve_startup_worker(77) is False  # already claimed
+    other = journal(tmp_path, "task-2")
+    assert other.release_startup_worker(77) is False  # not its reservation
+    assert j.reserve_startup_worker(77) is False  # still burned
+    assert j.release_startup_worker(77) is True
+    assert j.release_startup_worker(77) is False  # already released
+    assert j.reserve_startup_worker(77) is True  # reusable exactly once
+    assert j.reserve_startup_worker(77) is False
+
+
+def test_unreleased_startup_worker_survives_restart(tmp_path):
+    # Crash after reserve, before any release: never resurrectable.
+    assert journal(tmp_path).reserve_startup_worker(78) is True
+    restarted = journal(tmp_path)
+    assert restarted.reserve_startup_worker(78) is False
+    assert journal(tmp_path, "task-2").release_startup_worker(78) is False
+    assert restarted.reserve_startup_worker(78) is False
