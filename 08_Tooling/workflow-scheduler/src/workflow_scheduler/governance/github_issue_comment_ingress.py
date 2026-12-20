@@ -13,7 +13,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 INGRESS_SCHEMA_VERSION = "1.0"
 MAX_EVENT_BYTES = 1_048_576
@@ -270,6 +270,14 @@ def _looks_like_notion_id(value:str)->bool:
 def _valid_notion_read_request_id(request_id:str)->bool:
     return 3<=len(request_id)<=63 and not request_id.startswith("-") and not request_id.endswith("-") and "--" not in request_id and not _looks_like_notion_id(request_id)
 
+class _IssueCommentIdentity(TypedDict):
+    repository: str
+    run_attempt: int
+    issue_number: int
+    comment_id: int
+    actor: str | None
+
+
 def admit_issue_comment_event(event:object,*,expected_repository:str,allowed_actor:str,run_attempt:int,draft_validation_service_actor:str|None=None,ready_recovery_service_actor:str|None=None)->IssueCommentIngressResult:
     if not _REPOSITORY_RE.fullmatch(expected_repository): raise ValueError("expected_repository must use owner/name syntax")
     if not _ACTOR_RE.fullmatch(allowed_actor): raise ValueError("allowed_actor must use GitHub login syntax")
@@ -282,7 +290,13 @@ def admit_issue_comment_event(event:object,*,expected_repository:str,allowed_act
     repo_name=repository.get("full_name");issue_number=issue.get("number");comment_id=comment.get("id");comment_user=comment.get("user");sender_login=sender.get("login")
     if type(repo_name) is not str or type(issue_number) is not int or issue_number<1 or type(comment_id) is not int or comment_id<1 or type(comment_user) is not dict or type(sender_login) is not str:return _result(status="blocked",reason="invalid-event-envelope",repository=expected_repository,run_attempt=run_attempt)
     comment_login=comment_user.get("login");actor=comment_login if type(comment_login) is str else None
-    common=dict(repository=expected_repository,run_attempt=run_attempt,issue_number=issue_number,comment_id=comment_id,actor=actor)
+    common: _IssueCommentIdentity = {
+        "repository": expected_repository,
+        "run_attempt": run_attempt,
+        "issue_number": issue_number,
+        "comment_id": comment_id,
+        "actor": actor,
+    }
     if action!="created":return _result(status="blocked",reason="event-not-created",**common)
     if "pull_request" in issue:return _result(status="ignored",reason="pull-request-comment",**common)
     if repo_name!=expected_repository:return _result(status="blocked",reason="repository-mismatch",**common)
@@ -301,6 +315,12 @@ def admit_issue_comment_event(event:object,*,expected_repository:str,allowed_act
     if actor_is_recovery_service:_service_prefixes.append(_RECOVER_READY_PREFIX)
     if _service_prefixes and not (type(body) is str and any(body.startswith(prefix) for prefix in _service_prefixes)):return _result(status="blocked",reason="actor-not-allowed",**common)
     if type(body) is not str or len(body.encode("utf-8"))>MAX_COMMENT_BYTES:return _result(status="ignored",reason="malformed-trigger",**common)
+    return _classify_command(body, common)
+
+
+def _classify_command(body: str, common: _IssueCommentIdentity) -> IssueCommentIngressResult:
+    """Decode operands only after the transport and actor checks have passed."""
+    issue_number = common["issue_number"]
     if body == CODESPACE_START_TRIGGER:
         if issue_number != CODESPACE_START_ISSUE:
             return _result(status="blocked", reason="codespace-start-issue-mismatch", **common)
