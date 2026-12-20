@@ -70,6 +70,9 @@ jobs:
   base:
     name: Full suite on the base
     needs: admit
+    # Pull request code runs here. The owner approves each run through this
+    # environment's required reviewers. It stores no secret values.
+    environment: independent-qa-subject
     if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     cache-mode: none
@@ -111,6 +114,9 @@ jobs:
   head:
     name: Full suite on the pull request head
     needs: admit
+    # Pull request code runs here. The owner approves each run through this
+    # environment's required reviewers. It stores no secret values.
+    environment: independent-qa-subject
     if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     cache-mode: none
