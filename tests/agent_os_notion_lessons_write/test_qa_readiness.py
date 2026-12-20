@@ -576,3 +576,98 @@ def test_get_accepts_a_body_of_exactly_max_bytes(monkeypatch):
     body = json.dumps({"k": "v" * 20}).encode()
     _capture_get(monkeypatch, body)
     assert _get("/pulls/1", max_bytes=len(body)) == {"k": "v" * 20}
+
+
+# Spy tests: the exact request, read size and summary encoding are part of
+# the contract, so a change that happens to behave alike today still fails.
+def test_get_builds_the_request_with_exact_header_names_and_method(monkeypatch):
+    import urllib.request
+    seen = {}
+
+    class Request(urllib.request.Request):
+        def __init__(self, url, *, headers, **kwargs):
+            seen.update(headers=dict(headers), kwargs=kwargs)
+            super().__init__(url, headers=headers, **kwargs)
+
+    monkeypatch.setattr(urllib.request, "Request", Request)
+    _capture_get(monkeypatch, b"{}")
+    _get("/pulls/4192", qa_read_token="fixture-read-token")
+    assert seen["headers"] == {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "agent-os-lessons-write",
+        "Authorization": "Bearer fixture-read-token",
+    }
+    assert seen["kwargs"] == {"method": "GET"}
+
+
+def test_get_reads_at_most_one_byte_over_the_limit(monkeypatch):
+    sizes = []
+
+    class Body(BytesIO):
+        def read(self, size=-1):
+            sizes.append(size)
+            return super().read(size)
+
+    class Opener:
+        def open(self, request, timeout):
+            return Body(b"{}")
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda _: Opener())
+    _get("/pulls/1", max_bytes=10)
+    assert sizes == [11]
+
+
+def test_main_reads_the_event_in_bytes_and_writes_a_utf8_summary(tmp_path, monkeypatch):
+    import builtins
+    from scripts.agent_os_notion_lessons_write import qa_readiness
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps(EVENT))
+    summary = tmp_path / "summary"
+    for name, value in (("GITHUB_EVENT_PATH", str(event)), ("GITHUB_STEP_SUMMARY", str(summary)),
+                        ("GITHUB_EVENT_NAME", "workflow_run"), ("GITHUB_WORKFLOW_REF", WORKFLOW_REF)):
+        monkeypatch.setenv(name, value)
+    opened, reads = [], []
+
+    class Recording:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.stream.close()
+
+        def read(self, size=-1):
+            reads.append(size)
+            return self.stream.read(size)
+
+        def write(self, text):
+            return self.stream.write(text)
+
+    def spy_open(path, *args, **kwargs):
+        opened.append((Path(path).name, args, kwargs))
+        return Recording(builtins.open(path, *args, **kwargs))
+
+    monkeypatch.setattr(qa_readiness, "open", spy_open, raising=False)
+    monkeypatch.setattr(qa_readiness, "inspect_completed_run", lambda event, **_: "fixture-disposition")
+    main()
+    assert opened == [("event.json", ("rb",), {}), ("summary", ("a",), {"encoding": "utf-8"})]
+    assert reads == [512 * 1024 + 1]
+
+
+def test_main_passes_none_for_an_unreadable_event(tmp_path, monkeypatch):
+    from scripts.agent_os_notion_lessons_write import qa_readiness
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "missing"))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    seen = []
+    monkeypatch.setattr(qa_readiness, "inspect_completed_run",
+                        lambda event, **_: seen.append(event) or "fixture-disposition")
+    main()
+    assert seen == [None]
+    oversized = tmp_path / "big.json"
+    oversized.write_bytes(b" " * (512 * 1024 + 1))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(oversized))
+    main()
+    assert seen == [None, None]
