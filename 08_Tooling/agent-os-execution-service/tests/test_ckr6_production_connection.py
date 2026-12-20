@@ -536,6 +536,18 @@ def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch
     assert ports["read_authorized_task"]("task-3") is None
 
 
+def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "_qa_identity", lambda env: seen.append(env) or (1, "job"))
+    monkeypatch.setattr(cli, "_read_transport",
+                        lambda env: seen.append(env) or SimpleNamespace(read_job=None))
+    for name in ("_qa_store", "_qa_key"):
+        monkeypatch.setattr(cli, name, lambda env: seen.append(env))
+    monkeypatch.setattr(cli, "qa_outcome_reader", lambda store, **kwargs: None)
+    cli.independent_qa_reader(SimpleNamespace(active_pull_requests=tuple, authorized_head=None))
+    assert seen and all(env is cli.os.environ for env in seen)
+
+
 def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
     run = connected()
     run.code_at_a()
