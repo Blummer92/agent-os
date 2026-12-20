@@ -354,8 +354,9 @@ class GitHubRestTransport:
         return data
 
     def list_workflow_runs(self, workflow_file: str, params: Mapping[str, str]) -> dict[str, Any]:
-        """One newest-first page of a workflow's runs."""
-        if type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file):
+        """One newest-first page of a workflow's runs, by file name or pinned numeric ID."""
+        if type(workflow_file) is not str or not (
+                _WORKFLOW_FILE.fullmatch(workflow_file) or _RUN_ID.fullmatch(workflow_file)):
             raise GitHubTransportError("github-identifier-invalid")
         value = self._call(
             "GET", f"/repos/{self._repository}/actions/workflows/{workflow_file}/runs?"
@@ -375,6 +376,10 @@ class GitHubRestTransport:
                 or any(not isinstance(r, dict) for r in rows)):
             raise GitHubTransportError("github-response-invalid")
         return rows
+
+    def read_job(self, job_id: int) -> dict[str, Any]:
+        return self._record(self._call(
+            "GET", f"/repos/{self._repository}/actions/jobs/{self._positive(job_id)}"))
 
     def rerun_workflow_run(self, run_id: str, *, failed_jobs_only: bool = False) -> None:
         if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):

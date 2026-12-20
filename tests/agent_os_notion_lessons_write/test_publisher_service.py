@@ -80,10 +80,16 @@ def _allow(*_):
     return True
 
 
+def _current():
+    """Every authenticated provider the supervisor must supply, all current."""
+    return dict(policy_is_current=_allow, read_novel_qualification=_allow,
+                novel_policy_is_current=_allow, novel_grant_is_current=_allow)
+
+
 def _verified(monkeypatch):
     visited = []
     monkeypatch.setattr(
-        runtime, "consume_protected_event",
+        runtime, "consume_protected_novel_event",
         lambda config, event_key, **ports: visited.append(event_key)
         or "learning-existing-lesson-verified",
     )
@@ -138,7 +144,7 @@ def test_budget_exhaustion_gets_its_own_exit_status_and_alert(monkeypatch, prote
     monkeypatch.setattr(log, "staged_learning_page", slow_page)
     monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
     for _ in range(2):
-        code, lines = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+        code, lines = _run_service(**_current())
         assert code == service.EXIT_BUDGET_EXHAUSTED == 5
         assert _state(lines) == "learning-recovery-budget-exhausted"
         assert _unit_fails(code)
@@ -149,7 +155,7 @@ def test_budget_exhaustion_gets_its_own_exit_status_and_alert(monkeypatch, prote
 
     # A fast listing afterwards completes and raises no alert.
     monkeypatch.setattr(log, "staged_learning_page", real_page)
-    code, lines = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    code, lines = _run_service(**_current())
     assert (code, _state(lines)) == (0, "learning-recovery-scan-complete")
     assert not _unit_fails(code)
 
@@ -160,20 +166,19 @@ def test_success_and_other_failures_stay_distinct(monkeypatch, protected):
     results = {}
 
     _verified(monkeypatch)
-    results["complete"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["complete"] = _run_service(**_current())
 
-    monkeypatch.setattr(runtime, "consume_protected_event",
+    monkeypatch.setattr(runtime, "consume_protected_novel_event",
                         lambda config, event_key, **ports: "learning-publication-unconfirmed")
-    results["unconfirmed"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["unconfirmed"] = _run_service(**_current())
 
-    results["blocked"] = _run_service(policy_is_current=lambda *_: False,
-                                      grant_is_current=_allow)
+    results["blocked"] = _run_service(**{**_current(), "policy_is_current": lambda *_: False})
 
     monkeypatch.delenv("AGENT_OS_LEARNING_READBACK_TOKEN")
-    results["no-reader"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["no-reader"] = _run_service(**_current())
 
     monkeypatch.setenv("AGENT_OS_LEARNING_PUBLISH_ENABLED", "false")
-    results["disabled"] = _run_service(policy_is_current=_allow, grant_is_current=_allow)
+    results["disabled"] = _run_service(**_current())
 
     observed = {name: (code, _state(lines)) for name, (code, lines) in results.items()}
     assert observed == {
@@ -196,8 +201,7 @@ def test_unexpected_exception_reports_unconfirmed(monkeypatch):
 
     monkeypatch.setattr(runtime, "run_protected_publisher", boom)
     out = io.StringIO()
-    assert service.run_and_report(stream=out, policy_is_current=_allow,
-                                  grant_is_current=_allow) == 1
+    assert service.run_and_report(stream=out, **_current()) == 1
     assert json.loads(out.getvalue()) == {"component": "learning-publisher",
                                           "state": "learning-publication-unconfirmed"}
 
@@ -261,3 +265,55 @@ def test_report_writes_exactly_one_line(status, code):
     assert service.report(status, out) == code
     assert out.getvalue() == json.dumps({"component": "learning-publisher", "state": status},
                                         sort_keys=True) + "\n"
+
+
+
+# ------------------------------------------------- owner-installed providers
+def _install(monkeypatch, tmp_path, body, *, mode=0o600):
+    folder = tmp_path / "owner"
+    folder.mkdir(mode=0o755, exist_ok=True)
+    path = folder / "learning_publisher_bindings.py"
+    path.write_text(body)
+    path.chmod(mode)
+    monkeypatch.setattr(service, "PROVIDERS_FILE", path)
+    seen = []
+    monkeypatch.setattr(runtime, "run_protected_publisher",
+                        lambda **ports: seen.append(ports) or "learning-publication-blocked")
+    return seen
+
+
+_PROVIDERS = """
+def load_publication_ports():
+    return dict.fromkeys((
+        "policy_is_current", "novel_policy_is_current", "novel_grant_is_current",
+        "read_novel_qualification"), print)
+"""
+
+
+def test_the_installed_providers_reach_the_publisher_only_when_switched_on(monkeypatch, tmp_path):
+    seen = _install(monkeypatch, tmp_path, _PROVIDERS)
+    monkeypatch.setenv(SWITCHES[0], "true")
+    service.main([])
+    assert seen.pop() == {name: print for name in _current()}
+    for value in ("false", "", "TRUE", "1"):
+        monkeypatch.setenv(SWITCHES[0], value)
+        service.main([])
+        assert seen.pop() == {"policy_is_current": None}
+    monkeypatch.delenv(SWITCHES[0])
+    service.main([])
+    assert seen.pop() == {"policy_is_current": None}
+
+
+@pytest.mark.parametrize("body, mode", [
+    (_PROVIDERS, 0o620),
+    ("pass", 0o600),
+    ("raise RuntimeError('broken')", 0o600),
+    (_PROVIDERS.replace('"novel_grant_is_current",', ''), 0o600),
+    (_PROVIDERS.replace('"policy_is_current",', '"policy_is_current", "window",', 1), 0o600),
+    (_PROVIDERS.replace("print", "True"), 0o600),
+], ids=["writable-by-group", "empty", "raises", "missing-port", "extra-port", "not-callable"])
+def test_an_untrusted_or_incomplete_installation_supplies_nothing(monkeypatch, tmp_path, body, mode):
+    seen = _install(monkeypatch, tmp_path, body, mode=mode)
+    monkeypatch.setenv(SWITCHES[0], "true")
+    assert service.main([]) == 1
+    assert seen == [{"policy_is_current": None}]

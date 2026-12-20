@@ -24,7 +24,7 @@ def run_adapter(adapter, task):
     runner = Executor(
         adapter=adapter,
         repository=repository,
-        audit_logger=AuditLogger(),
+        audit_logger=AuditLogger(repository),
         run_id="run-test",
     )
     return runner.execute(task)

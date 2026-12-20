@@ -31,9 +31,9 @@ copies. Do not deploy this adapter to ephemeral Actions runner disks.
 
 ## Phase 1 — registration and revocation
 
-- `TrustedCoderHost.register_pr_task_approval` may be passed
-  `store.publish_active` as its publisher after the trusted host has verified
-  the original scope and first approved PR head.
+- `Ckr6AutonomyService.register` is the one registration entry. It calls
+  `store.publish_active` after `OwnerAuthorizedIntake` confirms the owner's
+  current record for the original scope and first approved PR head.
 - The store checks independent intake eligibility before publication and
   again inside a write transaction. Byte-identical re-registration is
   idempotent; conflicting grant replacement is refused.

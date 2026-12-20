@@ -82,62 +82,25 @@ def _valid_stage(stage):
             and bool(stage["outcome"]["status"]))
 
 
-def _create_proposal(stage):
+def staged_create_entry(stage):
+    """The one check that a journal record is a publishable CKR5 create; returns its draft.
+
+    The label is recomputed from the CKR5 outcome. A stored label is never trusted,
+    and a duplicate, revision or held review is refused before anyone is asked about it.
+    """
+    from agent_os_execution_service.ckr6_production.learning import (
+        NEW_LESSON_CANDIDATE, lesson_decision,
+    )
+
     if not _valid_stage(stage):
         raise WriteBlocked("learning-stage-invalid")
-    outcome = stage["outcome"]
-    proposal = outcome.get("lesson_proposal")
-    if (outcome.get("status") != "reusable-new" or type(proposal) is not dict
-            or proposal.get("operation") != "create" or proposal.get("catalog_ready") is not True
-            or type(proposal.get("catalog_entry_draft")) is not dict):
+    if lesson_decision(stage["outcome"])["label"] != NEW_LESSON_CANDIDATE:
         raise WriteBlocked("learning-proposal-invalid")
-    entry = proposal["catalog_entry_draft"]
-    if (set(entry) != {"target_lesson_id", "properties"} or entry["target_lesson_id"] is not None
-            or type(entry["properties"]) is not dict):
+    entry = stage["outcome"]["lesson_proposal"].get("catalog_entry_draft")
+    if (type(entry) is not dict or set(entry) != {"target_lesson_id", "properties"}
+            or entry["target_lesson_id"] is not None or type(entry["properties"]) is not dict):
         raise WriteBlocked("learning-proposal-invalid")
     return entry
-
-
-def bind_private_journal_wake(journal):
-    """Acknowledge only an existing private durable staging record, never a write."""
-    read = getattr(journal, "read_staged_learning", None)
-    if not callable(read):
-        raise ValueError("learning-journal-port-unbound")
-
-    def acknowledge(event_key):
-        try:
-            return _event_key(event_key) and _valid_stage(read(event_key))
-        except Exception:
-            return False
-    return acknowledge
-
-
-def connect_trusted_host(service, *, read_verified_outcome: Callable, enqueue_durable: Callable,
-                         read_existing_lessons: Callable | None = None):
-    """Bind the host's existing private staged reader and opaque-key wake ports."""
-    host = getattr(service, "host", None)
-    if not all(callable(port) for port in (host, read_verified_outcome, enqueue_durable)):
-        raise ValueError("learning-connection-port-unbound")
-
-    def wake(event_key, host_staged_reader=None):
-        try:
-            if (not _event_key(event_key) or not callable(host_staged_reader)
-                    or not _valid_stage(host_staged_reader(event_key))):
-                return _BLOCKED
-        except Exception:
-            return _BLOCKED
-        try:
-            if enqueue_durable(event_key) is True:
-                return "learning-publication-queued"
-        except Exception:
-            pass
-        return _UNCONFIRMED
-
-    try:
-        return host(read_verified_learning_outcome=read_verified_outcome, publish_learning_event=wake,
-                    **({} if read_existing_lessons is None else {"read_existing_lessons": read_existing_lessons}))
-    except Exception:
-        raise ValueError("learning-host-bind-unavailable") from None
 
 
 def _begin(config, key, read_staged, current_main, main_is_protected, policy_is_current, *ports):
@@ -162,15 +125,14 @@ def _begin(config, key, read_staged, current_main, main_is_protected, policy_is_
 
 
 def _checked_grant(config, key, stage, digest, read_bound, current_main,
-                   policy_is_current, grant_is_current, novel_policy_is_current=None):
+                   policy_is_current, grant_is_current, novel_policy_is_current):
     def checked(candidate_key, candidate, head, source, expected_digest):
         if (type(candidate) is not dict or candidate != stage
                 or any(type(value) is not str for value in (candidate_key, head, source, expected_digest))
                 or (candidate_key, head, source, expected_digest) != (key, config.main_sha, config.source_id, digest)
                 or read_bound(key) is None or current_main() != config.main_sha
                 or policy_is_current(config.policy_revision, source) is not True
-                or (novel_policy_is_current is not None
-                    and novel_policy_is_current(config.policy_revision, source, digest) is not True)):
+                or novel_policy_is_current(config.policy_revision, source, digest) is not True):
             return False
         return grant_is_current(key, deepcopy(stage), head, source, digest, config.policy_revision) is True
 
@@ -180,7 +142,6 @@ def _checked_grant(config, key, stage, digest, read_bound, current_main,
 
 
 def _client(client_factory, request_id, draft, source_id):
-    """Both factories accept (reviewed request ID, novel properties or None)."""
     client = client_factory(request_id, deepcopy(draft))
     if notion_id(client.source_id) != source_id:
         raise WriteBlocked("learning-publication-source-mismatch")
@@ -189,53 +150,6 @@ def _client(client_factory, request_id, draft, source_id):
 
 def _disposition(value):
     return value if type(value) is str and value in _DISPOSITIONS else _UNCONFIRMED
-
-
-def consume_protected_event(
-    config: ProtectedPublicationConfig, event_key: str, *,
-    read_staged: Callable, current_main: Callable, main_is_protected: Callable,
-    policy_is_current: Callable, grant_is_current: Callable,
-    read_reviewed_manifest: Callable, client_factory: Callable,
-    reader_factory: Callable, record_verified: Callable,
-) -> str:
-    """Use the existing reviewed single-create publisher, with no worker credential."""
-    dispatched = False
-    try:
-        stage, read_bound = _begin(
-            config, event_key, read_staged, current_main, main_is_protected, policy_is_current,
-            grant_is_current, read_reviewed_manifest, client_factory, reader_factory, record_verified,
-        )
-        entry = _create_proposal(stage)
-        from .auto_publish import reviewed_entry_digest, _manifest, publish_staged_reviewed_create
-
-        digest = reviewed_entry_digest(entry)
-        manifest_raw = read_reviewed_manifest(config.main_sha)
-        matches = [key for key, pinned in _manifest(manifest_raw).items() if pinned == digest]
-        if len(matches) != 1:
-            return _BLOCKED
-        request_id, = matches
-
-        def read_pinned_manifest(head):
-            if head != config.main_sha:
-                raise WriteBlocked("learning-reviewed-manifest-changed")
-            latest = read_reviewed_manifest(head)
-            if type(latest) is not bytes or latest != manifest_raw:
-                raise WriteBlocked("learning-reviewed-manifest-changed")
-            return manifest_raw
-
-        checked = _checked_grant(config, event_key, stage, digest, read_bound, current_main,
-                                 policy_is_current, grant_is_current)
-        client = _client(client_factory, request_id, None, config.source_id)
-        dispatched = True
-        return _disposition(publish_staged_reviewed_create(
-            event_key, read_bound, head=config.main_sha, source_id=config.source_id,
-            policy=config.draft_defaults_policy, client=client,
-            read_reviewed_manifest=read_pinned_manifest, current_main=current_main,
-            main_is_protected=main_is_protected, grant_is_current=checked,
-            reader_factory=reader_factory, record_verified=record_verified,
-        ))
-    except Exception:
-        return _UNCONFIRMED if dispatched else _BLOCKED
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,7 +201,10 @@ def consume_protected_novel_event(
     client_factory: Callable, reader_factory: Callable,
     record_verified: Callable,
 ) -> str:
-    """Use the existing novel single-create publisher with independent exact-content approval."""
+    """The one automatic publication route: one staged proposal, approved by exact content.
+
+    Owner-enrolled catalog entries keep their own push lane (``auto_publish.main``).
+    """
     dispatched = False
     try:
         stage, read_bound = _begin(
@@ -295,7 +212,7 @@ def consume_protected_novel_event(
             read_qualification, read_protected_sources, novel_policy_is_current,
             novel_grant_is_current, client_factory, reader_factory, record_verified,
         )
-        entry = _create_proposal(stage)
+        entry = staged_create_entry(stage)
         from .auto_publish import (_verify_create_entry, enrollment_request_id,
                                    publish_staged_novel_create, reviewed_entry_digest)
         from .catalog import validate_entry

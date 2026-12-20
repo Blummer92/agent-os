@@ -11,7 +11,8 @@ Commands
   receive-webhook --event F --signature HMAC
                                     verify one GitHub PR wake and dispatch the live head;
                                     requires a protected host and owner authorization
-  reconcile                         detect live heads, request producer runs,
+  reconcile                         adopt approved host-intake tasks, detect live heads,
+                                    request producer runs,
                                     publish independently verified exact-head status
   verify-completed --pr N --head SHA  verify protected completion without a status writer
   trusted-admission --event PATH    evaluate the landing check with protected completion;
@@ -19,6 +20,17 @@ Commands
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
+  qa-bootstrap                      create the protected independent-QA record store once
+  qa-attest --pr N --head SHA --run-id ID --run-attempt A --job-id J
+                                    seal the pinned QA run's own verdict for one
+                                    CKR6-verified head and store it once; the
+                                    verdict is read from the run's artifact,
+                                    never from an argument or task payload
+  qa-sweep                          find the pinned QA run for each active verified
+                                    head and seal it exactly as qa-attest does
+  publish-result                    put the settled coding output on its PR branch
+                                    under the owner's separate publication grant;
+                                    never launches a worker
 
 Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_AUTONOMY=enabled     kill switch; any other value exits 3
@@ -27,12 +39,20 @@ Environment (trusted host / trusted runner only)
                                     on a different filesystem and restore domain
   AGENT_OS_CKR6_APPROVAL_KEY_FILE    32-byte key file (0600)
   AGENT_OS_CKR6_RECEIPT_KEY_FILE     32-byte key file (0600)
+  AGENT_OS_CKR6_INTAKE=enabled      opt-in host-owned intake enumeration; default off
   AGENT_OS_CKR6_WEBHOOK_SECRET_FILE  independent 32-byte HMAC key file (0600);
                                     receive-webhook only, never a PR runner secret
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
   AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
   AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
+  AGENT_OS_QA_SIGNING_KEY_FILE       independent 32-byte QA key file (0600);
+                                    qa-attest only, distinct from every other key
+  AGENT_OS_QA_WORKFLOW_ID            pinned QA workflow id (decimal)
+  AGENT_OS_QA_JOB_NAME               pinned QA job name
+  AGENT_OS_CKR6_RESULT_PUBLISH=enabled  publish-result only; any other value exits 3
+  AGENT_OS_CKR6_PUBLISH_TOKEN        contents:write credential; publish-result only,
+                                    and reconcile refuses to start while it is set
 """
 from __future__ import annotations
 
@@ -50,12 +70,18 @@ from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from ..host_github_read_transport import HostGitHubReadTransport
 from .autonomous_dispatch import DurableHeadDispatcher
 from .autonomous_service import Ckr6AutonomyService, ReconcileInventoryIncomplete
+from .continuation import ResultPublication, git_objects
 from .github_transport import GitHubRestTransport, GitHubTransportError, env_token_source
 from .http import UrllibHttpClient
 from .owner_authorization import (
     OwnerAuthorizedIntake, owner_authorization_comment, strict_owner_read_json,
 )
 from .protected_state import ProtectedApprovalState
+from .qa_producer import (
+    ASSESSMENT_ARTIFACT_MEMBER, ASSESSMENT_ARTIFACT_NAME, MAX_ASSESSMENT_BYTES,
+    ProtectedQARecordStore, attest_independent_qa, parse_assessment_artifact,
+    qa_outcome_reader,
+)
 from .task_approval import ScopedTaskApproval
 
 _EXIT_BLOCKED, _EXIT_DISABLED, _EXIT_CONFIG = 1, 3, 4
@@ -148,6 +174,7 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
     if flag != "enabled":
         raise ConfigError("agent_os_ckr6_continuation-invalid")
     from ..ckr6_actions_protected_host import _load_protected_host
+    from ..coding_worker_sandbox import SandboxUnavailable
 
     try:
         load = getattr(_load_protected_host(), "load_autonomous_continuation", None)
@@ -156,6 +183,8 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         load(service)
     except ConfigError:
         raise
+    except SandboxUnavailable as error:
+        raise ConfigError(str(error)) from None  # a fixed reason that names the mistake
     except Exception:
         raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
     if (service._on_verified_head is None or service._scheduler_claim_ready is None
@@ -163,6 +192,246 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
             or not all(callable(getattr(service._completion, name, None))
                        for name in ("after_coding", "terminal"))):
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
+
+
+def _reconcile_owner_intake(service: Ckr6AutonomyService, env: Mapping[str, str]) -> tuple[dict[str, object], ...]:
+    """Adopt only authenticated, protected-host proposals; never mint grants.
+
+    Proposals are enumerated by the fixed owner-installed host binding, not
+    a PR, webhook, comment, command argument, or untrusted checkout.
+    The existing owner authorization reader rechecks each exact proposal.
+    """
+    mode = env.get("AGENT_OS_CKR6_INTAKE", "disabled")
+    if mode in ("", "disabled"):
+        return ()
+    if mode != "enabled":
+        raise ConfigError("ckr6-intake-mode-invalid")
+    from ..ckr6_actions_protected_host import _load_protected_host
+    try:
+        callback = getattr(_load_protected_host(), "list_autonomous_intake_proposals", None)
+    except Exception:
+        raise ConfigError("ckr6-intake-installation-unavailable") from None
+    if not callable(callback):
+        raise ConfigError("ckr6-intake-listing-not-installed")
+    try:
+        proposals = callback()
+    except Exception:
+        raise ConfigError("ckr6-intake-listing-unavailable") from None
+    if type(proposals) not in (tuple, list) or len(proposals) > 100:
+        raise ConfigError("ckr6-intake-inventory-invalid")
+    unique: dict[int, ScopedTaskApproval] = {}
+    task_ids: set[str] = set()
+    for proposal in proposals:
+        if type(proposal) is not ScopedTaskApproval:
+            raise ConfigError("ckr6-intake-proposal-invalid")
+        old = unique.get(proposal.pr_number)
+        if old is not None and old != proposal:
+            raise ConfigError("ckr6-intake-proposal-conflict")
+        if old is None and proposal.task_id in task_ids:
+            raise ConfigError("ckr6-intake-task-conflict")
+        unique[proposal.pr_number] = proposal
+        task_ids.add(proposal.task_id)
+    results = []
+    for pr in sorted(unique):
+        state = service.reconcile_owner_intake(unique[pr])
+        results.append({
+            "pr_number": pr, "state": state,
+            "execution_authorized": False, "merge_authorized": False,
+        })
+    return tuple(results)
+
+
+def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> int:
+    """Run one ``reconcile`` pass and return its exit code.
+
+    Owner approval is already issued by its canonical source. A protected
+    host inventory can enroll it without a second operator register
+    command; the existing durable sweep follows.
+    """
+    for intake in _reconcile_owner_intake(service, env):
+        _emit(intake)
+    incomplete = None
+    try:
+        outcomes = service.reconcile()
+    except ReconcileInventoryIncomplete as exc:
+        outcomes, incomplete = exc.outcomes, exc.reason
+    for outcome in outcomes:
+        _emit(asdict(outcome))
+    if incomplete is not None:
+        _emit({"state": "inventory-incomplete", "reason": incomplete})
+        return _EXIT_BLOCKED
+    return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+
+
+def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
+    return ProtectedQARecordStore(_state_dir(env) / "qa_records.db")
+
+
+def _qa_identity(env: Mapping[str, str]) -> tuple[int, str]:
+    raw = env.get("AGENT_OS_QA_WORKFLOW_ID", "")
+    name = env.get("AGENT_OS_QA_JOB_NAME", "")
+    if (not raw or len(raw) > 20 or not raw.isascii() or not raw.isdecimal()
+            or raw[0] == "0"):
+        raise ConfigError("agent_os_qa_workflow_id-invalid")
+    if not name or len(name) > 256 or name != name.strip() or not name.isprintable():
+        raise ConfigError("agent_os_qa_job_name-invalid")
+    return int(raw), name
+
+
+def _qa_key(env: Mapping[str, str]) -> bytes:
+    key = _key(env, "AGENT_OS_QA_SIGNING_KEY_FILE")
+    others = [env.get(name, "") for name in (
+        "AGENT_OS_CKR6_APPROVAL_KEY_FILE", "AGENT_OS_CKR6_RECEIPT_KEY_FILE",
+        "AGENT_OS_CKR6_WEBHOOK_SECRET_FILE")]
+    for path in others:
+        if not path:
+            continue
+        try:
+            if Path(path).read_bytes() == key:
+                raise ConfigError("agent_os_qa_signing_key_file-shared")
+        except OSError:
+            continue
+    return key
+
+
+def _read_transport(env: Mapping[str, str]) -> GitHubRestTransport:
+    http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
+    return GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
+                               token_source=env_token_source(env))
+
+
+def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int, head: str,
+               run_id: int, run_attempt: int, job_id: int) -> int:
+    from ..ckr6_mutation_gate import _pr_parent_issue
+
+    workflow_id, job_name = _qa_identity(env)
+    signing_key = _qa_key(env)
+    store = _qa_store(env)
+    transport = _read_transport(env)
+    task_id = service.assignment(GITHUB_REPOSITORY, pr).task_id
+
+    def read_job(job: int) -> object:
+        rows = [row for row in transport.list_run_jobs(str(run_id)) if row.get("id") == job]
+        return rows[0] if len(rows) == 1 else None
+
+    def read_authorized_task(task: str) -> object:
+        # Only a head that CKR6 verified under a current owner grant is attested.
+        proof, approval = service.verify_coding_head(pr, head)
+        if approval.task_id != task:
+            return None
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": proof.head_sha}
+
+    def read_assessment(_task: str) -> object:
+        return parse_assessment_artifact(transport.download_run_artifact(
+            str(run_id), name=ASSESSMENT_ARTIFACT_NAME, member=ASSESSMENT_ARTIFACT_MEMBER,
+            max_bytes=MAX_ASSESSMENT_BYTES))
+
+    result = attest_independent_qa(
+        store=store, task_id=task_id, repository=GITHUB_REPOSITORY, pr_number=pr,
+        head_sha=head, qa_run_id=run_id, qa_run_attempt=run_attempt, qa_job_id=job_id,
+        trusted_workflow_id=workflow_id, trusted_job_name=job_name,
+        read_run=lambda run: transport.read_workflow_run(str(run)),
+        read_job=read_job,
+        read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
+        read_assessment=read_assessment,
+        read_authorized_task=read_authorized_task,
+        read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number),
+        signing_key=signing_key,
+    )
+    _emit({**asdict(result), "execution_authorized": False, "merge_authorized": False})
+    return 0
+
+
+def independent_qa_reader(service: Ckr6AutonomyService,
+                          env: Mapping[str, str] | None = None) -> Callable[[str], object]:
+    """The completion's QA port: the signed store, re-checked against live GitHub evidence."""
+    from ..ckr6_mutation_gate import _pr_parent_issue
+
+    env = os.environ if env is None else env
+    workflow_id, job_name = _qa_identity(env)
+    transport = _read_transport(env)
+
+    def read_authorized_task(task: str) -> object:
+        bound = [head for head in map(service.authorized_head, service.active_pull_requests())
+                 if head is not None and head["assignment_id"] == task]
+        return bound[0] if len(bound) == 1 else None
+
+    return qa_outcome_reader(
+        _qa_store(env), qa_key=_qa_key(env), trusted_workflow_id=workflow_id,
+        trusted_job_name=job_name, expected_repository=GITHUB_REPOSITORY,
+        read_run=lambda run: transport.read_workflow_run(str(run)), read_job=transport.read_job,
+        read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
+        read_authorized_task=read_authorized_task,
+        read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number))
+
+
+def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
+    """Attest each active head's newest successful pinned run. One failure never hides another."""
+    workflow_id, job_name = _qa_identity(env)
+    _qa_key(env)
+    store = _qa_store(env)
+    transport = _read_transport(env)
+
+    def attest(pr: int) -> int:
+        pull = transport.read_pull(pr)
+        if pull.get("state") != "open":
+            _emit({"state": "qa-head-not-open", "pr_number": pr})
+            return 0
+        head = pull["head"]["sha"]
+        task = service.verify_coding_head(pr, head)[1].task_id
+        if store.get(task, head) is not None:
+            _emit({"state": "qa-already-attested", "pr_number": pr, "head_sha": head})
+            return 0
+        runs = transport.list_workflow_runs(
+            str(workflow_id), {"head_sha": head, "status": "success", "per_page": "1"})["workflow_runs"]
+        if not runs:
+            _emit({"state": "qa-run-not-found", "pr_number": pr, "head_sha": head})
+            return 0
+        jobs = [job for job in transport.list_run_jobs(str(runs[0]["id"])) if job.get("name") == job_name]
+        if len(jobs) != 1:
+            raise ValueError("independent-qa-job-not-found")
+        return _qa_attest(env, service, pr=pr, head=head, run_id=runs[0]["id"],
+                          run_attempt=runs[0]["run_attempt"], job_id=jobs[0]["id"])
+
+    code = 0
+    for pr in service.active_pull_requests():
+        try:
+            code = max(code, attest(pr))
+        except Exception as exc:  # noqa: BLE001 - reported, and retried by the next sweep
+            reason = str(exc) if isinstance(exc, ValueError) else ""
+            known = reason.startswith(("ckr6-", "independent-qa-"))
+            _emit({"state": "blocked", "pr_number": pr,
+                   "reason": reason if known else "independent-qa-sweep-unavailable"})
+            code = _EXIT_BLOCKED
+    return code
+
+
+def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
+    from ..ckr6_actions_protected_host import _load_protected_host
+
+    token = env.get("AGENT_OS_CKR6_PUBLISH_TOKEN", "").strip()
+    if not token:
+        raise ConfigError("agent_os_ckr6_publish_token-unavailable")
+    if token in (env.get("GITHUB_TOKEN", "").strip(), env.get("AGENT_OS_CKR6_STATUS_TOKEN", "").strip()):
+        raise ConfigError("agent_os_ckr6_publish_token-shared")
+    try:
+        load = getattr(_load_protected_host(), "load_result_publication", None)
+        if not callable(load):
+            raise ConfigError("agent_os_ckr6_result_publish-bindings-missing")
+        publication = load(service)
+    except ConfigError:
+        raise
+    except Exception:
+        raise ConfigError("agent_os_ckr6_result_publish-unavailable") from None
+    if type(publication) is not ResultPublication:
+        raise ConfigError("agent_os_ckr6_result_publish-bindings-invalid")
+    state = publication.connection.publish(
+        service, current_publish_grant=publication.current_publish_grant,
+        read_transport=_read_transport(env), git_transport=git_objects(token))
+    _emit({"state": state, "merge_authorized": False})
+    return _EXIT_BLOCKED if state == "result-publication-unconfirmed" else 0
 
 
 def _proposal(path: str) -> ScopedTaskApproval:
@@ -199,6 +468,15 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
     produce.add_argument("--artifact", required=True)
+    sub.add_parser("qa-bootstrap")
+    attest = sub.add_parser("qa-attest", help="Seal one pinned QA run's verdict (trusted host only)")
+    attest.add_argument("--pr", type=int, required=True)
+    attest.add_argument("--head", required=True)
+    attest.add_argument("--run-id", type=int, required=True)
+    attest.add_argument("--run-attempt", type=int, required=True)
+    attest.add_argument("--job-id", type=int, required=True)
+    sub.add_parser("qa-sweep", help="Seal the pinned QA run of every active verified head")
+    sub.add_parser("publish-result", help="Publish one settled coding output (separate process)")
     args = parser.parse_args(argv)
 
     try:
@@ -218,7 +496,18 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             DurableHeadDispatcher(state / "heads.db").bootstrap()
             _emit({"state": "bootstrapped"})
             return 0
-        verify_only = args.command in {"verify-completed", "trusted-admission"}
+        if args.command == "qa-bootstrap":
+            _qa_store(env).bootstrap()
+            _emit({"state": "qa-store-bootstrapped"})
+            return 0
+        if args.command == "publish-result" and env.get("AGENT_OS_CKR6_RESULT_PUBLISH") != "enabled":
+            _emit({"state": "disabled"})
+            return _EXIT_DISABLED
+        if args.command == "reconcile" and env.get("AGENT_OS_CKR6_PUBLISH_TOKEN"):
+            # This process launches the worker, so it may not hold the write credential.
+            raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
+        verify_only = args.command in {
+            "verify-completed", "trusted-admission", "qa-attest", "qa-sweep", "publish-result"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -236,6 +525,14 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
 
             return gate_main(["--event", args.event, "--repository", GITHUB_REPOSITORY],
                              env=env, protected_completion=protected_completion)
+        if args.command == "qa-attest":
+            # Read-only service: the QA producer never holds the status-writer credential.
+            return _qa_attest(env, service, pr=args.pr, head=args.head, run_id=args.run_id,
+                              run_attempt=args.run_attempt, job_id=args.job_id)
+        if args.command == "qa-sweep":
+            return _qa_sweep(env, service)
+        if args.command == "publish-result":
+            return _publish_result(env, service)
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,
@@ -273,17 +570,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             _emit(asdict(outcome))
             return 0 if outcome.state in ("queued", "producer-dispatched", "ignored", "idle") else _EXIT_BLOCKED
         if args.command == "reconcile":
-            incomplete = None
-            try:
-                outcomes = service.reconcile()
-            except ReconcileInventoryIncomplete as exc:
-                outcomes, incomplete = exc.outcomes, exc.reason
-            for outcome in outcomes:
-                _emit(asdict(outcome))
-            if incomplete is not None:
-                _emit({"state": "inventory-incomplete", "reason": incomplete})
-                return _EXIT_BLOCKED
-            return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+            return _reconcile_command(service, env)
         artifact = Path(args.artifact)
         outcome = service.produce(args.pr, run_id=args.run_id,
                                   write_artifact=lambda data: artifact.write_bytes(data))
@@ -294,7 +581,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         return _EXIT_CONFIG
     except ValueError as exc:
         reason = str(exc)
-        _emit({"state": "blocked", "reason": reason if reason.startswith("ckr6-") else "ckr6-autonomy-blocked"})
+        known = reason.startswith(("ckr6-", "independent-qa-"))
+        _emit({"state": "blocked", "reason": reason if known else "ckr6-autonomy-blocked"})
         return _EXIT_BLOCKED
 
 

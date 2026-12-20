@@ -12,9 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service.ckr6_github_bridge import GITHUB_REPOSITORY as REPO
-from agent_os_execution_service.ckr6_production.config import Ckr6Mode
+from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
 from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
-from agent_os_execution_service.ckr6_production.host import TrustedCoderHost, TrustedTaskMetadata
 from agent_os_execution_service.ckr6_production.http import HttpResponse
 from agent_os_execution_service.ckr6_production.task_approval import (
     ScopedTaskApproval,
@@ -130,23 +129,7 @@ def path(tmp_path):
     )
 
 
-@pytest.fixture
-def active_host(path):
-    state = path.state
-    mode = SimpleNamespace(value=Ckr6Mode.OFF)
-    service = SimpleNamespace(
-        transport=state.transport, clock=lambda: NOW,
-        mode=SimpleNamespace(current=lambda: mode.value),
-        config=SimpleNamespace(enabled=False),
-        observer=SimpleNamespace(task_start=lambda **kwargs: None),
-    )
-    host = TrustedCoderHost(service)
-    host.start_task(TrustedTaskMetadata("task:1", REPO, (ISSUE,), "Fix exact-head handling"))
-    mode.value = Ckr6Mode.OBSERVE
-    return host
-
-
-def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, active_host, tmp_path):
+def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, tmp_path):
     state = path.state
     protected_record = tmp_path / "protected-active.json"
 
@@ -155,10 +138,13 @@ def test_one_intake_registration_covers_a_and_b_but_a_cannot_stand_for_b(path, a
         with protected_record.open("xb") as handle:
             handle.write(record)
 
-    first = active_host.register_pr_task_approval(
-        "task:1", pr_number=PR, head_sha=path.a,
-        read_intake_approval=lambda _: path.approval, publish_active=publish, key=KEY,
+    service = Ckr6AutonomyService(
+        transport=state.transport, status_transport=object(), dispatcher=None,
+        store=SimpleNamespace(publish_active=publish),
+        intake=SimpleNamespace(read_intake_approval=lambda proposal: proposal),
+        approval_key=KEY, receipt_key=KEY, clock=lambda: NOW, status_writer_login="status[bot]",
     )
+    first = service.register(path.approval)
     path.move(path.b)
 
     def read_protected(repo, pr):
@@ -259,23 +245,6 @@ def test_other_pr_cannot_reuse_record_even_from_protected_reader(path):
     assert path.state.reads == []
 
 
-@pytest.mark.parametrize(
-    ("source", "reason"),
-    [
-        (lambda _: None, "missing"),
-        (lambda original: replace(original, task_id="another:task"), "intake-mismatch"),
-    ],
-)
-def test_registered_session_is_not_itself_approval(path, active_host, source, reason):
-    with pytest.raises(TaskApprovalBlocked, match=f"^ckr6-task-approval-{reason}$"):
-        active_host.register_pr_task_approval(
-            "task:1", pr_number=PR, head_sha=path.a,
-            read_intake_approval=lambda _: source(path.approval), key=KEY,
-            publish_active=lambda *_: pytest.fail("No record may be published"),
-        )
-    assert path.state.reads == []
-
-
 def test_unavailable_protected_source_does_not_use_cached_approval(path):
     assert path.verify().head_sha == path.a
     path.state.reads.clear()
@@ -286,3 +255,78 @@ def test_unavailable_protected_source_does_not_use_cached_approval(path):
     with pytest.raises(TaskApprovalBlocked, match="^ckr6-task-approval-source-unavailable$"):
         path.verify(record_reader=unavailable)
     assert path.state.reads == []
+
+
+# --- Sealed-record reads: every refusal has one exact reason ---------------
+
+def _sealed_fixture():
+    from agent_os_execution_service.ckr6_production import task_approval as ta
+    approval = ScopedTaskApproval(
+        decision_id="owner-decision:1", task_id="task:1", repository=REPO,
+        issue_number=ISSUE, issue_digest="c" * 64, pr_number=PR,
+        head_ref="ckr6/fixture", base_ref="main", base_sha="a" * 40,
+        first_head_sha="b" * 40, allowed_paths=("a",),
+        approved_at="2026-12-07T14:00:00Z", expires_at="2026-12-07T16:00:00Z",
+    )
+    payload = ta.approval_payload(approval)
+    return ta, approval, payload
+
+
+def _sealed(ta, payload, **wrapper):
+    mac = ta._tag(canonical_json_bytes(payload), KEY)
+    return canonical_json_bytes({"approval": payload, "mac": mac, **wrapper})
+
+
+def _open_refusal(ta, record):
+    with pytest.raises(TaskApprovalBlocked) as refused:
+        ta._open_record(record, KEY)
+    return refused.value.args
+
+
+def test_sealed_record_round_trips_at_exactly_the_size_bound(monkeypatch):
+    ta, approval, payload = _sealed_fixture()
+    record = _sealed(ta, payload)
+    assert ta._open_record(record, KEY) == approval
+    monkeypatch.setattr(ta, "_MAX_RECORD", len(record))
+    assert ta._open_record(record, KEY) == approval
+    monkeypatch.setattr(ta, "_MAX_RECORD", len(record) - 1)
+    assert _open_refusal(ta, record) == ("ckr6-task-approval-invalid",)
+
+
+def test_sealed_record_refusals_have_exact_reasons():
+    ta, _approval, payload = _sealed_fixture()
+    record = _sealed(ta, payload)
+    invalid = ("ckr6-task-approval-invalid",)
+    assert _open_refusal(ta, None) == ("ckr6-task-approval-missing",)
+    # Same bytes in another container, empty, oversize and unparseable.
+    assert _open_refusal(ta, bytearray(record)) == invalid
+    assert _open_refusal(ta, record.decode()) == invalid
+    assert _open_refusal(ta, b"") == invalid
+    assert _open_refusal(ta, b"{" * (ta._MAX_RECORD + 1)) == invalid
+    assert _open_refusal(ta, b"{not json") == invalid
+    # A wrapper that is not exactly {approval, mac} in canonical form.
+    assert _open_refusal(ta, b"[]") == invalid
+    assert _open_refusal(ta, _sealed(ta, payload, extra=1)) == invalid
+    spaced = json.dumps(json.loads(record), indent=1).encode()
+    assert spaced != record and _open_refusal(ta, spaced) == invalid
+    wrapped = json.loads(record)
+    assert _open_refusal(ta, canonical_json_bytes({**wrapped, "mac": "A" * 64})) == invalid
+    # A correctly MACed payload that is not exactly an approval's shape.
+    assert _open_refusal(ta, _sealed(ta, {**payload, "allowed_paths": "a"})) == invalid
+    missing = {k: v for k, v in payload.items() if k != "allowed_paths"}
+    assert _open_refusal(ta, _sealed(ta, missing)) == invalid
+    assert _open_refusal(ta, _sealed(ta, {**payload, "extra": 1})) == invalid
+    # Right shape, wrong key.
+    forged = canonical_json_bytes({**wrapped, "mac": "0" * 64})
+    assert _open_refusal(ta, forged) == ("ckr6-task-approval-unauthenticated",)
+
+
+def test_approval_payload_shape_is_exact():
+    ta, approval, payload = _sealed_fixture()
+    assert ta.approval_from_payload(payload) == approval
+    missing = {k: v for k, v in payload.items() if k != "allowed_paths"}
+    for bad in (5, None, [], missing, {**payload, "allowed_paths": "a"},
+                {**payload, "allowed_paths": ("a",)}, {**payload, "extra": 1}):
+        with pytest.raises(TaskApprovalBlocked) as refused:
+            ta.approval_from_payload(bad)
+        assert refused.value.args == ("ckr6-task-approval-invalid",)

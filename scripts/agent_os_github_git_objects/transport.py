@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+import hashlib
 from typing import Any, Protocol
 from urllib.parse import quote
 
@@ -24,7 +26,13 @@ __all__ = [
     "GitObjectTransportError",
     "GithubException",
     "PyGithubGitObjectTransport",
+    "git_blob_sha",
 ]
+
+
+def git_blob_sha(data: bytes) -> str:
+    """The Git object identity of a file's exact bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 class GitObjectTransportError(RuntimeError):
@@ -98,6 +106,17 @@ class PyGithubGitObjectTransport:
         if type(size) is not int or size < 0 or not isinstance(encoding, str) or (content is not None and not isinstance(content, str)):
             raise GitObjectTransportError("get-blob", "malformed-response")
         return GitBlobSnapshot(_text(obj.get("sha"), "blob sha"), size, encoding, content)
+
+    def create_blob(self, repository: str, data: bytes) -> str:
+        """Upload exact bytes. Blobs are content-addressed, so a repeat changes nothing."""
+        repository = require_repository(repository)
+        if type(data) is not bytes:
+            raise TypeError("blob data must be bytes")
+        expected = git_blob_sha(data)
+        payload = self._write("create-blob", "POST", f"/repos/{repository}/git/blobs", {"content": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
+        if not isinstance(payload, dict) or payload.get("sha") != expected:
+            raise GitObjectTransportError("create-blob", "malformed-success-response", mutation_state=MutationState.UNCERTAIN)
+        return expected
 
     def create_tree(self, repository: str, *, base_tree_sha: str, entries: tuple[GitTreeEntry, ...]) -> str:
         repository = require_repository(repository)

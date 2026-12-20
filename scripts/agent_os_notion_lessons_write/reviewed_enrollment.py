@@ -14,8 +14,8 @@ import re
 from dataclasses import dataclass
 from typing import Mapping
 
-from .auto_publish import _manifest, enrollment_request_id, reviewed_entry_digest, MAX_ENTRIES
-from .catalog import LESSONS, SOURCE_LINK, SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+from .auto_publish import _manifest, enrollment_request_id, reviewed_entry_digest, MAX_ENTRIES, _DIGEST
+from .catalog import LESSONS, SOURCE_LINK, entry_values, validate_entry
 from .relevance_qualification import qualify_unenrolled_create
 
 _EVENT = re.compile(r"ckr6-learning-v1:[a-f0-9]{64}\Z")
@@ -103,10 +103,25 @@ def prepare_reviewed_enrollment(
             or re.fullmatch("[a-f0-9]{40}", staged["head_sha"]) is None):
         raise EnrollmentBlocked("enrollment-staged-identity-invalid")
     gap = staged.get("knowledge_gap")
-    if (type(gap) is not dict
-            or gap.get("selection_basis") != "no-relevant-signal"
-            or type(gap.get("request_comment_id")) is not int
-            or gap["request_comment_id"] < 1):
+    if type(gap) is not dict:
+        raise EnrollmentBlocked("enrollment-complete-no-match-required")
+    issue_start = (
+        gap.get("selection_basis") == "no-relevant-signal"
+        and type(gap.get("request_comment_id")) is int
+        and gap["request_comment_id"] > 0
+    )
+    # EngineeringLearningIntake emits this marker only after the protected
+    # aggregate verifier independently verifies a complete no-match on the
+    # completed PR head. This is private journal evidence, not a grant.
+    exact_head = (
+        set(gap) == {"selection_basis", "head_sha", "receipt_digest"}
+        and gap["selection_basis"] == "verified-zero-selection"
+        and type(gap["head_sha"]) is str
+        and gap["head_sha"] == staged["head_sha"]
+        and type(gap["receipt_digest"]) is str
+        and _DIGEST.fullmatch(gap["receipt_digest"]) is not None
+    )
+    if not (issue_start or exact_head):
         raise EnrollmentBlocked("enrollment-complete-no-match-required")
     outcome = staged.get("outcome")
     if type(outcome) is not dict or outcome.get("status") != "reusable-new":
@@ -134,13 +149,7 @@ def prepare_reviewed_enrollment(
             {"Area", "Learning Type", "Applies To", "Supporting Cases", "Supporting Source Links"}
             or set(independent_metadata) & set(entry["properties"])):
         raise EnrollmentBlocked("enrollment-independent-metadata-invalid")
-    full_values = {**entry["properties"], **independent_metadata}
-    values = {
-        name: tuple(value) if type(value) is list and (
-            name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select"
-        ) else value
-        for name, value in full_values.items()
-    }
+    values = entry_values({**entry["properties"], **independent_metadata})
     try:
         validated = validate_entry({"target_lesson_id": entry.get("target_lesson_id"),
                                     "properties": values})

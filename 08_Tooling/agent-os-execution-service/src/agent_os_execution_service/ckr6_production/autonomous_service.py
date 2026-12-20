@@ -202,6 +202,26 @@ class Ckr6AutonomyService:
         self._store.publish_active(approval.repository, approval.pr_number, record)
         return binding
 
+    def reconcile_owner_intake(self, proposal: ScopedTaskApproval) -> str:
+        """Adopt a host-scoped task only after the existing owner source approves it.
+
+        The proposal comes from the trusted host registry, never issue text.
+        New tasks use register(), which re-verifies the owner before storing.
+        Existing tasks use snapshot(), which independently rechecks owner
+        currentness and must match the exact original sealed approval.
+        No comment, worker or new authority is created. reconcile() owns
+        the subsequent durable per-head progression.
+        """
+        if type(proposal) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-invalid")
+        existing = self._store.snapshot(proposal.repository, proposal.pr_number)
+        if existing is None:
+            self.register(proposal)
+            return "registered"
+        if _open_record(existing.record, self._approval_key) != proposal:
+            raise TaskApprovalBlocked("ckr6-autonomy-intake-conflict")
+        return "already-registered"
+
     def _approval(self, repository: str, pr_number: int) -> ScopedTaskApproval:
         snapshot = self._store.snapshot(repository, pr_number)
         if snapshot is None:
@@ -579,6 +599,37 @@ class Ckr6AutonomyService:
         except Exception:
             raise DispatchBlocked("ckr6-coding-authorization-not-current") from None
         return proof, approval
+
+    def authorized_head(self, pr_number: int) -> dict[str, object] | None:
+        """The owner-approved assignment bound to the PR's live head, for QA evidence.
+
+        An open PR needs full coding-head verification. A merged one can no
+        longer pass it (the PR and then the issue are closed), so its head must
+        be the one this service already accepted, and the owner's grant must
+        still be current. Closed without merging, or anything else: ``None``.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull["head"]["sha"]
+        if pull.get("state") == "open":
+            approval = self.verify_coding_head(pr_number, head)[1]
+        else:
+            snapshot = self._store.snapshot(GITHUB_REPOSITORY, pr_number)
+            if (pull.get("merged") is not True or snapshot is None
+                    or snapshot.latest_accepted_head != head):
+                return None
+            approval = _open_record(snapshot.record, self._approval_key)
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": head}
+
+    def active_pull_requests(self) -> tuple[int, ...]:
+        """Every assignment still in the sweep. Being listed authorizes nothing."""
+        pulls, cursor = [], None
+        while True:
+            page, cursor = self._store.active_targets_page(after=cursor)
+            pulls.extend(pr for _, pr in page)
+            if cursor is None:
+                return tuple(pulls)
 
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(

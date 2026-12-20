@@ -406,7 +406,7 @@ def test_trusted_catalogue_reviews_all_137_rows_or_holds(case):
 
     # The governed intake still owns routing. Exercise the real handoff with
     # a different PR reference so the late duplicate becomes an existing
-    # lesson revision proposal, never a publisher wake.
+    # lesson revision proposal, never a publishable one.
     from types import SimpleNamespace
     from agent_os_execution_service.ckr6_production.learning import (
         EngineeringLearningIntake, VerifiedEngineeringOutcome,
@@ -419,19 +419,15 @@ def test_trusted_catalogue_reviews_all_137_rows_or_holds(case):
         task, repo, 3305, 3960, head, "verified-fixture",
         capture_payload(evidence_refs=[exact_ref], existing_lessons=[], existing_set_complete=True),
     )
-    staged, wakes = {}, []
+    staged = {}
 
     def stage_once(key, report):
         assert key not in staged
         staged[key] = report
         return True
 
-    def wake(key):
-        assert key in staged
-        wakes.append(key)
-        return "learning-publication-queued"
-
-    intake = EngineeringLearningIntake(lambda _: outcome, stage_once, wake, read_catalogue)
+    intake = EngineeringLearningIntake(
+        read_verified=lambda _: outcome, stage_once=stage_once, read_existing_lessons=read_catalogue)
     result = intake.after_task(
         SimpleNamespace(task_id=task, repository=repo, linked_issue_numbers=(3305,)),
         expected_outcome=outcome,
@@ -440,12 +436,11 @@ def test_trusted_catalogue_reviews_all_137_rows_or_holds(case):
     report = staged[event_key]
     assert report["publication_authorized"] is report["activation_authorized"] is False
     assert [query.get("start_cursor") for query in pages.queries] == [None, "100"]
+    assert result == "learning-proposal-staged"
     if case == "no-match":
-        assert result == "learning-publication-queued"
-        assert wakes == [event_key]
+        assert report["decision"]["label"] == "new-lesson-candidate"
     else:
-        assert result == "learning-proposal-staged"
-        assert wakes == []
+        assert report["decision"]["label"] != "new-lesson-candidate"
         if case == "last-page-duplicate":
             assert report["decision"]["matched_lesson_id"] == "LL-137"
 

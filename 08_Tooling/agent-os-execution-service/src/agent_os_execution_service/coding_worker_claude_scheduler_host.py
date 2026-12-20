@@ -235,6 +235,10 @@ class ProtectedClaudeCodingWorkerHost:
             and set(observed.changed_paths) == set(result.files_changed)
         )
 
+    def verify_settled_result(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        """The same receipt and checkout check, for a later read-only consumer."""
+        return self._verify(request, result)
+
     def reconcile(self, repository: object, *, claim_token: str) -> bool:
         """Read only the original host receipt; never relaunch the worker."""
         return self.adapter.reconcile(

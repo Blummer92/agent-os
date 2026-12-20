@@ -12,6 +12,8 @@ from .catalog import LESSON_ID, REQUEST_ID, lesson_for, target_for
 
 DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 MAX_RESPONSE_BYTES = 512 * 1024
+# Every create reads the whole database first and refuses if it cannot.
+FULL_SCAN = {"page_size": 100, "max_pages": 2, "max_results": 200}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -88,7 +90,7 @@ class LiveLessonsClient(LessonsReadback):
         if target_for(self.request_id) is not None:
             raise WriteBlocked("create-only-duplicate-scan")
         return self._read("query_data_source", data_source_id=self.source_id,
-                          page_size=100, max_pages=2, max_results=200)
+                          **FULL_SCAN)
 
     def find_lesson(self, number: int) -> Mapping:
         # Only the reviewed target of this request's update entry is queryable.
@@ -159,7 +161,7 @@ class LiveLessonsClient(LessonsReadback):
 
 
 class ProtectedNovelLessonsClient(LiveLessonsClient):
-    """Create-only adapter for one independently qualified protected event.
+    """Create-only adapter for one protected event or one owner-approved PR lesson.
 
     Reuses the existing LiveLessonsClient transport and create-once title
     reservation. No mutable event can select an arbitrary URL, method, source,
@@ -170,11 +172,12 @@ class ProtectedNovelLessonsClient(LiveLessonsClient):
     def __init__(self, request_id: str, reviewed_draft: Mapping, *,
                  reservation_token: str, reservation_sha: str) -> None:
         from .catalog import validate_entry
-        from .admission import WriteBlocked
+        from .admission import PR_LESSON_REQUEST, WriteBlocked
         import re
 
         if (type(request_id) is not str
-                or re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                or (re.fullmatch(r"verified-learning-[a-f0-9]{32}", request_id) is None
+                    and PR_LESSON_REQUEST.fullmatch(request_id) is None)
                 or type(reviewed_draft) is not dict
                 or type(reservation_token) is not str or not reservation_token.strip()
                 or type(reservation_sha) is not str
@@ -201,7 +204,7 @@ class ProtectedNovelLessonsClient(LiveLessonsClient):
 
     def find_create_candidates(self) -> Mapping:
         return self._read("query_data_source", data_source_id=self.source_id,
-                          page_size=100, max_pages=2, max_results=200)
+                          **FULL_SCAN)
 
     def reserve_create(self, request_id: str) -> None:
         if request_id != self.request_id:
