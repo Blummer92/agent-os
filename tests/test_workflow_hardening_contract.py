@@ -60,13 +60,16 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
     assert comparison["permissions"] == {"contents": "read"}
     assert suite["strategy"]["fail-fast"] is False
     assert suite["strategy"]["matrix"]["revision"] == ["baseline", "candidate"]
+    assert suite["strategy"]["matrix"]["shard"] == list(range(8))
     # Compare must run (and go red) even if a suite leg failed, never skip.
     assert comparison["needs"] == "execution-service-suite"
     assert "!cancelled()" in comparison["if"]
     suite_steps = suite["steps"]
     checkouts = [step for step in suite_steps
                  if str(step.get("uses", "")).startswith("actions/checkout@")]
-    assert len(checkouts) == 1
+    assert len(checkouts) == 2
+    assert checkouts[1]["with"]["ref"] == "${{ github.event.pull_request.head.sha }}"
+    assert checkouts[1]["with"]["persist-credentials"] is False
     assert "github.event.pull_request.base.sha" in checkouts[0]["with"]["ref"]
     assert "github.event.pull_request.head.sha" in checkouts[0]["with"]["ref"]
     assert checkouts[0]["with"]["persist-credentials"] is False
@@ -74,6 +77,8 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
     assert "Verify comparison fail-closed behavior on exact candidate" in [
         step.get("name") for step in suite_steps]
     assert "test_agent_os_ckr6_compare_junit.py" in suite_commands
+    assert "test_agent_os_ckr6_shard_merge.py" in suite_commands
+    assert "agent_os_ckr6_shard_files.py" in suite_commands
     uploads = [step for step in suite_steps
                if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
     assert len(uploads) == 1
@@ -89,15 +94,16 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
                for step in compare_checkouts)
     downloads = [step for step in steps
                  if str(step.get("uses", "")).startswith("actions/download-artifact@")]
-    assert [step["with"]["name"] for step in downloads] == [
-        "ckr6-full-suite-baseline-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}",
-        "ckr6-full-suite-candidate-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}",
+    assert [step["with"]["pattern"] for step in downloads] == [
+        "ckr6-full-suite-baseline-shard*-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}",
+        "ckr6-full-suite-candidate-shard*-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}",
     ]
     commands = "\n".join(step.get("run", "") for step in steps)
     assert 'needs.execution-service-suite.result' in "\n".join(
         str(step.get("run", "")) for step in steps)
     assert "source-sha.txt" in commands
     assert "scripts/agent_os_ckr6_compare_junit.py" in commands
+    assert "scripts/agent_os_ckr6_merge_junit.py" in commands
     assert all(re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", step["uses"])
                for step in suite_steps + steps if step.get("uses"))
 
