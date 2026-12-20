@@ -837,3 +837,100 @@ def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
     assert result["admitted"] is True
     assert observed == [selector["comment"]["created_at"]] * 2
     assert observed == ["2026-12-09T16:00:00Z", "2026-12-09T16:00:00Z"]
+
+
+# ---------------------------------------------------------------------------
+# Lane C: exact PR/head binding, one field flipped at a time. Each case is
+# otherwise canonical, so dropping that one conjunct admits and is killed.
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda p: p.update(state="closed"), "prewrite-pr-unavailable"),
+    (lambda p: p.update(state="merged"), "prewrite-pr-unavailable"),
+    (lambda p: p.update(number=PR + 1), "prewrite-pr-unavailable"),
+    (lambda p: p.update(draft=1), "prewrite-pr-unavailable"),
+    (lambda p: p["head"].update(repo={"full_name": "fork/agent-os"}),
+     "prewrite-cross-repository"),
+    (lambda p: p["base"].update(repo={"full_name": "fork/agent-os"}),
+     "prewrite-cross-repository"),
+    (lambda p: p["head"].update(ref=""), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref="   "), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref=" agent/approved"),
+     "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref="agent/approved "),
+     "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref=None), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(sha=HEAD.upper()),
+     "prewrite-head-not-current"),
+    (lambda p: p.update(body=f"Part of #{PR}"),
+     "prewrite-linked-issue-invalid"),   # linked issue == the PR itself
+])
+def test_single_field_pr_binding_refusal(monkeypatch, change, reason):
+    altered = pull()
+    change(altered)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    result = gate.prewrite_decision(
+        event(), transport=FakeTransport([altered]), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == reason
+    assert result["write_authorized"] is False
+
+
+def _request_scope_decision(monkeypatch, *, task_reference=None,
+                            issue_number=PR, thread=PR):
+    """Canonical selector whose digest binds the altered request body."""
+    reference = task_reference or f"PR #{PR} {HEAD}"
+    body = COMMAND_PREFIX + (
+        '{"issue_number":%d,"operation":"issue-start",'
+        '"repository":"Blummer92/agent-os","task_reference":"%s"}'
+        % (issue_number, reference))
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    selector = event(body=f"/agent-os begin-coding {HEAD} issue={ISSUE} "
+                          f"request=700 task={digest}")
+    transport = FakeTransport()
+
+    def read_comment(comment_id):
+        if comment_id == 701:
+            return deepcopy(selector["comment"])
+        record = deepcopy(selector["comment"])
+        kind = "pull" if thread == PR else "issues"
+        record.update(
+            id=700, body=body,
+            issue_url=f"https://api.github.com/repos/{REPO}/issues/{thread}",
+            html_url=f"https://github.com/{REPO}/{kind}/{thread}"
+                     "#issuecomment-700",
+            created_at="2026-12-09T15:59:00Z",
+            updated_at="2026-12-09T15:59:00Z")
+        return record
+
+    transport.read_comment = read_comment
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    return gate.prewrite_decision(selector, transport=transport,
+                                  reader=FakeReader([]))
+
+
+@pytest.mark.parametrize("reference", [
+    f"PR #{PR} {HEAD} {OTHER}",          # two heads
+    f"PR #{PR} PR #{PR + 1} {HEAD}",     # two target PRs
+    f"PR #{PR + 1} {HEAD}",              # wrong target PR only
+    f"{HEAD}",                           # head only, no PR
+    f"PR #{PR}",                         # PR only, no head
+])
+def test_request_scope_reference_must_bind_exactly_one_pr_and_head(
+        monkeypatch, reference):
+    result = _request_scope_decision(monkeypatch, task_reference=reference)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_request_envelope_issue_must_equal_its_thread(monkeypatch):
+    result = _request_scope_decision(monkeypatch, issue_number=ISSUE)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_request_on_a_third_thread_is_untrusted(monkeypatch):
+    result = _request_scope_decision(monkeypatch, thread=9999)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-request-untrusted"

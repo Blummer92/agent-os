@@ -112,3 +112,14 @@ are separate from ChatGPT's GitHub-only *knowledge preflight*.
 The task digest is SHA-256 of the exact UTF-8 CKR6 request comment, including
 its prefix. No receipt grants repository write, merge, execution or Notion
 authority. The post-commit mutation gate independently checks the new head.
+
+This Actions route is the deployed-path candidate: `prewrite_decision` →
+receipt guard → protected host re-running `prewrite_decision` to exact
+receipt equality → `run_admitted_coding_stage` → the existing Scheduler
+`Executor` on one pre-existing owner-approved task. `TrustedCoderHost` is
+not involved in it, and the host route above never claims or dispatches a
+Scheduler task; the two routes share admission primitives, not a runtime.
+The host route is undeployed source until a protected host installation is
+separately qualified, and this Actions route stays deployment-gated until
+its runner, enablement variable, Environment and owner-installed host
+bindings are provisioned.

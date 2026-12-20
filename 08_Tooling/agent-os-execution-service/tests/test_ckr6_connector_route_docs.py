@@ -72,3 +72,14 @@ def test_route_doc_separates_enforced_runtime_from_procedural_connector():
     assert "direct connector writes cannot be intercepted by repository code" in flat
     assert 'TaskNotStarted("task-preflight-not-admitted")' in flat
     assert "Only the protected runtime is mechanical enforcement" in flat
+
+
+def test_docs_never_claim_a_trusted_host_to_scheduler_edge():
+    flat = _flat(ROUTE)
+    assert "`TrustedCoderHost` is not involved in it" in flat
+    assert "never claims or dispatches a Scheduler task" in flat
+    assert "deployed-path candidate" in flat
+    linked = _flat((SERVICE.parents[1] / "docs" / "AGENT_OS_LINKED_ARCHITECTURE.md")
+                   .read_text(encoding="utf-8"))
+    assert "no `TrustedCoderHost` → Scheduler edge exists" in linked
+    assert "original Scheduler claim (SOURCE-DEFINED, downstream)" not in linked

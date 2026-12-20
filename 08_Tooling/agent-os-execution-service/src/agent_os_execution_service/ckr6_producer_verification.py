@@ -143,7 +143,7 @@ def verify_producer(
                 or not isinstance(repo, Mapping)
                 or repo.get("full_name") != GITHUB_REPOSITORY
                 or not isinstance(actor, Mapping) or actor.get("id") != 32861845
-                or run.get("path", "").split("@")[0] != WORKFLOW
+                or run.get("path") not in (WORKFLOW, WORKFLOW + "@refs/heads/main")
                 or run.get("event") != "issue_comment"
                 or run.get("head_branch") != "main"
                 or run.get("status") != "completed"

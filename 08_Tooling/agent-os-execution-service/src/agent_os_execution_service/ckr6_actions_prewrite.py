@@ -84,7 +84,8 @@ def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
         if _record(side.get("repo")).get("full_name") != GITHUB_REPOSITORY:
             raise PrewriteBlocked("prewrite-cross-repository")
     if (phead.get("sha") != head
-            or type(phead.get("ref")) is not str or not phead["ref"].strip()
+            or type(phead.get("ref")) is not str or not phead["ref"]
+            or phead["ref"].strip() != phead["ref"]
             or pbase.get("ref") != "main"):
         raise PrewriteBlocked("prewrite-head-not-current")
     try:

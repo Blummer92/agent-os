@@ -463,3 +463,41 @@ def test_startup_worker_release_refuses_noncanonical_own_entry(tmp_path, raw):
     with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
         j.reserve_startup_worker(79)
     assert slot.read_bytes() == raw
+
+
+def test_startup_worker_conflicting_task_reserve_is_a_conflict_not_a_release(
+        tmp_path):
+    # Another task's reservation for the same request is ambiguous state:
+    # reserve must conflict (never silently adopt or clear it), and the
+    # original owner's slot stays exactly as burned.
+    owner = journal(tmp_path)
+    assert owner.reserve_startup_worker(80) is True
+    with pytest.raises(JournalUnavailable,
+                       match="^startup-worker-conflict$"):
+        journal(tmp_path, "task-2").reserve_startup_worker(80)
+    assert owner.reserve_startup_worker(80) is False
+    assert owner.release_startup_worker(80) is True
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"extra":1,"task":"task-1"}',   # canonical JSON, wrong entry shape
+    b'{"task":"task-1","task_id":"task-1"}',
+    b'{"task":1}',
+])
+def test_startup_worker_release_refuses_wrong_shape_entry(tmp_path, raw):
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(81) is True
+    slot = tmp_path / "j" / "startup-81.json"
+    slot.write_bytes(raw)
+    assert j.release_startup_worker(81) is False
+    assert slot.read_bytes() == raw
+
+
+def test_startup_worker_release_refuses_non_object_entry(tmp_path):
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(82) is True
+    slot = tmp_path / "j" / "startup-82.json"
+    slot.write_bytes(b'["task-1"]')
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_startup_worker(82)
+    assert slot.read_bytes() == b'["task-1"]' 

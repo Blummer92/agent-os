@@ -193,8 +193,13 @@ class TrustedCoderHost:
             if existing is not None:
                 if existing.metadata != metadata:
                     raise TaskNotStarted("task-id-binding-mismatch")
-                if existing.observation.reason not in ("request-post-not-attempted", "result-pending"):
+                if (existing.observation.reason not in ("request-post-not-attempted", "result-pending")
+                        and self._service.mode.current().rank <= existing.mode.rank):
                     return existing
+                # A raised switch (off->observe/enforce, observe->enforce)
+                # re-runs task start under the new mode, re-proving the
+                # journaled request; a lowered switch never downgrades or
+                # replaces the recorded session.
             starting = self._starting.get(task_id)
             owner = starting is None
             if starting is None:
@@ -316,7 +321,7 @@ class TrustedCoderHost:
             return TaskSession(metadata, mode, observation, 0, "corrupt")
         before = transport.calls["list_page"]
         request = metadata.issue_start_request()
-        if mode is Ckr6Mode.ENFORCE and not key_by_task and len(metadata.linked_issue_numbers) == 1:
+        if not key_by_task and len(metadata.linked_issue_numbers) == 1:
             try:
                 metadata.request_body()
             except (ValueError, TypeError):
@@ -325,12 +330,25 @@ class TrustedCoderHost:
         def producer_ready(comment_id: int, created_at: str, body: str, result: Mapping[str, object]) -> bool:
             if (service.clock() - _parse_github_ts(created_at)).total_seconds() >= service.config.deadline_seconds:
                 raise ValueError("task-start-deadline-expired")
+            issue = _task_issue(metadata)
             try:
-                self._verify_producer(_task_issue(metadata), comment_id, created_at, body, result)
+                proven = self._verify_producer(issue, comment_id, created_at, body, result)
             except ProducerUnproven as exc:
                 if str(exc) == "ckr6-producer-unproven":
                     return False
                 raise
+            # Seed the exact-keyed receipt _verify_current would otherwise
+            # re-prove cold on the first edit. Only the immutable
+            # completed-run provenance is cached; every fresh population,
+            # freshness, request, PR and mode check still runs per edit,
+            # and any key mismatch simply misses and re-proves.
+            try:
+                cache_key = self._producer_cache_key(
+                    metadata.task_id, issue, comment_id, created_at, body, result)
+            except (TypeError, ValueError):
+                return True  # seeding is an optimization, never a gate
+            with self._lock:
+                self._proven_producer[cache_key] = proven
             return True
 
         def observe() -> TaskStartObservation:
@@ -445,6 +463,17 @@ class TrustedCoderHost:
             raise TaskNotStarted("task-preflight-not-admitted") from None
         return True
 
+    @staticmethod
+    def _producer_cache_key(task_id: str, issue: int, comment_id: int, created_at: str,
+                            body: str, result: Mapping[str, object]) -> tuple[object, ...]:
+        """The one exact receipt identity, shared by task-start seeding and
+        per-edit verification so the two constructions cannot drift."""
+        return (
+            task_id, issue, "issue", comment_id, created_at,
+            sha256_text(body),
+            sha256_text(canonical_json(dict(result))),
+        )
+
     def _verify_producer(self, issue: int, comment_id: int, created_at: str, body: str,
                          result: Mapping[str, object],
                          proven_result_comment_id: int | None = None) -> int:
@@ -466,17 +495,15 @@ class TrustedCoderHost:
         body = meta.request_body()
         journal = FileTaskRequestJournal(service.config.journal_dir, task_id=meta.task_id)
         if not journal.owns_request(issue, body, obs.request_comment_id):
-            raise ValueError
+            raise ValueError("ckr6-verify-journal-not-owned")
         if obs.result["status"] == "sufficient":
             selection_from_verified_result(obs.result)
         request = transport.read_comment(obs.request_comment_id)
         # Cache only immutable producer provenance, exact-keyed to this task,
         # request and result; every freshness check below still runs per op.
-        cache_key = (
-            meta.task_id, issue, "issue", obs.request_comment_id, request["created_at"],
-            sha256_text(body),
-            sha256_text(canonical_json(dict(obs.result))),
-        )
+        cache_key = self._producer_cache_key(
+            meta.task_id, issue, obs.request_comment_id, request["created_at"],
+            body, obs.result)
         with self._lock:
             proven = self._proven_producer.get(cache_key)
         try:
@@ -495,7 +522,7 @@ class TrustedCoderHost:
                 or request["user"].get("login") != DEFAULT_ALLOWED_ACTOR or request["updated_at"] != request["created_at"]
                 or issue_record.get("number") != issue or "pull_request" in issue_record
                 or issue_record.get("state") != "open"):
-            raise ValueError
+            raise ValueError("ckr6-verify-request-changed")
 
         def current_pr() -> PullRequestBinding:
             return bind_live_pull_request(transport.read_pull(pr), repository=meta.repository,
@@ -509,15 +536,15 @@ class TrustedCoderHost:
                 or fresh.request_comment_id != obs.request_comment_id or fresh.status != obs.result["status"]
                 or transport.read_comment(obs.request_comment_id) != request
                 or (binding is not None and current_pr() != binding)):
-            raise ValueError
+            raise ValueError("ckr6-verify-gate-changed")
         # Last read before work proceeds: a newer applicable owner request
         # posted after the gate snapshot supersedes this admission.
         if not recheck_mutation_boundary(
                 transport.gate_reader(), repository=meta.repository,
                 issue_number=issue, pr_number=pr, head_sha=sha, expected=fresh):
-            raise ValueError
+            raise ValueError("ckr6-verify-superseded")
         if not service.mode.enforcing():
-            raise ValueError
+            raise ValueError("ckr6-verify-not-enforcing")
 
     def edit(self, task_id: str, path: str, data: bytes) -> None:
         self._require_preflight(self._session(task_id))
