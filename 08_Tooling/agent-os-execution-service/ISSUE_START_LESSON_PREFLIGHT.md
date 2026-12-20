@@ -8,6 +8,29 @@ The execution service exposes `activate_agent_os_issue_start_lessons_tool` as th
 
 The tool does not create a second selector or Notion reader. It builds the existing `CodingKnowledgeRequest`, delegates bounded retrieval to `orchestrate_lesson_retrieval(...)`, and returns the existing CKR6 selection/handoff projection.
 
+## ChatGPT using the connected GitHub route
+
+The in-process `activate_agent_os_issue_start_lessons_tool` is one supported
+consumer interface, **not a required custom ChatGPT MCP installation**.
+When ChatGPT cannot call that in-process interface, use the existing connected
+GitHub tools to post one authorized, canonical `/agent-os ckr6 <json-object>`
+issue-start comment. The default-branch
+`.github/workflows/agent-os-ckr6.yml` executes the canonical preflight and
+posts the bounded `<!-- agent-os-ckr6-result:v1 -->` result to the same
+issue or PR thread. Consume it only after independently verifying the
+pending request, server-created comment author, producer provenance,
+operation and current issue/PR/head binding using the existing result
+consumer. A missing, ambiguous or untrusted result is not an admission.
+
+This route does not require installing `agent-os-mcp`, attaching an Agent OS
+MCP server, or deploying a separate ChatGPT host. It **does require deliberate
+connector invocation**; repository instructions do not install a native
+automatic ChatGPT preflight hook. See
+[`docs/CKR6_GITHUB_MCP_ONLY.md`](docs/CKR6_GITHUB_MCP_ONLY.md) and
+[`CKR6_GITHUB_BRIDGE.md`](CKR6_GITHUB_BRIDGE.md).
+The GitHub connector must operate as the authorized GitHub owner; a bot
+comment cannot impersonate an owner-authored CKR6 request.
+
 ## Admission signal
 
 `substantial_hypothesis_admissible=true` only when the CKR6 result is one of:
@@ -43,10 +66,18 @@ This initial gate does not replace failed-repair re-entry. After a failed repair
 
 ## Host integration requirement
 
-A ChatGPT/runtime host that claims Agent OS issue-start conformance must call the issue-start tool before crossing the first-substantial-hypothesis boundary and must honor `substantial_hypothesis_admissible=false`. Repository conformance cannot force an external host to invoke the tool; host-side enforcement remains an integration requirement.
+A ChatGPT/runtime host that claims Agent OS issue-start conformance must use
+the existing in-process issue-start tool **or the qualified GitHub connector /
+GitHub Actions request-result bridge** before crossing the
+first-substantial-hypothesis boundary, and must honor
+`substantial_hypothesis_admissible=false`. Repository conformance alone cannot
+force a ChatGPT host to invoke either route; host-side ordering remains an
+integration requirement. The landing-only mutation gate is a distinct
+post-change check.
 
-### Installed stdio launch target (#2528)
+### Optional installed stdio launch target (#2528)
 
-The `agent-os-execution-service` distribution installs `agent-os-mcp`, which launches the existing bounded `agent_os_execution_service.mcp_server` over MCP stdio transport. This gives an authorized MCP-capable host a stable executable target to attach without importing repository internals or inventing a second server/tool registry.
+For hosts choosing the direct Agent OS MCP tool interface (not the
+GitHub-connector-only route), the `agent-os-execution-service` distribution installs `agent-os-mcp`, which launches the existing bounded `agent_os_execution_service.mcp_server` over MCP stdio transport. This gives an authorized MCP-capable host a stable executable target to attach without importing repository internals or inventing a second server/tool registry.
 
 The launch target does **not** register additional tools, select a host, edit ChatGPT/plugin configuration, deploy a service, expose a network listener, or grant credentials, workflow/protected-setting, production, repository-write, merge, closure, or external-write authority. Host attachment and product/connector exposure remain separately governed. A live ChatGPT surface that does not attach this executable can therefore remain non-conformant even when repository packaging tests pass.
