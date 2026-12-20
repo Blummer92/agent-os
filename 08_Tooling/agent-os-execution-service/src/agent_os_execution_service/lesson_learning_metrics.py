@@ -473,7 +473,7 @@ def _selection(key: AttemptKey, selections: Iterable[Mapping[str, object]]) -> t
         return {"state": "incomplete"}, []
     if result["repository"] != key.repository or result["request_comment_id"] != observation.request_comment_id:
         return {"state": "wrong-identity"}, []
-    if observation.completed_no_match:
+    if observation.verified_no_match:
         return {"state": "complete-zero-selection", "request_comment_id": observation.request_comment_id}, []
     from .ckr6_fulfillment_ci import _selected_from_result
 

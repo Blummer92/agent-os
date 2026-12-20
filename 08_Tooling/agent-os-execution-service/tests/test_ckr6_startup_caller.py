@@ -63,6 +63,7 @@ def fake_service(*, status="sufficient", spawn=None, selection=()):
 
     host = types.SimpleNamespace(
         start_task=lambda metadata: types.SimpleNamespace(observation=observation),
+        preflight_verdict=lambda _: "green",
         spawn_worker=spawn or default_spawn,
     )
     service = types.SimpleNamespace(host=lambda **kwargs: host)
@@ -404,6 +405,7 @@ _WORKER_ADMITTED = {
 def _exact_report(**overrides):
     report = {
         "task_id": "task-1", "issue": 4310, "task_start": "result-consumed",
+        "preflight": "GREEN" if overrides.get("status", "sufficient") in ("sufficient", "not-needed") else "BLOCKED",
         "request_comment_id": 7, "status": "sufficient",
         "selected": [dict(_SELECTED[0])], "worker": None, "dispatched": False,
         "delivery": {"state": "not-dispatched", "provider_received": False},
@@ -434,6 +436,7 @@ def _exact_service(*, result="__default__", reason="result-consumed",
         return types.SimpleNamespace(observation=observation)
 
     host = types.SimpleNamespace(start_task=start_task,
+                                 preflight_verdict=lambda _: "green" if request_comment_id else "blocked",
                                  spawn_worker=spawn or default_spawn)
 
     def host_factory(**kwargs):
@@ -983,7 +986,7 @@ def test_run_startup_spawn_refusal_exact(error, expected_reason):
     _assert_outcome(
         _run(service), admitted=False, reason=expected_reason, output=None,
         report=_exact_report(
-            worker={"returncode": None, "reason": expected_reason}),
+            preflight="BLOCKED", worker={"returncode": None, "reason": expected_reason}),
         delivery_verified=False)
 
 
@@ -1361,19 +1364,21 @@ def test_run_startup_delivery_seam_exact(
     assert outcome.admitted is expected_admitted
 
 
-def test_run_startup_observation_fields_exact(monkeypatch):
-    # task_start / request_comment_id are carried verbatim, including None;
-    # a None request id still binds to a record carrying None.
-    record = verified_audit_record()
-    record["request_comment_id"] = None
-    _audit_sequence(monkeypatch, [[], [record]])
-    service, _calls = _exact_service(reason=None, request_comment_id=None)
-    _assert_outcome(
-        _run(service), admitted=True, reason="admitted", output=SECRET_OUTPUT,
-        report=_exact_report(task_start=None, request_comment_id=None,
-                             worker=dict(_WORKER_ADMITTED), dispatched=True,
-                             delivery=dict(_DELIVERY_VERIFIED)),
-        delivery_verified=True)
+def test_run_startup_observation_fields_exact():
+    service, calls = _exact_service(reason=None, request_comment_id=None)
+    outcome = _run(service)
+    assert outcome.report == _exact_report(task_start=None, request_comment_id=None, preflight="BLOCKED", selected=[])
+    assert not outcome.admitted and not calls["spawn"]
+
+
+@pytest.mark.parametrize("status", ["sufficient", "not-needed"])
+@pytest.mark.parametrize("verdict", ["blocked", "pending", "observe-only", "disabled"])
+def test_cli_cannot_promote_an_unverified_observation(status, verdict):
+    service, calls = fake_service(status=status)
+    service.host().preflight_verdict = lambda _: verdict
+    outcome = _run(service)
+    assert outcome.report["preflight"] == ("PENDING" if verdict == "pending" else "BLOCKED")
+    assert not outcome.admitted and not calls["spawn"]
 
 
 def test_run_startup_selection_refusal_without_args_exact(monkeypatch):
@@ -1597,7 +1602,7 @@ def test_main_run_dispatches_with_exact_inputs(cli, capsys):
     assert out == '{"a": 2, "z": 1}\n' + SECRET_OUTPUT + "\n"
     assert cli["metadata"] == [{
         "task_id": "task-1", "linked_issue_numbers": (4310,),
-        "task_reference": "wire it",
+        "task_reference": "wire it", "pr_number": None, "head_sha": None,
         "hints": {"target_path_hints": ["a.py", "b=c.py"], "language_hints": ["python"]},
     }]
     assert type(cli["metadata"][0]["linked_issue_numbers"][0]) is int
@@ -1623,7 +1628,7 @@ def test_main_run_defaults_reach_metadata(cli, capsys):
         '{"ready": false, "missing": ["task-id-invalid"]}\n')
     assert cli["metadata"] == [{
         "task_id": "", "linked_issue_numbers": (4310,),
-        "task_reference": "", "hints": {}}]
+        "task_reference": "", "pr_number": None, "head_sha": None, "hints": {}}]
     assert cli["run"] == [] and cli["service"] == 0
 
 

@@ -202,7 +202,10 @@ class GitHubRestTransport:
         return value
 
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
-        """Use the same Actions observation as the mutation gate, not push metadata."""
+        return self.gate_reader().read_head_observed_at(self._repository, ref, sha, pr_number)
+
+    def gate_reader(self) -> PaginatedIssueCommentReader:
+        """Use the same authenticated Actions and thread reads as the mutation gate."""
         def get(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
             if not url.startswith(GITHUB_API_BASE_URL + "/"):
                 raise GitHubTransportError("github-repository-not-allowed")
@@ -215,8 +218,7 @@ class GitHubRestTransport:
             def get_installation_token(self) -> str:
                 return token_source()
 
-        reader = PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
-        return reader.read_head_observed_at(self._repository, ref, sha, pr_number)
+        return PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
 
     def _verified_owner_token(self) -> str:
         """Check the actor before any write; return the exact token checked."""
