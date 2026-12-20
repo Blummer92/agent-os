@@ -121,3 +121,6 @@ Snapshot tests cover exact-head projections and permalink accuracy, component an
 ## Next integration (not implemented)
 
 For genuine runtime-call overlays, add an **authenticated, host-owned evidence exporter** that emits only: trusted task ID, request-comment ID, exact PR head, producer run/attempt, selected revision+digest, provider request ID/body digest and independently corroborated QA evidence. Bind events using the existing CKR6 `ModelGateway` and `Ckr6Observer`; do not make GitHub comments or caller-supplied JSON authoritative runtime evidence. The source graph can then display verified runtime edges *separately* from static edges.
+## CKR6 admission map (same linked architecture)
+
+For **why CKR6 can be red after coding instead of green before coding**, use the [six source-linked CKR6 admission LikeC4 views](../08_Tooling/agent-os-execution-service/docs/unified_lifecycle/CKR6_ADMISSION_MAP.md). They reuse the existing unified lifecycle model, separate the live Actions bridge from unverified automatic startup and protected-host wiring, and keep the post-commit mutation gate distinct from startup admission. The overlay is a source-linked, manually authored explanation, not a new observed runtime edge.

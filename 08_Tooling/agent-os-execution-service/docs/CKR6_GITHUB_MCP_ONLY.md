@@ -14,6 +14,8 @@ A connected GitHub tool by itself does not run the CKR6 preflight; the host must
 invoke the existing request/result protocol. This route adds no second CKR6
 classifier, Scheduler, worker, or GitHub write authority.
 
+See the [source-linked CKR6 admission map](unified_lifecycle/CKR6_ADMISSION_MAP.md) for the six-view LikeC4 walkthrough: live bridge, protected coding, startup gaps, separate mutation gate, and Notion learning path.
+
 ## Existing, bounded protocol
 
 1. Obtain the current issue/PR through the connected GitHub read tools.
