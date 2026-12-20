@@ -9,7 +9,6 @@ signing, lesson or Notion authority.
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import hmac
 import re
@@ -37,8 +36,10 @@ def _source(transport: GitHubRestTransport, sha: str) -> bytes:
             or not 0 < result["size"] <= _MAX_WORKFLOW_BYTES):
         raise ValueError("independent-qa-workflow-source-unverified")
     try:
-        body = base64.b64decode(result["content"], validate=False)
-    except (ValueError, binascii.Error):
+        # GitHub wraps the base64 at 60 characters, so line breaks must be
+        # allowed (the default). A padding error is also a ValueError.
+        body = base64.b64decode(result["content"])
+    except ValueError:
         raise ValueError("independent-qa-workflow-source-unverified") from None
     if len(body) != result["size"] or len(body) > _MAX_WORKFLOW_BYTES:
         raise ValueError("independent-qa-workflow-source-unverified")

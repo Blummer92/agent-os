@@ -306,3 +306,17 @@ def test_negative_a_workflow_over_the_size_cap_is_refused(github):
     github.blobs = {MAIN: big, HEAD: big}
     with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
         inspect(github)
+
+
+def test_positive_github_line_wrapped_base64_is_accepted(github):
+    wrapped = base64.encodebytes(SOURCE * 4).decode("ascii")
+    assert "\n" in wrapped
+    github.blobs = {MAIN: SOURCE * 4, HEAD: SOURCE * 4}
+    github.contents_override = {"content": wrapped}
+    assert inspect(github)["id"] == RUN_ID
+
+
+def test_negative_undecodable_base64_is_refused(github):
+    github.contents_override = {"content": "abc", "size": 2}
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
+        inspect(github)
