@@ -165,10 +165,10 @@
   "details": "query/runtime-receipts.json",
   "evidence_class": "runtime-verified",
   "latest_receipt": {
-   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/50665395295",
-   "request_url": "https://github.com/Blummer92/agent-os/pull/4441#issuecomment-7892454796",
-   "result_url": "https://github.com/Blummer92/agent-os/pull/4441#issuecomment-7892473562",
-   "verified_at": "2026-12-20T19:00:26Z"
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/50677162294",
+   "request_url": "https://github.com/Blummer92/agent-os/pull/4441#issuecomment-7894149841",
+   "result_url": "https://github.com/Blummer92/agent-os/pull/4441#issuecomment-7894168877",
+   "verified_at": "2026-12-20T21:49:08Z"
   },
   "meaning": "Receipts prove only the stages listed as proven. Every other stage, including Coder execution, lesson delivery to a model and ModelGateway, is unproven here.",
   "not_proven_stages": [
@@ -183,7 +183,7 @@
    "execute job",
    "producer attestation"
   ],
-  "receipts": 16,
+  "receipts": 21,
   "status": "partial"
  },
  "schema": "agent-os-architecture-query/v1",

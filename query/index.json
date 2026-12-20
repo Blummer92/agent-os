@@ -591,9 +591,9 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 16,
+  "count": 21,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-20T19:00:26Z",
+  "latest_verified_at": "2026-12-20T21:49:08Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
