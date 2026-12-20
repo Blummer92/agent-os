@@ -267,8 +267,19 @@ def test_the_definition_comes_from_main_and_holds_no_authority():
         assert set(job["permissions"].values()) == {"read"}
         assert "environment" not in job and "secrets" not in job
         assert job["runs-on"] == "ubuntu-latest"
-    assert "secrets." not in text and "cache" not in json.dumps(document["jobs"])
+    jobs = {name: {key: value for key, value in job.items() if key != "cache-mode"}
+            for name, job in document["jobs"].items()}
+    assert "secrets." not in text and "cache" not in json.dumps(jobs)
     assert "allow-unsafe-pr-checkout" not in text
+
+
+def test_no_job_can_restore_or_save_an_actions_cache():
+    # Pull request code runs in the base and head jobs; with cache-mode none
+    # it cannot poison a cache that another run would restore.
+    document = flow()
+    assert document["cache-mode"] == "none"
+    assert {name: job.get("cache-mode") for name, job in document["jobs"].items()} == {
+        name: "none" for name in document["jobs"]}
 
 
 def test_only_the_head_job_sees_pull_request_code():

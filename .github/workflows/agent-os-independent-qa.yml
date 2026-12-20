@@ -18,6 +18,10 @@ on:
         type: string
 
 permissions: {}
+# No job may restore or save an Actions cache. The base and head jobs run
+# code from the pull request, and scoped cache tokens enforce this mode, so
+# that code cannot poison a cache another run would trust (CodeQL).
+cache-mode: none
 
 concurrency:
   group: agent-os-independent-qa-${{ inputs.pr_number }}
@@ -30,6 +34,7 @@ jobs:
     # main's Actions cache scope (CodeQL cache-poisoning). admit() also refuses.
     if: github.repository == 'Blummer92/agent-os' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    cache-mode: none
     timeout-minutes: 10
     permissions:
       contents: read
@@ -67,6 +72,7 @@ jobs:
     needs: admit
     if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    cache-mode: none
     timeout-minutes: 45
     permissions:
       contents: read
@@ -107,6 +113,7 @@ jobs:
     needs: admit
     if: needs.admit.outputs.admission != '' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    cache-mode: none
     timeout-minutes: 45
     permissions:
       contents: read
@@ -147,6 +154,7 @@ jobs:
     name: Independent QA
     needs: [admit, base, head]
     runs-on: ubuntu-latest
+    cache-mode: none
     timeout-minutes: 10
     permissions:
       actions: read
