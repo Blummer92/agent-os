@@ -607,6 +607,11 @@ CAMPAIGNS["ckr6-pr4441"] = {
     },
 }
 
+# Trial scaffolding for PR #4444 (max-children speed trial): reuse the
+# exact ckr6-pr4441 campaign so counts compare like-for-like. Remove with
+# the 4444 workflow-list entry after the trial verdict.
+CAMPAIGNS["ckr6-pr4444"] = CAMPAIGNS["ckr6-pr4441"]
+
 
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
