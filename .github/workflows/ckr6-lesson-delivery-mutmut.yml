@@ -19,7 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [positive, negative]
+        include:
+          - lane: positive
+            children: 2
+          - lane: negative
+            children: 4
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       LANE: ${{ matrix.lane }}
@@ -78,7 +82,7 @@ jobs:
           cd "$SCRATCH"
           export PYTHONPATH="$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=20s 38m \
-            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1
+            mutmut run --max-children ${{ matrix.children }} "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1
       - name: Report exact-head mutant results
         if: always()
         shell: bash
