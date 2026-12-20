@@ -33,15 +33,27 @@ comment cannot impersonate an owner-authored CKR6 request.
 
 ## Admission signal
 
-`substantial_hypothesis_admissible=true` only when the CKR6 result is one of:
+`substantial_hypothesis_admissible=true` is possible only for a **consumer-
+verified** `sufficient` result (nonempty applicable lesson selection with
+retrieval and Notion-read evidence) or a **complete-assessment**
+`not-needed` result (no applicable selection, with required retrieval,
+Notion-read and complete-assessment evidence). Merely naming a status
+is not admission: verify the canonical result and the current PR head.
 
-- `not-needed`;
-- `sufficient`;
-- `unavailable-safe-fallback`.
-
-`insufficient` and `manual-review` keep the first substantial hypothesis blocked. `not-needed` performs zero Notion reads.
+`insufficient`, `manual-review`, `unavailable-safe-fallback`,
+missing/ambiguous/untrusted results and incomplete `not-needed` remain
+**STOP**. A completed `not-needed` is **not** a zero-read shortcut.
 
 This signal controls execution order only. It grants no repository write, execution, merge, issue-closure, workflow/protected-setting, credential, production, or external-write authority.
+
+When the canonical preflight finds **no applicable existing lesson**, use
+the same-task, post-QA learning handoff described in
+[`docs/CKR6_GITHUB_MCP_ONLY.md`](docs/CKR6_GITHUB_MCP_ONLY.md#no-applicable-lesson-hand-off-to-the-existing-protected-notion-writer).
+The no-match result is advisory evidence, not an instruction to insert
+a new lesson into Notion. Only a later independently verified, novel
+reusable outcome may reach the **existing** protected Notion publisher.
+No additional GitHub workflow, Notion client, credential path, or
+automatic ChatGPT startup hook is created.
 
 ## Lessons Learned route status (#2331)
 

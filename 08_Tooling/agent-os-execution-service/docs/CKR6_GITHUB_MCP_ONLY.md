@@ -33,8 +33,12 @@ classifier, Scheduler, worker, or GitHub write authority.
    id/time. Read the PR's issue comments until the existing
    `<!-- agent-os-ckr6-result:v1 -->` result appears. Verify bot
    provenance, request id, operation, repository, PR-thread location,
-   timestamps and exact-head/currentness through the canonical bridge
-   result-consumer and mutation-gate contract. Never accept a pasted result.
+   timestamps and payload admission through the canonical bridge
+   result-consumer. The consumer itself does **not** verify the current
+   PR head: independently re-fetch the live PR head and match the complete
+   SHA in the original request task_reference before proceeding. The
+   mutation gate separately checks the landing head. Never accept a
+   pasted result. A host unable to perform these checks must STOP.
 5. Only an admitting result permits the **orchestrator to proceed** to
    subsequent, separately authorized coding operations. Missing, blocked,
    ambiguous, stale, untrusted or unavailable evidence is STOP. A new head
@@ -42,6 +46,62 @@ classifier, Scheduler, worker, or GitHub write authority.
    A failed poll never authorizes a duplicate command.
 6. Keep the existing CKR6 mutation gate separate: it checks landing
    eligibility, **not** that every earlier ChatGPT edit had preflight.
+
+## No applicable lesson: hand off to the existing protected Notion writer
+
+A verified `issue-start` result with `status=not-needed` and reason
+`no-applicable-lesson-after-complete-snapshot` is **not a new lesson**.
+It means a complete current lesson assessment found no applicable existing
+lesson. The admitting consumer must still verify retrieval/read evidence,
+the request/result correlation and the current PR head. A partial lookup,
+timeout, `insufficient`, `manual-review`, or
+`unavailable-safe-fallback` is not a verified no-match and cannot take
+this route. A completed `not-needed` may permit the next *separately
+authorized* coding step; it never grants Notion or GitHub write permission.
+
+Reuse **one original engineering task**, not a new CKR6 command, workflow,
+Scheduler, writer, or owner-approval cycle:
+
+1. Preserve the original CKR6 request-comment ID, linked issue,
+   PR and **exact head** as advisory no-match evidence. A result comment is
+   not a private journal entry; do not claim the knowledge gap is persisted
+   until the protected intake independently reconstructs and records it.
+2. Complete the original coding task under its separate permissions.
+   After independently authenticated QA of the evaluated head, the
+   existing trusted host invokes `TrustedCoderHost.after_verified_qa` /
+   `EngineeringLearningIntake` and canonical
+   `capture_lesson_candidate` / CKR5 evaluation. The GitHub comment
+   bridge, direct ChatGPT connector, and prewrite job must **not**
+   directly call a Notion writer.
+3. If QA cannot establish a **new, reusable, evidence-backed** rule,
+   finish with a no-match/learning observation **without creating a
+   Notion lesson**. If a qualified novel `reusable-new` outcome
+   survives existing duplicate, novelty, positive-case and hard-negative
+   review, stage a **create-only, dormant** proposal in the existing
+   private learning journal, bound to the original assignment/issue/PR/head.
+4. Only the **separate existing protected publisher**, under its
+   independent current-main, policy, exact-content grant, issuer and
+   Notion-destination checks, may consume the staged proposal using
+   `prepare_reviewed_enrollment` and `publish_staged_novel_create`.
+   Require its one-shot reservation, exact Notion identity/revision
+   readback and durable verified receipt. An uncertain write must
+   reconcile rather than blindly repeat a create. Activation is a
+   distinct, disabled-by-default authorization step.
+
+The authoritative implementation and deployment constraints are
+[`docs/4269-protected-learning-notion-connection.md`](../../../docs/4269-protected-learning-notion-connection.md)
+and `scripts/agent_os_notion_lessons_write/`. The protected publisher's
+`AGENT_OS_LEARNING_PUBLISH_ENABLED` is **false by default**. This
+documentation does **not** establish a live ChatGPT-result-to-protected-
+journal handoff, deploy a protected QA provider, enable a Notion writer,
+prove a live Notion write, or authorize activation. A no-match canary
+proves CKR6 preflight only; a qualified learning-loop canary must
+independently prove novel lesson creation, durable readback,
+idempotency, and later authorized discovery.
+
+This handoff also **does not fix** the separate PR #4441 landing mutation
+gate's missing linked governing issue. The gate must still validate
+its own request and current-head evidence before becoming green.
 
 ## Enforcement boundary
 
@@ -78,7 +138,7 @@ of live protected-host activation or an automatic ChatGPT trigger.
 
 The default-branch `issue_comment` workflow accepts only a personally
 owner-authored, byte-exact
-`/agent-os begin-coding <40-hex-PR-head> issue=<linked-issue-number>`
+`/agent-os begin-coding <40-hex-PR-head> issue=<linked-issue-number> request=<CKR6-request-comment-id> task=<64-hex-task-digest>`
 selector in a top-level PR Conversation. Its read-only admission job
 independently rereads that comment, the current Draft PR and linked issue,
 the trusted CKR6 result, and the exact head. It verifies the non-authorizing
