@@ -40,6 +40,7 @@ class GitHub:
         }
         self.main = MAIN
         self.blobs = {MAIN: SOURCE, HEAD: SOURCE}
+        self.contents_override = {}
         self.reads = []
 
     def read_workflow_run(self, run):
@@ -65,6 +66,7 @@ class GitHub:
             "type": "file", "path": WORKFLOW,
             "size": len(data), "encoding": "base64",
             "content": base64.b64encode(data).decode("ascii"),
+            **self.contents_override,
         }
 
 
@@ -103,6 +105,7 @@ def test_positive_protected_workflow_matches_immutable_pr_commit(github):
     ("run", "repository", {"full_name": "rogue/repo"}),
     ("run", "head_repository", {"full_name": "rogue/repo"}),
     ("pull", "state", "closed"),
+    ("pull", "head", None),
     ("pull", "base", None),
     ("pull", "base", {"ref": "release"}),
     ("pull", "head", {"sha": HEAD, "ref": "approved-pr", "repo": None}),
@@ -263,4 +266,24 @@ def test_positive_the_pr_number_edges_are_accepted(github, pr):
 def test_negative_an_unusable_protected_main_head_is_refused(github, main):
     github.main = main
     with pytest.raises(ValueError, match="^independent-qa-protected-main-unavailable$"):
+        inspect(github)
+
+
+
+@pytest.mark.parametrize("override", [
+    {"path": ".github/workflows/other.yml"},
+    {"encoding": "utf-8"},
+    {"content": None},
+    {"size": "27"},
+    {"type": "dir"},
+])
+def test_negative_a_malformed_contents_response_is_refused(github, override):
+    github.contents_override = override
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
+        inspect(github)
+
+
+def test_negative_an_empty_workflow_file_is_refused(github):
+    github.blobs = {MAIN: b"", HEAD: b""}
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
         inspect(github)
