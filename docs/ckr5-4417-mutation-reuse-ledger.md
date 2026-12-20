@@ -61,6 +61,8 @@ Original mutation campaign ran on the **superseded** `qa_finding_handoff.py` and
 
 Final superseded-run artifacts: [positive 17251697268](https://github.com/Blummer92/agent-os/actions/runs/50353019584/artifacts/17251697268) and [negative 17252561320](https://github.com/Blummer92/agent-os/actions/runs/50353019584/artifacts/17252561320). This was **520 tool-reported kills for four former function targets, not proof of architecture or all-repository coverage**. It cannot be carried forward as a zero-survivor claim for the replacement code, because the source and selected target set changed.
 
+Local mutmut 3.10.0 runs on the replacement code (not hosted CI, author-run): at `36a4e6b0d3acc1e1697e69d2ff4379381f3122fc` positive 106/0 and negative 377/0; at `6d75fca856fdd8a849a9b344b392a8088be349ad`, after the shared PR-head check below, positive 105/0 and negative 343/0. Tests: `tests/agent_os_notion_lessons_write/test_qa_readiness.py`.
+
 ## Refactor and reuse inventory
 
 | Component | Decision | Rationale |
@@ -69,6 +71,8 @@ Final superseded-run artifacts: [positive 17251697268](https://github.com/Blumme
 | CKR5 `capture_lesson_candidate` / `lesson_decision` | **REUSE later** inside the protected intake | Prevent a second source of truth and producer-controlled existing-catalog completeness |
 | `EngineeringLearningIntake` and `ckr6-learning-v1` event identity | **REUSE later** for durable idempotency | Event keyed by repository, assignment and event, not mutable proposal text |
 | `lesson_approval.draft` / reviewed enrollment | **REUSE later** for review and authorized publication | Never invent a new PR-comment format or let read-only ingress publish |
+| `select_trusted_status` / `certified_attempt` (`scripts/agent_os_required_check`) | **REUSE** for the required-aggregate check | The aggregate gate and merge applicability already trust this status selection; no second status parser |
+| Two live PR-head rechecks in `inspect_completed_run` | **MERGED** into `_pr_head_current` | Same six conditions; one place to change, 34 fewer negative-lane mutants |
 | `qa_finding_handoff.py` | **DELETE** | Unsupported second record schema and fake review identifier |
 | PR4417 one-off mutmut runner/workflow | **DELETE** | Duplicates shared CI infrastructure; future campaigns belong with common CI owner |
 | Additional publisher/journal/scheduler implementation | **DO NOT ADD** | Tab 1/3 ownership and missing GitHub-hosted durable issuer design |
