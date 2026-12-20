@@ -320,3 +320,10 @@ def test_negative_undecodable_base64_is_refused(github):
     github.contents_override = {"content": "abc", "size": 2}
     with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
         inspect(github)
+
+
+@pytest.mark.parametrize("delta", [-1, 1])
+def test_negative_a_size_that_does_not_match_the_content_is_refused(github, delta):
+    github.contents_override = {"size": len(SOURCE) + delta}
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
+        inspect(github)

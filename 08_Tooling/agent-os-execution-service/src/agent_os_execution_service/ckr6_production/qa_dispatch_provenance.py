@@ -41,7 +41,8 @@ def _source(transport: GitHubRestTransport, sha: str) -> bytes:
         body = base64.b64decode(result["content"])
     except ValueError:
         raise ValueError("independent-qa-workflow-source-unverified") from None
-    if len(body) != result["size"] or len(body) > _MAX_WORKFLOW_BYTES:
+    # The size was bounded above, so an exact match also bounds the body.
+    if len(body) != result["size"]:
         raise ValueError("independent-qa-workflow-source-unverified")
     return body
 
