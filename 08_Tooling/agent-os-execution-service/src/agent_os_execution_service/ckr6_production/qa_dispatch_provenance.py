@@ -15,10 +15,10 @@ import hmac
 import re
 from collections.abc import Mapping
 
+from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPOSITORY
 from .github_transport import GitHubRestTransport
 
 _WORKFLOW = ".github/workflows/agent-os-independent-qa.yml"
-_REPOSITORY = "Blummer92/agent-os"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _MAX_WORKFLOW_BYTES = 128 * 1024
 

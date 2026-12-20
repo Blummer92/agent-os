@@ -44,7 +44,7 @@ class GitHub:
 
     def read_workflow_run(self, run):
         self.reads.append("run")
-        assert run == str(RUN_ID)
+        assert run == str(self.run["id"])
         return deepcopy(self.run)
 
     def read_pull(self, pr):
@@ -210,3 +210,34 @@ def test_negative_closed_unmerged_and_invalid_merge_flags_refused(
 def test_negative_a_nonboolean_merge_readback_flag_is_not_a_bypass(github):
     with pytest.raises(ValueError, match="dispatch-invalid"):
         inspect(github, allow_merged_pr=1)
+
+
+def test_negative_a_merged_pr_is_refused_when_the_flag_is_left_out(github):
+    github.pull.update(state="closed", merged=True)
+    with pytest.raises(ValueError, match="source-mismatch"):
+        proof.qualified_dispatch_run(github, run_id=RUN_ID, workflow_id=WORKFLOW_ID,
+                                     pr_number=PR, expected_head=HEAD)
+
+
+def test_positive_the_smallest_run_and_workflow_ids_are_accepted(github):
+    github.run.update(id=1, workflow_id=1)
+    assert inspect(github, run_id=1, workflow_id=1)["id"] == 1
+
+
+@pytest.mark.parametrize("bad", [
+    {"run_id": 0}, {"pr": 0}, {"pr": 10_000_000}, {"workflow_id": -1},
+])
+def test_negative_each_out_of_range_input_is_refused_before_any_read(github, bad):
+    with pytest.raises(ValueError, match="independent-qa-dispatch-invalid"):
+        inspect(github, **bad)
+    assert github.reads == []
+
+
+def test_negative_another_transport_type_is_refused_before_any_read(github):
+    class Lookalike(GitHub):
+        pass
+
+    other = Lookalike()
+    with pytest.raises(ValueError, match="independent-qa-dispatch-invalid"):
+        inspect(other)
+    assert other.reads == []

@@ -109,14 +109,14 @@ def test_current_owner_record_admits_the_exact_head():
 def test_anything_else_is_not_eligible(change, reason):
     github = GitHub(record())
     change(github)
-    with pytest.raises(qa.NotEligible, match=reason):
+    with pytest.raises(qa.NotEligible, match=f"^{reason}$"):
         qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref='refs/heads/work')
 
 
 def test_an_edited_owner_record_or_truncated_file_list_stops_the_run():
     edited = GitHub(record())
     edited.comments[0]["updated_at"] = "2026-12-16T00:00:09Z"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="^owner-record-source-unavailable$"):
         qa.admit(EVENT, edited, now=NOW, run_sha=HEAD, run_ref='refs/heads/work')
     truncated = GitHub(record())
     truncated.pull["changed_files"] = 2
@@ -355,9 +355,13 @@ def test_pull_request_target_sha_mismatch_refuses_signed_qa():
     ({"pr_number": True, "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
     ({"pr_number": str(PR), "expected_head_sha": "F" * 40}, HEAD, "refs/heads/work", "dispatch-sha-not-current"),
     ({"pr_number": str(PR), "expected_head_sha": HEAD, "override": "1"}, HEAD, "refs/heads/work", "dispatch-inputs-invalid"),
+    ({"pr_number": 0, "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
+    ({"pr_number": 10_000_000, "expected_head_sha": HEAD}, HEAD, "refs/heads/work", "dispatch-pr-invalid"),
+    ({"pr_number": str(PR), "expected_head_sha": "F" * 40}, "F" * 40, "refs/heads/work", "dispatch-sha-not-current"),
+    ({"pr_number": str(PR), "expected_head_sha": HEAD}, HEAD, "refs/tags/work", "dispatch-ref-invalid"),
 ])
 def test_dispatch_inputs_and_run_provenance_are_strict(inputs, sha, ref, reason):
-    with pytest.raises(qa.NotEligible, match=reason):
+    with pytest.raises(qa.NotEligible, match=f"^{reason}$"):
         qa.admit({"inputs": inputs}, GitHub(record()), now=NOW, run_sha=sha, run_ref=ref)
 
 
@@ -432,3 +436,90 @@ def test_dispatch_workflow_is_read_only_and_no_pr_has_signing_key():
             if step.get("uses", "").startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] is False
             assert (chr(36) + "{{") not in step.get("run", "")
+
+
+# Mutation controls for admission: exact reasons, edges and loop order.
+class Reached(Exception):
+    """The input checks passed and admission went on to read the pull request."""
+
+
+class Stop:
+    def read_pull(self, number):
+        raise Reached(number)
+
+
+def test_an_event_that_is_not_a_mapping_is_refused():
+    with pytest.raises(qa.NotEligible, match="^dispatch-inputs-invalid$"):
+        qa.admit(["inputs"], GitHub(record()), now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+@pytest.mark.parametrize("number", [1, 9_999_999])
+def test_the_pr_number_edges_pass_the_input_checks(number):
+    event = {"inputs": {"pr_number": number, "expected_head_sha": HEAD}}
+    with pytest.raises(Reached):
+        qa.admit(event, Stop(), now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+def test_a_pull_request_that_names_itself_has_no_linked_issue():
+    github = GitHub(record())
+    github.pull["body"] = f"Part of #{PR}"
+    with pytest.raises(qa.NotEligible, match="^no-single-linked-issue$"):
+        qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+def test_an_unreadable_owner_record_names_its_reason():
+    github = GitHub(record())
+    github.read_json = lambda path, params: {"owner": {"id": 1, "login": "x", "type": "User"}}
+    with pytest.raises(ValueError, match="^owner-record-[a-z-]+$"):
+        qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+def test_other_comments_before_the_owner_record_are_skipped():
+    github = GitHub("Looks good to me.", record())
+    assert qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref="refs/heads/work") == ADMISSION
+
+
+def test_an_expired_assignment_before_the_current_one_is_skipped():
+    github = GitHub(record(task="task-13", expires="2026-12-16T01:00:00Z"), record())
+    assert qa.admit(EVENT, github, now=NOW, run_sha=HEAD, run_ref="refs/heads/work") == ADMISSION
+
+
+@pytest.mark.parametrize("now, admitted", [
+    (datetime(2026, 12, 16, tzinfo=timezone.utc), True),
+    (datetime(2026, 12, 17, tzinfo=timezone.utc), False),
+])
+def test_the_grant_window_includes_its_start_and_excludes_its_end(now, admitted):
+    if admitted:
+        assert qa.admit(EVENT, GitHub(record()), now=now, run_sha=HEAD,
+                        run_ref="refs/heads/work") == ADMISSION
+    else:
+        with pytest.raises(qa.NotEligible, match="^no-current-owner-record$"):
+            qa.admit(EVENT, GitHub(record()), now=now, run_sha=HEAD, run_ref="refs/heads/work")
+
+
+@pytest.mark.parametrize("field, value", [
+    ("repository", "x/agent-os"), ("plan", "other-plan/v1"), ("issue_number", 99),
+])
+def test_a_grant_for_another_repository_plan_or_issue_is_not_current(monkeypatch, field, value):
+    from agent_os_execution_service.ckr6_production import owner_authorization, task_approval
+
+    fields = dict(decision_id="pending", task_id=TASK, repository=REPO, issue_number=ISSUE,
+                  issue_digest="0" * 64, pr_number=PR, head_ref="work", base_ref="main",
+                  base_sha=BASE, first_head_sha=FIRST, allowed_paths=("docs/a.md",),
+                  approved_at="2026-12-16T00:00:00Z", expires_at="2026-12-17T00:00:00Z")
+    with monkeypatch.context() as build:
+        # Build the record as a different issuer would; admission must skip it.
+        if field == "repository":
+            build.setattr(task_approval, "GITHUB_REPOSITORY", value)
+            fields["repository"] = value
+        elif field == "plan":
+            build.setattr(owner_authorization, "CKR6_COMMAND_PLAN", value)
+        else:
+            fields[field] = value
+        fields["decision_id"] = owner_authorization_id(
+            ScopedTaskApproval(**fields), owner_login=DEFAULT_ALLOWED_ACTOR)
+        body = owner_authorization_comment(ScopedTaskApproval(**fields),
+                                           owner_login=DEFAULT_ALLOWED_ACTOR,
+                                           execution_authorized=True)
+    with pytest.raises(qa.NotEligible, match="^no-current-owner-record$"):
+        qa.admit(EVENT, GitHub(body), now=NOW, run_sha=HEAD, run_ref="refs/heads/work")

@@ -32,7 +32,7 @@ from agent_os_execution_service.ckr6_production.owner_authorization import (  # 
     CKR6_COMMAND_PLAN, CKR6_TASK_OPERATION, strict_owner_read_json,
 )
 from agent_os_execution_service.execution_authorization_source import (  # noqa: E402
-    _is_unedited_owner_authorization, _parse_trusted_comment, _read_authorization_snapshot,
+    _parse_trusted_comment, _read_authorization_snapshot,
 )
 from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport  # noqa: E402
 from scripts.agent_os_ci_junit_diff import _testcases  # noqa: E402
@@ -58,15 +58,16 @@ def _current_assignment(source: HostGitHubReadTransport, transport: object, *,
     newest: dict[str, object] = {}
     for comment in sorted(snapshot.comments, key=lambda item: item.comment_id):
         record = _parse_trusted_comment(comment)
+        # The host transport keeps only the owner's own comments, and
+        # strict_owner_read_json refuses an edited owner record outright.
         if record is None or record.authorized_operation != CKR6_TASK_OPERATION:
             continue
-        if not _is_unedited_owner_authorization(comment, snapshot):
-            raise ValueError("owner-record-edited")
         newest[record.authorized_invocation_id] = record
     found = []
     for task, record in newest.items():
         grant = record.evidence
-        start, end = (datetime.fromisoformat(value.replace("Z", "+00:00"))
+        # Python 3.11 and later read a trailing "Z" as UTC.
+        start, end = (datetime.fromisoformat(value)
                       for value in (grant.authorized_at, grant.expires_at))
         if (grant.execution_authorized is not True or not start <= now < end
                 or grant.command_plan_id != CKR6_COMMAND_PLAN
