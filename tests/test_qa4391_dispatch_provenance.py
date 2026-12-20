@@ -138,7 +138,7 @@ def test_negative_invalid_issuer_inputs_refused(github, bad, reason):
 
 def test_negative_workflow_on_pr_differs_from_protected_main(github):
     github.blobs[HEAD] = SOURCE + b"\npermissions: write-all\n"
-    with pytest.raises(ValueError, match="definition-differs"):
+    with pytest.raises(ValueError, match="^independent-qa-workflow-definition-differs$"):
         inspect(github)
 
 
@@ -158,7 +158,7 @@ def test_negative_changed_protected_main_between_reads(github):
         return original(branch) if calls == 1 else HEAD
 
     github.read_branch_head = moving
-    with pytest.raises(ValueError, match="source-drift"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-drift$"):
         inspect(github)
 
 
@@ -175,7 +175,7 @@ def test_negative_changed_run_during_source_readback(github):
         return value
 
     github.read_workflow_run = moving
-    with pytest.raises(ValueError, match="source-drift"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-drift$"):
         inspect(github)
 
 
@@ -192,14 +192,14 @@ def test_negative_changed_pr_during_source_readback(github):
         return value
 
     github.read_pull = moving
-    with pytest.raises(ValueError, match="source-drift"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-drift$"):
         inspect(github)
 
 
 
 def test_negative_new_attestation_cannot_issue_for_closed_merged_pr(github):
     github.pull.update(state="closed", merged=True)
-    with pytest.raises(ValueError, match="source-mismatch"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
         inspect(github)
 
 
@@ -216,18 +216,18 @@ def test_negative_closed_unmerged_and_invalid_merge_flags_refused(
     github, state, merged,
 ):
     github.pull.update(state=state, merged=merged)
-    with pytest.raises(ValueError, match="source-mismatch"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
         inspect(github, allow_merged_pr=True)
 
 
 def test_negative_a_nonboolean_merge_readback_flag_is_not_a_bypass(github):
-    with pytest.raises(ValueError, match="dispatch-invalid"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-invalid$"):
         inspect(github, allow_merged_pr=1)
 
 
 def test_negative_a_merged_pr_is_refused_when_the_flag_is_left_out(github):
     github.pull.update(state="closed", merged=True)
-    with pytest.raises(ValueError, match="source-mismatch"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
         proof.qualified_dispatch_run(github, run_id=RUN_ID, workflow_id=WORKFLOW_ID,
                                      pr_number=PR, expected_head=HEAD)
 
@@ -285,5 +285,24 @@ def test_negative_a_malformed_contents_response_is_refused(github, override):
 
 def test_negative_an_empty_workflow_file_is_refused(github):
     github.blobs = {MAIN: b"", HEAD: b""}
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
+        inspect(github)
+
+
+def test_negative_a_contents_response_that_is_not_an_object_is_refused(github):
+    github.read_json = lambda path, params: [SOURCE.decode()]
+    with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
+        inspect(github)
+
+
+@pytest.mark.parametrize("size", [1, proof._MAX_WORKFLOW_BYTES])
+def test_positive_the_workflow_size_edges_are_accepted(github, size):
+    github.blobs = {MAIN: b"x" * size, HEAD: b"x" * size}
+    assert inspect(github)["id"] == RUN_ID
+
+
+def test_negative_a_workflow_over_the_size_cap_is_refused(github):
+    big = b"x" * (proof._MAX_WORKFLOW_BYTES + 1)
+    github.blobs = {MAIN: big, HEAD: big}
     with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
         inspect(github)
