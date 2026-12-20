@@ -94,8 +94,9 @@ the data-only branch `architecture-snapshot` (pull-request previews on
    adding parallel code. A CKR6 begin-coding admission also writes the same advisory
    reuse brief as a workflow artifact.
 5. Keep evidence classes apart: `source-defined` edges are approximate static
-   code facts, `workflow-observed` rows are what GitHub reported running, and no
-   `runtime-verified` evidence exists yet. A green check never proves that Coder
+   code facts, `workflow-observed` rows are what GitHub reported running, and
+   `runtime-verified` receipts (`query/runtime-receipts.json`) prove only the
+   stages each path lists as proven. A green check never proves that Coder
    ran, received a lesson or reached ModelGateway. A hop marked `unknown` stays
    unknown; follow each permalink before relying on it.
 These instructions do not install a connector or guarantee automatic retrieval.
