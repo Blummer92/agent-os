@@ -68,9 +68,34 @@ jobs:
           python - <<'PY'
           import json
           import os
-          import re
           from pathlib import Path
 
+          # Exact refusal/admission codes ckr6_actions_prewrite can emit. A
+          # well-formed code outside this list is never echoed; it is shown
+          # as prewrite-reason-unlisted. Keep in sync with the module (the
+          # diagnostics regression test compares both sets).
+          ALLOWED_REASONS = frozenset({
+              "prewrite-ckr6-admitted",
+              "prewrite-ckr6-changed",
+              "prewrite-command-invalid",
+              "prewrite-comment-changed",
+              "prewrite-comment-readback-mismatch",
+              "prewrite-cross-repository",
+              "prewrite-event-invalid",
+              "prewrite-event-not-trusted",
+              "prewrite-event-oversized",
+              "prewrite-event-untrusted",
+              "prewrite-head-not-current",
+              "prewrite-linked-issue-invalid",
+              "prewrite-linked-issue-mismatch",
+              "prewrite-pr-changed",
+              "prewrite-pr-unavailable",
+              "prewrite-request-changed",
+              "prewrite-request-invalid",
+              "prewrite-request-untrusted",
+              "prewrite-source-unavailable",
+              "prewrite-task-mismatch",
+          })
           path = Path(os.environ["RUNNER_TEMP"]) / "ckr6-prewrite-receipt.json"
           reason = "prewrite-receipt-unavailable"
           admitted = False
@@ -79,10 +104,10 @@ jobs:
                   record = json.loads(path.read_text(encoding="utf-8"))
                   if type(record) is dict:
                       candidate = record.get("reason")
-                      if type(candidate) is str and re.fullmatch(
-                          r"[a-z][a-z0-9-]{0,99}", candidate
-                      ):
+                      if type(candidate) is str and candidate in ALLOWED_REASONS:
                           reason = candidate
+                      elif candidate is not None:
+                          reason = "prewrite-reason-unlisted"
                       admitted = record.get("admitted") is True
           except (OSError, UnicodeError, ValueError):
               pass
