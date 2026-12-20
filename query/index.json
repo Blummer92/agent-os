@@ -1,8 +1,8 @@
 {
- "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+ "commit": "63260052333ce1ab0d226bcf751463db51b89991",
  "counts": {
-  "edges": 6239,
-  "nodes": 4240,
+  "edges": 6344,
+  "nodes": 4297,
   "source_files": 106
  },
  "evidence_classes": {
@@ -139,7 +139,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_mutation_gate.py.json",
-   "symbols": 26
+   "symbols": 27
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
@@ -224,12 +224,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
-   "symbols": 44
+   "symbols": 45
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json",
-   "symbols": 31
+   "symbols": 38
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/http.py",
@@ -239,7 +239,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
-   "symbols": 32
+   "symbols": 35
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
@@ -324,7 +324,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_task_start.py.json",
-   "symbols": 13
+   "symbols": 17
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_text_normalize.py",
@@ -591,9 +591,9 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 21,
+  "count": 22,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-20T21:49:08Z",
+  "latest_verified_at": "2026-12-20T22:18:21Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",

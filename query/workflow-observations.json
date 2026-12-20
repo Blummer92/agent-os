@@ -1,8 +1,8 @@
 {
- "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+ "commit": "63260052333ce1ab0d226bcf751463db51b89991",
  "evidence_class": "workflow-observed",
  "meaning": "GitHub reported these runs and job results. A successful or skipped job proves only that GitHub ran or skipped it; it never proves that Coder executed, received a lesson or contacted ModelGateway.",
- "observed_at": "2026-12-20T21:59:26Z",
+ "observed_at": "2026-12-20T22:29:23Z",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
  "workflows": [
@@ -13,6 +13,42 @@
   },
   {
    "runs": [
+    {
+     "conclusion": "success",
+     "created_at": "2026-12-20T22:21:06Z",
+     "event": "pull_request",
+     "evidence_class": "workflow-observed",
+     "head_sha": "66aa9c22255631768af32a9994768b939a3cbf6a",
+     "jobs": [
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
+       "name": "Plan CKR6 refresh (read-only)",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50687876579,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50687876579"
+    },
+    {
+     "conclusion": "success",
+     "created_at": "2026-12-20T22:06:34Z",
+     "event": "pull_request",
+     "evidence_class": "workflow-observed",
+     "head_sha": "e38056bcdf0045821b63e2790da294cd87bac8f1",
+     "jobs": [
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
+       "name": "Plan CKR6 refresh (read-only)",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50686296885,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50686296885"
+    },
     {
      "conclusion": "success",
      "created_at": "2026-12-20T21:42:06Z",
@@ -66,42 +102,6 @@
      "run_id": 50683549837,
      "status": "completed",
      "url": "https://github.com/Blummer92/agent-os/actions/runs/50683549837"
-    },
-    {
-     "conclusion": "success",
-     "created_at": "2026-12-20T21:25:18Z",
-     "event": "pull_request",
-     "evidence_class": "workflow-observed",
-     "head_sha": "e38056bcdf0045821b63e2790da294cd87bac8f1",
-     "jobs": [
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
-       "name": "Plan CKR6 refresh (read-only)",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50681972659,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50681972659"
-    },
-    {
-     "conclusion": "success",
-     "created_at": "2026-12-20T20:59:05Z",
-     "event": "pull_request",
-     "evidence_class": "workflow-observed",
-     "head_sha": "cd5c3d08e54677981ddb6130fb291aafbb3e760a",
-     "jobs": [
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
-       "name": "Plan CKR6 refresh (read-only)",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50679130128,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50679130128"
     }
    ],
    "status": "observed",
@@ -109,6 +109,66 @@
   },
   {
    "runs": [
+    {
+     "conclusion": null,
+     "created_at": "2026-12-20T22:21:06Z",
+     "event": "pull_request",
+     "evidence_class": "workflow-observed",
+     "head_sha": "66aa9c22255631768af32a9994768b939a3cbf6a",
+     "jobs": [
+      {
+       "conclusion": "failure",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+       "name": "CKR6 mutation boundary gate",
+       "status": "completed"
+      },
+      {
+       "conclusion": null,
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
+       "name": "CKR6 exact-ID full-suite baseline comparison",
+       "status": "in_progress"
+      },
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
+       "name": "CKR6 focused independent QA (exact head)",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50687876621,
+     "status": "in_progress",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50687876621"
+    },
+    {
+     "conclusion": "success",
+     "created_at": "2026-12-20T22:06:34Z",
+     "event": "pull_request",
+     "evidence_class": "workflow-observed",
+     "head_sha": "e38056bcdf0045821b63e2790da294cd87bac8f1",
+     "jobs": [
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
+       "name": "CKR6 exact-ID full-suite baseline comparison",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+       "name": "CKR6 mutation boundary gate",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
+       "name": "CKR6 focused independent QA (exact head)",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50686296840,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50686296840"
+    },
     {
      "conclusion": "failure",
      "created_at": "2026-12-20T21:42:06Z",
@@ -198,66 +258,6 @@
      "run_id": 50683549847,
      "status": "completed",
      "url": "https://github.com/Blummer92/agent-os/actions/runs/50683549847"
-    },
-    {
-     "conclusion": "success",
-     "created_at": "2026-12-20T21:25:18Z",
-     "event": "pull_request",
-     "evidence_class": "workflow-observed",
-     "head_sha": "e38056bcdf0045821b63e2790da294cd87bac8f1",
-     "jobs": [
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
-       "name": "CKR6 mutation boundary gate",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
-       "name": "CKR6 exact-ID full-suite baseline comparison",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
-       "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50681972747,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50681972747"
-    },
-    {
-     "conclusion": "failure",
-     "created_at": "2026-12-20T20:59:05Z",
-     "event": "pull_request",
-     "evidence_class": "workflow-observed",
-     "head_sha": "cd5c3d08e54677981ddb6130fb291aafbb3e760a",
-     "jobs": [
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
-       "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
-       "name": "CKR6 exact-ID full-suite baseline comparison",
-       "status": "completed"
-      },
-      {
-       "conclusion": "failure",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
-       "name": "CKR6 mutation boundary gate",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50679130118,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50679130118"
     }
    ],
    "status": "observed",
@@ -266,7 +266,7 @@
   {
    "runs": [
     {
-     "conclusion": null,
+     "conclusion": "skipped",
      "created_at": "2026-12-20T21:59:11Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
@@ -286,7 +286,7 @@
       }
      ],
      "run_id": 50685502756,
-     "status": "in_progress",
+     "status": "completed",
      "url": "https://github.com/Blummer92/agent-os/actions/runs/50685502756"
     },
     {

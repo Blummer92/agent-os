@@ -1,9 +1,9 @@
 {
- "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+ "commit": "63260052333ce1ab0d226bcf751463db51b89991",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 155,
    "outgoing": [
     {
-     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "commit": "63260052333ce1ab0d226bcf751463db51b89991",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 217,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
      "target": "agent_os_execution_service.ckr6_github_bridge.ckr6_result_admits_boundary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L217"
     },
     {
-     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "commit": "63260052333ce1ab0d226bcf751463db51b89991",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 204,
@@ -35,10 +35,10 @@
      "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
      "target": "agent_os_execution_service.ckr6_github_bridge.select_ckr6_result_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L204"
     },
     {
-     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "commit": "63260052333ce1ab0d226bcf751463db51b89991",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 220,
@@ -46,10 +46,10 @@
      "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
      "target": "scripts.agent_os_issue_acceptance.criterion_preservation.parse_criteria_section",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
+     "url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L220"
     },
     {
-     "commit": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+     "commit": "63260052333ce1ab0d226bcf751463db51b89991",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 197,
@@ -57,7 +57,7 @@
      "source": "agent_os_execution_service.work_reconciliation_facade.check_main_first_dispatch",
      "target": "scripts.agent_os_issue_acceptance.criterion_satisfaction.issue_body_digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L197"
+     "url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L197"
     }
    ],
    "outgoing_not_shown": 0,
@@ -73,7 +73,7 @@
     "request_created_at",
     "verify_current_evidence"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L155"
+   "url": "https://github.com/Blummer92/agent-os/blob/63260052333ce1ab0d226bcf751463db51b89991/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py#L155"
   }
  ]
 }
