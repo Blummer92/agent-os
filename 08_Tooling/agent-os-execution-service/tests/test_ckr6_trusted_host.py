@@ -1746,3 +1746,241 @@ def test_composer_validation_applies_in_recovery_and_journal_state(tmp_path):
                     task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
     # Validated composition is byte-identical to the bare composer.
     assert valid.request_body() == compose_request_comment(valid.issue_start_request())
+
+
+
+def _started_pr_host(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A,
+                   task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    session = host.start_task(task)
+    assert host.preflight_verdict(task.task_id) == "green"
+    return service, sim, clock, host, task, session, writes
+
+
+def _assert_recheck_call(captured, session):
+    assert len(captured) == 1
+    reader, kwargs = captured[0]
+    assert callable(reader.read_issue_comments)
+    assert kwargs["repository"] == "Blummer92/agent-os"
+    assert kwargs["issue_number"] == 4026
+    assert kwargs["pr_number"] == PR
+    assert kwargs["head_sha"] == HEAD_A
+    expected = kwargs["expected"]
+    assert expected.admitted is True
+    assert expected.operation == "issue-start"
+    assert expected.status == session.observation.result["status"]
+    assert expected.request_comment_id == session.observation.request_comment_id
+
+
+def test_verify_current_recheck_binds_pr_thread_and_exact_head(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock, host, task, session, writes = _started_pr_host(tmp_path)
+    sim.issues[PR] = {"state": "open", "updated_at": iso(clock())}
+    captured = []
+    original = runtime.recheck_mutation_boundary
+
+    def inject_pr_request_then_recheck(reader, **kwargs):
+        captured.append((reader, kwargs))
+        # A newer owner request on the PR conversation (not the issue
+        # thread) lands after the gate snapshot: only a recheck bound to
+        # this PR number can see it supersede the admission.
+        body = COMMAND_PREFIX + json.dumps({
+            "issue_number": PR, "operation": "issue-start",
+            "repository": "Blummer92/agent-os",
+            "task_reference": f"PR #{PR} {HEAD_A}",
+        }, sort_keys=True, separators=(",", ":"))
+        sim.add_comment(PR, body)
+        return original(reader, **kwargs)
+
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        inject_pr_request_then_recheck)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert writes == []
+    _assert_recheck_call(captured, session)
+
+
+def test_verify_current_recheck_head_binding_blocks_renamed_head(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock, host, task, session, writes = _started_pr_host(tmp_path)
+    captured = []
+    original = runtime.recheck_mutation_boundary
+
+    def rename_head_then_recheck(reader, **kwargs):
+        captured.append((reader, kwargs))
+        # The newest request now names a different head than the gated one;
+        # only a recheck bound to the exact head_sha refuses it.
+        sim.comments[0]["body"] = sim.comments[0]["body"].replace(HEAD_A, HEAD_B)
+        return original(reader, **kwargs)
+
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        rename_head_then_recheck)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert writes == []
+    _assert_recheck_call(captured, session)
+
+
+def test_verify_current_gate_tuple_single_field_mismatch_blocks(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    session = host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    obs = session.observation
+    assert obs.result["status"] == "sufficient"
+    base = {"admitted": True, "reason_code": ckr6_mutation_gate.ADMITTED,
+            "operation": "issue-start", "status": obs.result["status"],
+            "request_comment_id": obs.request_comment_id}
+    # Neutralize the final recheck so the gate-tuple check itself is the
+    # only thing that can block each single-field mismatch.
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lambda *args, **kwargs: True)
+    for change in ({"admitted": False}, {"operation": "failed-repair"},
+                   {"status": "not-needed"},
+                   {"request_comment_id": obs.request_comment_id + 1}):
+        fresh = ckr6_mutation_gate.GateDecision(**{**base, **change})
+        monkeypatch.setattr(runtime, "run_gate", lambda **kwargs: fresh)
+        with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+            host.edit("task-1", "x", b"")
+    assert writes == []
+    monkeypatch.setattr(runtime, "run_gate",
+                        lambda **kwargs: ckr6_mutation_gate.GateDecision(**base))
+    host.edit("task-1", "x", b"")
+    assert writes == ["x"]
+
+
+def _verify_current_unit(directory, monkeypatch, result):
+    """White-box _verify_current harness: real journal ownership, stubbed
+    producer/gate/recheck, so cache-key construction is directly observable."""
+    from datetime import datetime, timezone
+
+    from agent_os_execution_service.ckr6_production import host as runtime
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal,
+    )
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    task = meta()
+    body = task.request_body()
+    journal_dir = directory / "journal"
+    journal = FileTaskRequestJournal(str(journal_dir), task_id=task.task_id)
+    assert journal.claim(4026, body) == 0
+    journal.record(4026, body, 700)
+    request = {"id": 700, "body": body,
+               "user": {"id": 32861845, "login": "Blummer92"},
+               "created_at": "2026-12-20T12:00:00Z",
+               "updated_at": "2026-12-20T12:00:00Z"}
+    transport = SimpleNamespace(
+        read_comment=lambda comment_id: dict(request),
+        read_issue=lambda issue: {"number": issue, "state": "open"},
+        gate_reader=lambda: object(),
+    )
+    service = SimpleNamespace(
+        config=SimpleNamespace(journal_dir=str(journal_dir)),
+        transport=transport,
+        mode=SimpleNamespace(enforcing=lambda: True),
+        clock=lambda: datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+    )
+    host = TrustedCoderHost(service, write_file=lambda p, d: None)
+    calls = {"producer": [], "gate": [], "recheck": []}
+    state = {"fail": False}
+
+    def verify_producer(*args, **kwargs):
+        calls["producer"].append(kwargs)
+        if state["fail"]:
+            raise RuntimeError("producer-down")
+        return 900
+
+    monkeypatch.setattr(runtime, "verify_producer", verify_producer)
+    monkeypatch.setattr(runtime, "run_gate", lambda **kwargs: (
+        calls["gate"].append(kwargs) or ckr6_mutation_gate.GateDecision(
+            True, ckr6_mutation_gate.ADMITTED, operation="issue-start",
+            status=result["status"], request_comment_id=700)))
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lambda reader, **kwargs: calls["recheck"].append(kwargs) or True)
+    session = runtime.TaskSession(
+        metadata=task, mode=runtime.Ckr6Mode.ENFORCE,
+        observation=TaskStartObservation(
+            "result-consumed", request_comment_id=700, result=result),
+        polls=1, journal_state="recorded")
+    return host, session, task, body, request, calls, state
+
+
+def test_verify_current_proven_producer_cache_key_contract(tmp_path, monkeypatch):
+    """Key-contract test: the exact cache-key tuple, including kind, body
+    digest and canonical result digest (sorted keys, compact separators,
+    unescaped non-ASCII), is the producer-receipt identity."""
+    import hashlib
+
+    result = {"status": "not-needed", "operation": "issue-start",
+              "note": "café ☃", "nested": {"z": 1, "a": 2},
+              "issue_number": 4026, "repository": "Blummer92/agent-os",
+              "request_comment_id": 700}
+    host, session, task, body, request, calls, _state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    host._verify_current(session)
+    expected_key = (
+        task.task_id, 4026, "issue", 700, request["created_at"],
+        hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        hashlib.sha256(json.dumps(
+            result, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest(),
+    )
+    assert host._proven_producer == {expected_key: 900}
+    assert calls["producer"][0]["proven_result_comment_id"] is None
+    host._verify_current(session)
+    assert calls["producer"][1]["proven_result_comment_id"] == 900
+    assert host._proven_producer == {expected_key: 900}
+
+
+def test_verify_current_cache_evicted_on_producer_failure(tmp_path, monkeypatch):
+    result = {"status": "not-needed", "operation": "issue-start",
+              "issue_number": 4026, "repository": "Blummer92/agent-os",
+              "request_comment_id": 700}
+    host, session, _task, _body, _request, calls, state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    # Failure before any proof: the original error propagates (not masked)
+    # and nothing is cached, so the next verify re-proves from scratch.
+    state["fail"] = True
+    with pytest.raises(RuntimeError, match="^producer-down$"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    state["fail"] = False
+    host._verify_current(session)
+    assert [c["proven_result_comment_id"] for c in calls["producer"]] == [None, None]
+    assert len(host._proven_producer) == 1
+    # Failure after a warm proof evicts the receipt: the next verify must
+    # re-prove provenance instead of reusing the stale receipt.
+    host._verify_current(session)
+    assert calls["producer"][-1]["proven_result_comment_id"] == 900
+    state["fail"] = True
+    with pytest.raises(RuntimeError, match="^producer-down$"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    state["fail"] = False
+    host._verify_current(session)
+    assert calls["producer"][-1]["proven_result_comment_id"] is None
+    assert len(host._proven_producer) == 1
+
+
+def test_verify_current_cache_key_refuses_nonfinite_result(tmp_path, monkeypatch):
+    result = {"status": "not-needed", "operation": "issue-start",
+              "score": float("nan"), "issue_number": 4026,
+              "repository": "Blummer92/agent-os", "request_comment_id": 700}
+    host, session, _task, _body, _request, calls, _state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    with pytest.raises(ValueError, match="Out of range float"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    assert calls["producer"] == []

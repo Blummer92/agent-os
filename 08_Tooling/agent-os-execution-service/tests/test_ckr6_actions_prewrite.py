@@ -817,3 +817,23 @@ def test_head_changes_inside_gate_before_receipt(monkeypatch):
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert result["reason"] == "prewrite-head-not-current"
     assert result["admitted"] is result["write_authorized"] is False
+
+
+def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
+    """Call contract: both _request_scope checks receive the selector's exact
+    created_at (never None), so the scope proof is bound to this selector."""
+    selector = event()
+    observed = []
+    original_scope = gate._request_scope
+
+    def recording_scope(transport, **kwargs):
+        observed.append(kwargs["selector_at"])
+        return original_scope(transport, **kwargs)
+
+    monkeypatch.setattr(gate, "_request_scope", recording_scope)
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        selector, transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is True
+    assert observed == [selector["comment"]["created_at"]] * 2
+    assert observed == ["2026-12-09T16:00:00Z", "2026-12-09T16:00:00Z"]

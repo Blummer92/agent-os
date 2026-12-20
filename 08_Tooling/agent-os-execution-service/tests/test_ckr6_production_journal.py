@@ -441,3 +441,25 @@ def test_unreleased_startup_worker_survives_restart(tmp_path):
     assert restarted.reserve_startup_worker(78) is False
     assert journal(tmp_path, "task-2").release_startup_worker(78) is False
     assert restarted.reserve_startup_worker(78) is False
+
+
+
+@pytest.mark.parametrize("raw", [
+    b'{ "task": "task-1" }',                       # non-canonical spacing
+    b'{"task":"task-1"}\n',                        # trailing newline
+    b'{"task":"task-2","task":"task-1"}',          # duplicate keys
+])
+def test_startup_worker_release_refuses_noncanonical_own_entry(tmp_path, raw):
+    # Each payload parses to this task's exact reservation, but none is the
+    # canonical byte form the journal writes: release must refuse (corrupt)
+    # and leave the slot burned rather than unlinking on a lenient parse.
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(79) is True
+    slot = tmp_path / "j" / "startup-79.json"
+    slot.write_bytes(raw)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_startup_worker(79)
+    assert slot.read_bytes() == raw
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.reserve_startup_worker(79)
+    assert slot.read_bytes() == raw

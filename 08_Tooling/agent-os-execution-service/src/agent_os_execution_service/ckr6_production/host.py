@@ -28,8 +28,6 @@ connector's own direct GitHub writes are outside it.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import re
 import socket
@@ -40,7 +38,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY, ckr6_result_admits_boundary
-from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest
+from ..ckr6_model_gateway.contract import HINT_FIELDS, InvocationRequest, canonical_json, sha256_text
 from ..ckr6_model_gateway.rpc import GatewayRpcServer
 from ..ckr6_model_gateway.supervisor import spawn_isolated_worker
 from ..ckr6_github_reader import GitHubIssueCommentReadUnavailable
@@ -476,10 +474,8 @@ class TrustedCoderHost:
         # request and result; every freshness check below still runs per op.
         cache_key = (
             meta.task_id, issue, "issue", obs.request_comment_id, request["created_at"],
-            hashlib.sha256(body.encode("utf-8")).hexdigest(),
-            hashlib.sha256(json.dumps(
-                dict(obs.result), sort_keys=True, separators=(",", ":"),
-                ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest(),
+            sha256_text(body),
+            sha256_text(canonical_json(dict(obs.result))),
         )
         with self._lock:
             proven = self._proven_producer.get(cache_key)
