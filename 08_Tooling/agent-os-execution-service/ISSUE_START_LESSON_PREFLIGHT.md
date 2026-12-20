@@ -29,14 +29,8 @@ missing/ambiguous/untrusted results and incomplete `not-needed` remain
 
 This signal controls execution order only. It grants no repository write, execution, merge, issue-closure, workflow/protected-setting, credential, production, or external-write authority.
 
-When the canonical preflight finds **no applicable existing lesson**, use
-the same-task, post-QA learning handoff described in
-[`docs/CKR6_GITHUB_MCP_ONLY.md`](docs/CKR6_GITHUB_MCP_ONLY.md#no-applicable-lesson-hand-off-to-the-existing-protected-notion-writer).
-The no-match result is advisory evidence, not an instruction to insert
-a new lesson into Notion. Only a later independently verified, novel
-reusable outcome may reach the **existing** protected Notion publisher.
-No additional GitHub workflow, Notion client, credential path, or
-automatic ChatGPT startup hook is created.
+A verified no-match enters the [post-QA learning handoff](docs/CKR6_GITHUB_MCP_ONLY.md#no-applicable-lesson).
+Only the existing protected publisher may publish a qualified lesson.
 
 ## Lessons Learned route status (#2331)
 

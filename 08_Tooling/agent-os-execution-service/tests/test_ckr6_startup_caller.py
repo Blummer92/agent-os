@@ -1364,11 +1364,11 @@ def test_run_startup_delivery_seam_exact(
     assert outcome.admitted is expected_admitted
 
 
-def test_run_startup_observation_without_request_cannot_dispatch():
+def test_run_startup_observation_fields_exact():
     service, calls = _exact_service(reason=None, request_comment_id=None)
     outcome = _run(service)
-    assert not outcome.admitted and not outcome.report["dispatched"]
-    assert outcome.report["preflight"] == "BLOCKED" and calls["spawn"] == []
+    assert outcome.report == _exact_report(task_start=None, request_comment_id=None, preflight="BLOCKED", selected=[])
+    assert not outcome.admitted and not calls["spawn"]
 
 
 @pytest.mark.parametrize("status", ["sufficient", "not-needed"])

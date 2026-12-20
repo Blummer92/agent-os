@@ -1289,6 +1289,7 @@ def test_enforce_gate_rejects_any_observation_that_is_not_the_correlated_admissi
     sim.notion.rows.clear()
     good = host.start_task(task)
     obs = good.observation
+    reads = len(sim.requests)
     assert host.preflight_verdict("tamper") == "green"
     result = dict(obs.result)
     if fault == "reason":
@@ -1307,8 +1308,9 @@ def test_enforce_gate_rejects_any_observation_that_is_not_the_correlated_admissi
     elif fault == "wrong-issue":
         result["issue_number"] = 4027
     elif fault == "wrong-operation":
-        result["operation"] = "failed-repair"
-        result["mutation_admissible"] = True
+        result.update(operation="failed-repair", mutation_admissible=True,
+                      materiality_source="independent-assessment-complete",
+                      retry_reentry_outcome="not-material", lesson_disposition="not-material")
     elif fault == "blocked-status":
         result["status"] = "manual-review"
     else:
@@ -1316,9 +1318,11 @@ def test_enforce_gate_rejects_any_observation_that_is_not_the_correlated_admissi
     if fault != "reason" and fault != "request-id-missing":
         obs = replace(obs, result=result)
     host._sessions["tamper"] = replace(good, observation=obs)
+    reads = len(sim.requests)
     assert host.preflight_verdict("tamper") == ("pending" if fault == "reason" else "blocked")
     with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
         host.edit("tamper", str(tmp_path / "f"), b"x")
+    assert len(sim.requests) == reads  # reject invalid local evidence before any remote lookup
     assert sim.posts == 1
 
 
@@ -1406,6 +1410,7 @@ def test_resume_pending_does_not_repost(tmp_path):
 @pytest.mark.parametrize("fault", [
     "owner", "edited", "bot", "duplicate", "missing-proof", "altered-proof", "stale", "closed",
     "head", "fork", "link", "changed-task", "mode", "newer-request", "missing-journal", "lesson-revision",
+    "unobserved-head", "wrong-issue", "pr-as-issue", "wrong-login", "wrong-id", "edited-request", "bad-selection",
 ])
 def test_current_pr_admission_is_rechecked_before_any_effect(tmp_path, fault):
     service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
@@ -1446,13 +1451,32 @@ def test_current_pr_admission_is_rechecked_before_any_effect(tmp_path, fault):
         Path(service.config.mode_file).write_text("off")
     elif fault == "newer-request":
         sim.add_comment(4026, request["body"])
+    elif fault == "unobserved-head":
+        sim.workflow_runs.clear()
+    elif fault in ("wrong-issue", "pr-as-issue"):
+        record = service.transport.read_issue(4026)
+        record.update({"number": 4027} if fault == "wrong-issue" else {"pull_request": {}})
+        service.transport.read_issue = lambda _: record
+    elif fault in ("wrong-login", "wrong-id", "edited-request"):
+        # The single-comment read disagrees with the otherwise authentic thread.
+        record = service.transport.read_comment(request["id"])
+        if fault == "edited-request":
+            record["updated_at"] = iso(clock())
+        else:
+            record["user"].update({"login": "other"} if fault == "wrong-login" else {"id": 42})
+        service.transport.read_comment = lambda _: record
+    elif fault == "bad-selection":
+        obs.result["selected_lessons"].clear()
     elif fault == "missing-journal":
         for path in Path(service.config.journal_dir).glob("*.json"):
             path.unlink()
     else:
         obs.result["selected_lessons"][0]["source_revision"] = "2026-12-01T00:00:00Z"
+    reads = len(sim.requests)
     assert host.preflight_verdict(task.task_id) == "blocked"
-    with pytest.raises(TaskNotStarted):
+    if fault == "bad-selection":
+        assert len(sim.requests) == reads
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-(admitted|enforcing)$"):
         host.edit(task.task_id, "x", b"")
     with pytest.raises(TaskNotStarted):
         host.run(task, lambda *_: effects.append("work"))
@@ -1497,6 +1521,7 @@ def test_attestation_lag_uses_existing_poll_budget(tmp_path, complete):
         with pytest.raises(TaskNotStarted):
             host.edit("task-1", "x", b"")
 
+
 def test_restart_cannot_renew_a_timed_out_request(tmp_path):
     service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
     sim.producer_delay_s = 500
@@ -1514,3 +1539,40 @@ def test_pr_context_must_be_explicit_and_exact_before_post(tmp_path, pr, sha):
     host = service.host()
     host.start_task(task)
     assert host.preflight_verdict(task.task_id) == "blocked" and sim.posts == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"admitted": False}, {"operation": "failed-repair"}, {"request_comment_id": 99}, {"status": "not-needed"},
+    "request", "head", "mode",
+])
+def test_first_edit_rejects_each_change_during_the_last_gate(tmp_path, monkeypatch, change):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda *_: pytest.fail("write escaped"))
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A, task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    host.start_task(task)
+    assert host.preflight_verdict(task.task_id) == "green"
+
+    checked = []
+
+    def changed_gate(**kwargs):
+        fresh = ckr6_mutation_gate.run_gate(**kwargs)
+        checked.append((kwargs.get("pr_number"), fresh.admitted))
+        if change == "request":
+            sim.comments[0]["body"] += " "
+        elif change == "head":
+            publish_pr_head(sim, clock, HEAD_B)
+        elif change == "mode":
+            Path(service.config.mode_file).write_text("observe")
+        else:
+            return replace(fresh, **change)
+        return fresh
+
+    monkeypatch.setattr(runtime, "run_gate", changed_gate)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert checked == [(PR, True)]
+    assert ("edit", task.task_id) not in host.events

@@ -457,20 +457,20 @@ class TrustedCoderHost:
         issue = _task_issue(meta)
         pr, sha = meta.pr_number, meta.head_sha
         body = meta.request_body()
-        journal = FileTaskRequestJournal(service.config.journal_dir, task_id=meta.task_id, clock=service.clock)
+        journal = FileTaskRequestJournal(service.config.journal_dir, task_id=meta.task_id)
         if not journal.owns_request(issue, body, obs.request_comment_id):
-            raise ValueError("task-request-not-owned")
+            raise ValueError
         if obs.result["status"] == "sufficient":
             selection_from_verified_result(obs.result)
         request = transport.read_comment(obs.request_comment_id)
         self._verify_producer(issue, obs.request_comment_id, request["created_at"], body, obs.result)
         # Proof downloads can outlive the request or its PR. Recheck both afterwards.
         issue_record = transport.read_issue(issue)
-        if (request["body"] != body or request.get("user", {}).get("id") != DEFAULT_ALLOWED_ACTOR_ID
+        if (request["body"] != body or request["user"].get("id") != DEFAULT_ALLOWED_ACTOR_ID
                 or request["user"].get("login") != DEFAULT_ALLOWED_ACTOR or request["updated_at"] != request["created_at"]
                 or issue_record.get("number") != issue or "pull_request" in issue_record
                 or issue_record.get("state") != "open"):
-            raise ValueError("task-request-changed")
+            raise ValueError
 
         def current_pr() -> PullRequestBinding:
             return bind_live_pull_request(transport.read_pull(pr), repository=meta.repository,
@@ -485,7 +485,7 @@ class TrustedCoderHost:
                 or transport.read_comment(obs.request_comment_id) != request
                 or (binding is not None and current_pr() != binding)
                 or not service.mode.enforcing()):
-            raise ValueError("task-admission-revoked")
+            raise ValueError
 
     def edit(self, task_id: str, path: str, data: bytes) -> None:
         self._require_preflight(self._session(task_id))

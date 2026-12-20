@@ -409,7 +409,7 @@ def test_producer_proof_unavailable_blocks(monkeypatch):
     assert result["reason"] == "prewrite-source-unavailable"
 
 
-def test_single_gate_evaluation_between_producer_and_final_readbacks(monkeypatch):
+def test_single_gate_evaluation_happens_after_producer_and_final_readbacks(monkeypatch):
     observed = []
     transport = FakeTransport()
     previous_read = transport.read_comment
@@ -432,7 +432,8 @@ def test_single_gate_evaluation_between_producer_and_final_readbacks(monkeypatch
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
     assert result["admitted"] is True
     assert observed.count("gate") == 1
-    assert observed.index("producer") < observed.index("gate")
+    # Stable baseline ID. Verify the last reads before the gate and the revocation checks after it.
+    assert observed.index("comment") < observed.index("producer") < observed.index("gate")
     assert observed[observed.index("gate") + 1:] == ["comment", "comment"]
 
 
@@ -686,6 +687,7 @@ def test_main_successfully_passes_event_and_exact_transport_dependencies(monkeyp
         "admitted": True, "reason": "prewrite-ckr6-admitted"
     }
     assert observed == ["http", "transport", "reader", "prewrite"]
+
 
 def test_head_changes_inside_gate_before_receipt(monkeypatch):
     transport = FakeTransport()
