@@ -1,0 +1,149 @@
+# Exact-head, CI-only, PR #4440 mutation qualification of the code that fixes
+# the independent QA findings on the chat-host refresh route. Uses the
+# existing canonical mutmut harness. No refresh, comment, credential or
+# write grant: the lanes run mocked-I/O tests only.
+name: Refresh 4440 findings positive and negative mutmut
+
+on:
+  pull_request:
+    paths:
+      - "scripts/agent_os_issue_labels/pr_branch_refresh_host.py"
+      - "scripts/agent_os_issue_labels/pr_branch_refresh_chat_host.py"
+      - "scripts/agent_os_issue_labels/pr_branch_refresh_mcp_host.py"
+      - "tests/agent_os_issue_labels/test_pr_branch_refresh_host.py"
+      - "tests/agent_os_issue_labels/test_pr_branch_refresh_chat_host.py"
+      - "tests/agent_os_issue_labels/test_pr_branch_refresh_mcp_host.py"
+      - "scripts/quality_ci/refresh_4440_findings_mutmut.py"
+      - "tests/quality_ci/test_refresh_4440_findings_mutmut.py"
+      - ".github/workflows/refresh-4440-findings-mutmut.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-4440-findings-mutmut-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == 'Blummer92/agent-os' }}
+    name: Refresh findings ${{ matrix.lane }} real mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      CAMPAIGN: refresh-4440-findings
+      LANE: ${{ matrix.lane }}
+    steps:
+      - name: Check out exact PR branch commit without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up pinned Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned real mutmut and the test runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' 'pyyaml>=6.0.3'
+          python -m pytest -q -o addopts="" tests/quality_ci/test_refresh_4440_findings_mutmut.py
+          mutmut --version
+      - name: Prepare independent lane and canonical/isolated baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/refresh-4440-$LANE"
+          evidence="$RUNNER_TEMP/refresh-4440-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          # The package lives at the repository root. Move it (not copy) under
+          # src/ so the only importable `scripts` in the disposable checkout is
+          # the one mutmut instruments; a second original copy would win imports.
+          mv "$scratch/scripts" "$scratch/src/scripts"
+          python -m scripts.quality_ci.refresh_4440_findings_mutmut prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs -o addopts="" --junitxml="$evidence/canonical.xml" "${tests[@]}" \
+            > "$evidence/canonical.log" 2>&1 || {
+              tail -n 80 "$evidence/canonical.log"
+              exit 1
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs -o addopts="" --junitxml="$evidence/isolated.xml" "${tests[@]}"
+          ) > "$evidence/isolated.log" 2>&1 || {
+            tail -n 80 "$evidence/isolated.log"
+            exit 1
+          }
+          python -m scripts.quality_ci.refresh_4440_findings_mutmut verify-baselines --evidence "$evidence"
+      - name: Mutate the finding fixes against the exact-head tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          # Do not preset mutants/src: before mutmut creates it, Python caches
+          # that path as missing and the instrumented import guard is then not
+          # found. Mutmut puts mutants/src first and drops these originals.
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 40m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo 'Real mutation run failed or timed out; no pass can be asserted.'
+              tail -n 80 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Report all target mutants and full survivor diffs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants" || {
+            echo 'Mutation instrumentation missing; cannot claim kills.'
+            exit 1
+          }
+          cd "$SCRATCH"
+          PYTHONPATH="$GITHUB_WORKSPACE" python -m scripts.quality_ci.refresh_4440_findings_mutmut report --evidence "$EVIDENCE"
+          diffs="$EVIDENCE/finding-diffs.txt"
+          if [ -s "$diffs" ]; then
+            echo "Survivor diffs ($(wc -l < "$diffs") lines):"
+            head -c 900000 "$diffs"
+          fi
+      - name: Assert complete zero-survivor evidence for this lane
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
+          assert summary["head"] == os.environ["EXPECTED_HEAD"]
+          assert summary["lane"] == os.environ["LANE"]
+          assert summary["campaign"] == os.environ["CAMPAIGN"]
+          assert summary["reported_target_results"] > 0
+          assert summary["states"].get("killed", 0) > 0
+          assert summary["states"].get("survived", 0) == 0, summary["findings"]
+          print("SCOPED_ZERO_SURVIVORS", summary["lane"], summary["reported_target_results"])
+          PY
+      - name: Preserve per-mutant results, baselines and diffs
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: refresh-4440-findings-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/refresh-4440-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14

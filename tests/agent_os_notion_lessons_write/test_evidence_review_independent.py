@@ -75,8 +75,12 @@ class EvidenceReviewIndependentTests(unittest.TestCase):
         result, client = self.run_append()
         self.assertEqual(result["status"], "persisted")
         self.assertTrue(result["readback_verified"])
-        self.assertEqual(result["evidence_update"]["added_supporting_source_links"], [NEW])
-        self.assertTrue(result["evidence_update"]["primary_source_preserved"])
+        self.assertEqual(result["evidence_update"], {
+            "target_lesson_id": "LL-93",
+            "added_supporting_source_links": [NEW],
+            "primary_source_preserved": True,
+            "independent_verification_required": True,
+        })
         self.assertEqual(client.page["properties"]["Source Link"]["url"], PRIMARY)
         self.assertNotIn("Source Link", client.sent[0])
 

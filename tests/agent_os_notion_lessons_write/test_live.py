@@ -203,6 +203,22 @@ class CurrentnessTests(unittest.TestCase):
                     ):
                 verify_current_request(e, request, context=CONTEXT)
 
+    def test_a_different_current_comment_identity_is_a_changed_request(self):
+        # Same body and target issue, but the read-back names another comment.
+        e = event()
+        value = {**self.comment(e, 3417), "id": 101}
+        with patch("scripts.agent_os_notion_lessons_write.admission._get",
+                   side_effect=[e["issue"], value]), self.assertRaisesRegex(
+                       WriteBlocked, "^canonical-owner-request-changed$"):
+            verify_current_request(e, AdmittedRequest(100, issue_number=3417), context=CONTEXT)
+
+    def test_an_unreadable_current_request_is_unavailable(self):
+        e = event()
+        with patch("scripts.agent_os_notion_lessons_write.admission._get",
+                   side_effect=OSError("network")), self.assertRaisesRegex(
+                       WriteBlocked, "^canonical-owner-request-unavailable$"):
+            verify_current_request(e, AdmittedRequest(100, issue_number=3417), context=CONTEXT)
+
 
 class WorkflowTests(unittest.TestCase):
     def test_workflow_exposes_existing_secret_only_after_admission(self):

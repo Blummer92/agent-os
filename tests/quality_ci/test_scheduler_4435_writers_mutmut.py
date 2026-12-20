@@ -2,7 +2,15 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 from scripts.quality_ci import scheduler_4435_writers_mutmut as campaign
+
+
+@pytest.fixture(autouse=True)
+def _bound_harness(monkeypatch):
+    monkeypatch.setattr(campaign.canonical, "SERVICE", campaign.SERVICE)
+    monkeypatch.setattr(campaign.canonical, "PACKAGE", campaign.PACKAGE)
 
 
 def test_writer_mutation_targets_are_disjoint_and_cover_the_changed_writers():
@@ -50,3 +58,12 @@ def test_targets_are_plain_methods_mutmut_can_instrument():
             assert method.decorator_list == []
         assert len(set(lane["tests"])) == len(lane["tests"])
         assert all((root / test).is_file() for test in lane["tests"])
+
+
+def test_importing_the_campaign_leaves_the_canonical_harness_alone():
+    import importlib
+    import sys
+
+    canonical = sys.modules["scripts.quality_ci.mutmut_campaign"]
+    module = importlib.reload(campaign)
+    assert canonical.CAMPAIGNS.get(module.CAMPAIGN_NAME) is not module.CAMPAIGN

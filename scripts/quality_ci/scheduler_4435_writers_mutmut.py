@@ -11,6 +11,8 @@ survivor is reported with its full diff for owner review.
 from scripts.quality_ci import mutmut_campaign as canonical
 
 SERVICE = "08_Tooling/workflow-scheduler"
+PACKAGE = "workflow_scheduler"
+CAMPAIGN_NAME = "scheduler-4435-writers"
 MODULE = "workflow_scheduler.repository.sqlite_repository"
 CAMPAIGN = {
     "positive": {
@@ -71,12 +73,21 @@ CAMPAIGN = {
                    "roll back on audit failure, and release only claims with no recovery marker"),
     },
 }
-canonical.SERVICE = SERVICE
-canonical.PACKAGE = "workflow_scheduler"
-canonical.CAMPAIGNS["scheduler-4435-writers"] = CAMPAIGN
+
+
+def bind():
+    """Point the canonical harness at this campaign; called only by the CLI.
+
+    Binding at import leaked into every test module that shares a pytest
+    process with tests/quality_ci/test_mutmut_campaign.py.
+    """
+    canonical.SERVICE = SERVICE
+    canonical.PACKAGE = PACKAGE
+    canonical.CAMPAIGNS[CAMPAIGN_NAME] = CAMPAIGN
 
 
 def main():
+    bind()
     canonical.main()
 
 
