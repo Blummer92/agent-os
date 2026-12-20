@@ -138,6 +138,7 @@ model {
     #candidate
     description "Seven reviewed entries across #4115 (six) and #4414 (LL-39); none is on main, none grants write authority."
     link https://github.com/Blummer92/agent-os/blob/11ea523625e153206e77ac70432ddf8e93f6735d/scripts/agent_os_notion_lessons_write/catalog.py#L1348 "LL-39 entry @4414"
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/scripts/agent_os_notion_lessons_write/catalog.py#L1211 "six entries @4115"
   }
   v10_catalog_4115 = object "Catalog entries x6 (#4115)" {
     #candidate

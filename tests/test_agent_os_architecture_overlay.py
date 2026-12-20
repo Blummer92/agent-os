@@ -248,17 +248,25 @@ def check_pr_head_bindings(model: OverlayModel, manifest: dict) -> list[Finding]
         pr_heads[f"#{n}"] = raw_head.get("sha") if isinstance(raw_head, dict) else raw_head
     for element in model.elements.values():
         claimed = set(re.findall(r"#(\d{3,5})\b", element.title + " " + element.description))
-        for number in claimed:
+        claimed_heads = {pr_heads[f"#{n}"] for n in claimed if pr_heads.get(f"#{n}")}
+        if not claimed_heads:
+            continue
+        linked = {m.group(1) for link in element.links
+                  if (m := BLOB_LINK.search(link))}
+        # Title claims are binding claims: each must pin that PR head.
+        # Description mentions are context (e.g. main component a PR hardens);
+        # their links must still be main or a claimed head (checked below).
+        for number in set(re.findall(r"#(\d{3,5})\b", element.title)):
             head = pr_heads.get(f"#{number}")
-            if head is None:
-                continue
-            for link in element.links:
-                blob = BLOB_LINK.search(link)
-                if blob and blob.group(1) != head and blob.group(1) != manifest.get("main"):
-                    findings.append(Finding(
-                        "stale-pr-head-binding", element.element_id,
-                        f"claims #{number} but links {blob.group(1)[:8]}, "
-                        f"manifest head is {head[:8]}"))
+            pr_linked = any(f"/pull/{number}" in link for link in element.links)
+            if head and head not in linked and not pr_linked:
+                findings.append(Finding(
+                    "stale-pr-head-binding", element.element_id,
+                    f"title claims #{number} but no link pins manifest head {head[:8]}"))
+        for sha in linked - claimed_heads - {manifest.get("main")}:
+            findings.append(Finding(
+                "stale-pr-head-binding", element.element_id,
+                f"links {sha[:8]}, neither main nor a claimed PR head"))
     return findings
 
 
@@ -564,6 +572,28 @@ class TestStalePrHeadBindings(unittest.TestCase):
             link https://github.com/Blummer92/agent-os/blob/{STALE_SHA}/scripts/pkg/catalog.py#L5 "src"
           }}''')
         rules = {f.rule for f in check_pr_head_bindings(bad, MANIFEST)}
+        self.assertIn("stale-pr-head-binding", rules)
+
+    def test_multi_pr_element_linking_each_claimed_head_passes(self):
+        manifest = {"main": MAIN_SHA, "prs": {
+            "4414": {"state": "open", "merged": False, "head": {"sha": PR_SHA}},
+            "4115": {"state": "open", "merged": False, "head": {"sha": "e" * 40}},
+        }}
+        good = snippet(f'''
+          v10_reviewed = scenario "Reviewed entries (#4115, #4414)" {{
+            #candidate
+            description "Entries across #4115 and #4414; none on main."
+            link https://github.com/Blummer92/agent-os/blob/{PR_SHA}/scripts/pkg/catalog.py#L5 "src"
+            link https://github.com/Blummer92/agent-os/blob/{"e" * 40}/scripts/pkg/catalog.py#L9 "src"
+          }}''')
+        self.assertEqual(check_pr_head_bindings(good, manifest), [])
+        missing_one = snippet(f'''
+          v10_reviewed = scenario "Reviewed entries (#4115, #4414)" {{
+            #candidate
+            description "Entries across #4115 and #4414; none on main."
+            link https://github.com/Blummer92/agent-os/blob/{PR_SHA}/scripts/pkg/catalog.py#L5 "src"
+          }}''')
+        rules = {f.rule for f in check_pr_head_bindings(missing_one, manifest)}
         self.assertIn("stale-pr-head-binding", rules)
 
 

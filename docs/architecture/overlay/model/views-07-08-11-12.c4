@@ -57,7 +57,7 @@ model {
     description "PR #4374 attempt-keyed journal replay: same attempt after restart, no second CKR6/provider call."
     link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L261 "#4374 head"
   }
-  v07_publish_verified_repair = method "publish_verified_repair_result" {
+  v07_publish_verified_repair = method "publish_verified_repair_result (v07 repair)" {
     #proposed
     description "PR #4374 repair publication route into shared _publish_settled_result; ModelGateway proof is not a grant."
     link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "#4374 head"
@@ -136,7 +136,7 @@ model {
     description "Main: same-token CAS settlement of unconfirmed execution."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1507 "main b95ac8c0"
   }
-  v08_publish_verified_repair = method "publish_verified_repair_result" {
+  v08_publish_verified_repair = method "publish_verified_repair_result (v08 settlement)" {
     #proposed
     description "PR #4374 original-head repair publication; absent on main (scoped publisher exists, repair route does not)."
     link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "#4374 head"
@@ -179,6 +179,7 @@ model {
   v11_no_authority_boundary = state "EXTERNAL boundary: #4286 grants no CKR6/Scheduler authority" {
     #proposed
     description "PR #4286 body explicitly: no routing/CKR6/Scheduler/lease/merge/GitHub-write authority changes. Disconnected by design; no arrow into Scheduler or #3939."
+    link https://github.com/Blummer92/agent-os/pull/4286 "PR #4286"
   }
   v11_fixed_codespace_pilot = code "fixed_codespace_pilot FIXED_ARGV" {
     #source_defined
@@ -269,12 +270,12 @@ model {
   }
   v12_missing_managed_db = checkpoint "MISSING: managed DB claim backend" {
     #missing
-    description "Evidence required: implemented and deployed managed DB. Internals: no managed DB implemented or deployed; independent local copies unsafe."
+    description "Evidence required: implemented and provisioned managed DB. Internals: no managed DB implemented or provisioned; independent local copies unsafe."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L564 "main b95ac8c0"
   }
   v12_missing_github_claim_backend = checkpoint "MISSING: GitHub-native claim backend" {
     #missing
-    description "Evidence required: implemented and deployed GitHub-native claim backend with cross-runner receipts. None implemented per internals."
+    description "Evidence required: implemented and provisioned GitHub-native claim backend with cross-runner receipts. None implemented per internals."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L564 "main b95ac8c0"
   }
   v12_unknown_deployment = checkpoint "UNKNOWN: deployment boundary (host, DB file, copies)" {

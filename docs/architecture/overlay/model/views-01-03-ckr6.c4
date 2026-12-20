@@ -102,7 +102,7 @@ model {
     description "#4441 per-boundary recheck: journal ownership, producer proof (cached immutable part), request/issue/PR, fresh gate."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L461 "Pinned source"
   }
-  v02_recheck = method "recheck_mutation_boundary (#4441, new)" {
+  v02_recheck = method "recheck_mutation_boundary (#4441, v02 first-write)" {
     #candidate
     description "#4441 shared last-read newest-request recheck; identical admitted tuple or refuse. Linearizes at final read."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L794 "Pinned source"
@@ -132,7 +132,7 @@ model {
     description "Landing/exact-head gate (evaluate_mutation_boundary), distinct from startup admission. No arrow: not proof of pre-coding admission."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L339 "Pinned source"
   }
-  v02_missing_runtime = state "MISSING: deployed host / worker receipt" {
+  v02_missing_runtime = state "MISSING: hosted host / worker receipt" {
     #missing
     description "Activation OFF, Draft. Evidence required: authorized live run with correlated request/result/worker-delivery receipt."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L404 "Pinned source"
@@ -162,7 +162,7 @@ model {
     description "Fresh full gate read in prewrite; operation issue-start, admitted sufficient/not-needed, same request id."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L187 "Pinned source"
   }
-  v03_recheck = method "recheck_mutation_boundary (#4441, new)" {
+  v03_recheck = method "recheck_mutation_boundary (#4441, v03 prewrite)" {
     #candidate
     description "#4441 last read before receipt: newer applicable owner request supersedes; identical admitted tuple required."
     link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L794 "Pinned source"

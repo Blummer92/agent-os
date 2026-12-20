@@ -56,7 +56,7 @@ model {
     description "#4391 exact object existing signer accepts; reusable_rule_proven always False."
     link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L186 "Pinned source"
   }
-  v04_artifact = object "assessment artifact (unsigned)" {
+  v04_artifact = object "assessment artifact (unsigned, v04 dispatch)" {
     #candidate
     description "#4391 upload name agent-os-independent-qa-assessment / assessment.json; unsigned evidence."
     link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L206 "Pinned source"
@@ -69,7 +69,7 @@ model {
     #missing
     description "Workflow absent from main b95ac8c0; no run/job/artifact ids. Evidence required: merged workflow + real dispatch run ids."
   }
-  v05_artifact = object "assessment artifact (unsigned)" {
+  v05_artifact = object "assessment artifact (unsigned, v05 signer input)" {
     #candidate
     description "#4391 assess upload; artifact existence is not signer authority."
     link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L206 "Pinned source"
@@ -114,19 +114,19 @@ model {
     description "Main exact run/job/head, owner-grant + linked-issue binding, double readback."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Pinned source"
   }
-  v05_wrapped_reader = method "independent_qa_reader() plain callable" {
+  v05_wrapped_reader = method "independent_qa_reader() plain callable (v05)" {
     #candidate
     description "#4391 wrapper: authenticate, provenance, re-authenticate, snapshot. Plain callable, not exact reader type."
     link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L358 "Pinned source"
   }
-  v05_outcome = object "VerifiedEngineeringOutcome" {
+  v05_outcome = object "VerifiedEngineeringOutcome (v05 reader output)" {
     #source_defined
     description "Main verified outcome returned by authenticated reader."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L78 "Pinned source"
   }
-  v05_missing_host = state "MISSING: deployed signer/store host" {
+  v05_missing_host = state "MISSING: hosted signer/store host" {
     #missing
-    description "No deployed signer/store: key custody, pinned workflow id/job, store provisioning unverified. Evidence required: host deployment receipt."
+    description "No hosted signer/store: key custody, pinned workflow id/job, store provisioning unverified. Evidence required: host deployment receipt."
   }
   v05_missing_real_record = state "MISSING: real signed record + readback" {
     #missing
@@ -162,7 +162,7 @@ model {
     description "Main exact type required by resolve_verified_qa_for_pr L48."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Pinned source"
   }
-  v06_wrapped_reader = method "independent_qa_reader() plain callable" {
+  v06_wrapped_reader = method "independent_qa_reader() plain callable (v06 seam)" {
     #candidate
     description "#4391 wrapped reader is a plain callable, NOT AuthenticatedQAOutcomeReader type. No arrow: seam unowned."
     link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L358 "Pinned source"
@@ -176,7 +176,7 @@ model {
     description "#4417 independent-qa-outcome-observed-no-learning-proposal; never an eligible proposal."
     link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Pinned source"
   }
-  v06_outcome = object "VerifiedEngineeringOutcome" {
+  v06_outcome = object "VerifiedEngineeringOutcome (v06 learning input)" {
     #source_defined
     description "Main verified outcome feeding learning intake."
     link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L78 "Pinned source"

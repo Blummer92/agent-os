@@ -23,7 +23,7 @@ Re-pin before any reuse: heads decay.
 - `screenshots/` — PNG per view (13). `site/` — built static site.
 - `EVIDENCE-LEDGER.md`, `COMPLIANCE-REPORT.md`, `INSPECTION.md`,
   `link-check.txt`, `link-spotcheck.txt`, `link_check.py`.
-- `tests-draft/test_agent_os_architecture_overlay.py` — DRAFT, NOT YET RUN.
+- `tests/test_agent_os_architecture_overlay.py` in repo — 25 methods; sandboxed local run 2026-12-20: 24 pass, 1 skipped (network checks). Hosted CI has no architecture/overlay job yet, so CI does not exercise them.
 
 ## Repeatable build / validation (exact version; do not upgrade silently)
 ```bash
@@ -57,6 +57,6 @@ validates `likec4@1.61.1` and publishes snapshot/preview):
   regenerate per exact head instead of hand-maintained pins.
 
 ## Remaining (separate approvals)
-1. Run draft regression tests + existing architecture tests (executes repo code).
-2. Create dedicated architecture branch + PR (GitHub writes; merge = per-PR call).
+1. Existing architecture tests + generator integration (executes repo code; separate approval).
+2. Merge = owner per-PR call; CKR6 admission for the exact head required by the mutation gate.
 3. Any runtime-verified evidence: requires authorized live runs/receipts per view.
