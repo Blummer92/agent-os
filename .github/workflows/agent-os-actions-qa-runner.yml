@@ -81,6 +81,29 @@ jobs:
           result=$?
           echo "exit_code=$result" >> "$GITHUB_OUTPUT"
           exit 0
+      - name: Verify Option B multi-agent readiness without execution
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          python scripts/agent_os_actions_multiagent_readiness.py \
+            --root "$GITHUB_WORKSPACE" \
+            --expected-sha "$EXPECTED_SHA" \
+            --output "$RUNNER_TEMP/multiagent-readiness.json"
+          python - "$RUNNER_TEMP/multiagent-readiness.json" <<'PY'
+          import json
+          import sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert report["execution_authorized"] is False
+          assert report["durable_claim_verified"] is False
+          assert report["provider_invoked"] is False
+          assert report["production_activated"] is False
+          assert report["disposition"] == "blocked-needs-protected-execution-binding"
+          assert set(report["agents"]) == {"claude", "muse", "chatgpt", "instinct"}
+          PY
+      - name: Verify Option B readiness regression controls
+        run: |
+          python -m pytest -q tests/test_agent_os_actions_multiagent_readiness.py
       - name: Write evidence manifest
         if: always()
         env:
@@ -101,6 +124,7 @@ jobs:
           path: |
             ${{ runner.temp }}/scheduler-qa.xml
             ${{ runner.temp }}/scheduler-qa-evidence.json
+            ${{ runner.temp }}/multiagent-readiness.json
           if-no-files-found: error
           retention-days: 30
       - name: Fail closed on missing or failed test evidence
@@ -112,3 +136,4 @@ jobs:
           test "$TEST_EXIT_CODE" = "0"
           test -s "$RUNNER_TEMP/scheduler-qa.xml"
           test -s "$RUNNER_TEMP/scheduler-qa-evidence.json"
+          test -s "$RUNNER_TEMP/multiagent-readiness.json"
