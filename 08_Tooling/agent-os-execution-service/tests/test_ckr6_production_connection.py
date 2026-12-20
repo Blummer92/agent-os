@@ -548,6 +548,42 @@ def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
     assert seen and all(env is cli.os.environ for env in seen)
 
 
+def _qa_reader_with(monkeypatch, *, outcome=None, pull=None):
+    ports = {}
+    monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
+    monkeypatch.setattr(cli, "_read_transport",
+                        lambda _env: SimpleNamespace(read_job=None, read_pull=pull))
+    for name in ("_qa_store", "_qa_key"):
+        monkeypatch.setattr(cli, name, lambda _env: None)
+
+    def reader(store, **kwargs):
+        ports.update(kwargs)
+        return lambda task: outcome
+
+    monkeypatch.setattr(cli, "qa_outcome_reader", reader)
+    read = cli.independent_qa_reader(
+        SimpleNamespace(active_pull_requests=tuple, authorized_head=None), {})
+    return read, ports
+
+
+def test_the_live_linked_issue_refuses_a_pull_request_that_names_itself(monkeypatch):
+    bodies = {7: "Part of #7", 8: "Part of #7"}
+    _, ports = _qa_reader_with(monkeypatch, pull=lambda number: {"body": bodies[number]})
+    assert ports["read_live_linked_issue"](8) == 7
+    with pytest.raises(ValueError):
+        ports["read_live_linked_issue"](7)
+
+
+def test_a_signed_outcome_without_a_qa_run_locator_is_not_returned(monkeypatch):
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+
+    legacy = VerifiedEngineeringOutcome(
+        assignment_id="task-1", repository="Blummer92/agent-os", issue_number=1, pr_number=2,
+        head_sha="a" * 40, event_id="event", candidate={}, qa_verdict="pass", qa_evidence_id=None)
+    read, _ = _qa_reader_with(monkeypatch, outcome=legacy)
+    assert read("task-1") is None
+
+
 def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
     run = connected()
     run.code_at_a()
