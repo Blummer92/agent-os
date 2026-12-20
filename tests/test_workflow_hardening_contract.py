@@ -45,26 +45,61 @@ def test_governed_ingress_queue_is_after_eligibility():
 
 
 def test_exact_head_full_suite_comparison_preserved_and_pinned():
-    """Keep the baseline regression proof restored on main, not a stale deletion."""
+    """Keep the baseline regression proof restored on main, not a stale deletion.
+
+    The two full suites run as parallel matrix legs (speed trial 2026-12-20);
+    the compare job keeps the original check name and exact-ID semantics.
+    """
     document = _workflow("agent-os-ckr6-mutation-gate.yml")
     jobs = document["jobs"]
-    assert {"mutation-gate", "ckr6-qa", "execution-service-baseline-diff"} <= set(jobs)
+    assert {"mutation-gate", "ckr6-qa", "execution-service-suite",
+            "execution-service-baseline-diff"} <= set(jobs)
+    suite = jobs["execution-service-suite"]
     comparison = jobs["execution-service-baseline-diff"]
+    assert suite["permissions"] == {"contents": "read"}
     assert comparison["permissions"] == {"contents": "read"}
+    assert suite["strategy"]["fail-fast"] is False
+    assert suite["strategy"]["matrix"]["revision"] == ["baseline", "candidate"]
+    # Compare must run (and go red) even if a suite leg failed, never skip.
+    assert comparison["needs"] == "execution-service-suite"
+    assert "!cancelled()" in comparison["if"]
+    suite_steps = suite["steps"]
+    checkouts = [step for step in suite_steps
+                 if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert len(checkouts) == 1
+    assert "github.event.pull_request.base.sha" in checkouts[0]["with"]["ref"]
+    assert "github.event.pull_request.head.sha" in checkouts[0]["with"]["ref"]
+    assert checkouts[0]["with"]["persist-credentials"] is False
+    suite_commands = "\n".join(step.get("run", "") for step in suite_steps)
+    assert "Verify comparison fail-closed behavior on exact candidate" in [
+        step.get("name") for step in suite_steps]
+    assert "test_agent_os_ckr6_compare_junit.py" in suite_commands
+    uploads = [step for step in suite_steps
+               if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(uploads) == 1
+    assert "github.event.pull_request.base.sha" in uploads[0]["with"]["name"]
+    assert "github.event.pull_request.head.sha" in uploads[0]["with"]["name"]
     steps = comparison["steps"]
-    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
-    assert len(checkouts) == 2
-    assert [step["with"]["ref"] for step in checkouts] == [
-        "${{ github.event.pull_request.base.sha }}",
+    compare_checkouts = [step for step in steps
+                         if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert [step["with"]["ref"] for step in compare_checkouts] == [
         "${{ github.event.pull_request.head.sha }}",
     ]
-    assert all(step["with"]["persist-credentials"] is False for step in checkouts)
+    assert all(step["with"]["persist-credentials"] is False
+               for step in compare_checkouts)
+    downloads = [step for step in steps
+                 if str(step.get("uses", "")).startswith("actions/download-artifact@")]
+    assert [step["with"]["name"] for step in downloads] == [
+        "ckr6-full-suite-baseline-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}",
+        "ckr6-full-suite-candidate-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}",
+    ]
     commands = "\n".join(step.get("run", "") for step in steps)
-    assert "Verify comparison fail-closed behavior on exact candidate" in [step.get("name") for step in steps]
+    assert 'needs.execution-service-suite.result' in "\n".join(
+        str(step.get("run", "")) for step in steps)
+    assert "source-sha.txt" in commands
     assert "scripts/agent_os_ckr6_compare_junit.py" in commands
-    assert "test_agent_os_ckr6_compare_junit.py" in commands
     assert all(re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", step["uses"])
-               for step in steps if step.get("uses"))
+               for step in suite_steps + steps if step.get("uses"))
 
 
 def test_ingress_seals_transport_with_immutable_no_retry_record():
