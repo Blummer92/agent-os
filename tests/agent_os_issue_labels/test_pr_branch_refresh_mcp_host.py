@@ -62,6 +62,8 @@ class FakeMcp:
         self.drift_head_after_approval = False
         self.head_full_name = "Blummer92/agent-os"
         self.base_full_name = "Blummer92/agent-os"
+        self.head_repo_id = None
+        self.base_repo_id = None
         self.issue_html_kind = "issues"  # issues|pull|missing
         self.post_response_shape = "id"  # id|comment|bad
         self.corrupt_comment_html = False
@@ -91,9 +93,9 @@ class FakeMcp:
                 "body": f"Part of #{ISSUE}",
                 "html_url": f"https://github.com/Blummer92/agent-os/pull/{PR}",
                 "base": {"ref": "main", "sha": self.main_sha,
-                         "repo": {"full_name": self.base_full_name}},
+                         "repo": self._repo(self.base_full_name, self.base_repo_id)},
                 "head": {"ref": "feature", "sha": self.head_sha,
-                         "repo": {"full_name": self.head_full_name}},
+                         "repo": self._repo(self.head_full_name, self.head_repo_id)},
                 "changed_files": self.changed_files,
             }
         if method == "get_files":
@@ -148,6 +150,8 @@ class FakeMcp:
             return {"id": str(comment["id"])}
         if self.post_response_shape == "comment":
             return {"comment": {"id": comment["id"]}}
+        if self.post_response_shape == "leading-zero":
+            return {"id": "0" + str(comment["id"])}
         return {"unexpected": True}
 
     # -- simulated governed Actions runner ------------------------------
@@ -188,6 +192,13 @@ class FakeMcp:
         })
 
     # -- helpers ---------------------------------------------------------
+    @staticmethod
+    def _repo(full_name, repo_id):
+        repo = {"full_name": full_name}
+        if repo_id is not None:
+            repo["id"] = repo_id
+        return repo
+
     @staticmethod
     def _slice(rows, arguments):
         page, per_page = arguments["page"], arguments["perPage"]
@@ -298,7 +309,7 @@ def test_footer_appended_body_is_unconfirmed_and_never_reposted():
     assert outcome.reconciled_comment_id is None
 
 
-def test_uncertain_write_reconciles_by_readback_then_replay_records():
+def test_uncertain_write_reconciles_by_readback_then_replay_resumes_trigger():
     # 1. Arrange: approval post raises after recording the comment.
     mcp = FakeMcp()
     mcp.fail_approval_after_recording = True
@@ -308,11 +319,13 @@ def test_uncertain_write_reconciles_by_readback_then_replay_records():
     mcp.fail_approval_after_recording = False
     replay, = mcp.approve()
 
-    # 3. Assert reconciliation found the record and replay posted nothing.
+    # 3. Assert reconciliation found the record, and the replay posted
+    #    only the trigger under it (no second authorization) and verified.
     assert outcome.status == "approval-unconfirmed", f"unexpected outcome {outcome}"
     assert outcome.reconciled_comment_id == 1
-    assert replay.status == "decision-already-recorded"
-    assert len(mcp.posts) == 1, f"expected no duplicate post, got {mcp.posts}"
+    assert replay.status == "verified-refreshed", f"unexpected outcome {replay}"
+    assert replay.submission.resumed is True
+    assert [target for target, _ in mcp.posts] == [PR, ISSUE]
 
 
 @pytest.mark.parametrize("side", ["head", "base"])
@@ -500,3 +513,92 @@ def test_comment_html_url_mismatch_fails_closed():
     # 3. Assert refusal before any post.
     assert outcome.status == "preflight-unavailable", f"unexpected outcome {outcome}"
     assert mcp.posts == [], f"expected no posts, got {mcp.posts}"
+
+
+# -- QA findings on #4440 (F-01, F-02, F-07) -------------------------------
+
+@pytest.mark.parametrize("shape", ["bad", "leading-zero"])
+def test_unproven_post_shape_then_same_turn_replay_posts_only_the_trigger(shape):
+    # 1. Arrange: the approval lands but its response shape is unproven.
+    mcp = FakeMcp()
+    mcp.post_response_shape = shape
+    outcome, = mcp.approve()
+    assert (outcome.status, outcome.reconciled_comment_id) == ("approval-unconfirmed", 1)
+
+    # 2. Act: replay the same turn once the connector answers normally.
+    mcp.post_response_shape = "id"
+    replay, = mcp.approve()
+
+    # 3. Assert only the trigger posted, under the landed approval.
+    assert replay.status == "verified-refreshed", f"unexpected outcome {replay}"
+    assert (replay.submission.approval_comment_id, replay.submission.resumed) == (1, True)
+    assert [target for target, _ in mcp.posts] == [PR, ISSUE]
+
+
+def test_footered_record_then_new_turn_refuses_with_reason_not_silently():
+    # 1. Arrange: a footer-appended approval record sits on the PR.
+    mcp = FakeMcp()
+    mcp.append_footer = True
+    first, = mcp.approve()
+    assert first.status == "approval-unconfirmed"
+
+    # 2. Act: a later turn, footer or not.
+    mcp.append_footer = False
+    other_turn = OwnerChatTurn(host_name="muse", turn_id="turn-0002", owner_id=OWNER_ID)
+    second, = mcp.approve(turn=other_turn)
+
+    # 3. Assert an explicit refusal naming the blocking comment, no post.
+    assert (second.status, second.reason_codes, second.submission.evidence_comment_id) == (
+        "authorization-record-malformed", ("host.trusted-record-malformed",), 1,
+    )
+    assert [target for target, _ in mcp.posts] == [PR]
+
+
+@pytest.mark.parametrize("side", ["head", "base"])
+def test_canonical_repo_id_under_another_full_name_is_a_contradiction(side):
+    # 1. Arrange: canonical numeric id, but a full_name naming another repo.
+    mcp = FakeMcp()
+    setattr(mcp, f"{side}_full_name", "evil/agent-os")
+    setattr(mcp, f"{side}_repo_id", 1289370915)
+
+    # 2. Act.
+    outcome, = mcp.approve()
+
+    # 3. Assert the contradiction raises before any post.
+    assert outcome.status == "preflight-unavailable", f"unexpected outcome {outcome}"
+    assert mcp.posts == []
+
+
+@pytest.mark.parametrize(("full_name", "repo_id", "expected"), [
+    ("Blummer92/agent-os", 1289370915, "verified-refreshed"),
+    ("blummer92/AGENT-OS", "1289370915", "verified-refreshed"),
+    ("Blummer92/agent-os", 7, "preflight-unavailable"),
+    ("someone-else/agent-os", 7, "scope-unverified"),
+])
+def test_repo_id_and_full_name_must_agree(full_name, repo_id, expected):
+    mcp = FakeMcp()
+    mcp.head_full_name, mcp.head_repo_id = full_name, repo_id
+    outcome, = mcp.approve()
+    assert outcome.status == expected, f"unexpected outcome {outcome}"
+
+
+@pytest.mark.parametrize("full_name", ["", None, 7])
+def test_missing_full_name_is_unproven_not_merely_mismatched(full_name):
+    mcp = FakeMcp()
+    mcp.head_full_name = full_name
+    outcome, = mcp.approve()
+    assert outcome.status == "preflight-unavailable", f"unexpected outcome {outcome}"
+    assert mcp.posts == []
+
+
+@pytest.mark.parametrize(("repo", "message"), [
+    ([], "^MCP pull request head repo payload is not an object$"),
+    ({}, "^MCP pull request head repo has no full_name$"),
+    ({"full_name": "Blummer92/agent-os", "id": "x"}, "^MCP head repo id is not a positive integer id$"),
+    ({"full_name": "evil/agent-os", "id": 1289370915}, "^MCP pull request head repo id contradicts full_name$"),
+])
+def test_repo_identity_refusals_name_the_side_and_reason(repo, message):
+    from scripts.agent_os_issue_labels.pr_branch_refresh_mcp_host import McpRefreshBinding
+
+    with pytest.raises(ValueError, match=message):
+        McpRefreshBinding._repo_id(repo, "head")

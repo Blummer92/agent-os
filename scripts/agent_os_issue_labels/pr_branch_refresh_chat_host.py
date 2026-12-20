@@ -74,7 +74,7 @@ import math
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY
 from .pr_branch_refresh_authorization_source import (
@@ -113,6 +113,10 @@ COMMIT_MEMBERSHIP_MAX_PAGES = 10
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 
 
+class _ReceiptEvidenceMalformed(ValueError):
+    """Receipt evidence that cannot be proven unrelated to this submission."""
+
+
 @dataclass(frozen=True, slots=True)
 class OwnerChatTurn:
     """Authenticated owner-turn material supplied by the chat host.
@@ -138,7 +142,12 @@ class ChatRefreshOutcome:
     did not prove the authorized outcome; ``unverified`` means no
     matching receipt arrived within the poll bound, or ancestry
     membership was unproven. Any other status is
-    the adapter's submission status, surfaced verbatim.
+    the adapter's submission status, surfaced verbatim with the
+    adapter's reason codes. The receipt carries no new head SHA, so
+    ``verified-refreshed`` does not bind the observed head to the
+    Actions write: another commit containing the authorized main with
+    exactly the authorized paths, landing before the readback, would
+    read the same.
     """
 
     pr_number: int
@@ -157,6 +166,10 @@ class ChatRefreshOutcome:
     # Name of the ancestry evidence actually consulted (currently only
     # "commit-membership"), set when verification reached that check.
     ancestry_evidence: str | None = None
+    # True when this call's trigger post was uncertain but an owner
+    # trigger later than the approval was found and the outcome was
+    # decided by receipt correlation for this approval's authorization.
+    trigger_write_unconfirmed: bool = False
 
     @property
     def verified_refreshed(self) -> bool:
@@ -241,27 +254,38 @@ def _approval_binding(
 
 
 def _matching_receipts(
-    connector: GitHubRefreshConnector, pr_number: int, authorization_id: str,
+    connector: GitHubRefreshConnector,
+    pr_number: int,
+    authorization_id: str,
+    approval_comment_id: int,
 ) -> tuple[tuple[int, RefreshAuthorizationReceipt], ...]:
     """Return bot receipt comments bound to this authorization, if any.
 
-    Receipts for other authorizations are other submissions' evidence
-    and are ignored. A bot comment carrying the receipt marker that is
-    not a canonical receipt payload fails closed by raising, because it
-    cannot be proven unrelated to this submission.
+    A receipt for this authorization can only be posted after its
+    approval comment exists, and GitHub comment ids increase over time,
+    so bot comments older than the approval are other evidence and are
+    skipped, garbage included. Canonical receipts for other
+    authorizations, on this PR or (mis-posted) bound elsewhere, are
+    other submissions' evidence and are ignored. A newer bot comment
+    carrying the receipt marker that is not a canonical receipt payload,
+    or a receipt for this authorization bound to another PR, fails
+    closed by raising, because it cannot be proven unrelated.
     """
     matches = []
     for comment in connector.read_comments(pr_number):
         if comment.author_id != _ACTIONS_BOT_ID or comment.target != pr_number:
             continue
+        if comment.comment_id < approval_comment_id:
+            continue
         payload = _two_line_payload(comment.body, RECEIPT_MARKER)
         if payload is None:
             continue
         receipt = _receipt(payload)
+        if receipt.authorization_id != authorization_id:
+            continue
         if receipt.repository.casefold() != _REPOSITORY.casefold() or receipt.pr_number != pr_number:
-            raise ValueError("receipt binding mismatch")
-        if receipt.authorization_id == authorization_id:
-            matches.append((comment.comment_id, receipt))
+            raise _ReceiptEvidenceMalformed
+        matches.append((comment.comment_id, receipt))
     return tuple(matches)
 
 
@@ -377,7 +401,10 @@ def _verify_submitted(
     deadline = clock() + poll_timeout_seconds
     while True:
         try:
-            matches = _matching_receipts(connector, pr_number, record.authorization_id)
+            matches = _matching_receipts(
+                connector, pr_number, record.authorization_id,
+                submission.approval_comment_id,
+            )
         except Exception:  # noqa: BLE001 - malformed receipt evidence fails closed.
             return ChatRefreshOutcome(
                 pr_number, "verification-failed", decision_reference, submission,
@@ -503,61 +530,90 @@ def _verify_submitted(
     )
 
 
-def _reconcile_uncertain_write(
+def _reconcile_uncertain_approval(
     connector: GitHubRefreshConnector,
     submission: RefreshSubmission,
     decision_reference: str,
 ) -> ChatRefreshOutcome:
-    """Reconcile an uncertain post by readback; never blind-retry.
+    """Reconcile an uncertain approval post by readback; never blind-retry.
 
-    For an unconfirmed approval, an owner-authored canonical record
-    carrying this decision reference proves the comment landed; the
-    outcome stays unconfirmed (no trigger was posted by this call) and
-    replaying the same turn returns ``decision-already-recorded``
-    rather than duplicating it. For an unconfirmed trigger, the exact
-    owner trigger on the linked issue is reported if present, but the
-    identical body cannot distinguish this attempt from an older
-    trigger, so the outcome is never upgraded on that evidence.
+    An owner-authored canonical record carrying this decision reference
+    proves the comment landed; the outcome stays unconfirmed (no trigger
+    was posted by this call), and replaying the same turn posts only the
+    trigger under that record, never a second authorization.
     """
     pr_number = submission.pr_number
     reconciled_id = None
     reasons = ("host.uncertain-write-unreconciled",)
     try:
-        if submission.status == "approval-unconfirmed":
-            for comment in connector.read_comments(pr_number):
-                if comment.author_id != _OWNER_ID or comment.target != pr_number:
-                    continue
-                payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
-                if payload is None:
-                    continue
-                record = _authorization(payload)
-                if (
-                    record.repository.casefold() == _REPOSITORY.casefold()
-                    and record.pr_number == pr_number
-                    and record.owner_decision_reference == decision_reference
-                ):
-                    reconciled_id = comment.comment_id
-                    reasons = ("host.uncertain-write-reconciled:authorization-record-present",)
-                    break
-        elif submission.status == "trigger-unconfirmed":
-            issue_number = connector.read_scope(pr_number).issue_number
-            trigger = f"/agent-os refresh-pr {pr_number}"
-            candidates = [
-                comment.comment_id
-                for comment in connector.read_comments(issue_number)
-                if comment.author_id == _OWNER_ID
-                and comment.target == issue_number
-                and comment.body == trigger
-            ]
-            if candidates:
-                reconciled_id = candidates[-1]
-                reasons = ("host.uncertain-write-reconciled:trigger-present-unattributed",)
+        for comment in connector.read_comments(pr_number):
+            if comment.author_id != _OWNER_ID or comment.target != pr_number:
+                continue
+            payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
+            if payload is None:
+                continue
+            record = _authorization(payload)
+            if (
+                record.repository.casefold() == _REPOSITORY.casefold()
+                and record.pr_number == pr_number
+                and record.owner_decision_reference == decision_reference
+            ):
+                reconciled_id = comment.comment_id
+                reasons = ("host.uncertain-write-reconciled:authorization-record-present",)
+                break
     except Exception:  # noqa: BLE001 - reconciliation failure keeps the refusal.
         reconciled_id = None
         reasons = ("host.uncertain-write-unreconciled",)
     return ChatRefreshOutcome(
         pr_number, submission.status, decision_reference, submission,
         reason_codes=reasons, reconciled_comment_id=reconciled_id,
+    )
+
+
+def _resolve_uncertain_trigger(
+    connector: GitHubRefreshConnector,
+    ancestry_evidence: AncestryEvidence,
+    submission: RefreshSubmission,
+    decision_reference: str,
+    **poll: object,
+) -> ChatRefreshOutcome:
+    """Decide an uncertain trigger post by readback; never blind-retry.
+
+    The approval was read back before the trigger was attempted, so this
+    submission's authorization is known. Owner triggers on the linked
+    issue newer than the approval are looked for: the identical body
+    cannot attribute one to this attempt, but any of them can only run
+    under that authorization, so when one is present the outcome is
+    decided by receipt correlation and independent readback exactly as
+    for a confirmed trigger. When none is present the trigger did not
+    land, and replaying the same turn posts it.
+    """
+    pr_number = submission.pr_number
+    trigger = f"/agent-os refresh-pr {pr_number}"
+    try:
+        issue_number = connector.read_scope(pr_number).issue_number
+        landed = [
+            comment.comment_id
+            for comment in connector.read_comments(issue_number)
+            if comment.author_id == _OWNER_ID
+            and comment.target == issue_number
+            and comment.body == trigger
+            and comment.comment_id > submission.approval_comment_id
+        ]
+    except Exception:  # noqa: BLE001 - unreadable evidence keeps the refusal.
+        landed, reasons = None, ("host.uncertain-write-unreconciled",)
+    else:
+        reasons = ("host.uncertain-write-reconciled:trigger-absent",)
+    if not landed:
+        return ChatRefreshOutcome(
+            pr_number, submission.status, decision_reference, submission,
+            reason_codes=reasons,
+        )
+    verified = _verify_submitted(
+        connector, ancestry_evidence, submission, decision_reference, **poll,
+    )
+    return replace(
+        verified, reconciled_comment_id=max(landed), trigger_write_unconfirmed=True,
     )
 
 
@@ -579,8 +635,9 @@ def approve_refresh_from_chat(
     then verified serially against their terminal receipt and an
     independent head/main/scope readback; every other submission status
     (scope refusals from the canonical checks, shared-issue deferral,
-    decision-already-recorded, uncertain writes) is surfaced verbatim,
-    with uncertain writes reconciled by readback and never retried.
+    decision-already-recorded, malformed or prior authorization records)
+    is surfaced verbatim, with uncertain writes decided by readback and
+    never retried.
     The host must still serialize submissions per PR and hold each
     linked-issue lane until this call returns a terminal outcome.
     """
@@ -594,9 +651,10 @@ def approve_refresh_from_chat(
     if (
         type(poll_timeout_seconds) not in (int, float)
         or not math.isfinite(poll_timeout_seconds)
-        or not 0 < poll_timeout_seconds <= _MAX_POLL_TIMEOUT_SECONDS
+        or not poll_timeout_seconds <= _MAX_POLL_TIMEOUT_SECONDS
         or type(poll_interval_seconds) not in (int, float)
         or not math.isfinite(poll_interval_seconds)
+        # A positive interval within the timeout also makes the timeout positive.
         or not 0 < poll_interval_seconds <= poll_timeout_seconds
     ):
         raise ValueError("poll bound must be finite, positive, and interval within timeout")
@@ -605,22 +663,30 @@ def approve_refresh_from_chat(
     submissions = submit_refresh_batch(
         connector, pr_numbers=pr_numbers, decision_reference=decision_reference,
     )
+    poll = {
+        "poll_timeout_seconds": float(poll_timeout_seconds),
+        "poll_interval_seconds": float(poll_interval_seconds),
+        "clock": clock,
+        "sleeper": sleeper,
+    }
     outcomes = []
     for submission in submissions:
         if submission.status == "submitted":
             outcomes.append(_verify_submitted(
-                connector, ancestry_evidence, submission, decision_reference,
-                poll_timeout_seconds=float(poll_timeout_seconds),
-                poll_interval_seconds=float(poll_interval_seconds),
-                clock=clock, sleeper=sleeper,
+                connector, ancestry_evidence, submission, decision_reference, **poll,
             ))
-        elif submission.status in {"approval-unconfirmed", "trigger-unconfirmed"}:
-            outcomes.append(_reconcile_uncertain_write(
+        elif submission.status == "approval-unconfirmed":
+            outcomes.append(_reconcile_uncertain_approval(
                 connector, submission, decision_reference,
+            ))
+        elif submission.status == "trigger-unconfirmed":
+            outcomes.append(_resolve_uncertain_trigger(
+                connector, ancestry_evidence, submission, decision_reference, **poll,
             ))
         else:
             outcomes.append(ChatRefreshOutcome(
                 submission.pr_number, submission.status,
                 decision_reference, submission,
+                reason_codes=submission.reason_codes,
             ))
     return tuple(outcomes)

@@ -65,6 +65,7 @@ class FakeGitHub:
         self.actions_mode = "success"  # success|validation-failing|refusal|none|head-only
         self.wrong_actor = False
         self.fail_approval_after_recording = False
+        self.fail_trigger = None  # None|before-recording|after-recording
         self.drift_head_after_approval = False
         self.scope_changes_on_refresh = False
         self.main_in_new_head_history = True
@@ -106,6 +107,8 @@ class FakeGitHub:
 
     def post_comment(self, target, body):
         self.posts.append((target, body))
+        if target == ISSUE and self.fail_trigger == "before-recording":
+            raise TimeoutError("connector refused before recording the comment")
         comment = {
             "id": len(self.comments) + 1,
             "target": target,
@@ -119,6 +122,8 @@ class FakeGitHub:
             raise TimeoutError("connector timed out after recording the comment")
         if target == ISSUE and body == f"/agent-os refresh-pr {PR}":
             self._run_actions()
+            if self.fail_trigger == "after-recording":
+                raise TimeoutError("connector timed out after recording the comment")
         return comment["id"]
 
     # -- simulated governed Actions runner --------------------------------
@@ -306,11 +311,14 @@ def test_f_uncertain_write_reconciles_by_readback_without_duplicate():
     )
     assert len(github.posts) == 1, f"expected no duplicate post, got {github.posts}"
 
-    # 4. Replaying the same turn records the decision instead of reposting.
+    # 4. Replaying the same turn posts only the trigger under the landed
+    #    approval and verifies, instead of wedging or reposting it.
     github.fail_approval_after_recording = False
     replay, = github.approve()
-    assert replay.status == "decision-already-recorded"
-    assert len(github.posts) == 1
+    assert replay.status == "verified-refreshed", f"unexpected outcome {replay}"
+    assert replay.submission.resumed is True
+    assert replay.submission.approval_comment_id == 1
+    assert github.posts[1:] == [(ISSUE, f"/agent-os refresh-pr {PR}")]
 
 
 def test_g_replay_of_same_turn_posts_no_second_pair():
@@ -443,3 +451,396 @@ def test_expected_main_absent_from_history_is_unverified_not_refused():
     assert outcome.verified_refreshed is False
     assert outcome.ancestry_evidence == "commit-membership"
     assert outcome.reason_codes == ("host.ancestry-unproven:commit-membership-absent",)
+
+
+# -- QA findings on #4440 (F-01, F-04, F-06) -------------------------------
+
+def _seed(github, target, author_id, body):
+    github.comments.append({
+        "id": len(github.comments) + 1, "target": target,
+        "author_id": author_id, "body": body,
+    })
+
+
+def _foreign_receipt(pr_number=PR, repository="Blummer92/agent-os"):
+    return serialize_refresh_authorization_receipt(RefreshAuthorizationReceipt(
+        schema_version="1.0", repository=repository, pr_number=pr_number,
+        authorization_id="refresh-authorization:" + "f" * 64,
+        admitted_head_sha=HEAD, admitted_main_sha=MAIN,
+        mutation_attempted=True, mutation_succeeded=False,
+        terminal_status="blocked", reason_codes=("refresh.conflict",),
+    ))
+
+
+@pytest.mark.parametrize("body", [
+    "agent-os-pr-refresh-authorization-receipt/v1\nnot json",
+    "agent-os-pr-refresh-authorization-receipt/v1\n{}",
+    _foreign_receipt(pr_number=2),
+    _foreign_receipt(repository="other/agent-os"),
+    _foreign_receipt(),
+])
+def test_older_bot_receipt_garbage_or_foreign_receipts_do_not_fail_verification(body):
+    github = FakeGitHub()
+    _seed(github, PR, ACTIONS_BOT_ID, body)
+    outcome, = github.approve()
+    assert outcome.status == "verified-refreshed", f"unexpected outcome {outcome}"
+    assert outcome.receipt_comment_id == 4
+
+
+def test_newer_bot_receipt_garbage_still_fails_closed():
+    github = FakeGitHub()
+    github.actions_mode = "none"
+    original = github._run_actions
+
+    def garbage_then_nothing():
+        original()
+        _seed(github, PR, ACTIONS_BOT_ID, "agent-os-pr-refresh-authorization-receipt/v1\nnot json")
+
+    github._run_actions = garbage_then_nothing
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == (
+        "verification-failed", ("host.receipt-evidence-malformed",),
+    )
+
+
+def test_newer_foreign_receipt_for_another_authorization_is_ignored():
+    github = FakeGitHub()
+    github.actions_mode = "none"
+    original = github._run_actions
+
+    def foreign_only():
+        original()
+        _seed(github, PR, ACTIONS_BOT_ID, _foreign_receipt(pr_number=2))
+
+    github._run_actions = foreign_only
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == ("unverified", ("host.receipt-not-observed",))
+
+
+def test_receipt_for_this_authorization_bound_to_another_pr_fails_closed():
+    github = FakeGitHub()
+    github.actions_mode = "none"
+    original = github._run_actions
+
+    def misbound():
+        original()
+        approval = next(c for c in github.comments if c["target"] == PR)
+        record = json.loads(approval["body"].splitlines()[1])
+        _seed(github, PR, ACTIONS_BOT_ID, serialize_refresh_authorization_receipt(
+            RefreshAuthorizationReceipt(
+                schema_version="1.0", repository="Blummer92/agent-os", pr_number=2,
+                authorization_id=record["authorization_id"],
+                admitted_head_sha=HEAD, admitted_main_sha=MAIN,
+                mutation_attempted=True, mutation_succeeded=True,
+                terminal_status="converged", reason_codes=("refresh.rebased",),
+            )))
+
+    github._run_actions = misbound
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == (
+        "verification-failed", ("host.receipt-evidence-malformed",),
+    )
+
+
+def test_trigger_landed_response_lost_is_verified_by_receipt_correlation():
+    github = FakeGitHub()
+    github.fail_trigger = "after-recording"
+    outcome, = github.approve()
+    assert outcome.status == "verified-refreshed", f"unexpected outcome {outcome}"
+    assert outcome.trigger_write_unconfirmed is True
+    assert outcome.reconciled_comment_id == 2
+    assert outcome.submission.status == "trigger-unconfirmed"
+    assert outcome.observed_head_sha == NEW_HEAD
+    assert len(github.posts) == 2
+    replay, = github.approve()
+    assert (replay.status, replay.reason_codes) == (
+        "decision-already-recorded", ("host.decision-recorded:receipt-present",),
+    )
+    assert len(github.posts) == 2
+
+
+def test_trigger_landed_but_actions_silent_stays_unverified():
+    github = FakeGitHub()
+    github.fail_trigger = "after-recording"
+    github.actions_mode = "none"
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes, outcome.trigger_write_unconfirmed) == (
+        "unverified", ("host.receipt-not-observed",), True,
+    )
+
+
+def test_trigger_absent_is_reconciled_and_same_turn_replay_posts_it():
+    github = FakeGitHub()
+    github.fail_trigger = "before-recording"
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes, outcome.reconciled_comment_id) == (
+        "trigger-unconfirmed", ("host.uncertain-write-reconciled:trigger-absent",), None,
+    )
+    assert outcome.trigger_write_unconfirmed is False
+    github.fail_trigger = None
+    replay, = github.approve()
+    assert replay.status == "verified-refreshed", f"unexpected outcome {replay}"
+    assert replay.submission.resumed is True
+    assert [target for target, _ in github.posts] == [PR, ISSUE, ISSUE]
+
+
+def test_older_owner_trigger_is_not_taken_as_this_attempts_trigger():
+    github = FakeGitHub()
+    _seed(github, ISSUE, OWNER_ID, f"/agent-os refresh-pr {PR}")
+    github.fail_trigger = "before-recording"
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == (
+        "trigger-unconfirmed", ("host.uncertain-write-reconciled:trigger-absent",),
+    )
+
+
+def test_second_turn_after_landed_unconfirmed_approval_refuses_with_reason():
+    github = FakeGitHub()
+    github.fail_approval_after_recording = True
+    first, = github.approve()
+    assert first.status == "approval-unconfirmed"
+    github.fail_approval_after_recording = False
+    other_turn = OwnerChatTurn(host_name="muse", turn_id="turn-0002", owner_id=OWNER_ID)
+    second, = github.approve(turn=other_turn)
+    assert (second.status, second.reason_codes, second.submission.evidence_comment_id) == (
+        "prior-authorization-current", ("host.prior-authorization-current",), 1,
+    )
+    assert len(github.posts) == 1
+
+
+def test_malformed_owner_marker_refuses_with_reason_and_zero_posts():
+    github = FakeGitHub()
+    _seed(github, PR, OWNER_ID, "agent-os-pr-refresh-authorization/v1\nnot json")
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == (
+        "authorization-record-malformed", ("host.trusted-record-malformed",),
+    )
+    assert github.posts == []
+
+
+def _approval_record(github):
+    approval = next(c for c in github.comments if c["body"].startswith("agent-os-pr-refresh-authorization/v1\n"))
+    return approval, json.loads(approval["body"].splitlines()[1])
+
+
+def _receipt_for(record, *, pr_number=PR):
+    return serialize_refresh_authorization_receipt(RefreshAuthorizationReceipt(
+        schema_version="1.0", repository="Blummer92/agent-os", pr_number=pr_number,
+        authorization_id=record["authorization_id"],
+        admitted_head_sha=record["expected_head_sha"],
+        admitted_main_sha=record["expected_main_sha"],
+        mutation_attempted=True, mutation_succeeded=True,
+        terminal_status="converged", reason_codes=("refresh.rebased",),
+    ))
+
+
+def _actions_posting(github, *bodies_before_receipt, author=ACTIONS_BOT_ID, real=True):
+    def run():
+        _, record = _approval_record(github)
+        for body in bodies_before_receipt:
+            _seed(github, PR, author, body(record) if callable(body) else body)
+        if real:
+            github.head_sha = NEW_HEAD
+            _seed(github, PR, ACTIONS_BOT_ID, _receipt_for(record))
+    github._run_actions = run
+
+
+@pytest.mark.parametrize("before", [
+    "an ordinary bot comment",
+    _foreign_receipt(pr_number=2),
+    _foreign_receipt(),
+])
+def test_receipt_scan_reads_past_newer_unrelated_bot_comments(before):
+    github = FakeGitHub()
+    _actions_posting(github, before)
+    outcome, = github.approve()
+    assert (outcome.status, outcome.receipt_comment_id) == ("verified-refreshed", 4)
+
+
+def test_owner_copy_of_the_receipt_is_not_a_receipt():
+    github = FakeGitHub()
+    _actions_posting(github, _receipt_for, author=OWNER_ID, real=False)
+    outcome, = github.approve()
+    assert (outcome.status, outcome.reason_codes) == ("unverified", ("host.receipt-not-observed",))
+
+
+class _Rows:
+    def __init__(self, rows, issue_number=ISSUE):
+        self.rows = rows
+        self.issue_number = issue_number
+
+    def read_comments(self, target):
+        return tuple(row for row in self.rows if row.target == target)
+
+    def read_scope(self, pr_number):
+        class Scope:
+            issue_number = self.issue_number
+        return Scope()
+
+
+def test_bot_receipt_with_the_approval_id_itself_is_not_skipped():
+    from scripts.agent_os_issue_labels.pr_branch_refresh_chat_host import _matching_receipts
+    from scripts.agent_os_issue_labels.pr_branch_refresh_host import RefreshComment
+
+    record = {"authorization_id": "refresh-authorization:" + "e" * 64,
+              "expected_head_sha": HEAD, "expected_main_sha": MAIN}
+    rows = [RefreshComment(5, PR, ACTIONS_BOT_ID, _receipt_for(record))]
+    matches = _matching_receipts(_Rows(rows), PR, record["authorization_id"], 5)
+    assert [comment_id for comment_id, _ in matches] == [5]
+    assert _matching_receipts(_Rows(rows), PR, record["authorization_id"], 6) == ()
+
+
+def test_uncertain_trigger_ignores_a_trigger_with_the_approval_id_itself():
+    from scripts.agent_os_issue_labels.pr_branch_refresh_chat_host import _resolve_uncertain_trigger
+    from scripts.agent_os_issue_labels.pr_branch_refresh_host import RefreshComment, RefreshSubmission
+
+    rows = [RefreshComment(5, ISSUE, OWNER_ID, f"/agent-os refresh-pr {PR}")]
+    submission = RefreshSubmission(PR, "trigger-unconfirmed", 5)
+    outcome = _resolve_uncertain_trigger(_Rows(rows), None, submission, "ref")
+    assert (outcome.pr_number, outcome.status, outcome.decision_reference, outcome.submission) == (
+        PR, "trigger-unconfirmed", "ref", submission,
+    )
+    assert outcome.reason_codes == ("host.uncertain-write-reconciled:trigger-absent",)
+
+
+def test_uncertain_trigger_with_unreadable_issue_stays_unreconciled():
+    github = FakeGitHub()
+    github.fail_trigger = "after-recording"
+    original = github.get
+
+    def failing_issue_comments(url):
+        if url.endswith(f"issues/{ISSUE}/comments?per_page=100&page=1"):
+            raise TimeoutError("unreadable")
+        return original(url)
+
+    github.get = failing_issue_comments
+    outcome, = github.approve()
+    assert (outcome.pr_number, outcome.status, outcome.reason_codes, outcome.reconciled_comment_id) == (
+        PR, "trigger-unconfirmed", ("host.uncertain-write-unreconciled",), None,
+    )
+    assert outcome.trigger_write_unconfirmed is False
+
+
+def test_uncertain_approval_unreconciled_reports_exactly():
+    github = FakeGitHub()
+    github.wrong_actor = True
+    outcome, = github.approve()
+    assert (outcome.pr_number, outcome.status, outcome.reason_codes, outcome.reconciled_comment_id) == (
+        PR, "approval-unconfirmed", ("host.uncertain-write-unreconciled",), None,
+    )
+    assert outcome.decision_reference == derive_decision_reference(TURN, (PR,))
+    assert outcome.submission.status == "approval-unconfirmed"
+
+
+@pytest.mark.parametrize("before", [
+    (99, "a non-owner comment"),
+    (OWNER_ID, "an ordinary owner comment"),
+])
+def test_uncertain_approval_reconcile_reads_past_unrelated_comments(before):
+    github = FakeGitHub()
+    original = github.post_comment
+
+    def post(target, body):
+        if target == PR:
+            _seed(github, PR, *before)
+        return original(target, body)
+
+    github.post_comment = post
+    github.fail_approval_after_recording = True
+    outcome, = github.approve()
+    assert (outcome.reason_codes, outcome.reconciled_comment_id) == (
+        ("host.uncertain-write-reconciled:authorization-record-present",), 2,
+    )
+
+
+@pytest.mark.parametrize("field", ["pr_number", "owner_decision_reference"])
+def test_uncertain_approval_reconcile_needs_every_binding_field(field):
+    from scripts.agent_os_issue_labels.pr_branch_refresh_chat_host import _reconcile_uncertain_approval
+    from scripts.agent_os_issue_labels.pr_branch_refresh_host import RefreshComment, RefreshSubmission
+
+    github = FakeGitHub()
+    github.fail_approval_after_recording = True
+    github.approve()
+    approval, record = _approval_record(github)
+    decision = record["owner_decision_reference"]
+    pr = PR
+    if field == "pr_number":
+        pr = 2
+        rows = [RefreshComment(1, 2, OWNER_ID, approval["body"])]
+    else:
+        decision = "owner-chat:sha256:" + "d" * 64
+        rows = [RefreshComment(1, PR, OWNER_ID, approval["body"])]
+    outcome = _reconcile_uncertain_approval(_Rows(rows), RefreshSubmission(pr, "approval-unconfirmed"), decision)
+    assert (outcome.reason_codes, outcome.reconciled_comment_id) == (("host.uncertain-write-unreconciled",), None)
+
+
+def test_uncertain_approval_reconcile_failure_is_unreconciled():
+    from scripts.agent_os_issue_labels.pr_branch_refresh_chat_host import _reconcile_uncertain_approval
+    from scripts.agent_os_issue_labels.pr_branch_refresh_host import RefreshComment, RefreshSubmission
+
+    rows = [RefreshComment(1, PR, OWNER_ID, "agent-os-pr-refresh-authorization/v1\nnot json")]
+    outcome = _reconcile_uncertain_approval(_Rows(rows), RefreshSubmission(PR, "approval-unconfirmed"), "ref")
+    assert (outcome.pr_number, outcome.decision_reference, outcome.reason_codes, outcome.reconciled_comment_id) == (
+        PR, "ref", ("host.uncertain-write-unreconciled",), None,
+    )
+
+
+def test_verbatim_status_carries_pr_and_reasons():
+    github = FakeGitHub(body="no link")
+    outcome, = github.approve()
+    assert (outcome.pr_number, outcome.status, outcome.reason_codes) == (PR, "scope-unverified", ())
+
+
+@pytest.mark.parametrize(("kwargs", "message"), [
+    ({"get": None}, "host must supply get and post_comment callables"),
+    ({"post_comment": None}, "host must supply get and post_comment callables"),
+    ({"ancestry_evidence": 7}, "ancestry_evidence must be callable when supplied"),
+    ({"poll_timeout_seconds": "9"}, "poll bound"),
+    ({"poll_timeout_seconds": float("inf")}, "poll bound"),
+    ({"poll_timeout_seconds": 0}, "poll bound"),
+    ({"poll_timeout_seconds": 3600.5}, "poll bound"),
+    ({"poll_interval_seconds": "1"}, "poll bound"),
+    ({"poll_interval_seconds": float("nan")}, "poll bound"),
+    ({"poll_interval_seconds": 0}, "poll bound"),
+    ({"poll_interval_seconds": 31.0}, "poll bound"),
+])
+def test_host_arguments_are_validated_before_any_io(kwargs, message):
+    github = FakeGitHub()
+    arguments = {
+        "pr_numbers": (PR,), "turn": TURN, "get": github.get, "post_comment": github.post_comment,
+        "poll_timeout_seconds": 30.0, "poll_interval_seconds": 10.0, **kwargs,
+    }
+    full = {
+        "host must supply get and post_comment callables",
+        "ancestry_evidence must be callable when supplied",
+    }
+    pattern = f"^{message}$" if message in full else (
+        "^poll bound must be finite, positive, and interval within timeout$"
+    )
+    with pytest.raises(ValueError, match=pattern):
+        approve_refresh_from_chat(**arguments)
+    assert github.gets == [] and github.posts == []
+
+
+@pytest.mark.parametrize(("timeout", "interval"), [(3600, 3600), (0.5, 0.5), (1, 0.25)])
+def test_poll_bounds_at_their_edges_are_accepted(timeout, interval):
+    github = FakeGitHub()
+    clock = FakeClock()
+    outcome, = approve_refresh_from_chat(
+        pr_numbers=(PR,), turn=TURN, get=github.get, post_comment=github.post_comment,
+        poll_timeout_seconds=timeout, poll_interval_seconds=interval,
+        clock=clock, sleeper=clock.sleep,
+    )
+    assert outcome.status == "verified-refreshed"
+
+
+def test_default_poll_is_fifteen_seconds_for_fifteen_minutes():
+    github = FakeGitHub()
+    github.actions_mode = "none"
+    clock = FakeClock()
+    outcome, = approve_refresh_from_chat(
+        pr_numbers=(PR,), turn=TURN, get=github.get, post_comment=github.post_comment,
+        clock=clock, sleeper=clock.sleep,
+    )
+    assert outcome.status == "unverified"
+    assert clock.sleeps == [15.0] * 60

@@ -28,9 +28,10 @@ the submission fails closed before (or without) posting:
   ``head.repo.full_name`` but no ``repo.id``. The canonical id is
   synthesized only when ``full_name`` casefold-equals the canonical
   repository (owner/name uniquely identifies a repository). A present
-  but mismatched ``full_name`` yields ``id=None`` so the adapter's
-  scope check rejects it; a missing repo/full_name, or a present id
-  contradicting a proven full_name, raises.
+  but mismatched ``full_name`` yields ``id=None`` (or its own
+  non-canonical id) so the adapter's scope check rejects it; a missing
+  repo/full_name, a present id contradicting a proven full_name, or
+  the canonical id under a mismatched full_name, raises.
 - Issue ``repository_url`` / ``pull_request``: MCP issue reads return
   neither. Both are synthesized (canonical URL, ``pull_request=None``)
   only when ``html_url`` is exactly
@@ -153,7 +154,9 @@ class McpRefreshBinding:
         proven = full_name.casefold() == _REPOSITORY.casefold()
         if "id" in repo and repo["id"] is not None:
             repo_id = _positive_int(repo["id"], f"{side} repo id")
-            if proven and repo_id != _REPOSITORY_ID:
+            # Either direction is a contradiction: a proven name with
+            # another id, or the canonical id under another name.
+            if proven != (repo_id == _REPOSITORY_ID):
                 raise ValueError(f"MCP pull request {side} repo id contradicts full_name")
             return repo_id
         # Synthesize the canonical id only on proven full_name equality;

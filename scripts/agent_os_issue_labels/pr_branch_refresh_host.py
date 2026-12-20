@@ -17,13 +17,18 @@ from scripts.agent_os_issue_acceptance.parse_pr import (
 )
 
 from .pr_branch_refresh_actions import _OWNER_ID, _REPOSITORY, _REPOSITORY_ID
+from .pr_branch_refresh_authorization import RefreshAuthorization, _record_blockers
 from .pr_branch_refresh_authorization_renderer import (
     render_refresh_authorization_comment,
 )
 from .pr_branch_refresh_authorization_source import (
     AUTHORIZATION_MARKER,
     MAX_COMMENTS,
+    RECEIPT_MARKER,
+    RefreshAuthorizationReceipt,
     _authorization,
+    _malformed_authorization_is_provably_historical,
+    _receipt,
     _two_line_payload,
 )
 from .pr_branch_refresh_operator import _CANONICAL_REFRESH_VALIDATION_COMMAND_IDS
@@ -34,6 +39,13 @@ _MAX_BATCH = 10
 _ISSUE_LINK = re.compile(r"^Part of #([1-9][0-9]*)[ \t]*$", re.MULTILINE)
 _ISSUE_CLAIM = re.compile(r"^[ \t]*(?:[-*][ \t]+)?Part[ \t]+of\b", re.IGNORECASE | re.MULTILINE)
 _API = f"https://api.github.com/repos/{_REPOSITORY}"
+# github-actions[bot], the identity that publishes refresh receipts.
+_ACTIONS_BOT_ID = 41898282
+# A recorded decision whose authorization already has a terminal receipt
+# no longer holds its linked-issue lane; every other recorded state might.
+DECISION_RECORDED_RECEIPT = "host.decision-recorded:receipt-present"
+DECISION_RECORDED_TRIGGER = "host.decision-recorded:trigger-present"
+DECISION_RECORDED_NOT_CURRENT = "host.decision-recorded:authorization-not-current"
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,10 +161,22 @@ class GitHubRefreshConnector:
 
 @dataclass(frozen=True, slots=True)
 class RefreshSubmission:
+    """One PR's adapter result.
+
+    ``reason_codes`` names why a zero-post status was chosen.
+    ``evidence_comment_id`` is the existing comment that decided it (a
+    blocking malformed record, a prior current authorization, or this
+    decision's own record). ``resumed`` marks a submission that posted
+    only the trigger under this decision's already-recorded approval.
+    """
+
     pr_number: int
     status: str
     approval_comment_id: int | None = None
     trigger_comment_id: int | None = None
+    reason_codes: tuple[str, ...] = ()
+    evidence_comment_id: int | None = None
+    resumed: bool = False
 
 
 def _valid_scope(scope: RefreshScope, pr_number: int) -> bool:
@@ -182,19 +206,168 @@ def _post_and_verify(connector: RefreshConnector, target: int, body: str) -> int
     return comment_id
 
 
-def _matches_decision(
-    comment: RefreshComment, pr_number: int, decision_reference: str,
-) -> bool:
-    if comment.author_id != _OWNER_ID:
-        return False
-    payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
-    if payload is None:
-        return False
-    record = _authorization(payload)
-    if (comment.target != pr_number or record.repository.casefold() != _REPOSITORY.casefold()
-            or record.pr_number != pr_number):
-        raise ValueError("owner decision binding mismatch")
-    return record.owner_decision_reference == decision_reference
+@dataclass(frozen=True, slots=True)
+class _ConversationEvidence:
+    """What the governed Actions resolver will see on this PR, host-side."""
+
+    malformed_comment_id: int | None
+    records: tuple[tuple[int, RefreshAuthorization], ...] = ()
+    receipted_authorization_ids: frozenset[str] = frozenset()
+
+
+def _bound(item: RefreshAuthorization | RefreshAuthorizationReceipt, pr_number: int) -> bool:
+    return item.repository.casefold() == _REPOSITORY.casefold() and item.pr_number == pr_number
+
+
+def _conversation_evidence(
+    comments: tuple[RefreshComment, ...], scope: RefreshScope,
+) -> _ConversationEvidence:
+    """Parse owner records exactly as the Actions authorization source does.
+
+    An owner comment carrying a trusted marker that the source cannot
+    parse, or that binds another PR, makes the source refuse every
+    refresh on this PR, except a malformed authorization record whose
+    exact PR binding and valid head/main differ from current state
+    (provably historical). The first such blocking comment is returned
+    so the host can refuse with a reason instead of posting into a
+    refusal. Bot receipts are read leniently: a malformed one proves
+    nothing either way and is ignored here.
+    """
+    pr_number = scope.pr_number
+    records = []
+    receipted = set()
+    for comment in sorted(comments, key=lambda item: item.comment_id):
+        if comment.author_id == _ACTIONS_BOT_ID:
+            try:
+                # A comment without the marker yields None, which _receipt
+                # rejects like any other non-canonical payload.
+                receipt = _receipt(_two_line_payload(comment.body, RECEIPT_MARKER))
+            except Exception:  # noqa: BLE001 - garbage proves no receipt.
+                continue
+            if _bound(receipt, pr_number):
+                receipted.add(receipt.authorization_id)
+            continue
+        if comment.author_id != _OWNER_ID:
+            continue
+        payload = None
+        try:
+            payload = _two_line_payload(comment.body, AUTHORIZATION_MARKER)
+            if payload is None:
+                receipt_payload = _two_line_payload(comment.body, RECEIPT_MARKER)
+                if receipt_payload is None or _bound(_receipt(receipt_payload), pr_number):
+                    continue
+            else:
+                record = _authorization(payload)
+                if _bound(record, pr_number):
+                    records.append((comment.comment_id, record))
+                    continue
+        except Exception:  # noqa: BLE001 - the Actions source refuses on this comment.
+            if payload is not None and _malformed_authorization_is_provably_historical(
+                payload, repository=_REPOSITORY, pr_number=pr_number,
+                current_head_sha=scope.head_sha, current_main_sha=scope.main_sha,
+            ):
+                continue
+        # Malformed, or a canonical record bound to another PR: the
+        # Actions source refuses the whole conversation either way.
+        return _ConversationEvidence(comment.comment_id)
+    return _ConversationEvidence(None, tuple(records), frozenset(receipted))
+
+
+def _applicable(record: RefreshAuthorization, scope: RefreshScope) -> bool:
+    """The Actions resolver's own test for an applicable record."""
+    return not _record_blockers(
+        record, current_head_sha=scope.head_sha,
+        current_main_sha=scope.main_sha, changed=scope.changed_paths,
+    )
+
+
+def _trigger_after(
+    connector: RefreshConnector, scope: RefreshScope, approval_comment_id: int,
+) -> int | None:
+    """Newest owner trigger for this PR posted after the approval, if any.
+
+    GitHub comment ids increase over time, so an owner trigger with a
+    larger id than the approval may have consumed it; none means no
+    trigger could have run under that approval.
+    """
+    trigger = f"/agent-os refresh-pr {scope.pr_number}"
+    found = [
+        comment.comment_id
+        for comment in connector.read_comments(scope.issue_number)
+        if comment.author_id == _OWNER_ID
+        and comment.target == scope.issue_number
+        and comment.body == trigger
+        and comment.comment_id > approval_comment_id
+    ]
+    return max(found) if found else None
+
+
+def _recorded_decision(
+    connector: RefreshConnector,
+    scope: RefreshScope,
+    decision_reference: str,
+) -> RefreshSubmission | int | None:
+    """Decide from the PR conversation before anything is posted.
+
+    Returns a zero-post refusal, the comment id of this decision's own
+    current, unreceipted, untriggered approval (to resume with the
+    trigger only), or None when a fresh approval may be posted. A
+    second applicable authorization is never stacked next to an
+    existing one, because the Actions resolver refuses that pair as
+    ambiguous without publishing anything.
+    """
+    pr_number = scope.pr_number
+    comments = connector.read_comments(pr_number)
+    if any(comment.target != pr_number for comment in comments):
+        return RefreshSubmission(
+            pr_number, "preflight-unavailable", reason_codes=("host.comment-target-mismatch",),
+        )
+    evidence = _conversation_evidence(comments, scope)
+    if evidence.malformed_comment_id is not None:
+        return RefreshSubmission(
+            pr_number, "authorization-record-malformed",
+            reason_codes=("host.trusted-record-malformed",),
+            evidence_comment_id=evidence.malformed_comment_id,
+        )
+    applicable = [(cid, rec) for cid, rec in evidence.records if _applicable(rec, scope)]
+    mine = [(cid, rec) for cid, rec in evidence.records if rec.owner_decision_reference == decision_reference]
+    if not mine:
+        if applicable:
+            return RefreshSubmission(
+                pr_number, "prior-authorization-current",
+                reason_codes=("host.prior-authorization-current",),
+                evidence_comment_id=applicable[0][0],
+            )
+        return None
+    newest = mine[-1][0]
+    if any(rec.authorization_id in evidence.receipted_authorization_ids for _, rec in mine):
+        return RefreshSubmission(
+            pr_number, "decision-already-recorded", newest,
+            reason_codes=(DECISION_RECORDED_RECEIPT,), evidence_comment_id=newest,
+        )
+    mine_applicable = [(cid, rec) for cid, rec in mine if _applicable(rec, scope)]
+    if not mine_applicable:
+        return RefreshSubmission(
+            pr_number, "decision-already-recorded", newest,
+            reason_codes=(DECISION_RECORDED_NOT_CURRENT,), evidence_comment_id=newest,
+        )
+    approval_id, own = mine_applicable[0]
+    # The resolver deduplicates identical records by authorization_id;
+    # any other applicable identity next to this one is ambiguous to it.
+    others = [cid for cid, rec in applicable if rec.authorization_id != own.authorization_id]
+    if others:
+        other = others[0]
+        return RefreshSubmission(
+            pr_number, "prior-authorization-current", approval_id,
+            reason_codes=("host.prior-authorization-current",),
+            evidence_comment_id=other,
+        )
+    if _trigger_after(connector, scope, approval_id) is not None:
+        return RefreshSubmission(
+            pr_number, "decision-already-recorded", approval_id,
+            reason_codes=(DECISION_RECORDED_TRIGGER,), evidence_comment_id=approval_id,
+        )
+    return approval_id
 
 
 def _read_initial_scope(connector: RefreshConnector, pr_number: int) -> RefreshScope | RefreshSubmission:
@@ -212,32 +385,48 @@ def _submit(
 ) -> RefreshSubmission:
     pr_number = scope.pr_number
     approval_id = None
+    resumed = False
     failure_status = "preflight-unavailable"
     try:
-        if any(_matches_decision(c, pr_number, decision_reference) for c in connector.read_comments(pr_number)):
-            return RefreshSubmission(pr_number, "decision-already-recorded")
-        approval = render_refresh_authorization_comment(
-            repository=_REPOSITORY, pr_number=pr_number,
-            expected_head_sha=scope.head_sha, expected_main_sha=scope.main_sha,
-            allowed_changed_paths=scope.changed_paths, forbidden_paths=(),
-            required_validation_command_ids=_CANONICAL_REFRESH_VALIDATION_COMMAND_IDS,
-            branch_refresh_authorized=True, label_write_authorized=False,
-            owner_decision_reference=decision_reference, state="authorized",
-        )
-        for target, body, unconfirmed in (
-            (pr_number, approval, "approval-unconfirmed"),
-            (scope.issue_number, f"/agent-os refresh-pr {pr_number}", "trigger-unconfirmed"),
-        ):
+        recorded = _recorded_decision(connector, scope, decision_reference)
+        if isinstance(recorded, RefreshSubmission):
+            return recorded
+        posts = []
+        if recorded is None:
+            approval = render_refresh_authorization_comment(
+                repository=_REPOSITORY, pr_number=pr_number,
+                expected_head_sha=scope.head_sha, expected_main_sha=scope.main_sha,
+                allowed_changed_paths=scope.changed_paths, forbidden_paths=(),
+                required_validation_command_ids=_CANONICAL_REFRESH_VALIDATION_COMMAND_IDS,
+                branch_refresh_authorized=True, label_write_authorized=False,
+                owner_decision_reference=decision_reference, state="authorized",
+            )
+            posts.append((pr_number, approval, "approval-unconfirmed"))
+        else:
+            # This decision's approval landed earlier but no trigger
+            # followed it (an uncertain approval write): post the trigger
+            # only, never a second authorization record.
+            approval_id, resumed = recorded, True
+        posts.append((scope.issue_number, f"/agent-os refresh-pr {pr_number}", "trigger-unconfirmed"))
+        for target, body, unconfirmed in posts:
             failure_status = "preflight-unavailable"
             if connector.read_scope(pr_number) != scope:
-                return RefreshSubmission(pr_number, "scope-changed", approval_id)
+                return RefreshSubmission(pr_number, "scope-changed", approval_id, resumed=resumed)
             failure_status = unconfirmed
             comment_id = _post_and_verify(connector, target, body)
             if approval_id is None:
                 approval_id = comment_id
     except Exception:  # noqa: BLE001 - do not retry an unverified read or post.
-        return RefreshSubmission(pr_number, failure_status, approval_id)
-    return RefreshSubmission(pr_number, "submitted", approval_id, comment_id)
+        return RefreshSubmission(pr_number, failure_status, approval_id, resumed=resumed)
+    return RefreshSubmission(pr_number, "submitted", approval_id, comment_id, resumed=resumed)
+
+
+def _releases_lane(submission: RefreshSubmission) -> bool:
+    """Only a recorded decision with a terminal receipt frees its issue lane."""
+    return (
+        submission.status == "decision-already-recorded"
+        and DECISION_RECORDED_RECEIPT in submission.reason_codes
+    )
 
 
 def submit_refresh_batch(
@@ -251,7 +440,10 @@ def submit_refresh_batch(
     The trusted host serializes per PR and holds each linked-issue lane until
     its workflow reaches a terminal result. An uncertain post must not be retried blindly.
     The decision reference is audit evidence, not authentication.
-    Submitted means both comments were read back, not that Actions succeeded.
+    Submitted means both comments were read back, not that Actions succeeded
+    (a resumed submission posted only the trigger, under this decision's
+    earlier approval). Nothing is posted into a conversation the Actions
+    source would refuse, and no second applicable authorization is stacked.
     """
     if (
         type(pr_numbers) is not tuple
@@ -262,26 +454,21 @@ def submit_refresh_batch(
         or _DECISION.fullmatch(decision_reference) is None
     ):
         raise ValueError("expected bounded, unique PR targets and a trusted host decision reference")
-    def preflight(pr: int) -> RefreshScope | RefreshSubmission:
-        return _read_initial_scope(connector, pr)
-
-    def select(
-        candidates: tuple[RefreshScope | RefreshSubmission, ...],
-    ) -> tuple[RefreshScope | RefreshSubmission, ...]:
-        issues: set[int] = set()
-        selected: list[RefreshScope | RefreshSubmission] = []
-        for candidate in candidates:
-            if isinstance(candidate, RefreshScope):
-                if candidate.issue_number in issues:
-                    selected.append(RefreshSubmission(candidate.pr_number, "shared-issue-deferred"))
-                    continue
-                issues.add(candidate.issue_number)
-            selected.append(candidate)
-        return tuple(selected)
-
-    def submit(candidate: RefreshScope | RefreshSubmission) -> RefreshSubmission:
+    candidates = tuple(_read_initial_scope(connector, pr) for pr in pr_numbers)
+    held: set[int] = set()
+    results: list[RefreshSubmission] = []
+    for candidate in candidates:
         if isinstance(candidate, RefreshSubmission):
-            return candidate
-        return _submit(connector, candidate, decision_reference)
-
-    return tuple(map(submit, select(tuple(map(preflight, pr_numbers)))))
+            results.append(candidate)
+            continue
+        if candidate.issue_number in held:
+            results.append(RefreshSubmission(
+                candidate.pr_number, "shared-issue-deferred",
+                reason_codes=("host.linked-issue-lane-held",),
+            ))
+            continue
+        result = _submit(connector, candidate, decision_reference)
+        if not _releases_lane(result):
+            held.add(candidate.issue_number)
+        results.append(result)
+    return tuple(results)

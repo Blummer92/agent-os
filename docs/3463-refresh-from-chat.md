@@ -67,6 +67,38 @@ branch-refresh route, not the separately governed Ready or merge route.
    uncertain write is never retried blindly: the chat-host module
    reconciles an unconfirmed approval or trigger by reading comments
    back for this decision reference before reporting, and never reposts.
+   Before posting anything, the adapter reads the PR conversation the way
+   the Actions authorization source will:
+   - An owner comment with a trusted marker that the source cannot parse,
+     or that binds another PR, makes the source refuse every refresh on
+     the PR. The adapter refuses with `authorization-record-malformed`
+     (`host.trusted-record-malformed`, naming that comment) and posts
+     nothing; the owner edits or deletes that comment to recover. A
+     malformed record whose valid head/main differ from current state is
+     provably historical and ignored, exactly as the source ignores it.
+     An unknown footer appended to a record (a connector attribution, for
+     example) is such a comment.
+   - If another owner authorization is still applicable to the current
+     head, main, and paths, a second one would make the resolver refuse
+     the pair as `authorization.ambiguous` without publishing anything,
+     so the adapter refuses with `prior-authorization-current` and posts
+     nothing. That record goes stale when head or main moves.
+   - If this decision's own approval is already on the PR (an uncertain
+     approval write that landed), still applicable, has no terminal
+     receipt, and no owner trigger newer than it exists on the linked
+     issue, replaying the same turn posts only the trigger (`resumed`),
+     never a second authorization. Otherwise the replay returns
+     `decision-already-recorded` with `receipt-present`,
+     `trigger-present`, or `authorization-not-current`.
+   - An uncertain trigger post is decided by readback: if an owner trigger
+     newer than the approval is on the linked issue, the outcome is
+     decided by receipt correlation for this approval's authorization
+     (`trigger_write_unconfirmed` is set on the outcome); if none is, the
+     outcome is `trigger-unconfirmed` with
+     `host.uncertain-write-reconciled:trigger-absent` and replaying the
+     same turn posts the trigger.
+   GitHub comment ids increase over time; "newer" above means a larger
+   comment id.
 4. For each submitted member the chat-host module now performs the
    correlation and readback: it polls (bounded, with an injectable
    clock) for the terminal authorization-consumption receipt comment on
@@ -121,6 +153,15 @@ reads complete scope and independently rechecks it before approval and
 before the trigger. Keep at most one outstanding request per linked issue
 across host turns, not just within one batch.
 
+Within one call, a member holds its linked-issue lane, and a later member
+sharing that issue is `shared-issue-deferred`
+(`host.linked-issue-lane-held`). The one exception: a member whose
+decision is already recorded and whose authorization has a terminal
+receipt frees the lane, so re-calling the same turn and PR set after that
+receipt submits the deferred member. Without a receipt (a pre-mutation
+refusal publishes none), the lane stays held; submit the deferred PR with
+a call naming only it, which is a new decision reference.
+
 
 ## Evidence and limit
 
@@ -142,7 +183,15 @@ identity, byte-exact body preservation (no appended footer), and the
 `add_issue_comment` return shape are unverified until a live post under
 a separately authorized named PR — the adapter's owner-authored
 byte-exact readback catches a footer or wrong actor fail-closed before
-the trigger posts, but that live proof has not run. ChatGPT host registration is still not
+the trigger posts, but that live proof has not run. The receipt
+carries no new head SHA, so a verified outcome does not bind the observed
+head to the Actions write: if a different commit that contains the
+authorized main and touches exactly the authorized paths lands on the PR
+between the refresh and the readback, it reads as `verified-refreshed`.
+Binding it needs the receipt to publish the new head, a separate workflow
+slice. A `validation-failing` receipt (refresh applied, validation
+failed) also reads as `verified-refreshed`, with the terminal status and
+reason codes surfaced verbatim. ChatGPT host registration is still not
 shipped: nothing here registers the adapter with a hosted ChatGPT
 installation. The authenticated host still owns selection of
 operations, per-PR serialization, and CI monitoring. CKR6 admission,
