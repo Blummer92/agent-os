@@ -7,7 +7,10 @@ import os
 
 import pytest
 
+import base64
+
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
 from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
 from agent_os_execution_service.ckr6_production.qa_producer import (
     ASSESSMENT_ARTIFACT_MEMBER, ASSESSMENT_ARTIFACT_NAME, ProtectedQARecordStore,
@@ -278,14 +281,28 @@ class _Service:
         return _Proof(), _Approval()
 
 
+MAIN_SHA = "b" * 40
+QA_WORKFLOW_PATH = ".github/workflows/agent-os-independent-qa.yml"
+QA_WORKFLOW_SOURCE = b"name: Agent OS Independent QA\non:\n  workflow_dispatch:\n"
+PR_BRANCH = "approved-pr"
+
+
 class _Transport:
+    """Fake GitHub reads, including the exact-head dispatch provenance."""
+
     def __init__(self, state):
         self.state = state
         self.artifacts = []
+        self.reads = []
+        # Workflow file bytes by commit: main's and the PR head's.
+        self.sources = {MAIN_SHA: QA_WORKFLOW_SOURCE, SHA: QA_WORKFLOW_SOURCE}
 
     def read_workflow_run(self, run_id):
         assert run_id == str(RUN)
-        return deepcopy(self.state["run"])
+        self.reads.append("run")
+        # The dispatched run on the PR's own branch, as GitHub reports it.
+        return {"event": "workflow_dispatch", "head_branch": PR_BRANCH,
+                **deepcopy(self.state["run"])}
 
     def list_run_jobs(self, run_id):
         assert run_id == str(RUN)
@@ -293,7 +310,22 @@ class _Transport:
 
     def read_pull(self, number):
         assert number == PR
-        return {"head": {"sha": self.state["head"]}, "body": f"Part of #{ISSUE}"}
+        return {"number": PR, "state": "open", "body": f"Part of #{ISSUE}",
+                "head": {"sha": self.state["head"], "ref": PR_BRANCH,
+                         "repo": {"full_name": REPO}},
+                "base": {"ref": "main"}}
+
+    def read_branch_head(self, branch):
+        assert branch == "main"
+        self.reads.append("main")
+        return MAIN_SHA
+
+    def read_json(self, path, params):
+        assert path == f"/repos/{REPO}/contents/{QA_WORKFLOW_PATH}"
+        self.reads.append(("source", params["ref"]))
+        data = self.sources[params["ref"]]
+        return {"type": "file", "path": QA_WORKFLOW_PATH, "size": len(data),
+                "encoding": "base64", "content": base64.b64encode(data).decode("ascii")}
 
     def download_run_artifact(self, run_id, *, name, member, max_bytes):
         self.artifacts.append((run_id, name, member))
@@ -317,6 +349,8 @@ def wired(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli, "build_service", build)
     monkeypatch.setattr(cli, "_read_transport", lambda env: transport)
+    # The provenance gate accepts only its own transport type; use the fake.
+    monkeypatch.setattr(qa_dispatch_provenance, "GitHubRestTransport", _Transport)
     env = _env(tmp_path)
     assert cli.main(["qa-bootstrap"], env=env) == 0
     return env, state, service, transport, seen
@@ -337,6 +371,8 @@ def test_cli_attests_from_the_pinned_run_artifact_without_status_credential(wire
     assert transport.artifacts[0] == (str(RUN), ASSESSMENT_ARTIFACT_NAME, ASSESSMENT_ARTIFACT_MEMBER)
     stored = ProtectedQARecordStore(os.path.join(env["AGENT_OS_CKR6_STATE_DIR"], "qa_records.db"))
     assert stored.get(TASK, SHA)["payload"]["verdict"] == "pass"
+    # The exact-head dispatch was qualified against main's workflow file first.
+    assert {("source", MAIN_SHA), ("source", SHA), "main"} <= set(transport.reads)
     assert _run(env) == 0
     assert _last(capsys)["state"] == "qa-already-attested"
 
@@ -376,13 +412,45 @@ def test_cli_kill_switch_blocks_qa_commands(tmp_path, capsys):
     assert cli.main(["qa-bootstrap"], env=env) == 3
 
 
+def _nothing_stored(env):
+    stored = ProtectedQARecordStore(os.path.join(env["AGENT_OS_CKR6_STATE_DIR"], "qa_records.db"))
+    return stored.get(TASK, SHA) is None
+
+
 def test_cli_reports_unverified_evidence_without_storing(wired, capsys):
+    env, state, *_ = wired
+    # The dispatch itself is qualified; the QA job it ran did not pass.
+    state["job"]["conclusion"] = "failure"
+    assert _run(env) == 1
+    assert _last(capsys)["reason"] == "independent-qa-producer-evidence-unverified"
+    assert _nothing_stored(env)
+
+
+def test_cli_refuses_a_failed_dispatch_before_signing(wired, capsys):
     env, state, *_ = wired
     state["run"]["conclusion"] = "failure"
     assert _run(env) == 1
-    assert _last(capsys)["reason"] == "independent-qa-producer-evidence-unverified"
-    stored = ProtectedQARecordStore(os.path.join(env["AGENT_OS_CKR6_STATE_DIR"], "qa_records.db"))
-    assert stored.get(TASK, SHA) is None
+    assert _last(capsys)["reason"] == "independent-qa-dispatch-source-mismatch"
+    assert _nothing_stored(env)
+
+
+def test_cli_refuses_a_pr_modified_workflow_definition(wired, capsys):
+    env, _state, _service, transport, _seen = wired
+    transport.sources[SHA] = QA_WORKFLOW_SOURCE + b"# edited on the PR branch\n"
+    assert _run(env) == 1
+    assert _last(capsys)["reason"] == "independent-qa-workflow-definition-differs"
+    assert _nothing_stored(env)
+
+
+def test_cli_refuses_a_dispatch_from_another_branch(wired, capsys, monkeypatch):
+    env, *_ = wired
+    monkeypatch.setattr(globals()["_Transport"], "read_workflow_run",
+                        lambda self, run_id: {"event": "workflow_dispatch",
+                                              "head_branch": "main",
+                                              **deepcopy(self.state["run"])})
+    assert _run(env) == 1
+    assert _last(capsys)["reason"] == "independent-qa-dispatch-source-mismatch"
+    assert _nothing_stored(env)
 
 
 def test_cli_never_takes_the_verdict_from_an_argument(wired):
