@@ -1,12 +1,12 @@
 {
- "commit": "3dadbd704b30758ce43b3cc1a7004433d017ffe7",
+ "commit": "73c15fe95966d11f937fa466059a18d14d460ccf",
  "counts": {
   "edges": 6234,
   "nodes": 4237,
   "source_files": 106
  },
  "evidence_classes": {
-  "runtime-verified": "Trusted execution evidence proves an operation happened (not connected; none emitted).",
+  "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
   "source-defined": "The relationship exists in committed code or workflow YAML at head_sha.",
   "workflow-observed": "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges)."
  },
@@ -591,8 +591,23 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 0,
-  "status": "not-connected"
+  "count": 7,
+  "file": "query/runtime-receipts.json",
+  "latest_verified_at": "2026-12-20T14:11:08Z",
+  "proven_stages": {
+   "ckr6-lesson-retrieval-and-delivery": [
+    "CKR6 bridge",
+    "lesson catalogue"
+   ],
+   "issue-to-coding-task": [
+    "CKR6 request comment",
+    "classify job",
+    "CKR6 bridge",
+    "execute job",
+    "producer attestation"
+   ]
+  },
+  "status": "connected"
  },
  "schema": "agent-os-architecture-query/v1",
  "symbol_index": "query/symbols.json",
