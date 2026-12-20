@@ -23,3 +23,9 @@
 ## Evidence disposition
 
 The parent branch's first broad QA implementation was green at [run 50368383223](https://github.com/Blummer92/agent-os/actions/runs/50368383223), 145/145. It was followed by separately developed protected readback/merged-PR guards. This follow-up's pre-fix [run 50371100235](https://github.com/Blummer92/agent-os/actions/runs/50371100235) proved two candidate alias failures. Final exact-head tests and source-owner adoption must be recorded on the PR after the corrected run completes; do not infer them from these earlier commits.
+
+## Mutation lanes and reductions (2026-12-20, local, author-run)
+
+Local mutmut 3.10.0 at `42e04be23b9a839ada20f3b47460e9ae37b3bb5f` (not hosted CI): positive lane 622 of 622 killed (`_source`, `_qa_attest`, `_executed`, `judge`, `assessment`, `_exit_code`, `main`); negative lane 599 of 599 killed (`qualified_dispatch_run`, `independent_qa_reader`, `admit`, `_current_assignment`). Earlier runs at `d66bb879` (149 positive survivors) and `bc7c52d9` (26 positive, 2 negative) were closed by tests, not by exclusions.
+
+Removed because another layer already enforces them: the per-record unedited-owner recheck in `_current_assignment` (the host transport keeps only the owner's comments and `strict_owner_read_json` refuses an edited owner record), the `Z` rewrite before `datetime.fromisoformat` (Python 3.11+), `validate=False` and `binascii.Error` in the workflow decode (defaults), and the body-size clause that the declared-size cap already implies. `qa_dispatch_provenance` reuses `GITHUB_REPOSITORY`.
