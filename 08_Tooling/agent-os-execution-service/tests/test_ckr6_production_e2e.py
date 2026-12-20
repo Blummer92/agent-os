@@ -277,6 +277,23 @@ def test_e2e_confirmed_no_match_passes_landing_without_lessons(stack):
     assert check.passed and check.reason == "verified-complete-no-match"
 
 
+def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
+    """Advisory OBSERVE mode never gates work; the landing gate still stays red."""
+    from pathlib import Path
+
+    service, sim, provider, clock, tmp_path = stack
+    Path(service.config.mode_file).write_text("observe")
+    sim.producer_enabled = False  # the producer workflow never answers
+    host = service.host(write_file=lambda p, d: None)
+    session = host.start_task(meta(task_id="task-down"))
+    assert session.observation.reason == "result-timeout" and session.polls <= 12
+    assert host.preflight_verdict("task-down") == "observe-only"
+    host.edit("task-down", "x.py", b"")  # Coder keeps working in observe mode
+    post_exact_head_request(service, clock, HEAD)
+    check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
+    assert not check.passed and check.reason == "lookup-unavailable"
+
+
 def test_e2e_unavailable_lookup_blocks_work_and_keeps_landing_red(stack):
     service, sim, provider, clock, tmp_path = stack
     sim.producer_enabled = False  # the producer workflow never answers
