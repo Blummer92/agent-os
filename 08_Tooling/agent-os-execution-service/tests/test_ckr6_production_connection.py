@@ -584,6 +584,52 @@ def test_a_signed_outcome_without_a_qa_run_locator_is_not_returned(monkeypatch):
     assert read("task-1") is None
 
 
+def _qa_attest_ports(monkeypatch, transport):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Attested:
+        verdict: str = "pass"
+
+    seen, ports = [], {}
+    monkeypatch.setattr(cli, "_qa_identity", lambda env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_key", lambda env: b"k" * 32)
+    monkeypatch.setattr(cli, "_qa_store", lambda env: None)
+    monkeypatch.setattr(cli, "_read_transport", lambda env: seen.append(env) or transport)
+    monkeypatch.setattr(cli, "attest_independent_qa", lambda **kw: ports.update(kw) or Attested())
+    monkeypatch.setattr(cli, "_emit", lambda record: None)
+    env = {"AGENT_OS_QA_WORKFLOW_ID": "1"}
+    service = SimpleNamespace(assignment=lambda repo, pr: SimpleNamespace(task_id="task-1"))
+    assert cli._qa_attest(env, service, pr=7, head="a" * 40, run_id=5, run_attempt=1,
+                          job_id=9) == 0
+    return seen, ports, env
+
+
+def test_qa_attest_reads_github_with_its_own_environment(monkeypatch):
+    seen, _, env = _qa_attest_ports(monkeypatch, SimpleNamespace())
+    assert len(seen) == 1 and seen[0] is env
+
+
+@pytest.mark.parametrize("rows, found", [
+    ([{"id": 9}, {"id": 10}], {"id": 9}),
+    ([{"id": 9}, {"id": 9}], None),
+    ([{"id": 10}], None),
+])
+def test_qa_attest_reads_exactly_one_matching_job(monkeypatch, rows, found):
+    jobs = SimpleNamespace(list_run_jobs=lambda run: rows if run == "5" else [])
+    _, ports, _ = _qa_attest_ports(monkeypatch, jobs)
+    assert ports["read_job"](9) == found
+
+
+def test_qa_attest_refuses_a_pull_request_that_names_itself(monkeypatch):
+    bodies = {7: "Part of #7", 8: "Part of #7"}
+    pulls = SimpleNamespace(read_pull=lambda number: {"body": bodies[number]})
+    _, ports, _ = _qa_attest_ports(monkeypatch, pulls)
+    assert ports["read_live_linked_issue"](8) == 7
+    with pytest.raises(ValueError):
+        ports["read_live_linked_issue"](7)
+
+
 def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
     run = connected()
     run.code_at_a()
