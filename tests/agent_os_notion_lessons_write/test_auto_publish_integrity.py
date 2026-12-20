@@ -422,12 +422,15 @@ def test_staged_create_without_durable_success_record_is_unconfirmed():
     ("missing-applicability", "lesson-applicability-incomplete"),
     ("known-id", "novel-create-known-id-refused"),
     ("positive-as-negative", "unrelated-task-false-positive"),
+    ("not-a-dict", "novel-create-content-invalid"),
+    ("read-only-mapping", "novel-create-content-invalid"),
 ])
 def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, reason):
     from dataclasses import replace
+    from types import MappingProxyType
 
     from scripts.agent_os_notion_lessons_write.relevance_qualification import (
-        _automatic_requests, qualify_unenrolled_create,
+        RelevanceReview, _automatic_requests, qualify_unenrolled_create,
     )
 
     # Fictional novel content, never accessed by catalog ID. Use the existing
@@ -448,15 +451,24 @@ def test_novel_create_qualification_is_digest_bound_and_non_authorizing(fault, r
     elif fault == "positive-as-negative":
         negative = (positive[0],)
     expected = "0" * 64 if fault == "wrong-digest" else auto.reviewed_entry_digest(novel)
+    entry = json.loads(json.dumps(novel))
+    if fault == "not-a-dict":
+        entry = [entry]
+    elif fault == "read-only-mapping":
+        # Only plain journal JSON is accepted, never another mapping type.
+        entry = MappingProxyType(entry)
     result = qualify_unenrolled_create(
-        json.loads(json.dumps(novel)), expected_entry_digest=expected,
+        entry, expected_entry_digest=expected,
         positive_requests=positive, hard_negative_requests=negative,
     )
     if reason is None:
         assert result.qualified is True
-    else:
+    elif reason == "unrelated-task-false-positive":
         assert result.qualified is False
         assert reason in result.reason_codes
+    else:
+        # A refusal before selection carries no selector counts.
+        assert result == RelevanceReview(False, (reason,), 0, 0, 0, 0)
 
 
 def test_novel_lost_receipt_reconciles_existing_page_without_second_post(monkeypatch):
@@ -611,3 +623,50 @@ def test_dormant_create_never_trusts_only_the_first_catalog_page(terminal):
     assert _staged_create(client) == "learning-publication-blocked"
     assert cursors == [None, "page-two"]
     assert "reserve" not in client.calls and "write" not in client.calls
+
+
+# PR #4189 reviewed-catalog drafts: no-id CKR2 positive/hard-negative
+# qualification evidence. This test is in the hosted Notion-publisher
+# focused suite; it does not grant publication or mutate Notion.
+_PR4189_REQUESTS = (
+    "ckr4189-workflow-owner-20261217",
+    "ckr4189-ca-by-descriptor-20261217",
+    "ckr4189-default-off-complete-20261217",
+    "ckr4189-journal-time-20261217",
+    "ckr4189-journal-write-all-20261217",
+    "ckr4189-fifo-before-check-20261217",
+    "ckr4189-observer-nonblocking-20261217",
+    "ckr4189-rpc-frame-size-20261217",
+    "ckr4189-real-isolated-worker-20261217",
+    "ckr4189-recursive-input-20261217",
+)
+
+
+@pytest.mark.parametrize("request_id", _PR4189_REQUESTS)
+def test_4189_qualified_reader_metadata_and_no_id_scenarios(request_id):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    entry = catalog.entry_for(request_id)
+    fields = entry["properties"]
+    assert entry["target_lesson_id"] is None
+    assert {"Area", "Learning Type", "Source Link", "Supporting Cases"} <= set(fields)
+    assert fields["Source Link"] == "https://github.com/Blummer92/agent-os/pull/4189"
+    assert relevance.reviewed_reader_contract(fields), request_id
+
+    positive, negative = relevance._automatic_requests(request_id)
+    assert len(positive) == len(negative) == 2
+    assert all(not req.known_knowledge_refs for req in (*positive, *negative))
+    result = relevance.qualify_reviewed_create(
+        request_id, positive_requests=positive, hard_negative_requests=negative,
+    )
+    assert result.qualified, (request_id, result.reason_codes)
+    assert (result.positive_hits, result.positive_total) == (2, 2)
+    assert (result.hard_negative_false_positives, result.hard_negative_total) == (0, 2)
+    assert result.publication_authorized is False
+    assert result.activation_authorized is False
+
+
+def test_4189_proposals_are_not_auto_enrolled():
+    metadata = json.loads(Path(auto.MANIFEST).read_text(encoding="utf-8"))
+    assert set(metadata["request_ids"]).isdisjoint(_PR4189_REQUESTS)
+    assert set(metadata["entry_sha256"]).isdisjoint(_PR4189_REQUESTS)

@@ -316,9 +316,86 @@ class SnapshotTest(unittest.TestCase):
         self.seal(observations=observed)
         snap.verify(self.bundle)
         self.assertEqual({e['evidence_class'] for e in self.read('graph.json')['edges']}, {arch.SOURCE_DEFINED})
-        self.assertEqual(self.read('manifest.json')['runtime_receipts']['status'], 'not-connected')
+        self.assertEqual(self.read('manifest.json')['runtime_receipts']['status'], 'not-collected')
+        self.assertEqual(self.read(snap.RECEIPTS_FILE)['receipts'], [])
         self.assertNotIn('"evidence_class": "runtime-verified"',
-                         '\n'.join(p.read_text(encoding='utf-8') for p in self.bundle.rglob('*.json')))
+                         '\n'.join(p.read_text(encoding='utf-8') for p in self.bundle.rglob('*.json')
+                                   if p.relative_to(self.bundle).as_posix() != snap.RECEIPTS_FILE))
+        for name in snap.PATHS:
+            self.assertEqual(self.read(f'query/paths/{name}.json')['runtime_evidence']['status'], 'not-connected')
+
+    # -- runtime receipts --------------------------------------------------------------
+
+    def run_receipt(self, **kw):
+        value = {'evidence_class': arch.RUNTIME_VERIFIED, 'operation': 'issue-start',
+                 'thread': 4378, 'thread_kind': 'pr', 'request_comment_id': 700,
+                 'request_created_at': '2026-12-17T17:00:00Z', 'result_comment_id': 900,
+                 'result_created_at': '2026-12-17T17:01:00Z', 'result_sha256': 'b' * 64,
+                 'producer_run_id': 400, 'producer_run_attempt': 1, 'selected_lesson_count': 1,
+                 'lesson_source_read': True, 'verified_at': '2026-12-17T18:00:00Z'}
+        value.update(kw)
+        return value
+
+    def test_verified_receipts_prove_only_their_named_stages(self):
+        collected = {'status': 'collected', 'collected_at': '2026-12-17T18:00:00Z',
+                     'refused': {'operation-not-receipted': 2, 'Bad Code': 1},
+                     'receipts': [self.run_receipt(), self.run_receipt(result_comment_id=901, lesson_source_read=False,
+                                                                       selected_lesson_count=0)]}
+        manifest = self.seal(receipts=collected)
+        snap.verify(self.bundle, expected_commit=self.head, require_likec4=True)
+        self.assertEqual((manifest['runtime_receipts']['status'], manifest['runtime_receipts']['count']),
+                         ('connected', 2))
+        receipts = self.read(snap.RECEIPTS_FILE)
+        self.assertEqual(receipts['collection']['refused'], {'operation-not-receipted': 2})
+        first = receipts['receipts'][0]
+        self.assertEqual(first['request_url'], f'https://github.com/{arch.REPO}/pull/4378#issuecomment-700')
+        self.assertEqual(first['producer_run_url'], f'https://github.com/{arch.REPO}/actions/runs/400')
+        task = self.read('query/paths/issue-to-coding-task.json')['runtime_evidence']
+        self.assertEqual(task['status'], 'partial')
+        self.assertEqual(task['proven_stages'], list(snap.RECEIPT_STAGES['issue-to-coding-task']))
+        self.assertIn('trusted Coder host', task['not_proven_stages'])
+        lessons = self.read('query/paths/ckr6-lesson-retrieval-and-delivery.json')['runtime_evidence']
+        self.assertEqual(lessons['proven_stages'], ['CKR6 bridge', 'lesson catalogue'])
+        self.assertIn('ModelGateway', lessons['not_proven_stages'])
+        self.assertIn('delivery verification', lessons['not_proven_stages'])
+        self.assertEqual(self.read('query/paths/ckr6-admission.json')['runtime_evidence']['status'], 'not-connected')
+        self.assertEqual({e['evidence_class'] for e in self.read('graph.json')['edges']}, {arch.SOURCE_DEFINED})
+        self.assertEqual(self.read('query/index.json')['runtime_receipts']['count'], 2)
+        self.assertIn('Receipts: connected (2)', (self.bundle / 'README.md').read_text(encoding='utf-8'))
+
+    def test_receipt_input_is_data_not_links_or_text(self):
+        forged = self.run_receipt(request_url='https://evil.example/x', body='private lesson text',
+                                  proves={'ckr6-admission': ['protected host']})
+        collected = {'status': 'collected', 'receipts': [
+            forged, self.run_receipt(result_comment_id=902, operation='failed-repair'),
+            self.run_receipt(result_comment_id=903, evidence_class='workflow-observed'),
+            self.run_receipt(result_comment_id=904, selected_lesson_count=101),
+            self.run_receipt(result_comment_id=905, result_created_at='2026-12-17T16:00:00Z'),
+            self.run_receipt(result_comment_id=906, thread='4378'), 'not a receipt']}
+        self.seal(receipts=collected)
+        receipts = self.read(snap.RECEIPTS_FILE)
+        self.assertEqual([r['result_comment_id'] for r in receipts['receipts']], [900])
+        self.assertEqual(receipts['collection']['malformed_dropped'], 6)
+        text = (self.bundle / snap.RECEIPTS_FILE).read_text(encoding='utf-8')
+        for leaked in ('evil.example', 'private lesson text'):
+            self.assertNotIn(leaked, text)
+        self.assertEqual(self.read('query/paths/ckr6-admission.json')['runtime_evidence']['status'], 'not-connected')
+
+    def test_unavailable_collection_and_tampered_receipts(self):
+        self.seal(receipts={'status': 'unavailable', 'reason': 'runs-unavailable', 'receipts': []})
+        receipts = self.read(snap.RECEIPTS_FILE)
+        self.assertEqual((receipts['status'], receipts['collection']['reason']), ('unavailable', 'runs-unavailable'))
+        snap.verify(self.bundle)
+        self.seal(receipts={'status': 'collected', 'receipts': [self.run_receipt()]})
+        value = self.read(snap.RECEIPTS_FILE)
+        value['receipts'][0]['result_url'] = 'https://evil.example/x'
+        (self.bundle / snap.RECEIPTS_FILE).write_text(json.dumps(value), encoding='utf-8')
+        manifest = self.read('manifest.json')
+        data = (self.bundle / snap.RECEIPTS_FILE).read_bytes()
+        manifest['files'][snap.RECEIPTS_FILE] = {'sha256': snap._digest(data), 'bytes': len(data)}
+        (self.bundle / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+        with self.assertRaisesRegex(snap.SnapshotInvalid, 'runtime-receipts-invalid'):
+            snap.verify(self.bundle)
 
     # -- CKR6 admission brief ---------------------------------------------------------
 
