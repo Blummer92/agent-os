@@ -75,8 +75,19 @@ def attest(store, state, **overrides):
 
 
 def reader(store, state):
+    def read_qualified_dispatch_run(*, run_id, pr_number, head_sha):
+        authorized = state["authorized"]
+        if (not isinstance(authorized, dict)
+                or (run_id, pr_number, head_sha) != (
+                    state["run"]["id"], authorized["pr_number"],
+                    state["run"]["head_sha"])):
+            return None
+        return {**deepcopy(state["run"]), "event": "workflow_dispatch"}
+
     return qa_outcome_reader(store, qa_key=KEY, trusted_workflow_id=WORKFLOW,
-                             trusted_job_name=JOB_NAME, expected_repository=REPO, **ports(state))
+                             trusted_job_name=JOB_NAME, expected_repository=REPO,
+                             read_qualified_dispatch_run=read_qualified_dispatch_run,
+                             **ports(state))
 
 
 # --------------------------------------------------------------- store

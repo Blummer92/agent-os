@@ -534,6 +534,7 @@ def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch
         SimpleNamespace(active_pull_requests=lambda: tuple(heads), authorized_head=heads.get), {})
     assert ports["read_authorized_task"]("task-2") == heads[2]
     assert ports["read_authorized_task"]("task-3") is None
+    assert callable(ports["read_qualified_dispatch_run"])
 
 
 def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
@@ -548,40 +549,55 @@ def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
     assert seen and all(env is cli.os.environ for env in seen)
 
 
-def _qa_reader_with(monkeypatch, *, outcome=None, pull=None):
+def _qa_reader_with(monkeypatch, *, pull=None):
+    """Capture the ports independent_qa_reader installs, at the factory edge.
+
+    The factory stub returns a sentinel, never a callable outcome reader:
+    no arbitrary callable may stand in for the authenticated exact type.
+    """
     ports = {}
+    transport = SimpleNamespace(read_job=None, read_pull=pull)
     monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
-    monkeypatch.setattr(cli, "_read_transport",
-                        lambda _env: SimpleNamespace(read_job=None, read_pull=pull))
+    monkeypatch.setattr(cli, "_read_transport", lambda _env: transport)
     for name in ("_qa_store", "_qa_key"):
         monkeypatch.setattr(cli, name, lambda _env: None)
 
     def reader(store, **kwargs):
         ports.update(kwargs)
-        return lambda task: outcome
+        return object()
 
     monkeypatch.setattr(cli, "qa_outcome_reader", reader)
     read = cli.independent_qa_reader(
         SimpleNamespace(active_pull_requests=tuple, authorized_head=None), {})
-    return read, ports
+    return read, ports, transport
 
 
 def test_the_live_linked_issue_refuses_a_pull_request_that_names_itself(monkeypatch):
     bodies = {7: "Part of #7", 8: "Part of #7"}
-    _, ports = _qa_reader_with(monkeypatch, pull=lambda number: {"body": bodies[number]})
+    _, ports, _transport = _qa_reader_with(
+        monkeypatch, pull=lambda number: {"body": bodies[number]})
     assert ports["read_live_linked_issue"](8) == 7
     with pytest.raises(ValueError):
         ports["read_live_linked_issue"](7)
 
 
-def test_a_signed_outcome_without_a_qa_run_locator_is_not_returned(monkeypatch):
-    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+def test_the_qualified_dispatch_port_is_pinned_and_allows_merged_prs(monkeypatch):
+    # The run ID now comes from the MAC-verified payload inside the reader;
+    # production wiring only pins transport + workflow and allows merged PRs.
+    from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
 
-    legacy = VerifiedEngineeringOutcome(
-        assignment_id="task-1", repository="Blummer92/agent-os", issue_number=1, pr_number=2,
-        head_sha="a" * 40, event_id="event", candidate={}, qa_verdict="pass", qa_evidence_id=None)
-    read, _ = _qa_reader_with(monkeypatch, outcome=legacy)
-    assert read("task-1") is None
+    seen = {}
+    monkeypatch.setattr(
+        qa_dispatch_provenance, "qualified_dispatch_run",
+        lambda transport, **kwargs: seen.update(transport=transport, **kwargs)
+        or {"id": kwargs["run_id"]})
+    _read, ports, transport = _qa_reader_with(monkeypatch)
+    result = ports["read_qualified_dispatch_run"](
+        run_id=111, pr_number=2, head_sha="a" * 40)
+    assert result == {"id": 111}
+    assert seen == {"transport": transport, "run_id": 111, "workflow_id": 1,
+                    "pr_number": 2, "expected_head": "a" * 40,
+                    "allow_merged_pr": True}
 
 
 def _qa_attest_ports(monkeypatch, transport):

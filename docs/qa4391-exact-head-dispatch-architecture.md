@@ -49,12 +49,17 @@ and verify current PR/branch/run status twice.
 
 The protected **issuer** now enforces this in
 `autonomous_cli._qa_attest -> qualified_dispatch_run` before signing.
-The protected **consumer** independently re-enforces it in
-`independent_qa_reader` when retrieving any already-signed QA-v2 record.
-The consumer first authenticates the stored HMAC via the existing reader,
-then proves workflow provenance, authenticates the same signed evidence
-again, re-proves workflow provenance and returns a detached outcome. A
-signature or successful run alone never overrides the new source check.
+The protected **consumer** independently re-enforces it inside
+`AuthenticatedQAOutcomeReader` when retrieving any already-signed QA-v2
+record. `independent_qa_reader` returns that exact type directly (no
+wrapper) with its required veto-only `read_qualified_dispatch_run` port
+wired only to `qualified_dispatch_run(..., allow_merged_pr=True)` with the
+transport and workflow ID pinned at construction. Per read, after MAC and
+payload validation, the reader proves workflow provenance twice bound to
+the signed payload's run/PR/head, then rechecks live head, grant binding,
+and the detached signed record before returning a detached outcome. A
+signature or successful run alone never overrides the source check, and
+the provenance port can only veto -- it cannot mint a verdict or outcome.
 
 **Merged-PR lifecycle:** Signing new QA records still requires a currently
 open PR. Only the protected *reader*, after authenticating a previously

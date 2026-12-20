@@ -1,102 +1,124 @@
 """Adversarial QA-v2 reader cache-alias contract for the protected issuer.
 
-The signed record can be verified yet still contain a mutable nested candidate.
-The read port must snapshot the *first* verified content before a second
-independent provenance observation. These fixtures never access real secrets.
+The signed record can be verified yet still contain a mutable nested
+candidate, and a record port may return the same cached object on every
+read. The exact-type reader must detach the MAC-verified record before its
+provenance re-qualification, refuse mutation introduced during either
+provenance check, and return a candidate detached from the cache. These
+fixtures never access real secrets and never substitute a plain callable
+for the authenticated reader.
 """
 from __future__ import annotations
 
-from types import SimpleNamespace
 from copy import deepcopy
+import hashlib
+import hmac
+import json
 
-from agent_os_execution_service.ckr6_production import autonomous_cli as cli
-from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
-from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+from agent_os_execution_service.ckr6_production.qa_attestation import (
+    AuthenticatedQAOutcomeReader, qa_outcome_schema_version,
+)
+
+REPO = "Blummer92/agent-os"
+SHA = "a" * 40
+KEY = b"Q" * 32
+TASK = "task-qa-source"
+PR = 4422
+ISSUE = 4267
+REF = f"https://github.com/{REPO}/pull/{PR}/commits/{SHA}"
 
 
-def _reader(monkeypatch, *, on_source_check=None, on_verified_read=None):
-    cached = VerifiedEngineeringOutcome(
-        assignment_id="task-qa-source",
-        repository="Blummer92/agent-os",
-        issue_number=4267,
-        pr_number=4422,
-        head_sha="a" * 40,
-        event_id="qa-event-432",
-        candidate={"evidence_refs": ["https://github.com/Blummer92/agent-os/pull/4422/commits/"
-                                     + "a" * 40],
-                   "reusable_rule_proven": False},
-        qa_verdict="pass",
-        qa_evidence_id="qa-run:111.1:222",
-    )
+def _reader(*, on_source_check=None):
+    payload = {
+        "schema_version": qa_outcome_schema_version(),
+        "assignment_id": TASK, "repository": REPO, "issue_number": ISSUE,
+        "pr_number": PR, "head_sha": SHA, "event_id": "qa-event-432",
+        "qa_workflow_id": 7, "qa_run_id": 111, "qa_run_attempt": 1,
+        "qa_job_id": 222,
+        "candidate": {"evidence_refs": [REF], "reusable_rule_proven": False},
+        "verdict": "pass",
+    }
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode()
+    cached = {"payload": payload,
+              "mac": hmac.new(KEY, body, hashlib.sha256).hexdigest()}
     seen = {"source": 0, "reads": 0}
+    run = {"id": 111, "workflow_id": 7, "run_attempt": 1, "head_sha": SHA,
+           "event": "workflow_dispatch", "status": "completed",
+           "conclusion": "success", "repository": {"full_name": REPO},
+           "head_repository": {"full_name": REPO}}
+    job = {"id": 222, "run_id": 111, "head_sha": SHA,
+           "name": "Independent QA", "status": "completed",
+           "conclusion": "success"}
+    authorized = {"assignment_id": TASK, "repository": REPO,
+                  "issue_number": ISSUE, "pr_number": PR, "head_sha": SHA}
 
-    def read_verified(_task):
+    def read_signed_record(_task):
         seen["reads"] += 1
-        if on_verified_read:
-            on_verified_read(cached, seen["reads"])
-        return cached
+        return cached  # deliberately aliased, never copied
 
-    def qualified(*_args, **_kwargs):
+    def read_qualified_dispatch_run(*, run_id, pr_number, head_sha):
+        assert (run_id, pr_number, head_sha) == (111, PR, SHA)
         seen["source"] += 1
         if on_source_check:
             on_source_check(cached, seen["source"])
-        return {"id": 111, "head_sha": "a" * 40}
+        return deepcopy(run)
 
-    monkeypatch.setattr(cli, "_qa_identity", lambda _: (7, "Independent QA"))
-    monkeypatch.setattr(cli, "_read_transport", lambda _: SimpleNamespace(
-        read_workflow_run=lambda *_: None, read_job=lambda *_: None,
-        read_pull=lambda *_: None,
-    ))
-    monkeypatch.setattr(cli, "_qa_store", lambda _: object())
-    monkeypatch.setattr(cli, "_qa_key", lambda _: b"Q" * 32)
-    monkeypatch.setattr(cli, "qa_outcome_reader", lambda *_a, **_kw: read_verified)
-    monkeypatch.setattr(qa_dispatch_provenance, "qualified_dispatch_run", qualified)
-    service = SimpleNamespace(active_pull_requests=lambda: (),
-                              authorized_head=lambda *_: None)
-    return cli.independent_qa_reader(service, env={}), cached, seen
+    reader = AuthenticatedQAOutcomeReader(
+        read_signed_record=read_signed_record,
+        read_run=lambda _: deepcopy(run),
+        read_job=lambda _: deepcopy(job),
+        read_current_head=lambda _: SHA,
+        read_authorized_task=lambda _: deepcopy(authorized),
+        read_live_linked_issue=lambda _: ISSUE,
+        read_qualified_dispatch_run=read_qualified_dispatch_run,
+        qa_key=KEY, trusted_workflow_id=7,
+        trusted_job_name="Independent QA", expected_repository=REPO,
+    )
+    assert type(reader) is AuthenticatedQAOutcomeReader
+    return reader, cached, seen
 
 
-def test_negative_cached_qa_candidate_mutation_during_source_check_refused(monkeypatch):
+def test_negative_cached_candidate_mutation_during_first_source_check_refused():
     """Mutation between source readbacks cannot be hidden by object aliasing."""
-    def mutate(outcome, attempt):
+    def mutate(cached, attempt):
         if attempt == 1:
-            outcome.candidate["reusable_rule_proven"] = True
+            cached["payload"]["candidate"]["reusable_rule_proven"] = True
 
-    reader, cached, seen = _reader(monkeypatch, on_source_check=mutate)
-    assert reader("task-qa-source") is None
-    assert cached.candidate["reusable_rule_proven"] is True
-    assert seen == {"source": 1, "reads": 2}
-
-
-def test_negative_second_cached_read_mutation_refused(monkeypatch):
-    """Reader callback must not return a drifted cached object as signed truth."""
-    def mutate(outcome, attempt):
-        if attempt == 2:
-            outcome.candidate["unreviewed_new_rule"] = "fabricated"
-
-    reader, cached, seen = _reader(monkeypatch, on_verified_read=mutate)
-    assert reader("task-qa-source") is None
-    assert cached.candidate["unreviewed_new_rule"] == "fabricated"
-    assert seen == {"source": 1, "reads": 2}
-
-
-def test_positive_stable_cached_reader_returns_detached_verified_snapshot(monkeypatch):
-    reader, cached, seen = _reader(monkeypatch)
-    expected = deepcopy(cached)
-    result = reader("task-qa-source")
-    assert result == expected
-    assert result is not cached
-    assert result.candidate is not cached.candidate
+    reader, cached, seen = _reader(on_source_check=mutate)
+    assert reader(TASK) is None
+    assert cached["payload"]["candidate"]["reusable_rule_proven"] is True
     assert seen == {"source": 2, "reads": 2}
-    cached.candidate["new_untrusted_data"] = True
-    assert result.candidate == expected.candidate
 
 
-def test_negative_source_changes_after_second_verified_read(monkeypatch):
-    def reject(_outcome, attempt):
+def test_negative_cached_candidate_mutation_during_second_source_check_refused():
+    def mutate(cached, attempt):
+        if attempt == 2:
+            cached["payload"]["candidate"]["unreviewed_new_rule"] = "fabricated"
+
+    reader, cached, seen = _reader(on_source_check=mutate)
+    assert reader(TASK) is None
+    assert cached["payload"]["candidate"]["unreviewed_new_rule"] == "fabricated"
+    assert seen == {"source": 2, "reads": 2}
+
+
+def test_positive_stable_cached_record_returns_detached_outcome():
+    reader, cached, seen = _reader()
+    expected_candidate = deepcopy(cached["payload"]["candidate"])
+    result = reader(TASK)
+    assert result is not None
+    assert result.candidate == expected_candidate
+    assert result.candidate is not cached["payload"]["candidate"]
+    assert seen == {"source": 2, "reads": 2}
+    cached["payload"]["candidate"]["new_untrusted_data"] = True
+    assert result.candidate == expected_candidate
+
+
+def test_negative_source_changes_on_second_provenance_check():
+    def reject(_cached, attempt):
         if attempt == 2:
             raise ValueError("independent-qa-dispatch-source-drift")
 
-    reader, _, seen = _reader(monkeypatch, on_source_check=reject)
-    assert reader("task-qa-source") is None
-    assert seen == {"source": 2, "reads": 2}
+    reader, _cached, seen = _reader(on_source_check=reject)
+    assert reader(TASK) is None
+    assert seen == {"source": 2, "reads": 1}
