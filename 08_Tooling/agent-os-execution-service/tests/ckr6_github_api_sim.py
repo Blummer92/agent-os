@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_production.http import HttpResponse
+from agent_os_execution_service.ckr6_producer_attestation import WORKFLOW_FILE, build_attestation
 
 from ckr_v2_fixtures import PagedNotion, iso, read_route
 
@@ -45,6 +46,7 @@ class GitHubApiSim:
         self.authenticated_actor = {"id": OWNER_ID, "login": OWNER_LOGIN}
         self.pulls: dict[int, dict[str, Any]] = {}
         self.workflow_runs: list[dict[str, Any]] = []
+        self.artifacts = {}
         self.producer_runs: list[dict[str, Any]] = []
 
     # ---------------------------------------------------------------- records
@@ -89,8 +91,41 @@ class GitHubApiSim:
                     body = self._produce(req)
                 except Exception:  # noqa: BLE001 - a failed workflow posts nothing
                     continue
-                self.add_comment(req["_issue"], body, login=bridge.CKR6_PRODUCER_LOGIN,
+                posted = self.add_comment(req["_issue"], body, login=bridge.CKR6_PRODUCER_LOGIN,
                                  uid=bridge.CKR6_PRODUCER_ACCOUNT_ID, app="github-actions", created=when)
+
+                result = bridge.parse_ckr6_result_comment(body)
+                run = result.pop("request_comment_id")
+                raw = json.dumps(result).encode()
+                proof = build_attestation(
+                    {"action": "created", "issue": {"number": req["_issue"]},
+                     "repository": {"full_name": REPO}, "comment": req}, raw,
+                    env={"GITHUB_REPOSITORY": REPO, "GITHUB_EVENT_NAME": "issue_comment",
+                         "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ID": str(run), "GITHUB_RUN_ATTEMPT": "1",
+                         "GITHUB_WORKFLOW_REF": f"{REPO}/{WORKFLOW_FILE}@refs/heads/main"},
+                    posted_comment_id=posted["id"])
+                self.artifacts[run] = {"producer-attestation.json": json.dumps(proof).encode(), "result.json": raw}
+
+    def install_actions_reads(self, transport):
+        """Supply run-owned bytes at the Actions API seam. The production verifier still runs."""
+        def runs(workflow, params):
+            assert workflow == "agent-os-ckr6.yml"
+            rows = [{"id": run, "run_attempt": 1, "repository": {"full_name": REPO},
+                     "actor": {"id": OWNER_ID}, "path": WORKFLOW_FILE, "event": "issue_comment",
+                     "head_branch": "main", "status": "completed", "conclusion": "success",
+                     "created_at": json.loads(files["producer-attestation.json"])["request_created_at"]}
+                    for run, files in self.artifacts.items()]
+            return {"total_count": len(rows), "workflow_runs": rows}
+
+        def artifact(run, *, name, member, max_bytes):
+            kind = "proof" if member == "producer-attestation.json" else "result"
+            assert name == f"agent-os-ckr6-{kind}-{run}-1"
+            return self.artifacts[int(run)][member]
+
+        transport.list_workflow_runs = runs
+        transport.list_run_jobs = lambda run: [{"name": "Execute finite CKR6 request",
+                                                 "run_attempt": 1, "conclusion": "success"}]
+        transport.download_run_artifact = artifact
 
     @staticmethod
     def public(rec: Mapping[str, Any]) -> dict[str, Any]:

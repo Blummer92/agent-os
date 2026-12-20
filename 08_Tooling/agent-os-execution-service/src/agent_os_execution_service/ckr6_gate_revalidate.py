@@ -46,6 +46,12 @@ ISSUE_URL = "https://api.github.com/repos/" + REPO + "/issues/"
 # The exact-head gate runs an independent baseline comparison with a 30-minute
 # job ceiling plus setup. The postback revalidator must outlive that bounded
 # job without polling indefinitely or issuing premature reruns (#4343).
+# Only the boundary verdict reads owner comments. The full-suite comparison
+# and focused QA jobs of the SAME run are bound to the same event payload
+# (exact base, exact head, same workflow revision) and read no comments, so a
+# comment-driven re-evaluation reruns this one job and keeps their results
+# (#3690: the whole-run rerun repeated a ~7 minute suite on an unchanged head).
+GATE_JOB_NAME = "CKR6 mutation boundary gate"
 GATE_POLL_INTERVAL_SECONDS = 20
 MAX_GATE_POLL_READS = 110  # at most 109 sleeps: 36 minutes 20 seconds
 
@@ -479,8 +485,39 @@ def evaluate(event, token, *, postback_complete=False):
         current = _verify_current_target(pr, token, number=number, sha=sha, issue=event["issue"]["number"])
         if not _request_is_still_latest(event, token, current):
             return {"disposition": "not-applicable", "reason_code": "request-superseded", "run_ids": []}
-    api("POST", f"/actions/runs/{run_id}/rerun", token)
+    job_id = select_gate_job(run_id, api("GET", f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100", token))
+    api("POST", f"/actions/jobs/{job_id}/rerun", token)
     return {"disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [run_id]}
+
+
+def select_gate_job(run_id, listing):
+    """Return the one completed boundary-gate job of the verified exact-head run.
+
+    Fails closed unless the latest-attempt job population is complete and holds
+    exactly one job with the gate's name that belongs to ``run_id`` and finished
+    with a real success or failure.
+    """
+    if not isinstance(listing, dict) or not isinstance(listing.get("jobs"), list):
+        raise RevalidationBlocked("gate-run-invalid")
+    jobs = listing["jobs"]
+    count = listing.get("total_count")
+    if len(jobs) >= 100 or type(count) is not int or count != len(jobs):
+        raise RevalidationBlocked("gate-run-population-incomplete")
+    matches = []
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise RevalidationBlocked("gate-run-invalid")
+        if job.get("name") != GATE_JOB_NAME:
+            continue
+        job_id = job.get("id")
+        if (type(job_id) is not int or job_id <= 0 or job.get("run_id") != run_id
+                or job.get("status") != "completed"
+                or job.get("conclusion") not in ("success", "failure")):
+            raise RevalidationBlocked("gate-run-invalid")
+        matches.append(job_id)
+    if len(matches) != 1:
+        raise RevalidationBlocked("gate-run-invalid")
+    return matches[0]
 
 
 def revalidate(event, token):
