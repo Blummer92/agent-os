@@ -44,15 +44,26 @@ def verify_producer(
     thread: int, kind: str, request_id: int, request_created: str,
     request_body: str, selector_created: str,
     expected_issue: int,
+    expected_result: Mapping[str, Any] | None = None,
+    now: datetime | None = None,
+    proven_result_comment_id: int | None = None,
 ) -> int:
     """Return verified result comment ID, or fail without authorizing work.
 
     A fresh admitted CKR6 result must be evidenced by the same canonical
     producer run that *actually posted* the selected GitHub comment.
+
+    ``proven_result_comment_id`` is a caller-held receipt of a prior full
+    provenance proof in the same session for this exact request/result.
+    Age, thread population, result selection, expected-result equality and
+    exactly-one-record are still rechecked fresh on every call; only the
+    immutable completed-run/jobs/artifact provenance reads are skipped,
+    and only when the single freshly selected record is that comment.
     """
     selected_at = utc_time(selector_created)
     request_at = utc_time(request_created)
-    now = datetime.now(timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
     if not (request_at <= selected_at <= now
             and selected_at - request_at <= MAX_AGE
             and now - selected_at <= MAX_AGE):
@@ -71,6 +82,8 @@ def verify_producer(
         )
     except (ValueError, TypeError):
         raise ProducerUnproven("ckr6-producer-result-unavailable") from None
+    if expected_result is not None and payload != expected_result:
+        raise ProducerUnproven("ckr6-producer-result-changed")
     if not ckr6_result_admits_boundary(payload):
         raise ProducerUnproven("ckr6-producer-result-blocked")
     records = []
@@ -88,6 +101,12 @@ def verify_producer(
     # Identical re-posts are not a reason to accept unproved provenance.
     if len(records) != 1:
         raise ProducerUnproven("ckr6-producer-result-ambiguous")
+    if proven_result_comment_id is not None:
+        if (type(proven_result_comment_id) is not int
+                or proven_result_comment_id < 1
+                or records[0].get("id") != proven_result_comment_id):
+            raise ProducerUnproven("ckr6-producer-result-changed")
+        return proven_result_comment_id
 
     request_hash = hashlib.sha256(request_body.encode("utf-8")).hexdigest()
     lower = (request_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -124,7 +143,7 @@ def verify_producer(
                 or not isinstance(repo, Mapping)
                 or repo.get("full_name") != GITHUB_REPOSITORY
                 or not isinstance(actor, Mapping) or actor.get("id") != 32861845
-                or run.get("path", "").split("@")[0] != WORKFLOW
+                or run.get("path") not in (WORKFLOW, WORKFLOW + "@refs/heads/main")
                 or run.get("event") != "issue_comment"
                 or run.get("head_branch") != "main"
                 or run.get("status") != "completed"

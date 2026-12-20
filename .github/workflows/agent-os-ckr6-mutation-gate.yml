@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -165,7 +165,7 @@ jobs:
           test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
           test "$(git -C baseline rev-parse HEAD)" = "$EXPECTED_BASE"
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Install independent runtime environments
@@ -218,7 +218,7 @@ jobs:
           cat "$RUNNER_TEMP/ckr6-baseline-diff/comparison.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve source reports for independent review
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-full-suite-baseline-diff-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-baseline-diff/
@@ -296,7 +296,7 @@ jobs:
           echo "notion=$notion" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Install existing runtime and test dependencies

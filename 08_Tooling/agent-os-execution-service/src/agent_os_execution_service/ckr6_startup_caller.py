@@ -48,10 +48,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import shutil
-import subprocess
-import sys
 import tempfile
 import textwrap
 from dataclasses import dataclass
@@ -62,14 +58,18 @@ from . import ckr6_github_bridge as bridge
 from .ckr6_application_review import gateway_delivery_inputs, gateway_delivery_state
 from .ckr6_delivery_canary import _audit_records, preflight
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
-from .ckr6_model_gateway import worker_client
 from .ckr6_production.factory import build_production_ckr6_service
 from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
 from .ckr6_refused import Ckr6Refused
 from .ckr6_worker_process import (
     bounded_reason as _bounded_reason,
-    kill_and_reap as _kill_and_reap,
+    gateway_records_since,
+    parse_hints,
+    run_gateway_worker,
+    stage_gateway_worker,
     stderr_evidence as _stderr_evidence,
+    worker_claim,
+    worker_reply,
     text_evidence as _text_evidence,
 )
 from .ckr_guidance_delivery import DeliveryRefused, selection_from_verified_result
@@ -117,6 +117,7 @@ def build_metadata(
     linked_issue_numbers: Sequence[int],
     task_reference: str,
     hints: Mapping[str, Sequence[str]] | None = None,
+    pr_number: int | None = None, head_sha: str | None = None,
 ) -> TrustedTaskMetadata:
     """Build task metadata from explicit host inputs, failing closed.
 
@@ -132,7 +133,7 @@ def build_metadata(
         task_id=task_id,
         repository=bridge.GITHUB_REPOSITORY,
         linked_issue_numbers=issues,
-        task_reference=task_reference,
+        task_reference=task_reference, pr_number=pr_number, head_sha=head_sha,
         hints={name: tuple(values) for name, values in (hints or {}).items()},
     )
     # validate() raises ValueError with a reason code on any bad shape.
@@ -159,11 +160,7 @@ def task_prompt_binding(metadata: TrustedTaskMetadata, task_prompt: str) -> str:
 
 def stage_startup_worker(directory: Path) -> list[str]:
     """Argv of the one-invoke worker; it holds only the gateway RPC fd."""
-    directory.mkdir(parents=True, exist_ok=True)
-    shutil.copy(worker_client.__file__, directory / "worker_client.py")
-    script = directory / "startup_worker.py"
-    script.write_text(_WORKER)
-    return [sys.executable, "-I", str(script)]
+    return stage_gateway_worker(directory, script_name="startup_worker.py", source=_WORKER)
 
 
 def _delivery_evidence(service, *, before: int, request_comment_id: Any,
@@ -178,8 +175,9 @@ def _delivery_evidence(service, *, before: int, request_comment_id: Any,
     admission is never delivery evidence.
     """
     try:
-        records = [r for r in _audit_records(service)[before:]
-                   if type(r) is dict and r.get("kind") == "ckr6-gateway"]
+        # ``before`` must be a real record count: an unknown start is
+        # refused (unreadable), never silently read from record 0.
+        records = gateway_records_since(_audit_records(service), before)
     except Exception:  # noqa: BLE001 - unreadable audit log proves nothing
         return {"state": "audit-unreadable", "provider_received": False,
                 "audit_records": 0}
@@ -231,6 +229,7 @@ def run_startup(
         "task_id": metadata.task_id,
         "issue": metadata.linked_issue_numbers[0],
         "task_start": None,
+        "preflight": "BLOCKED",
         "request_comment_id": None,
         "status": None,
         "selected": [],
@@ -255,6 +254,14 @@ def run_startup(
     result = observation.result
     status = result.get("status") if type(result) is dict else None
     report["status"] = status
+    verdict = host.preflight_verdict(metadata.task_id)
+    if verdict == "pending":
+        report["preflight"] = "PENDING"
+        return StartupOutcome(False, "task-preflight-pending", None, report)
+    if status in ("sufficient", "not-needed"):
+        if verdict != "green":
+            return StartupOutcome(False, "task-preflight-not-admitted", None, report)
+        report["preflight"] = "GREEN"
     if status == "not-needed":
         # Verified: no lesson is needed for this task. That is a clean
         # outcome, not a failure -- and no worker is spawned.
@@ -285,31 +292,23 @@ def run_startup(
 
     # Step 5: spawn the one-shot worker. The gateway composes the
     # selected guidance into the provider request behind this call.
-    try:
-        proc, _server = host.spawn_worker(
-            metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
-    except (TaskNotStarted, WorkerRefused) as exc:
-        report["worker"] = {"returncode": None, "reason": _bounded_reason(str(exc))}
-        return StartupOutcome(False, _bounded_reason(str(exc)), None, report)
-    report["dispatched"] = True
-
-    # Step 6: wait with a deadline. A hung worker is killed and reaped,
-    # never leaked.
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        out, err = _kill_and_reap(proc)
-        report["worker"] = {"returncode": proc.returncode,
-                            "reason": "worker-timeout", **_stderr_evidence(err)}
-        return StartupOutcome(False, "worker-timeout", None, report)
+    # Step 6: wait with a deadline. A refused spawn is bounded; a hung
+    # worker is killed and reaped, never leaked.
+    proc, out, err, failure = run_gateway_worker(
+        host, metadata.task_id, worker_argv, prompt_binding=prompt_binding,
+        timeout=timeout, refused=(TaskNotStarted, WorkerRefused))
+    if proc is not None:
+        report["dispatched"] = True
+    if failure is not None:
+        if proc is None:
+            report["preflight"] = "BLOCKED"
+        report["worker"] = failure
+        return StartupOutcome(False, failure["reason"], None, report)
 
     # Step 7: read the worker's answer defensively. Only a JSON object
     # with the expected shape counts; anything else is a named refusal.
-    try:
-        parsed = json.loads(out)
-    except (TypeError, ValueError):
-        parsed = None
-    if type(parsed) is not dict:
+    parsed = worker_reply(out)
+    if parsed is None:
         report["worker"] = {"returncode": proc.returncode,
                             "reason": "worker-output-not-object",
                             **_stderr_evidence(err)}
@@ -318,13 +317,8 @@ def run_startup(
     # Step 8: the worker does not get to declare itself admitted. All
     # three must hold: clean exit, admitted flag, bounded reason code --
     # and the gateway audit must prove the provider received guidance.
-    raw_reason = parsed.get("reason")
-    reason = _bounded_reason(raw_reason)
-    worker_admitted = (
-        proc.returncode == 0
-        and parsed.get("admitted") is True
-        and raw_reason == reason
-    )
+    claimed, reason = worker_claim(parsed)
+    worker_admitted = proc.returncode == 0 and claimed
     if proc.returncode != 0:
         reason = "worker-exit-nonzero"
     output = parsed.get("output") if type(parsed.get("output")) is str else None
@@ -359,8 +353,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ckr6-startup-caller")
     parser.add_argument("command", choices=("preflight", "run"))
     parser.add_argument("--task-id", default="")
-    parser.add_argument("--issue", type=int, default=None)
-    parser.add_argument("--confirm-issue", type=int, default=None)
+    parser.add_argument("--issue", type=int)
+    parser.add_argument("--confirm-issue", type=int)
+    parser.add_argument("--pr-number", type=int)
+    parser.add_argument("--head-sha")
     parser.add_argument("--task-reference", default="")
     parser.add_argument("--task-prompt", default="")
     parser.add_argument("--hint", action="append", default=[])
@@ -379,16 +375,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"ready": False, "missing": ["confirm-issue-mismatch"]}))
         return 1
 
-    hints: dict[str, list[str]] = {}
-    for item in args.hint:
-        name, _sep, value = item.partition("=")
-        hints.setdefault(name, []).append(value)
     try:
         metadata = build_metadata(
             task_id=args.task_id,
             linked_issue_numbers=(args.issue,),
-            task_reference=args.task_reference,
-            hints=hints,
+            task_reference=args.task_reference, pr_number=args.pr_number, head_sha=args.head_sha,
+            hints=parse_hints(args.hint),
         )
     except ValueError as exc:
         print(json.dumps({"ready": False, "missing": [str(exc)]}))

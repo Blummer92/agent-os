@@ -62,7 +62,14 @@ Stable URLs (raw files; the GitHub contents API works the same with `?ref=archit
 | CKR6 lesson retrieval, guidance composition, ModelGateway delivery and verification | `query/paths/ckr6-lesson-retrieval-and-delivery.json` |
 | CI failure to debugging to PR update | `query/paths/ci-to-pr-update.json` |
 | Lesson learning and publication | `query/paths/lesson-publishing.json` |
+| Scheduler storage options: protected SQLite vs managed DB vs GitHub-native | `query/paths/scheduler-state-options.json` |
+| Scheduler internals: classes, method calls, state fields, and recovery sequence | `query/paths/scheduler-internals.json` |
 | What GitHub reported running | `query/workflow-observations.json` |
+| Which CKR6 requests the canonical producer run provably answered | `query/runtime-receipts.json` |
+
+The same LikeC4 model now offers twelve focused detailed views: `scheduler_objects` (class and local API contracts), `scheduler_method_calls` (claim-bound dispatch), `scheduler_normal_settlement` (ordinary fenced persistence), `scheduler_interrupted_recovery` (original-claim recovery controller), `scheduler_state_variables` (13-node source-verified SQL-to-Task mapping overview), `scheduler_task_state` (local Task fields), `scheduler_db_claim_state` (durable claim columns), `scheduler_worker_recovery_state` (one-use worker recovery keys), `scheduler_claim_recovery` (seven illustrative steps), `scheduler_transaction_ownership` (atomic claim/write ownership and refusal guards), `scheduler_transaction_claim` (one-winner reservation drill-down), and `scheduler_transaction_recovery` (original-token readback and terminal settlement). The storage decision view remains `scheduler_state_options`. Every resolved object/method/state node links to the exact commit and line. The walkthrough is not a real GitHub-hosted execution trace.
+
+The existing generated `architecture.c4` additionally includes `view scheduler_state_options`: a **source-pinned decision map**, not a deployment diagram. Its green anchors are verified declarations in the exact source commit; its indigo candidate nodes represent the persistent-host, managed-DB and GitHub-native alternatives. It links each source anchor to GitHub and the candidate nodes to [the evidence-based decision record](AGENT_OS_SCHEDULER_STORAGE_LIKEC4.md). The new query file lists exact source hits/misses, migration and recovery requirements, and explicit non-authorizing dispositions.
 
 Every relationship row carries `source`, `target`, `type`, `evidence_class`, `evidence`, `commit` and a line permalink. A static call row links the line in the caller that names the callee; when no such line exists it links the callee's definition and says so in `location`. Relationship lists are capped per symbol and report how many were left out. A traced path lists each stage's seed symbols, the shortest static path from the nearest earlier stage, and marks a hop `unknown` when none exists within 8 hops. Unknown is not proof of absence, and missing seeds are listed, never invented.
 
@@ -70,9 +77,17 @@ Every relationship row carries `source`, `target`, `type`, `evidence_class`, `ev
 
 - **source-defined**: in committed code or workflow YAML at `source_commit`. Pyan3 call edges are approximate name resolution.
 - **workflow-observed**: GitHub reported a run or job as executed, skipped or failed (`query/workflow-observations.json`, conclusions only, no logs). Never written onto graph edges.
-- **runtime-verified**: trusted execution evidence. Not connected; nothing is labeled this way. The intended source is the existing `Ckr6Observer` and `ModelGateway` provider-delivery records, exported by the trusted host with digests and correlation IDs only. No second telemetry system is added.
+- **runtime-verified**: CKR6 run receipts, only in `query/runtime-receipts.json` and each traced path's `runtime_evidence`, never on graph edges. See below.
 
-A green check never proves that Coder executed, received a lesson or contacted ModelGateway.
+A green check never proves that Coder executed, received a lesson or contacted ModelGateway, and a receipt never proves a stage it does not name.
+
+### Runtime receipts
+
+`scripts/agent_os_architecture_receipts.py` runs in the snapshot workflow, read-only, after the existing Agent OS runtime is installed. For each successful `agent-os-ckr6.yml` `issue_comment` run on `main` in the last 24 hours it downloads the run's `producer-attestation.json`, rereads the owner request comment (owner login and numeric id, unedited, same thread, request bytes match the attestation's digest, `issue-start` for that thread), and calls the existing `ckr6_producer_verification.verify_producer`, the same proof begin-coding admission requires: canonical default-branch run, successful execute job, run-owned attestation and exact result bytes bound to the one posted result comment. Only then is a receipt written. Anything else is counted under `collection.refused` by reason code and produces no receipt.
+
+A receipt holds identifiers, timestamps, the result digest, the number of selected lessons and whether the verified result reports that the lesson source was read. It never holds request, result or lesson text. `finalize` rebuilds every receipt from checked fields and constructs every link; `verify` refuses a published receipts file that does not rebuild identically. Receipts already sealed into the main snapshot are carried forward (up to 50, newest first), because the verifier's window is 24 hours and the attestation artifact lasts 3 days. A collection failure is recorded as `status: unavailable` with a reason code and never blocks the snapshot.
+
+What a receipt proves, per traced path: `issue-to-coding-task` through `CKR6 request comment`, `classify job`, `CKR6 bridge`, `execute job` and `producer attestation`; `ckr6-lesson-retrieval-and-delivery` through `CKR6 bridge`, plus `lesson catalogue` when the verified result reports the lesson source read. Each path lists `proven_stages` and `not_proven_stages`. Begin-coding admission, the trusted Coder host, guidance composition, `ModelGateway` and delivery verification stay unproven: their evidence is host-only and not exported yet. The main channel is refreshed on every push to `main` and every 6 hours, so a CKR6 result is collected inside the verifier's 24-hour window.
 
 ### Limitations
 
@@ -93,7 +108,7 @@ Because `issue_comment` workflows run the default-branch file, these steps take 
 - **Workflow jobs and `needs`/`if`**: source declarations. `vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED` appears because it is referenced; the explorer **cannot know its live value** without a trusted deployment source.
 - **Workflow-to-module entrypoints**: inferred only from actual `python -m` command text linked to a normalized Pyan3 symbol. Such an edge is a declaration, not an observed command execution.
 - **GitHub live evidence**: the browser queries `GET /repos/Blummer92/agent-os/actions/runs/{id}` and `/jobs`; checks `GET /branches/main` to indicate source freshness. The viewer can discover recent CKR6 workflow runs. It shows skipped, failed, pending and successful jobs separately, never derives provider delivery from a green run. GitHub REST CORS/rate limits may require hosting the HTML on a same-origin/proxied authenticated service; failures are explicit.
-- **Trusted Coder/ModelGateway**: the existing `TrustedCoderHost`, `ModelGateway`, source verification and provider delivery methods are visible as code, but no live receipt is connected in this read-only version. A real host must expose allow-listed, authenticated, privacy-preserving correlated delivery evidence before this status can change.
+- **Trusted Coder/ModelGateway**: the existing `TrustedCoderHost`, `ModelGateway`, source verification and provider delivery methods are visible as code, but no host receipt is connected; runtime receipts stop at the CKR6 producer. A real host must expose allow-listed, authenticated, privacy-preserving correlated delivery evidence before this status can change.
 
 ## Test and security constraints
 
@@ -101,8 +116,43 @@ Because `issue_comment` workflows run the default-branch file, these steps take 
 python -m unittest discover -s tests -p 'test_agent_os_architecture_*.py' -v
 ```
 
-Snapshot tests cover exact-head projections and permalink accuracy, component and dependency lookup, workflow triggers and guards, traced paths that never invent missing edges, seal verification (corrupted, truncated, extra file, wrong commit, unvalidated DSL, old), credential-pattern refusal, GitHub API retrieval with a fake transport including an unavailable API, freshness, separation of static and observed evidence, and the fail-safe admission brief. The original tests cover current-head links, actual AST symbol types, workflow dependencies and guarded variables, missing/stale/truncated input refusal, path traversal, duplicate IDs, no runtime inference, committed rather than dirty checkout bytes, and HTML embedding safety. The generator enforces bounded node/edge, file and run-list caps. It does not accept raw arbitrary trace events as proof of Coder execution. No runtime settings or governance controls are modified.
+Snapshot tests cover exact-head projections and permalink accuracy, component and dependency lookup, workflow triggers and guards, traced paths that never invent missing edges, seal verification (corrupted, truncated, extra file, wrong commit, unvalidated DSL, old), credential-pattern refusal, GitHub API retrieval with a fake transport including an unavailable API, freshness, separation of static and observed evidence, and the fail-safe admission brief. Receipt tests run the real producer verifier against forged, misbound, edited, non-owner, out-of-scope and expired evidence, and check that receipts carry no text, that links are rebuilt, that tampered receipts fail verification and that each path proves only its named stages. The original tests cover current-head links, actual AST symbol types, workflow dependencies and guarded variables, missing/stale/truncated input refusal, path traversal, duplicate IDs, no runtime inference, committed rather than dirty checkout bytes, and HTML embedding safety. The generator enforces bounded node/edge, file and run-list caps. It does not accept raw arbitrary trace events as proof of Coder execution. No runtime settings or governance controls are modified.
 
 ## Next integration (not implemented)
 
 For genuine runtime-call overlays, add an **authenticated, host-owned evidence exporter** that emits only: trusted task ID, request-comment ID, exact PR head, producer run/attempt, selected revision+digest, provider request ID/body digest and independently corroborated QA evidence. Bind events using the existing CKR6 `ModelGateway` and `Ckr6Observer`; do not make GitHub comments or caller-supplied JSON authoritative runtime evidence. The source graph can then display verified runtime edges *separately* from static edges.
+
+## CKR6 admission and delivery
+
+Check the snapshot manifest against current main. The pinned snapshot
+`cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5`, generated from main
+`b95ac8c0a2a83d45ab3d8ff42901d107de150f52`, is a comparison target only,
+not an exact-PR-head projection or proof of compliance. Follow its generated
+[request path](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/issue-to-coding-task.json),
+[prewrite and Scheduler guards](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/ckr6-admission.json),
+[lesson delivery](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/ckr6-lesson-retrieval-and-delivery.json)
+and [protected publishing](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/lesson-publishing.json).
+The bounded view `ckr6_task_start_and_first_write` is PROPOSED, not an
+existing validated view. Two separate routes share admission primitives;
+neither calls the other, and no `TrustedCoderHost` → Scheduler edge exists
+in source. Route 1 (undeployed host): owner GitHub connector request
+(OBSERVED) → canonical producer/run-owned attestation (SOURCE-DEFINED) →
+exact request/task/head binding (SOURCE-DEFINED) → `TrustedCoderHost`
+GREEN/PENDING/BLOCKED (SOURCE-DEFINED) → first edit/run/worker gate
+(SOURCE-DEFINED). It ends at the host's own edit/run/worker; it never
+claims or dispatches a Scheduler task. Route 2 (deployed-path candidate,
+deployment-gated): owner `/agent-os begin-coding` selector →
+`prewrite_decision` → non-authorizing receipt → protected Actions host
+re-running `prewrite_decision` to exact receipt equality →
+`run_admitted_coding_stage` → existing Scheduler `Executor` on one
+pre-existing owner-approved task. `TrustedCoderHost` is not involved in
+route 2. The final-head CKR6 mutation gate is a
+separate node, not proof of pre-coding admission. Direct connector writes
+remain procedural, not auto-intercepted (PROPOSED enforcement); runtime
+reachability of a real protected host is UNKNOWN until separately proven.
+The earlier six-view admission map was removed; do not restore it without
+regenerating from the exact head. The owner initiates each command
+separately. Unknown hops need independent evidence.
+For branch-specific behavior, inspect the [host](../08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py),
+[startup caller](../08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py)
+and [connector protocol](../08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md).

@@ -1362,3 +1362,113 @@ def test_paginated_read_rejects_unordered_comment_population():
         token_provider=_token_provider(), http_get=http_get)
     with pytest.raises(GitHubIssueCommentReadUnavailable):
         reader.read_issue_comments(REPOSITORY, ISSUE)
+
+
+
+# --- final newest-request recheck (recheck_mutation_boundary) ---------------
+
+class _RecordingCommentReader:
+    def __init__(self, populations):
+        self.populations = populations
+        self.reads = []
+
+    def read_issue_comments(self, repository, number):
+        self.reads.append((repository, number))
+        return self.populations[number]
+
+
+def _recheck_expected(**changes):
+    values = {"admitted": True, "reason_code": ADMITTED,
+              "operation": "issue-start", "status": "sufficient",
+              "request_comment_id": REQUEST_ID}
+    values.update(changes)
+    return ckr6_mutation_gate.GateDecision(**values)
+
+
+def _capture_evaluate(monkeypatch, fresh):
+    captured = []
+
+    def evaluate(**kwargs):
+        captured.append(kwargs)
+        return fresh
+
+    monkeypatch.setattr(ckr6_mutation_gate, "evaluate_mutation_boundary", evaluate)
+    return captured
+
+
+def test_recheck_same_number_reads_pr_thread_once_with_exact_args(monkeypatch):
+    population = [{"id": 7, "body": "PR-only note"}]
+    reader = _RecordingCommentReader({4092: population})
+    captured = _capture_evaluate(monkeypatch, _recheck_expected())
+    assert ckr6_mutation_gate.recheck_mutation_boundary(
+        reader, repository=REPOSITORY, issue_number=4092, pr_number=4092,
+        head_sha=HEAD_SHA, expected=_recheck_expected()) is True
+    # pr_number == issue_number: the PR conversation is read exactly once,
+    # with the exact repository and number; no issue population is read.
+    assert reader.reads == [(REPOSITORY, 4092)]
+    assert captured == [{
+        "repository": REPOSITORY, "issue_number": 4092, "issue_comments": (),
+        "pr_number": 4092, "pr_comments": population, "head_sha": HEAD_SHA,
+    }]
+
+
+def test_recheck_reads_issue_and_pr_populations_with_exact_args(monkeypatch):
+    pr = ISSUE + 10
+    issue_population = [{"id": 11}]
+    pr_population = [{"id": 12}]
+    reader = _RecordingCommentReader({ISSUE: issue_population, pr: pr_population})
+    captured = _capture_evaluate(monkeypatch, _recheck_expected())
+    assert ckr6_mutation_gate.recheck_mutation_boundary(
+        reader, repository=REPOSITORY, issue_number=ISSUE, pr_number=pr,
+        head_sha=HEAD_SHA, expected=_recheck_expected()) is True
+    assert reader.reads == [(REPOSITORY, ISSUE), (REPOSITORY, pr)]
+    assert captured == [{
+        "repository": REPOSITORY, "issue_number": ISSUE,
+        "issue_comments": issue_population, "pr_number": pr,
+        "pr_comments": pr_population, "head_sha": HEAD_SHA,
+    }]
+
+
+def test_recheck_without_pr_reads_issue_only_and_ignores_head(monkeypatch):
+    reader = _RecordingCommentReader({ISSUE: []})
+    captured = _capture_evaluate(monkeypatch, _recheck_expected())
+    assert ckr6_mutation_gate.recheck_mutation_boundary(
+        reader, repository=REPOSITORY, issue_number=ISSUE, pr_number=None,
+        head_sha=HEAD_SHA, expected=_recheck_expected()) is True
+    assert reader.reads == [(REPOSITORY, ISSUE)]
+    assert captured == [{
+        "repository": REPOSITORY, "issue_number": ISSUE, "issue_comments": [],
+        "pr_number": None, "pr_comments": (), "head_sha": None,
+    }]
+
+
+def test_recheck_stale_head_blocks_only_when_pr_bound():
+    pr = ISSUE + 10
+    reader = _RecordingCommentReader({
+        ISSUE: [_bound_issue_request(pr), _comment(_result())], pr: []})
+    expected = _recheck_expected()
+    recheck = ckr6_mutation_gate.recheck_mutation_boundary
+    # The admitted request names HEAD_SHA: a different bound head blocks...
+    assert recheck(reader, repository=REPOSITORY, issue_number=ISSUE,
+                   pr_number=pr, head_sha="b" * 40, expected=expected) is False
+    # ...the exact named head admits...
+    assert recheck(reader, repository=REPOSITORY, issue_number=ISSUE,
+                   pr_number=pr, head_sha=HEAD_SHA, expected=expected) is True
+    # ...and with no PR bound the head argument is not applied at all.
+    assert recheck(reader, repository=REPOSITORY, issue_number=ISSUE,
+                   pr_number=None, head_sha="b" * 40, expected=expected) is True
+
+
+@pytest.mark.parametrize("change", [
+    {"admitted": False},
+    {"operation": "failed-repair"},
+    {"status": "not-needed"},
+    {"request_comment_id": REQUEST_ID + 1},
+])
+def test_recheck_single_field_mismatch_blocks(monkeypatch, change):
+    # Exactly one admitted-tuple field differs; every other field matches.
+    reader = _RecordingCommentReader({ISSUE: [], ISSUE + 10: []})
+    _capture_evaluate(monkeypatch, _recheck_expected(**change))
+    assert ckr6_mutation_gate.recheck_mutation_boundary(
+        reader, repository=REPOSITORY, issue_number=ISSUE, pr_number=ISSUE + 10,
+        head_sha=HEAD_SHA, expected=_recheck_expected()) is False

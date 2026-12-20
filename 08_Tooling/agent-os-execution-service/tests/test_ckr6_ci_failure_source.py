@@ -36,7 +36,7 @@ class RunTransport:
             conclusion=self.workflow_result, pull_requests=[{"number": PR}],
         )
 
-    def list_run_jobs(self, run_id):
+    def list_run_jobs(self, run_id, *, attempt=None):
         self.reads.append("jobs")
         return [
             {"name": "Run validation plan", "conclusion": self.job_result},
@@ -52,9 +52,9 @@ def test_ci_failure_is_verified_before_diagnostic_hypothesis():
     assert failure.attempt_id == "ci-9001-attempt-1"
     assert failure.repair_context == "ci-diagnosis"
     assert "Run validation plan" in failure.result_summary
-    assert transport.reads == ["pull", "run", "jobs"]
+    assert transport.reads == ["pull", "run", "jobs", "run"]
     assert source.read_verified_failed_attempt(failure.attempt_id) == failure
-    assert transport.reads == ["pull", "run", "jobs", "pull", "run", "jobs"]
+    assert transport.reads == ["pull", "run", "jobs", "run"] * 2
 
 
 @pytest.mark.parametrize("mutation", [
@@ -162,9 +162,10 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
         assert "reproduce" not in prompt and "Retest" not in prompt
         assert guidance and all(g.lesson_id for g in guidance)
         assert sim.posts == 2
-        assert read.reads[:2] == ["run", "jobs"]
+        assert read.reads[:3] == ["run", "jobs", "run"]
         assert len(read.reads) >= 6
-        assert all(read.reads[i:i+2] == ["run", "jobs"] for i in range(0,len(read.reads),2))
+        assert all(read.reads[i:i+3] == ["run", "jobs", "run"]
+                   for i in range(0, len(read.reads), 3))
         duplicate = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
         assert duplicate.replayed and len(stages) == 1
 
@@ -457,11 +458,11 @@ def _protected_publisher_reader(*, with_service=False):
 def test_separate_publisher_process_recovers_failure_without_registered_cache():
     transport, read = _protected_publisher_reader()
     assert read("ci-9001-attempt-1") is not None
-    assert transport.reads == ["pull", "pull", "run", "jobs"]
+    assert transport.reads == ["pull", "pull", "run", "jobs", "run"]
     # Each read independently checks current owner, PR, run and jobs. No
     # producer's in-memory register() state and no reusable frozen receipt.
     assert read("ci-9001-attempt-1") is not None
-    assert transport.reads == ["pull", "pull", "run", "jobs"] * 2
+    assert transport.reads == ["pull", "pull", "run", "jobs", "run"] * 2
 
 
 @pytest.mark.parametrize("change", [
@@ -566,7 +567,7 @@ def test_ci_observer_requires_exact_run_id_for_job_read():
     transport = RunTransport()
     original = transport.list_run_jobs
     seen = []
-    def jobs(run_id):
+    def jobs(run_id, *, attempt=None):
         seen.append(run_id)
         return original(run_id)
     transport.list_run_jobs = jobs
@@ -575,7 +576,7 @@ def test_ci_observer_requires_exact_run_id_for_job_read():
 
 def test_ci_failure_includes_verified_failed_steps_without_reading_logs():
     transport = RunTransport()
-    transport.list_run_jobs = lambda run_id: [
+    transport.list_run_jobs = lambda run_id, *, attempt=None: [
         {"name": "Run validation plan", "conclusion": "failure", "steps": [
             {"name": "Install dependencies", "conclusion": "success"},
             {"name": "Test typed repair contracts", "conclusion": "failure"},
@@ -609,7 +610,7 @@ def test_ci_failure_includes_verified_failed_steps_without_reading_logs():
 ])
 def test_ci_failure_step_details_filter_untrusted_data(steps, expected):
     transport = RunTransport()
-    transport.list_run_jobs = lambda run_id: [
+    transport.list_run_jobs = lambda run_id, *, attempt=None: [
         {"name": "Run validation plan", "conclusion": "failure", "steps": steps},
     ]
     event = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
@@ -635,7 +636,7 @@ def test_publisher_reader_calls_exact_protected_live_ports():
     def verify(pr, head):
         seen.append(("verify", pr, head))
         return original_verify(pr, head)
-    def jobs(run):
+    def jobs(run, *, attempt=None):
         seen.append(("jobs", run))
         return original_jobs(run)
     transport.read_pull = pull
@@ -722,7 +723,7 @@ def test_publisher_reader_rejects_invalid_owner_metadata_reason():
 ])
 def test_ci_reader_rejects_malformed_job_contract_with_exact_reason(job):
     transport = RunTransport()
-    transport.list_run_jobs = lambda _run_id: [job]
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [job]
     with pytest.raises(ValueError) as exc:
         TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
     assert str(exc.value) == "ci-job-evidence-invalid"
@@ -730,7 +731,7 @@ def test_ci_reader_rejects_malformed_job_contract_with_exact_reason(job):
 
 def test_ci_reader_accepts_skipped_job_without_inventing_code_failure():
     transport = RunTransport()
-    transport.list_run_jobs = lambda _run_id: [
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [
         {"name": "Run validation plan", "conclusion": "skipped"},
     ]
     assert TrustedCIFailureSource(transport)._observe(meta(), PR, "9001") is None
@@ -757,7 +758,7 @@ def test_ci_reader_rejects_nonmapping_head_with_exact_reason():
 
 def test_ci_reader_preserves_single_character_failed_step_name():
     transport = RunTransport()
-    transport.list_run_jobs = lambda _run_id: [
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [
         {"name": "Run validation plan", "conclusion": "failure",
          "steps": [{"name": "X", "conclusion": "failure"}]},
     ]
@@ -799,7 +800,7 @@ def test_verified_debugging_hints_reach_existing_canonical_composer(monkeypatch)
 @pytest.mark.parametrize("job", [None, False, 0, [], "not-a-job"])
 def test_ci_reader_rejects_nonmapping_job_payloads_with_stable_reason(job):
     transport = RunTransport()
-    transport.list_run_jobs = lambda _run_id: [job]
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [job]
     with pytest.raises(ValueError, match="^ci-job-evidence-invalid$"):
         TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
 
@@ -808,7 +809,7 @@ def test_ci_failure_does_not_truncate_bounded_100_character_step_names():
     transport = RunTransport()
     steps = [{"name": "A" * 100, "conclusion": "failure"},
              {"name": "B" * 100, "conclusion": "failure"}]
-    transport.list_run_jobs = lambda _run_id: [
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [
         {"name": "Run aggregate validation", "conclusion": "failure", "steps": steps},
     ]
     failure = TrustedCIFailureSource(transport)._observe(meta(), PR, "9001")
@@ -842,7 +843,7 @@ def test_publisher_reader_rejects_live_failure_from_another_attempt(monkeypatch)
 ])
 def test_noncode_job_conclusion_never_hides_a_real_failure_in_the_same_run(other):
     transport = RunTransport()
-    transport.list_run_jobs = lambda _run_id: [
+    transport.list_run_jobs = lambda _run_id, *, attempt=None: [
         {"name": "Run frontend checks", "conclusion": other},
         {"name": "Run validation plan", "conclusion": "failure"},
     ]

@@ -391,6 +391,34 @@ class FileTaskRequestJournal:
                 return int(entry["comment_id"])
             return None  # pending: in flight or uncertain; never expires into a new write
 
+    def owns_request(self, issue: int, body: str, comment_id: int) -> bool:
+        """A shared lookup does not transfer coding admission to another task."""
+        with self._locked():
+            entry = self._read(self._key(issue, body))
+            return bool(entry and entry["state"] == "recorded" and entry.get("task_id") == self._task_id
+                        and entry.get("comment_id") == comment_id and entry.get("issue") == issue
+                        and entry.get("body_sha256") == _body_sha256(body))
+
+    def reserve_startup_worker(self, comment_id: int) -> bool:
+        """Burn the one-shot startup launch before spawn, including across restarts."""
+        return self._stage_once(f"startup-{comment_id}", {"task": self._task_id}, "startup-worker-conflict")
+
+    def release_startup_worker(self, comment_id: int) -> bool:
+        """Release only this task's exact reservation after a pre-spawn refusal.
+
+        The caller must hold its own ``True`` reserve from this call and not
+        have attempted spawn; a crashed or launched reservation is never
+        released here because later callers only ever see ``False``.
+        """
+        slot = f"startup-{comment_id}"
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved != {"task": self._task_id}:
+                return False
+            os.unlink(self._path(slot))
+            self._sync_directory()
+            return True
+
     def release_unposted(self, issue: int, body: str) -> bool:
         """Release only this thread's fresh claim after a proven pre-write refusal."""
         identity = getattr(self._fresh_claim, "identity", None)

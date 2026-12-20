@@ -367,3 +367,17 @@ def test_non_object_worker_output_reports_reason_and_stderr_digest(monkeypatch):
     assert report["worker"]["reason"] == "worker-output-not-object"
     assert report["worker"]["stderr_sha256"] == hashlib.sha256(b"boom").hexdigest()
     assert "boom" not in json.dumps(report)
+
+
+def test_stage_worker_exact_argv_and_files(tmp_path):
+    import sys
+    from pathlib import Path
+
+    from agent_os_execution_service.ckr6_model_gateway import worker_client
+
+    directory = tmp_path / "staged" / "canary"
+    argv = canary.stage_worker(directory)
+    assert argv == [sys.executable, "-I", str(directory / "canary_worker.py")]
+    assert sorted(p.name for p in directory.iterdir()) == ["canary_worker.py", "worker_client.py"]
+    assert (directory / "canary_worker.py").read_text() == canary._WORKER
+    assert (directory / "worker_client.py").read_bytes() == Path(worker_client.__file__).read_bytes()

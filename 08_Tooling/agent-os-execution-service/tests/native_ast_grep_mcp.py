@@ -12,7 +12,7 @@ from test_ast_grep_tool import APP, PATH, tool
 def test_native_local_profile_stdio_consumer():
     """Exercise the actual Agent OS entrypoint, never the QA shim."""
     assert sys.version_info[:2] == (3, 12)
-    assert version("ast-grep-py") == "0.51.3"
+    assert version("ast-grep-py") == "0.51.4"
     assert version("mcp").split(".")[:2] == ["2", "3"], "Agent OS declares MCP 2.3.x"
     from mcp import Client, StdioServerParameters
 

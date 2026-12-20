@@ -18,7 +18,9 @@ from workflow_scheduler.execution.external_outcome import ExternalExecutionOutco
 from workflow_scheduler.models import Task, TaskMode, TaskStatus
 
 
-from _scheduler_coding_worker_fixtures import worker_request, verified_result, task_for
+from _scheduler_coding_worker_fixtures import (
+    authorize_launch, worker_request, verified_result, task_for, running_parent,
+)
 
 
 def test_real_verified_worker_stage_only_not_parent_acceptance():
@@ -154,6 +156,7 @@ def test_real_sqlite_executor_claims_and_reconciles_worker(
             lease_lock=None,
         )
         repository.create_task(task)
+        running_parent(repository)
         repository.create_approval_request(ApprovalRequest(
             id="approved-4267",
             task_id=request.task_id,
@@ -225,6 +228,7 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
     first = SQLiteRepository(db)
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     first.create_task(task)
+    running_parent(first)
     from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
     first.create_approval_request(ApprovalRequest(
         id="recovery-approved", task_id=task.id, requested_by="system",
@@ -232,6 +236,7 @@ def test_reconcile_uncertain_worker_after_repository_restart_without_reinvoke(tm
     ))
 
     def launched(_):
+        authorize_launch(first, request)
         launches.append(request.request_id)
         raise RuntimeError("lost receipt")
 
@@ -280,6 +285,7 @@ def test_reconcile_refuses_unverified_or_unrelated_receipt(tmp_path):
     repo = SQLiteRepository(str(tmp_path / "unverified.sqlite"))
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     repo.create_task(task)
+    running_parent(repo)
     from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
     repo.create_approval_request(ApprovalRequest(
         id="verification-approved", task_id=task.id, requested_by="system",
@@ -314,6 +320,7 @@ def test_reconciler_rejects_wrong_claim_token_without_settlement(tmp_path):
     request = worker_request()
     repo = SQLiteRepository(str(tmp_path / "claimed.sqlite"))
     repo.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+    running_parent(repo)
     from workflow_scheduler.models import ApprovalRequest, ApprovalDecision
     repo.create_approval_request(ApprovalRequest(
         id="wrong-token-approved", task_id=request.task_id,
@@ -347,6 +354,7 @@ def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
     repo = SQLiteRepository(db)
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     repo.create_task(task)
+    running_parent(repo)
     repo.create_approval_request(ApprovalRequest(
         id="crash-approved", task_id=task.id, requested_by="system",
         decision=ApprovalDecision.APPROVED,
@@ -354,6 +362,7 @@ def test_worker_crash_before_marker_handler_remains_recoverable(tmp_path):
     launches = []
 
     def abrupt_exit(_request):
+        authorize_launch(repo, request)
         launches.append(_request.request_id)
         claimed = repo.get_task(task.id)
         assert claimed.payload["external_execution_state"] == "dispatch_reserved"
@@ -402,6 +411,7 @@ def test_failed_atomic_prearm_never_launches_external_worker(tmp_path):
     repo = SQLiteRepository(db)
     task = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     repo.create_task(task)
+    running_parent(repo)
     repo.create_approval_request(ApprovalRequest(
         id="prearm-approved", task_id=task.id, requested_by="system",
         decision=ApprovalDecision.APPROVED,
@@ -459,12 +469,14 @@ def test_restarted_worker_adapter_cannot_reconsume_original_launch_claim(tmp_pat
     repo = SQLiteRepository(db)
     current = task_for(request, status=TaskStatus.DRAFT, lease_lock=None)
     repo.create_task(current)
+    running_parent(repo)
     repo.create_approval_request(ApprovalRequest(
         id="single-launch-approved", task_id=current.id,
         requested_by="system", decision=ApprovalDecision.APPROVED,
     ))
     launches = []
     def lost_receipt(bound):
+        authorize_launch(repo, request)
         launches.append(bound.request_id)
         raise RuntimeError("unavailable worker result")
     adapter = GovernedCodingWorkerTaskAdapter(

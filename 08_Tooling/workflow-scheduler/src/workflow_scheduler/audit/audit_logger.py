@@ -1,5 +1,7 @@
 """Audit logger for task and workflow state transitions."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, asdict
 import json
@@ -109,6 +111,19 @@ class AuditLogger:
         """
         self.repository = repository
         self.events: List[AuditEvent] = []
+        self._staged_events = ContextVar("audit_stage_" + str(id(self)), default=None)
+
+    @contextmanager
+    def stage_events(self):
+        """Capture audit intents for a later atomic repository commit."""
+        if self._staged_events.get() is not None:
+            raise ValueError("Nested audit staging is forbidden")
+        events = []
+        token = self._staged_events.set(events)
+        try:
+            yield events
+        finally:
+            self._staged_events.reset(token)
 
     def _log(
         self,
@@ -137,6 +152,10 @@ class AuditLogger:
             status_after=status_after,
             details=deepcopy(details) if details is not None else {},
         )
+        staged = self._staged_events.get()
+        if staged is not None:
+            staged.append(event)
+            return
         if self.repository is not None:
             self.repository.log_event(
                 event_type=event_type,

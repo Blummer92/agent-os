@@ -75,13 +75,15 @@ class TrustedCIFailureSource:
                 or type(prs) is not list
                 or not any(isinstance(pr, Mapping) and pr.get("number") == pr_number for pr in prs)):
             return None
-        jobs = self._transport.list_run_jobs(run_id)
+        attempt = run["run_attempt"]
+        jobs = self._transport.list_run_jobs(run_id, attempt=attempt)
         if not jobs:
             return None
         failed: list[str] = []
         for job in jobs:
             if (not isinstance(job, Mapping)
                     or type(job.get("name")) is not str
+                    or job.get("run_attempt", attempt) != attempt
                     or job.get("conclusion") not in _JOB_CONCLUSIONS):
                 raise ValueError("ci-job-evidence-invalid")
             if job.get("name") in _ACTIONABLE_JOBS and job.get("conclusion") == "failure":
@@ -105,7 +107,18 @@ class TrustedCIFailureSource:
         # or timed-out runner alone does NOT prove a code repair failure.
         if not failed:
             return None
-        attempt_id = f"ci-{run_id}-attempt-{run['run_attempt']}"
+        # Final re-read: a rerun or head move during the jobs read refuses
+        # the evidence instead of recording it under the stale attempt.
+        current = self._transport.read_workflow_run(run_id)
+        if (current.get("id") != run["id"]
+                or current.get("run_attempt") != attempt
+                or current.get("head_sha") != sha
+                or current.get("path") != _VALIDATION
+                or current.get("event") != "pull_request"
+                or current.get("status") != "completed"
+                or current.get("conclusion") != "failure"):
+            return None
+        attempt_id = f"ci-{run_id}-attempt-{attempt}"
         failure = VerifiedDebuggingFailure(
             task_id=metadata.task_id, repository=metadata.repository,
             issue_number=issue, task_reference=metadata.task_reference,

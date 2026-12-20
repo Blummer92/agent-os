@@ -89,7 +89,7 @@ def qualify_reviewed_create(
         return RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
     return _qualify_readback(
         lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
-        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"}.issubset(values),
     )
 
 
@@ -107,20 +107,14 @@ def qualify_unenrolled_create(
     authority. Nothing is looked up by a catalog request ID.
     """
     from .auto_publish import reviewed_entry_digest
-    from .catalog import SUPPORTING_SOURCE_LINKS, WRITABLE_TYPES, validate_entry
+    from .catalog import entry_values, validate_entry
 
     try:
         if type(entry) is not dict or type(entry.get("properties")) is not dict:
             raise ValueError
-        # Journal JSON encodes validated tuples as arrays. Decode only the
-        # known collection-valued fields; the shared catalog validator
-        # rejects malformed elements and all protected properties.
-        values = {
-            k: tuple(v) if type(v) is list and (
-                k == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(k) == "multi_select"
-            ) else v
-            for k, v in entry["properties"].items()
-        }
+        # Reuse the canonical journal-JSON-to-catalog conversion; the
+        # validator still rejects unknown fields and protected properties.
+        values = entry_values(entry["properties"])
         create = validate_entry({**entry, "properties": values})
         if create["target_lesson_id"] is not None:
             raise ValueError
@@ -130,7 +124,7 @@ def qualify_unenrolled_create(
         return RelevanceReview(False, ("novel-create-digest-mismatch",), 0, 0, 0, 0)
     return _qualify_readback(
         lambda: _simulated_readback(values), positive_requests, hard_negative_requests,
-        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"} <= set(values),
+        reviewed_metadata_complete={"Area", "Learning Type", "Source Link"}.issubset(values),
         require_explicit_applicability=True, require_no_known_ids=True,
     )
 
@@ -244,6 +238,127 @@ _AUTOMATIC_CASES = {
             ("Review unconditional style checks", ("qa feedback", "unconditional lint and formatting checks")),
         ),
     ),
+    "ckr4189-workflow-owner-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("The PR-run verifier loads main, but an unprotected workflow declares the check", ("quality-assurance","CI checks claim protected authority while its workflow comes from a candidate revision",)),
+            ("A code review flags trusted checkout as insufficient proof of check ownership", ("quality-assurance","CI job asserts protected authority yet workflow producer remains unverified",)),
+        ),
+        (
+            ("Review advisory workflow formatting only", ("quality-assurance","purely advisory checks with no authority verdict",)),
+            ("Repair pipeline notification labels, leaving the verification boundary intact", ("testing","workflow naming and presentation lint",)),
+        ),
+    ),
+    "ckr4189-ca-by-descriptor-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("A service loads its private trusted root after the CA path was swapped", ("quality-assurance","custom TLS CA files replaced between validation and load",)),
+            ("Certificate validation fails because an operator trust-anchor file is not parseable", ("quality-assurance","operator supplied TLS CA files unreadable PEM",)),
+        ),
+        (
+            ("Update the platform CA store without a custom file", ("quality-assurance","ordinary system CA trust maintenance",)),
+            ("Change a web UI stylesheet", ("testing","CSS layout and font sizing",)),
+        ),
+    ),
+    "ckr4189-default-off-complete-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "agent-os",
+        (
+            ("An OFF switch still creates audit files and an overlong mode is interpreted as valid", ("failure-avoidance","enforcement mode files contain trailing bytes",)),
+            ("A valid mode-file prefix followed by extra content activates a guarded service", ("failure-avoidance","enforcement mode files contain valid prefix then junk",)),
+        ),
+        (
+            ("Adjust an unrelated feature flag", ("testing","unprivileged feature flags for menus",)),
+            ("Replace user interface labels", ("testing","translation labels for UI",)),
+        ),
+    ),
+    "ckr4189-journal-time-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A restarted workflow accepts an impossible future-dated GitHub receipt", ("quality-assurance","durable remote receipt reconciliation with future timestamp",)),
+            ("A pending claim has a naive UTC timestamp and cannot be safely recovered", ("quality-assurance","remote receipt reconciliation when journal timestamp is invalid",)),
+        ),
+        (
+            ("Refactor in-memory queue iteration", ("testing","memory only tasks without remote state",)),
+            ("Validate a function returning local integers", ("testing","local pure arithmetic inputs",)),
+        ),
+    ),
+    "ckr4189-journal-write-all-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("The claim journal receives a short syscall write and is then renamed as complete", ("quality-assurance","low level journal persistence with partial os.write",)),
+            ("Crash recovery cannot parse a durable claim after a partial write", ("quality-assurance","journal persistence fsync rename after short write",)),
+        ),
+        (
+            ("Use storage with verified complete-write guarantees", ("testing","storage interfaces with verified complete write guarantees",)),
+            ("Change unit test data names", ("testing","refactor labels in fixtures",)),
+        ),
+    ),
+    "ckr4189-fifo-before-check-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("Journal recovery hangs because a FIFO appears in a private state directory", ("quality-assurance","private state directories contain replaceable FIFO entries",)),
+            ("Audit open blocks on substituted special file before type validation", ("quality-assurance","private replaceable entries in audit state directory",)),
+        ),
+        (
+            ("Read immutable bundled configuration resources", ("testing","immutable packaged resources only",)),
+            ("Generate a CSS bundle", ("testing","frontend styling build",)),
+        ),
+    ),
+    "ckr4189-observer-nonblocking-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("An audit sink stalls the gateway's shared invocation lock", ("quality-assurance","logging and metrics block execution gateway calls",)),
+            ("Unrelated model sessions wait on a slow diagnostic append", ("quality-assurance","execution gateway logging metrics sink blocked",)),
+        ),
+        (
+            ("Inspect a mandatory authorization log", ("quality-assurance","mandatory authorization logging policy",)),
+            ("Build images for a dashboard", ("testing","graphic export pipeline",)),
+        ),
+    ),
+    "ckr4189-rpc-frame-size-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A worker sends an oversized newline-terminated JSON frame and bypasses the cap", ("testing","line delimited worker RPC frame size overflow",)),
+            ("The RPC transport reads the entire huge line before applying its size check", ("testing","worker RPC line delimited oversized newline",)),
+        ),
+        (
+            ("Audit a protocol with built-in framing byte caps", ("testing","externally size enforced framed protocols",)),
+            ("Fix a CLI help string", ("testing","readme typo and usage text",)),
+        ),
+    ),
+    "ckr4189-real-isolated-worker-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("A test launcher bypasses the production sandbox and claims worker isolation succeeded", ("quality-assurance","sandboxed coding worker claims using fake spawn",)),
+            ("Privileged CI witness is skipped while the host spawner is untested", ("quality-assurance","coding worker sandboxed claims exercised by a fake host",)),
+        ),
+        (
+            ("Unit test an ordinary helper process", ("testing","ordinary test only subprocesses",)),
+            ("Change README examples for a subprocess library", ("testing","documentation for subprocess options",)),
+        ),
+    ),
+    "ckr4189-recursive-input-20261217": (
+        "https://github.com/Blummer92/agent-os/pull/4189",
+        "python",
+        (
+            ("External nested Mapping causes a RecursionError during guidance receipt validation", ("quality-assurance","nested external structured evidence with recursive mappings",)),
+            ("Reader accepts a self-referential evidence map even though it should emit a bounded refusal", ("quality-assurance","structured evidence nested recursive input",)),
+        ),
+        (
+            ("Validate known-flat numbers and strings", ("testing","prevalidated flat scalar records",)),
+            ("Reformat documentation prose", ("testing","markdown list cleanup",)),
+        ),
+    ),
+
 }
 
 
