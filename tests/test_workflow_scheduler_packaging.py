@@ -347,7 +347,26 @@ S8_PROBE_ALLOWED_IMPORTS = frozenset({
     ("workflow_scheduler.models", "Task"),
 })
 
-_ALLOWED_IMPORTERS = (ALLOWED_IMPORTER, ALLOWED_IMPORTER_2, S8_PROBE_IMPORTER)
+# Stage 2A's two non-executing adapters are explicitly reviewed exceptions.
+# Keep the allowed *files and symbols* closed: a new Scheduler dependency in
+# either adapter requires its own architectural review, not a blanket exemption.
+STAGE2A_ALLOWED_IMPORTS = {
+    SCRIPTS_ROOT / "agent_os_actions_stage2a_binding.py": frozenset({
+        ("workflow_scheduler.models", "TaskMode"),
+        ("workflow_scheduler.models", "TaskStatus"),
+        ("workflow_scheduler.repository", "SQLiteRepository"),
+    }),
+    SCRIPTS_ROOT / "agent_os_actions_stage2a_protected_claim.py": frozenset({
+        ("workflow_scheduler.models", "TaskMode"),
+        ("workflow_scheduler.models", "TaskStatus"),
+        ("workflow_scheduler.repository", "SQLiteRepository"),
+    }),
+}
+
+_ALLOWED_IMPORTERS = (
+    ALLOWED_IMPORTER, ALLOWED_IMPORTER_2, S8_PROBE_IMPORTER,
+    *STAGE2A_ALLOWED_IMPORTS,
+)
 
 
 def test_only_the_allowlisted_scripts_module_imports_workflow_scheduler() -> None:
@@ -378,7 +397,22 @@ def test_s8_temporary_import_allowlist_is_exact_and_non_expandable() -> None:
     assert len(S8_PROBE_ALLOWED_IMPORTS) == 4
     assert set(_workflow_scheduler_imports(S8_PROBE_IMPORTER)) == S8_PROBE_ALLOWED_IMPORTS
     assert S8_PROBE_IMPORTER in _ALLOWED_IMPORTERS
-    assert len(_ALLOWED_IMPORTERS) == 3
+    assert len(_ALLOWED_IMPORTERS) == 5
+
+
+def test_stage2a_import_exceptions_are_exact_and_non_expandable() -> None:
+    """Permit only the canonical Scheduler symbols used by Stage 2A."""
+    assert {path.relative_to(ROOT).as_posix() for path in STAGE2A_ALLOWED_IMPORTS} == {
+        "scripts/agent_os_actions_stage2a_binding.py",
+        "scripts/agent_os_actions_stage2a_protected_claim.py",
+    }
+    assert len(STAGE2A_ALLOWED_IMPORTS) == 2
+    for path, expected in STAGE2A_ALLOWED_IMPORTS.items():
+        assert path.is_file()
+        actual = _workflow_scheduler_imports(path)
+        assert len(actual) == len(expected), "duplicate or unexpected Scheduler import"
+        assert set(actual) == expected, "Stage 2A must not acquire new Scheduler imports"
+        assert path in _ALLOWED_IMPORTERS
 
 
 def test_allowlisted_importer_uses_only_the_permitted_module_and_symbols() -> None:
