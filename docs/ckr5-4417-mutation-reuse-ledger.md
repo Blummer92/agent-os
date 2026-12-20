@@ -91,3 +91,15 @@ Local mutmut 3.10.0 runs on the replacement code (not hosted CI, author-run): at
 GitHub MCP manages repository operations and GitHub Actions runs validation and the intended hosted integration. `agentosumbuto` is testing/Claude QA only. This PR neither enables Notion secrets nor publishes, activates, or merges a lesson. Maintain fail-closed defaults.
 
 **Current post-revision CI status:** to be read from GitHub Actions for the latest PR head; no old mutation result may be described as current.
+
+## December 20 follow-up: final-boundary status revocation regression
+
+**Source parent:** `66aa9c22255631768af32a9994768b939a3cbf6a`. **Scope:** observation-only CKR5; no issuer, scheduler, publisher, grant or Actions workflow changes.
+
+- **F-4417-01 implementation:** `inspect_completed_run` now repeats the existing canonical `_required_aggregate_ran` check after authenticated QA-v2 read and the live PR-head recheck. A failed, absent, pending, wrong-attempt, wrong-run, or untrusted status after QA returns `independent-qa-evidence-changed`. A provider read failure returns `independent-qa-evidence-unavailable`. Both are non-authorizing.
+- **Regression added:** stateful success-before-QA / bad-after-QA cases for newer trusted failure, pending, missing status, wrong run, wrong attempt, untrusted and malformed status; read-failure refusal; and the unchanged success control requiring **two exact-head aggregate reads**. The tests use the existing disposable signed QA-v2 fixture rather than a new signing scheme.
+- **Evidence qualification:** new local or hosted test outcome **not yet asserted** by this source edit. Previous [run 50689060001](https://github.com/Blummer92/agent-os/actions/runs/50689060001) failed in unrelated workflow-scheduler test completeness: 4093 pass, one unallowlisted `test_rlimit_nproc_caps_fork` skip. Scheduler ownership is separate; do not dilute the skip/coverage gate here.
+- **CKR6:** pre-edit `issue-start` [request 7896187721](https://github.com/Blummer92/agent-os/pull/4417#issuecomment-7896187721) received a trusted `not-needed` no-applicable-lesson result [7896206632](https://github.com/Blummer92/agent-os/pull/4417#issuecomment-7896206632). A code commit requires its own exact-head CKR6 recheck before claiming current mutation admission.
+- **Lesson:** [proposed candidate 7896206694](https://github.com/Blummer92/agent-os/pull/4417#issuecomment-7896206694) is awaiting independent QA and novelty/approval. No canonical Lesson ID, Notion write, approval or later lesson reuse is claimed.
+
+**Disposition remains HOLD** pending exact-head CI/negative mutation results, external Scheduler failure resolution, independent QA, protected issuer/store and trusted catalog prerequisites. No change in merge or publication authority.

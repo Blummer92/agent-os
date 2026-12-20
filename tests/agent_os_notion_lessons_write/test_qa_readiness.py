@@ -320,6 +320,77 @@ def test_unauthenticated_or_mismatched_qa_is_unverified(qualified, case):
     assert _run_with_qa(lookup, qa) == "independent-qa-evidence-unverified"
 
 
+@pytest.mark.parametrize("latest", [
+    pytest.param([_status(), _status(8, state="failure")], id="newer-trusted-failure"),
+    pytest.param([_status(8, state="pending")], id="newer-pending"),
+    pytest.param([], id="trusted-status-removed"),
+    pytest.param([_status(8, run=1002)], id="different-run"),
+    pytest.param([_status(8, attempt=2)], id="different-attempt"),
+    pytest.param([_status(8, creator={"login": "other", "id": 10})],
+                 id="untrusted-status"),
+    pytest.param([{"context": "agent-os/authoritative-aggregate", "state": "success"}],
+                 id="malformed-unattributed-status"),
+])
+def test_aggregate_drift_after_signed_qa_refuses(qualified, latest):
+    """A green snapshot before QA cannot authorize an observation after drift."""
+    store, world = qualified
+    status_reads, lookups = [], []
+
+    def read(path):
+        if path == STATUSES_PATH:
+            status_reads.append(path)
+            return deepcopy(STATUSES if len(status_reads) == 1 else latest)
+        return deepcopy(_pages()[path])
+
+    def lookup(pr, head):
+        lookups.append((pr, head))
+        return TASK
+
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=read, read_assignment_for_pr=lookup, qa_reader=reader(store, world),
+    ) == "independent-qa-evidence-changed"
+    assert status_reads == [STATUSES_PATH, STATUSES_PATH]
+    assert lookups == [(4192, SHA), (4192, SHA)]
+
+
+def test_aggregate_unavailable_after_signed_qa_is_fail_closed(qualified):
+    store, world = qualified
+    status_reads = 0
+
+    def read(path):
+        nonlocal status_reads
+        if path == STATUSES_PATH:
+            status_reads += 1
+            if status_reads == 2:
+                raise OSError("provider diagnostic must not leak")
+        return deepcopy(_pages()[path])
+
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=read, read_assignment_for_pr=lambda *_: TASK,
+        qa_reader=reader(store, world),
+    ) == "independent-qa-evidence-unavailable"
+    assert status_reads == 2
+
+
+def test_aggregate_revalidated_on_successful_signed_qa_observation(qualified):
+    store, world = qualified
+    status_reads = []
+
+    def read(path):
+        if path == STATUSES_PATH:
+            status_reads.append(path)
+        return deepcopy(_pages()[path])
+
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=read, read_assignment_for_pr=lambda *_: TASK,
+        qa_reader=reader(store, world),
+    ) == "independent-qa-outcome-observed-no-learning-proposal"
+    assert status_reads == [STATUSES_PATH, STATUSES_PATH]
+
+
 def test_live_head_change_after_the_signed_read_refuses(qualified):
     store, world = qualified
     moved = deepcopy(PR)

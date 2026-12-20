@@ -122,6 +122,12 @@ def inspect_completed_run(event, *, event_name, workflow_ref, read,
         # post a PR comment or grant publication.
         if not _pr_head_current(read, pr_number, head):
             return "independent-qa-evidence-changed"
+        # The authoritative aggregate is mutable. It can be revoked while
+        # the independently signed QA-v2 outcome is read, so recheck its
+        # exact run/attempt certification at the final observation boundary.
+        # Reuse the canonical verifier; this does not grant a learning action.
+        if not _required_aggregate_ran(read, head, run_id, attempt):
+            return "independent-qa-evidence-changed"
         return "independent-qa-outcome-observed-no-learning-proposal"
     except Exception:
         return "independent-qa-evidence-unavailable"
