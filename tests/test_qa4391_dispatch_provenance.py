@@ -49,7 +49,7 @@ class GitHub:
 
     def read_pull(self, pr):
         self.reads.append("pull")
-        assert pr == PR
+        assert pr == self.pull["number"]
         return deepcopy(self.pull)
 
     def read_branch_head(self, branch):
@@ -102,12 +102,22 @@ def test_positive_protected_workflow_matches_immutable_pr_commit(github):
     ("run", "conclusion", "failure"),
     ("run", "repository", {"full_name": "rogue/repo"}),
     ("run", "head_repository", {"full_name": "rogue/repo"}),
-    ("pull", "number", PR + 1),
     ("pull", "state", "closed"),
+    ("pull", "base", None),
+    ("pull", "base", {"ref": "release"}),
+    ("pull", "head", {"sha": HEAD, "ref": "approved-pr", "repo": None}),
+    ("pull", "head", {"sha": HEAD, "ref": "approved-pr", "repo": {"full_name": "rogue/repo"}}),
 ])
 def test_negative_incorrect_run_or_pr_data_is_refused(github, group, field, wrong):
     getattr(github, group)[field] = wrong
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
+        inspect(github)
+
+
+def test_negative_a_pull_request_with_another_number_is_refused(github):
+    original = github.read_pull
+    github.read_pull = lambda pr: {**original(pr), "number": PR + 1}
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
         inspect(github)
 
 
@@ -119,7 +129,7 @@ def test_negative_incorrect_run_or_pr_data_is_refused(github, group, field, wron
     ({"head": "not-a-sha"}, "independent-qa-dispatch-invalid"),
 ])
 def test_negative_invalid_issuer_inputs_refused(github, bad, reason):
-    with pytest.raises(ValueError, match=reason):
+    with pytest.raises(ValueError, match=f"^{reason}$"):
         inspect(github, **bad)
 
 
@@ -228,7 +238,7 @@ def test_positive_the_smallest_run_and_workflow_ids_are_accepted(github):
     {"run_id": 0}, {"pr": 0}, {"pr": 10_000_000}, {"workflow_id": -1},
 ])
 def test_negative_each_out_of_range_input_is_refused_before_any_read(github, bad):
-    with pytest.raises(ValueError, match="independent-qa-dispatch-invalid"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-invalid$"):
         inspect(github, **bad)
     assert github.reads == []
 
@@ -238,6 +248,19 @@ def test_negative_another_transport_type_is_refused_before_any_read(github):
         pass
 
     other = Lookalike()
-    with pytest.raises(ValueError, match="independent-qa-dispatch-invalid"):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-invalid$"):
         inspect(other)
     assert other.reads == []
+
+
+@pytest.mark.parametrize("pr", [1, 9_999_999])
+def test_positive_the_pr_number_edges_are_accepted(github, pr):
+    github.pull["number"] = pr
+    assert inspect(github, pr=pr)["id"] == RUN_ID
+
+
+@pytest.mark.parametrize("main", [None, "z" * 40, MAIN.upper()])
+def test_negative_an_unusable_protected_main_head_is_refused(github, main):
+    github.main = main
+    with pytest.raises(ValueError, match="^independent-qa-protected-main-unavailable$"):
+        inspect(github)
