@@ -345,3 +345,234 @@ def test_probe_workflow_passes_no_qa_ports():
     from inspect import getsource
     main_source = getsource(main)
     assert "read_assignment_for_pr" not in main_source and "qa_reader" not in main_source
+
+
+# --- Mutation-campaign follow-up: exact reasons, boundaries, single faults. ---
+
+def _inspect(event=EVENT, **pages):
+    rows = _pages(**pages)
+    return inspect_completed_run(
+        event, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=lambda path: deepcopy(rows[path]),
+    )
+
+
+def _event(**notice):
+    event = deepcopy(EVENT)
+    event["workflow_run"].update(notice)
+    return event
+
+
+def _bound(run_id=1001, attempt=1):
+    """A fully valid run whose id and attempt are the given values."""
+    notice = {**RUN, "id": run_id, "run_attempt": attempt}
+    event = {**deepcopy(EVENT), "workflow_run": notice}
+    rows = {f"/actions/runs/{run_id}": notice, "/pulls/4192": PR,
+            STATUSES_PATH: [_status(run=run_id, attempt=attempt)]}
+    return inspect_completed_run(event, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+                                 read=lambda path: deepcopy(rows[path]))
+
+
+@pytest.mark.parametrize(("event", "reason"), [
+    ({**EVENT, "repository": {"id": 44}}, "untrusted-completion-event"),
+    ({**EVENT, "action": "requested"}, "untrusted-completion-event"),
+    ({**EVENT, "workflow_run": "not a mapping"}, "untrusted-completion-event"),
+    ({**EVENT, "repository": None}, "untrusted-completion-event"),
+])
+def test_untrusted_completion_event_has_one_exact_reason(event, reason):
+    assert _inspect(event) == reason
+
+
+@pytest.mark.parametrize("notice", [
+    {"head_sha": "A" * 40}, {"head_sha": None}, {"head_sha": "a" * 39},
+    {"run_attempt": 0}, {"run_attempt": "1"}, {"run_attempt": 2**31},
+    {"id": 0}, {"id": "1001"}, {"id": 2**63},
+])
+def test_invalid_run_binding_boundaries(notice):
+    assert _inspect(_event(**notice)) == "invalid-run-binding"
+
+
+@pytest.mark.parametrize(("run_id", "attempt"), [(1, 1), (2**63 - 1, 1), (1001, 999_999), (1001, 63)])
+def test_largest_and_smallest_valid_run_bindings_are_accepted(run_id, attempt):
+    assert _bound(run_id, attempt) == "independent-lesson-finding-unavailable"
+
+
+@pytest.mark.parametrize("changes", [
+    {"status": "in_progress"}, {"head_sha": "b" * 40}, {"repository": None},
+])
+def test_each_source_run_fault_alone_refuses(changes):
+    assert _inspect(run={**RUN, **changes}) == "untrusted-or-stale-source-run"
+
+
+@pytest.mark.parametrize(("number", "reason"), [
+    ("4192", "ambiguous-pr-binding"), (0, "ambiguous-pr-binding"),
+    (10_000_000, "ambiguous-pr-binding"), (None, "ambiguous-pr-binding"),
+])
+def test_pr_number_bounds_refuse_with_the_exact_reason(number, reason):
+    assert _inspect(run={**RUN, "pull_requests": [{"number": number}]}) == reason
+
+
+@pytest.mark.parametrize("number", [1, 9_999_999])
+def test_pr_number_bounds_accept_the_edges(number):
+    run = {**RUN, "pull_requests": [{"number": number}]}
+    pr = {**PR, "number": number}
+    rows = {"/actions/runs/1001": run, f"/pulls/{number}": pr, STATUSES_PATH: STATUSES}
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF,
+        read=lambda path: deepcopy(rows[path]),
+    ) == "independent-lesson-finding-unavailable"
+
+
+_ONE_PR_FAULT = [
+    {"base": {"ref": "develop", "repo": REPO}},
+    {"base": {"ref": "main", "repo": {"id": 44}}},
+    {"head": {"sha": SHA, "repo": {"id": 44}}},
+    {"state": "closed"},
+    {"number": 1},
+]
+
+
+@pytest.mark.parametrize("changes", _ONE_PR_FAULT)
+def test_each_live_pr_fault_alone_refuses_the_binding(changes):
+    assert _inspect(pr={**PR, **changes}) == "untrusted-or-stale-pr-head"
+
+
+@pytest.mark.parametrize("changes", _ONE_PR_FAULT)
+def test_each_live_pr_fault_alone_refuses_after_the_signed_read(qualified, changes):
+    store, world = qualified
+    assert _run_with_qa(lambda *_: TASK, reader(store, world),
+                        pr_pages=[PR, {**PR, **changes}]) == "independent-qa-evidence-changed"
+
+
+def test_failure_after_the_signed_read_is_bounded(qualified):
+    store, world = qualified
+    calls = []
+
+    def read(path):
+        if path == "/pulls/4192":
+            calls.append(path)
+            if len(calls) == 2:
+                raise RuntimeError("secret must not be leaked")
+            return deepcopy(PR)
+        return deepcopy(_pages()[path])
+
+    assert inspect_completed_run(
+        EVENT, event_name="workflow_run", workflow_ref=WORKFLOW_REF, read=read,
+        read_assignment_for_pr=lambda *_: TASK, qa_reader=reader(store, world),
+    ) == "independent-qa-evidence-unavailable"
+
+
+# main(): exact payload bounds, measured in bytes.
+_MAX = 512 * 1024
+
+
+def _event_of_size(size, *, pad_char="x"):
+    base = json.dumps({**EVENT, "pad": ""}, ensure_ascii=False).encode()
+    width = len(pad_char.encode())
+    count, extra = divmod(size - len(base), width)
+    assert extra == 0, "choose a size the pad character fills exactly"
+    raw = json.dumps({**EVENT, "pad": pad_char * count}, ensure_ascii=False).encode()
+    assert len(raw) == size
+    return raw
+
+
+def _main_disposition(tmp_path, monkeypatch, raw):
+    event = tmp_path / "event.json"
+    event.write_bytes(raw)
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", WORKFLOW_REF)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    main()
+    return summary.read_text().split("`")[1]
+
+
+def test_event_of_exactly_the_limit_is_read(tmp_path, monkeypatch):
+    # Accepted, then refused only because no read token is present.
+    assert _main_disposition(tmp_path, monkeypatch, _event_of_size(_MAX)) == "github-evidence-unavailable"
+
+
+@pytest.mark.parametrize("pad_char", ["x", "é"])
+def test_event_over_the_limit_in_bytes_is_never_parsed(tmp_path, monkeypatch, pad_char):
+    # "é" keeps the character count under the limit while the bytes exceed it.
+    size = _MAX + 2 if pad_char == "é" and (_MAX + 1 - len(json.dumps({**EVENT, "pad": ""}).encode())) % 2 else _MAX + 1
+    raw = _event_of_size(size, pad_char=pad_char)
+    assert len(raw.decode()) <= _MAX or pad_char == "x"
+    assert _main_disposition(tmp_path, monkeypatch, raw) == "untrusted-completion-event"
+
+
+def test_probe_reads_a_statuses_page_larger_than_the_default_limit(tmp_path, monkeypatch):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps(EVENT))
+    summary = tmp_path / "summary"
+    for name, value in (("GITHUB_EVENT_PATH", str(event)), ("GITHUB_STEP_SUMMARY", str(summary)),
+                        ("GITHUB_EVENT_NAME", "workflow_run"), ("GITHUB_WORKFLOW_REF", WORKFLOW_REF),
+                        ("GITHUB_TOKEN", "fixture-read-token")):
+        monkeypatch.setenv(name, value)
+    root = "https://api.github.com/repos/Blummer92/agent-os"
+    others = [_status(100 + n, creator={"login": "other", "id": n}, context=f"ci/{n}") for n in range(400)]
+    big = [_status(), *others]
+    assert len(json.dumps(big)) > 64 * 1024
+    pages = {f"{root}/actions/runs/1001": RUN, f"{root}/pulls/4192": PR, f"{root}{STATUSES_PATH}": big}
+
+    class Opener:
+        def open(self, request, timeout):
+            return BytesIO(json.dumps(pages[request.full_url]).encode())
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda _: Opener())
+    main()
+    assert "`independent-lesson-finding-unavailable`" in summary.read_text()
+
+
+# _get(): request shape and exact refusals.
+def _capture_get(monkeypatch, body):
+    seen = {}
+
+    class Opener:
+        def open(self, request, timeout):
+            seen.update(request=request, timeout=timeout)
+            return BytesIO(body)
+
+    def build(handler):
+        seen["handler"] = handler
+        return Opener()
+
+    monkeypatch.setattr("urllib.request.build_opener", build)
+    return seen
+
+
+def test_get_sends_the_exact_request(monkeypatch):
+    from scripts.agent_os_notion_lessons_write.live import _NoRedirect
+    seen = _capture_get(monkeypatch, b"{}")
+    assert _get("/pulls/4192", qa_read_token="fixture-read-token") == {}
+    request = seen["request"]
+    assert request.full_url == "https://api.github.com/repos/Blummer92/agent-os/pulls/4192"
+    assert request.get_header("Accept") == "application/vnd.github+json"
+    assert request.get_header("User-agent") == "agent-os-lessons-write"
+    assert request.get_header("Authorization") == "Bearer fixture-read-token"
+    assert request.get_method() == "GET"
+    assert seen["timeout"] == 15
+    assert type(seen["handler"]) is _NoRedirect
+
+
+def _blocked_reason(call):
+    with pytest.raises(Exception) as caught:
+        call()
+    return str(caught.value)
+
+
+def test_get_refusals_carry_exact_reasons(monkeypatch):
+    assert _blocked_reason(lambda: _get("/issues/1", qa_read_token="t")) == "qa-github-read-unavailable"
+    assert _blocked_reason(lambda: _get("/pulls/1", qa_read_token="")) == "qa-github-read-unavailable"
+    _capture_get(monkeypatch, b"[]")
+    assert _blocked_reason(lambda: _get("/pulls/1")) == "canonical-owner-request-unavailable"
+    _capture_get(monkeypatch, b"x" * 11)
+    assert _blocked_reason(lambda: _get("/pulls/1", max_bytes=10)) == "canonical-owner-request-unavailable"
+
+
+def test_get_accepts_a_body_of_exactly_max_bytes(monkeypatch):
+    body = json.dumps({"k": "v" * 20}).encode()
+    _capture_get(monkeypatch, body)
+    assert _get("/pulls/1", max_bytes=len(body)) == {"k": "v" * 20}
