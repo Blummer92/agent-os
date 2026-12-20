@@ -41,6 +41,9 @@ token = os.environ.get("AOS_TOKEN", "")
 
 
 def invoke(bound):
+    # Protected dispatch commits the ONE provider authorization immediately
+    # before provider I/O; settlement requires it (QA #4437 Q-01).
+    helpers["authorize_launch"](repo, bound)
     with log.open("ab") as stream:
         stream.write((bound.request_id + "\n").encode())
         stream.flush()
@@ -126,6 +129,7 @@ def _init(db):
     repo.create_task(helpers["task_for"](
         request, status=TaskStatus.DRAFT, lease_lock=None,
     ))
+    helpers["running_parent"](repo)
     repo.create_approval_request(ApprovalRequest(
         id="process-test-approved", task_id=request.task_id,
         requested_by="system", decision=ApprovalDecision.APPROVED,

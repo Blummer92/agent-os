@@ -23,6 +23,10 @@ def properties(request_id: str = REQUEST_ID) -> dict:
 
 
 def _lesson_properties(lesson: Mapping) -> dict:
+    # Refuse before the field lookup: owner-only fields are not writable
+    # types, so checking the built payload could never be reached.
+    if set(lesson) & PROTECTED_FIELDS:
+        raise WriteBlocked("protected-activation-field-refused")
     payload = {}
     for name, value in lesson.items():
         kind = WRITABLE_TYPES[name]
@@ -52,8 +56,6 @@ def _lesson_properties(lesson: Mapping) -> dict:
             payload[name] = {"multi_select": [{"name": item} for item in value]}
         else:
             payload[name] = {"url": value}
-    if set(payload) & PROTECTED_FIELDS:
-        raise WriteBlocked("protected-activation-field-refused")
     return payload
 
 
@@ -156,8 +158,8 @@ def _values(page: Mapping, names, *, allow_old_cases: bool = False) -> dict:
                 value = _text([entry])
                 text = entry.get("text", {})
                 link = text.get("link")
+                # _text already refuses content that differs from plain_text.
                 if (not value.strip() or len(value) > 512 or value in refs
-                        or ("content" in text and text["content"] != value)
                         or (entry.get("href") is not None and entry["href"] != value)
                         or (link is not None and (
                             not isinstance(link, Mapping) or link.get("url") != value
@@ -412,12 +414,13 @@ def _direct_duplicate(row: Mapping, lesson: Mapping) -> bool:
     try:
         expected = {
             name: value for name, value in lesson.items()
-            if name not in ("Lesson Learned", "Source Link", SUPPORTING_SOURCE_LINKS)
+            if name not in ("Lesson Learned", SUPPORTING_SOURCE_LINKS)
         }
+        # A reviewed Source Link is compared above; the row must still hold one.
         if _values(row, expected) != expected:
             return False
         primary, supporting = _duplicate_sources(row)
-        if primary is None or lesson.get("Source Link", primary) != primary:
+        if primary is None:
             return False
         return set(lesson.get(SUPPORTING_SOURCE_LINKS, ())).issubset({primary, *supporting})
     except (WriteBlocked, TypeError, ValueError, KeyError):
@@ -451,7 +454,7 @@ def _reuse_scanned_duplicate(client, source_id: str, row: Mapping, result: dict)
     revision = current["last_edited_time"]
     result.update(
         status="unchanged", reason_code="direct-duplicate-reused",
-        write_attempts=0, readback_verified=True, page_id=page_id,
+        readback_verified=True, page_id=page_id,
         lesson_id=lesson_id, revision=revision,
         follow_existing_lesson=True,
         reuse_log={
@@ -547,7 +550,7 @@ def _check_schema(schema: object, source_id: str, lesson: Mapping) -> None:
         raise WriteBlocked("schema-destination-mismatch")
     if any(schema.get(key) is True for key in ("archived", "is_archived", "in_trash")):
         raise WriteBlocked("inactive-data-source")
-    raw = schema.get("properties", {})
+    raw = schema.get("properties")  # absent: refused as drift below
     expected = {**{name: WRITABLE_TYPES[name] for name in lesson},
                 "Lesson ID": "unique_id", "Status": "select"}
     if not isinstance(raw, Mapping) or any(
@@ -610,7 +613,7 @@ def activation_prerequisites(page: Mapping) -> dict:
     }
 
 
-def _create_protected_fields_safe(page: Mapping, *, require_new: bool = False) -> bool:
+def _create_protected_fields_safe(page: Mapping, *, require_new: bool) -> bool:
     """A newly created lesson cannot acquire owner-only activation by accident.
 
     The live database may default Status to New; Surface remains false. An
@@ -627,7 +630,9 @@ def _create_protected_fields_safe(page: Mapping, *, require_new: bool = False) -
             or surface.get("checkbox") is not False):
         return False
     selection = status.get("select")
-    return (not require_new and selection is None) or (
+    # Only an explicit False lets a new page arrive with no Status; any other
+    # policy value fails closed to the stricter New requirement.
+    return (require_new is False and selection is None) or (
         isinstance(selection, Mapping) and selection.get("name") == "New"
     )
 
@@ -663,8 +668,19 @@ def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mappi
     return True
 
 
-def execute(request: AdmittedRequest, client) -> dict:
-    """Consume owner admission under the existing policy, never infer authority."""
+def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_approval=None) -> dict:
+    """Consume owner admission under the existing policy, never infer authority.
+
+    ``approved_draft`` is the exact text the owner approved on a merged PR. The
+    approval is read again immediately before the permanent create reservation.
+    """
+    if approved_draft is not None:
+        def reserve(_source_id):
+            recheck_approval()
+            client.reserve_create(request.request_id)
+
+        return _execute_entry(client, request_id=request.request_id, comment_id=request.comment_id,
+                              draft_lesson=approved_draft, reserve_draft=reserve, require_new_status=False)
     return _execute_entry(
         client, request_id=request.request_id, comment_id=request.comment_id,
         expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
@@ -673,15 +689,19 @@ def execute(request: AdmittedRequest, client) -> dict:
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
-                   require_reader_contract=False, before_draft_create=None) -> dict:
+                   require_reader_contract=False, before_draft_create=None,
+                   require_new_status=True) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
     reviewed payload carries explicit applicability may demand it.
+    ``require_new_status=False`` keeps the owner-command rule for a draft: the
+    database sets no Status default, so a new page may have none.
     """
     result = {
         "request_id": request_id, "comment_id": comment_id,
-        "status": "blocked", "reason_code": "precheck-incomplete",
+        # Every return path sets reason_code, so it has no placeholder.
+        "status": "blocked",
         "write_attempts": 0, "readback_verified": False,
         "page_id": None, "lesson_id": None, "revision": None,
         "activation_prerequisites": None,
@@ -717,7 +737,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                     return result
                 return _reuse_scanned_duplicate(client, source_id, direct_row, result)
             if possible:
-                result.update(status="blocked", reason_code="possible-semantic-duplicate",
+                result.update(reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
                 return result
             if existing is not None:
@@ -757,7 +777,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             if direct_row is not None:
                 return _reuse_scanned_duplicate(client, source_id, direct_row, result)
             if possible:
-                result.update(status="blocked", reason_code="possible-semantic-duplicate",
+                result.update(reason_code="possible-semantic-duplicate",
                               duplicate_lesson_ids=list(possible), duplicate_evidence_reviews=reviews)
                 return result
         intended = _lesson_properties(lesson)
@@ -779,15 +799,13 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
         result.update(write_attempts=1, status="uncertain", reason_code="write-or-readback-unconfirmed")
-        receipt_mismatch = False
+        # An update keeps its stable page identity unless its receipt names
+        # another page. Any malformed receipt goes to recovery below.
+        written = page_id
         try:
             receipt = client.update(page_id, intended) if page_id else client.create(intended)
-            if not isinstance(receipt, Mapping):
-                raise WriteBlocked("malformed-write-receipt")
-            written = notion_id(receipt.get("id"))
-            if page_id is not None and written != page_id:
-                receipt_mismatch = True
-            else:
+            written = notion_id(receipt.get("id") if isinstance(receipt, Mapping) else None)
+            if page_id is None:
                 page_id = written
         except Exception:
             if page_id is None:
@@ -811,6 +829,7 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
                 except Exception:
                     result["recovery_reason"] = "recovery-unavailable"
                     return result
+                written = page_id
                 # Recovered identity proves current state only, NOT causality.
                 result["create_receipt_recovered"] = True
             else:
@@ -820,10 +839,10 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
         result["page_id"] = page_id
         readback = client.get_page(page_id)
         _page(readback, source_id, page_id)
-        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None):
+        if existing is None and not _create_protected_fields_safe(readback, require_new=draft_lesson is not None and require_new_status):
             result.update(reason_code="protected-field-present-after-create")
             return result
-        if receipt_mismatch:
+        if written != page_id:
             result.update(reason_code="write-receipt-target-mismatch")
             return result
         if _values(readback, lesson) != lesson:

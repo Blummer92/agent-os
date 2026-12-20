@@ -5,6 +5,7 @@ PR). Low-trust comments cannot supply content, properties, destinations, targets
 or authorization booleans; they may only name a reviewed request id and, for an
 update entry, bind the exact current revision of its reviewed target lesson.
 """
+from collections.abc import Mapping
 from types import MappingProxyType
 import re
 
@@ -1204,6 +1205,146 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-workflow-owner-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Verify CI workflow ownership independently from its verifier checkout",
+            "What Happened": "PR #4189 used a PR-defined workflow with a verifier checked out from main; the checkout did not prove the workflow itself was trusted.",
+            "What To Do Next Time": "Verify the trigger and protected workflow revision separately from verifier/policy provenance, then authenticate the evidence-producing job.",
+            "Guardrail": "A trusted checkout or green check alone cannot establish workflow or producer authority.",
+            "Supporting Cases": "Applies to CI checks that claim protected authority; Do not apply to purely advisory checks.",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-ca-by-descriptor-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Load custom TLS CA bytes from the trusted verified descriptor",
+            "What Happened": "PR #4189 exposed unusable CA paths and replacement races. Validation and TLS construction could otherwise observe different files.",
+            "What To Do Next Time": "Open and validate a private regular CA file once, construct TLS from its verified bytes, and test invalid and valid controls.",
+            "Guardrail": "Path existence is not trust; keep hostname and certificate validation enabled.",
+            "Supporting Cases": "Applies to custom operator-supplied TLS CA files; Do not apply to ordinary system CA trust.",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-default-off-complete-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep default-off startup inert and validate complete mode-file contents",
+            "What Happened": "The disabled gateway initially performed audit-related I/O, and a valid mode-file prefix with trailing bytes could be accepted.",
+            "What To Do Next Time": "Prove startup with missing opt-in creates no transport or audit I/O; read past maximum mode-file length to reject trailing bytes.",
+            "Guardrail": "A file-based switch may lower but never raise the authorized enforcement ceiling.",
+            "Supporting Cases": "Applies to optional enforcement mode files; Do not apply to unrelated unprivileged feature flags.",
+            "Area": "Governance",
+            "Learning Type": "Mistake",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-time-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Preserve uncertain journal claims with invalid recovery timestamps",
+            "What Happened": "Missing, naive or future-dated journal and remote timestamps could crash reconciliation or adopt invalid receipts.",
+            "What To Do Next Time": "Reject untrustworthy timestamps, preserve pending state, and prove a valid matching receipt is adopted only once after restart.",
+            "Guardrail": "An invalid timestamp never grants permission to retry the write.",
+            "Supporting Cases": "Applies to durable remote receipt reconciliation; Do not apply to memory-only tasks.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-write-all-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Persist every byte of a journal or audit record before fsync",
+            "What Happened": "A short os.write could leave truncated journal JSON or a partial audit line while the process treated fsync and atomic replacement as a successful claim.",
+            "What To Do Next Time": "Loop until all bytes are written or fail; inject short writes and verify complete, parseable records from a fresh reader instance.",
+            "Guardrail": "One successful low-level write call does not prove the record is complete.",
+            "Supporting Cases": "Applies to low-level journal and audit persistence; Do not apply to storage interfaces with verified complete-write guarantees.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-fifo-before-check-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Open untrusted files nonblockingly before checking their type",
+            "What Happened": "Opening substituted FIFO entries could hang journal recovery or the audit sink before the regular-file check ran.",
+            "What To Do Next Time": "Use no-follow and nonblocking opens, then verify descriptor type, permissions and ownership. Exercise FIFO and link replacements.",
+            "Guardrail": "A security check after a blocking open cannot protect against hostile special files.",
+            "Supporting Cases": "Applies to private state directories with replaceable entries; Do not apply to immutable packaged resources.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-observer-nonblocking-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep diagnostic sinks outside gateway decision locks",
+            "What Happened": "Independent QA reproduced slow or blocked logging delaying model invocations and unrelated callers through shared locks.",
+            "What To Do Next Time": "Count decisions inline; enqueue bounded sanitized diagnostic records asynchronously and test a blocked sink.",
+            "Guardrail": "Observability must not change the admission decision or indefinitely delay unrelated calls.",
+            "Supporting Cases": "Applies to logging and metrics on an execution gateway; Do not apply to mandatory authorization logging.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-rpc-frame-size-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Enforce RPC frame limits even when a newline is already present",
+            "What Happened": "The gateway RPC size check originally rejected oversized reads only if the line lacked a newline; a newline-terminated frame one byte over the limit passed parsing.",
+            "What To Do Next Time": "Reject bytes above the bound regardless of the terminator; test exact-limit and over-limit newline-terminated controls.",
+            "Guardrail": "Framing completeness must not override a worker trust-boundary byte limit.",
+            "Supporting Cases": "Applies to line-delimited worker RPC; Do not apply to externally size-enforced framed protocols.",
+            "Area": "Testing",
+            "Learning Type": "Testing lesson",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-real-isolated-worker-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Exercise the real production worker isolation boundary",
+            "What Happened": "End-to-end coverage used a plain test spawner and privileged tests used helpers, leaving the actual trusted host composition less directly tested.",
+            "What To Do Next Time": "Drive TrustedCoderHost.spawn_worker on a capable host; record UID, forbidden network and filesystem access, and the single bound invoke.",
+            "Guardrail": "Fake provider tests or skipped isolation witnesses cannot prove runtime isolation.",
+            "Supporting Cases": "Applies to sandboxed coding-worker claims; Do not apply to ordinary test-only subprocesses.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-recursive-input-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Convert recursive structured evidence into explicit finite refusals",
+            "What Happened": "Recursive JSON and Mapping inputs escaped from config, journal, GitHub and guidance verification boundaries despite size limits.",
+            "What To Do Next Time": "Map recursion at every independent reader to stable refusal codes; cover deeply nested bytes and recursive in-memory mappings.",
+            "Guardrail": "Byte limits alone do not bound depth, and handling recursion in one reader does not protect another.",
+            "Supporting Cases": "Applies to nested external or structured evidence; Do not apply to flat prevalidated scalar records.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
 })
 
 
@@ -1246,6 +1387,13 @@ def _valid_value(name: str, value: object) -> bool:
     if kind == "select":
         return value.strip() == value and len(value) <= 100
     return True
+
+
+def entry_values(properties: Mapping) -> dict:
+    """JSON has no tuples: give each list field the type ``validate_entry`` requires."""
+    return {name: tuple(value) if type(value) is list and (
+                name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
+            for name, value in properties.items()}
 
 
 def validate_entry(entry: object) -> MappingProxyType:

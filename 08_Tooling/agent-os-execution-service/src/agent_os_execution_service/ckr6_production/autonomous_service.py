@@ -202,6 +202,26 @@ class Ckr6AutonomyService:
         self._store.publish_active(approval.repository, approval.pr_number, record)
         return binding
 
+    def reconcile_owner_intake(self, proposal: ScopedTaskApproval) -> str:
+        """Adopt a host-scoped task only after the existing owner source approves it.
+
+        The proposal comes from the trusted host registry, never issue text.
+        New tasks use register(), which re-verifies the owner before storing.
+        Existing tasks use snapshot(), which independently rechecks owner
+        currentness and must match the exact original sealed approval.
+        No comment, worker or new authority is created. reconcile() owns
+        the subsequent durable per-head progression.
+        """
+        if type(proposal) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-invalid")
+        existing = self._store.snapshot(proposal.repository, proposal.pr_number)
+        if existing is None:
+            self.register(proposal)
+            return "registered"
+        if _open_record(existing.record, self._approval_key) != proposal:
+            raise TaskApprovalBlocked("ckr6-autonomy-intake-conflict")
+        return "already-registered"
+
     def _approval(self, repository: str, pr_number: int) -> ScopedTaskApproval:
         snapshot = self._store.snapshot(repository, pr_number)
         if snapshot is None:

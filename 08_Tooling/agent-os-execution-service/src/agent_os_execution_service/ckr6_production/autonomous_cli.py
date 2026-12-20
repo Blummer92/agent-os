@@ -11,7 +11,8 @@ Commands
   receive-webhook --event F --signature HMAC
                                     verify one GitHub PR wake and dispatch the live head;
                                     requires a protected host and owner authorization
-  reconcile                         detect live heads, request producer runs,
+  reconcile                         adopt approved host-intake tasks, detect live heads,
+                                    request producer runs,
                                     publish independently verified exact-head status
   verify-completed --pr N --head SHA  verify protected completion without a status writer
   trusted-admission --event PATH    evaluate the landing check with protected completion;
@@ -38,6 +39,7 @@ Environment (trusted host / trusted runner only)
                                     on a different filesystem and restore domain
   AGENT_OS_CKR6_APPROVAL_KEY_FILE    32-byte key file (0600)
   AGENT_OS_CKR6_RECEIPT_KEY_FILE     32-byte key file (0600)
+  AGENT_OS_CKR6_INTAKE=enabled      opt-in host-owned intake enumeration; default off
   AGENT_OS_CKR6_WEBHOOK_SECRET_FILE  independent 32-byte HMAC key file (0600);
                                     receive-webhook only, never a PR runner secret
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
@@ -190,6 +192,75 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
             or not all(callable(getattr(service._completion, name, None))
                        for name in ("after_coding", "terminal"))):
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
+
+
+def _reconcile_owner_intake(service: Ckr6AutonomyService, env: Mapping[str, str]) -> tuple[dict[str, object], ...]:
+    """Adopt only authenticated, protected-host proposals; never mint grants.
+
+    Proposals are enumerated by the fixed owner-installed host binding, not
+    a PR, webhook, comment, command argument, or untrusted checkout.
+    The existing owner authorization reader rechecks each exact proposal.
+    """
+    mode = env.get("AGENT_OS_CKR6_INTAKE", "disabled")
+    if mode in ("", "disabled"):
+        return ()
+    if mode != "enabled":
+        raise ConfigError("ckr6-intake-mode-invalid")
+    from ..ckr6_actions_protected_host import _load_protected_host
+    try:
+        callback = getattr(_load_protected_host(), "list_autonomous_intake_proposals", None)
+    except Exception:
+        raise ConfigError("ckr6-intake-installation-unavailable") from None
+    if not callable(callback):
+        raise ConfigError("ckr6-intake-listing-not-installed")
+    try:
+        proposals = callback()
+    except Exception:
+        raise ConfigError("ckr6-intake-listing-unavailable") from None
+    if type(proposals) not in (tuple, list) or len(proposals) > 100:
+        raise ConfigError("ckr6-intake-inventory-invalid")
+    unique: dict[int, ScopedTaskApproval] = {}
+    task_ids: set[str] = set()
+    for proposal in proposals:
+        if type(proposal) is not ScopedTaskApproval:
+            raise ConfigError("ckr6-intake-proposal-invalid")
+        old = unique.get(proposal.pr_number)
+        if old is not None and old != proposal:
+            raise ConfigError("ckr6-intake-proposal-conflict")
+        if old is None and proposal.task_id in task_ids:
+            raise ConfigError("ckr6-intake-task-conflict")
+        unique[proposal.pr_number] = proposal
+        task_ids.add(proposal.task_id)
+    results = []
+    for pr in sorted(unique):
+        state = service.reconcile_owner_intake(unique[pr])
+        results.append({
+            "pr_number": pr, "state": state,
+            "execution_authorized": False, "merge_authorized": False,
+        })
+    return tuple(results)
+
+
+def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> int:
+    """Run one ``reconcile`` pass and return its exit code.
+
+    Owner approval is already issued by its canonical source. A protected
+    host inventory can enroll it without a second operator register
+    command; the existing durable sweep follows.
+    """
+    for intake in _reconcile_owner_intake(service, env):
+        _emit(intake)
+    incomplete = None
+    try:
+        outcomes = service.reconcile()
+    except ReconcileInventoryIncomplete as exc:
+        outcomes, incomplete = exc.outcomes, exc.reason
+    for outcome in outcomes:
+        _emit(asdict(outcome))
+    if incomplete is not None:
+        _emit({"state": "inventory-incomplete", "reason": incomplete})
+        return _EXIT_BLOCKED
+    return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
 
 
 def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
@@ -555,17 +626,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             _emit(asdict(outcome))
             return 0 if outcome.state in ("queued", "producer-dispatched", "ignored", "idle") else _EXIT_BLOCKED
         if args.command == "reconcile":
-            incomplete = None
-            try:
-                outcomes = service.reconcile()
-            except ReconcileInventoryIncomplete as exc:
-                outcomes, incomplete = exc.outcomes, exc.reason
-            for outcome in outcomes:
-                _emit(asdict(outcome))
-            if incomplete is not None:
-                _emit({"state": "inventory-incomplete", "reason": incomplete})
-                return _EXIT_BLOCKED
-            return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+            return _reconcile_command(service, env)
         artifact = Path(args.artifact)
         outcome = service.produce(args.pr, run_id=args.run_id,
                                   write_artifact=lambda data: artifact.write_bytes(data))

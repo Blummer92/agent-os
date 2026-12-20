@@ -24,9 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
-import sys
 import tempfile
 import textwrap
 from pathlib import Path
@@ -36,12 +34,21 @@ from urllib.parse import urlsplit
 from . import ckr6_github_bridge as bridge
 from .ckr6_application_review import gateway_audit_delivery_inputs, review_lesson_application
 from .ckr6_lesson_fulfillment import LandingSubject, LookupEvidence
-from .ckr6_model_gateway import supervisor, worker_client
+from .ckr6_model_gateway import supervisor
 from .ckr6_model_gateway.contract import canonical_json, sha256_text
 from .ckr6_production.config import ConfigError, Ckr6Mode, ModeSwitch, load_config
 from .ckr6_production.factory import build_production_ckr6_service
-from .ckr6_production.host import TrustedTaskMetadata
-from .ckr_guidance_delivery import selection_from_verified_result
+from .ckr6_production.host import TaskNotStarted, TrustedTaskMetadata, WorkerRefused
+from .ckr6_worker_process import (
+    gateway_records_since,
+    parse_hints,
+    run_gateway_worker,
+    stage_gateway_worker,
+    stderr_evidence as _stderr_evidence,
+    worker_claim,
+    worker_reply,
+)
+from .ckr_guidance_delivery import DeliveryRefused, selection_from_verified_result
 
 ANTHROPIC_HOST = "api.anthropic.com"
 _WORKER = textwrap.dedent("""
@@ -86,18 +93,21 @@ def preflight(env: Mapping[str, str] | None = None) -> dict[str, Any]:
 
 def stage_worker(directory: Path) -> list[str]:
     """argv of the canary's one-invoke worker; it holds only the gateway RPC fd."""
-    directory.mkdir(parents=True, exist_ok=True)
-    shutil.copy(worker_client.__file__, directory / "worker_client.py")
-    script = directory / "canary_worker.py"
-    script.write_text(_WORKER)
-    return [sys.executable, "-I", str(script)]
+    return stage_gateway_worker(directory, script_name="canary_worker.py", source=_WORKER)
 
 
 def plain_worker_spawner(argv, *, pass_fds, env):
-    """Credential-free subprocess for hosts without kernel isolation (reported as such)."""
+    """Credential-free subprocess for hosts without kernel isolation (reported as such).
+
+    ``start_new_session=True`` puts the worker in its own process
+    group so a timeout can kill the whole group -- a grandchild
+    inheriting stdout otherwise keeps the pipe open and hangs the
+    reap (round-3 QA, finding M).
+    """
     assert set(env) == {"AOS_GATEWAY_FD"}
     return subprocess.Popen(argv, pass_fds=pass_fds, env={"PATH": "/usr/bin:/bin", **env},
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
 
 
 def _audit_records(service) -> list[dict[str, Any]]:
@@ -145,18 +155,34 @@ def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, 
     result = observation.result
     if type(result) is not dict or result.get("status") != "sufficient":
         return report
-    selected = selection_from_verified_result(result)
+    try:
+        selected = selection_from_verified_result(result)
+    except DeliveryRefused as exc:
+        # A sufficient-but-incoherent selection is a bounded refusal report,
+        # never a crash and never a worker dispatch.
+        report["review"] = {"reason": exc.reason}
+        return report
     report["selected"] = [{"lesson_id": s.lesson_id, "source_revision": s.source_revision,
                            "guidance_sha256": s.guidance_sha256} for s in selected]
     before = len(_audit_records(service))
-    proc, _server = host.spawn_worker(metadata.task_id, list(worker_argv), prompt_binding=prompt_binding)
-    out, _err = proc.communicate(timeout=timeout)
-    try:
-        report["worker"] = {"returncode": proc.returncode, **json.loads(out)}
-    except ValueError:
-        report["worker"] = {"returncode": proc.returncode}
+    proc, out, err, failure = run_gateway_worker(
+        host, metadata.task_id, worker_argv, prompt_binding=prompt_binding,
+        timeout=timeout, refused=(TaskNotStarted, WorkerRefused))
+    if failure is not None:
+        report["worker"] = failure
+        return report
+    parsed = worker_reply(out)
+    if parsed is not None:
+        # Allowlist only: arbitrary worker stdout fields (e.g. model text
+        # under a custom key) must never enter the text-free report.
+        # An invalid or unknown reason is sanitized, never admitted.
+        claimed, reason = worker_claim(parsed)
+        report["worker"] = {"returncode": proc.returncode, "admitted": claimed, "reason": reason}
+    else:
+        report["worker"] = {"returncode": proc.returncode, "reason": "worker-output-not-object"}
+    report["worker"].update(_stderr_evidence(err))
     # The audit log is append-only: the one-shot worker's call is the one gateway record added since `before`.
-    records = [r for r in _audit_records(service)[before:] if r.get("kind") == "ckr6-gateway"]
+    records = gateway_records_since(_audit_records(service), before)
     if len(records) != 1:
         report["gateway"] = {"audit_records": len(records)}
         return report
@@ -215,10 +241,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             or not args.task_reference.strip()):
         print(json.dumps({"ready": False, "missing": ["live-run-arguments-incomplete"]}))
         return 1
-    hints: dict[str, list[str]] = {}
-    for item in args.hint:
-        name, _sep, value = item.partition("=")
-        hints.setdefault(name, []).append(value)
+    hints = parse_hints(args.hint)
     metadata = TrustedTaskMetadata(args.task_id, bridge.GITHUB_REPOSITORY, (args.issue,), args.task_reference,
                                    {k: tuple(v) for k, v in hints.items()})
     subject = LandingSubject(bridge.GITHUB_REPOSITORY, (args.issue,), args.pr, args.head, args.task_id)
