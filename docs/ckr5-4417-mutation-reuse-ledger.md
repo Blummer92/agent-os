@@ -19,6 +19,12 @@ Claude's architecture QA determined that model should **not** be merged. The exi
 
 The revised PR **does not install or pretend to authenticate an issuer**. The currently shipped Actions job supplies no protected `read_verified_qa` port and continues returning `independent-lesson-finding-unavailable`. An optional typed, read-only observation port accepts only an already verified QA-v2 outcome from a future independently provisioned adapter. Such a type is **not itself** proof of source authenticity; the adapter must independently resolve original assignment identity, use the signed reader and revalidate grant/head/run/job. The probe never declares a lesson reviewable or published.
 
+## Dec 20 independent QA follow-up
+
+- **Required aggregate.** A Validation Gate run concludes `success` even when its aggregate job is skipped, which happens on every Draft PR run. The probe now also requires the newest trusted `agent-os/authoritative-aggregate` commit status on the exact head to be `success` and to certify this run attempt, using `scripts/agent_os_required_check` (`select_trusted_status`, `certified_attempt`). Otherwise it returns `required-aggregate-not-established`. The probe token may read only `/commits/<40-hex head>/statuses?per_page=100` in addition to its earlier paths.
+- **Authenticated reader reuse.** #4422 is on `main`, so the optional `read_verified_qa(pr, head)` callback and its restated field checks are removed. The probe takes `read_assignment_for_pr` and `qa_reader` and calls `resolve_verified_qa_for_pr` from `qa_v2_assignment_readback`; the reader must be an `AuthenticatedQAOutcomeReader`. Tests use #4422's disposable signed-store fixtures. `main()` still passes neither port, so production behavior stays `independent-lesson-finding-unavailable` after a qualifying run.
+- Statements below about `read_verified_qa` describe the earlier revision of this PR.
+
 ## Claude findings — disposition
 
 | # | Architectural challenge | Remediation or decision | Status |
