@@ -342,6 +342,6 @@ def test_probe_workflow_passes_no_qa_ports():
     parameters = signature(inspect_completed_run).parameters
     assert {"read_assignment_for_pr", "qa_reader"} <= set(parameters)
     assert "read_verified_qa" not in parameters
-    source = Path(__file__).resolve().parents[2] / "scripts/agent_os_notion_lessons_write/qa_readiness.py"
-    main_source = source.read_text().split("def main()", 1)[1]
+    from inspect import getsource
+    main_source = getsource(main)
     assert "read_assignment_for_pr" not in main_source and "qa_reader" not in main_source
