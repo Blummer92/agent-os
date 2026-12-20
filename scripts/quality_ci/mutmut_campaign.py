@@ -546,6 +546,35 @@ CAMPAIGNS["ckr6-pr4409"] = {
     },
 }
 
+# PR #4441: protected-runtime startup GREEN/RED gate and the verified
+# complete-assessment no-match handoff into the existing CKR5 intake.
+_PR4441_TESTS = [
+    SERVICE + "/tests/test_ckr6_task_start.py",
+    SERVICE + "/tests/test_ckr6_trusted_host.py",
+    SERVICE + "/tests/test_ckr6_request_composer.py",
+    SERVICE + "/tests/test_ckr6_connector_route_docs.py",
+]
+CAMPAIGNS["ckr6-pr4441"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_task_start": ["_assessed_no_match", "_no_relevant_signal"],
+            PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.preflight_verdict"],
+            PACKAGE + ".ckr6_request_composer": ["main"],
+        },
+        "tests": list(_PR4441_TESTS),
+        "intent": "an admitted start is GREEN, the canonical no-match is recognized, and the CLI binds the linked issue",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_production.host": [
+                "TrustedCoderHost._require_preflight", "TrustedCoderHost._record_learning",
+            ],
+        },
+        "tests": list(_PR4441_TESTS),
+        "intent": "an unadmitted, timed-out or unlinked start is RED and a forged no-match never stages a gap",
+    },
+}
+
 
 def campaign_targets(config: dict) -> dict[str, list[str]]:
     """Normalize historical one-module lanes and new multi-module campaigns."""

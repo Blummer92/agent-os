@@ -26,6 +26,7 @@ from agent_os_execution_service import ckr6_fulfillment_ci as ci
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_model_gateway import worker_client
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+from agent_os_execution_service.ckr6_production.host import TaskNotStarted
 from agent_os_execution_service.ckr6_production.http import HttpResponse, UrllibHttpClient
 from agent_os_execution_service.ckr6_request_composer import compose_request_comment
 
@@ -276,13 +277,17 @@ def test_e2e_confirmed_no_match_passes_landing_without_lessons(stack):
     assert check.passed and check.reason == "verified-complete-no-match"
 
 
-def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
+def test_e2e_unavailable_lookup_blocks_work_and_keeps_landing_red(stack):
     service, sim, provider, clock, tmp_path = stack
     sim.producer_enabled = False  # the producer workflow never answers
-    host = service.host(write_file=lambda p, d: None)
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
     session = host.start_task(meta(task_id="task-down"))
     assert session.observation.reason == "result-timeout" and session.polls <= 12
-    host.edit("task-down", "x.py", b"")  # Coder keeps working
+    # ENFORCE is a real startup gate: a missing result is RED and no edit runs.
+    assert host.preflight_verdict("task-down") == "red"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("task-down", "x.py", b"")
+    assert ("edit", "task-down") not in host.events
     post_exact_head_request(service, clock, HEAD)
     check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
     assert not check.passed and check.reason == "lookup-unavailable"

@@ -18,9 +18,13 @@ Ordering is enforced in code, not documentation:
 
 In ``off`` mode task start records ``disabled`` and does no I/O. In ``observe``
 mode it posts one request and observes the result without gating work. In
-``enforce`` mode the same observation runs, and model access additionally goes
-through the admitted gateway. An explicitly configured strict preflight
-also blocks work in enforce mode until the task result is verified.
+``enforce`` mode the same observation runs and is a real startup gate: edits,
+``run`` work and workers stay blocked (``preflight_verdict`` is ``red``) until
+the consumer-verified, correlated task result admits the first substantial
+hypothesis (``green``); model access additionally goes through the admitted
+gateway. ``require_verified_task_preflight`` also refuses work in every
+non-enforcing mode. This gates only this protected runtime: a ChatGPT
+connector's own direct GitHub writes are outside it.
 """
 from __future__ import annotations
 
@@ -359,12 +363,38 @@ class TrustedCoderHost:
             raise TaskNotStarted("task-start-required-before-edit")
         return session
 
-    def _require_preflight(self, session: TaskSession) -> None:
+    def preflight_verdict(self, task_id: str) -> str:
+        """Finite GREEN/RED startup verdict for one started task.
+
+        ``green``: enforcing and the consumed task-start result is admitted.
+        ``red``: enforcing (or strictly configured) and coding stays blocked.
+        ``observe-only``: an advisory mode that never gates; ``disabled``: OFF.
+        The verdict is evidence only; it grants no write, merge, or Notion authority.
+        """
+        session = self._session(task_id)
+        try:
+            gated = self._require_preflight(session)
+        except TaskNotStarted:
+            return "red"
+        if gated:
+            return "green"
+        return "disabled" if self._service.mode.current() is Ckr6Mode.OFF else "observe-only"
+
+    def _require_preflight(self, session: TaskSession) -> bool:
+        """Block coding unless the verified task-start result admits it.
+
+        ENFORCE mode always gates edits and workers on a consumer-verified,
+        correlated, admitting ``issue-start`` result: enforcement is not a
+        separate opt-in. ``require_verified_task_preflight`` additionally refuses
+        every non-enforcing mode. Returns True when the gate was evaluated and
+        passed, False when the mode is advisory and nothing is gated.
+        """
         service = self._service
-        if not service.config.require_verified_task_preflight:
-            return
-        if service.mode.current() is not Ckr6Mode.ENFORCE:
-            raise TaskNotStarted("task-preflight-not-enforcing")
+        mode = service.mode.current()
+        if mode is not Ckr6Mode.ENFORCE:
+            if service.config.require_verified_task_preflight:
+                raise TaskNotStarted("task-preflight-not-enforcing")
+            return False
         obs = session.observation
         result = obs.result
         if (
@@ -379,6 +409,7 @@ class TrustedCoderHost:
             or not ckr6_result_admits_boundary(result)
         ):
             raise TaskNotStarted("task-preflight-not-admitted")
+        return True
 
     def edit(self, task_id: str, path: str, data: bytes) -> None:
         self._require_preflight(self._session(task_id))
@@ -412,7 +443,7 @@ class TrustedCoderHost:
         no_match = (
             session.observation
             if session is not None and session.metadata == metadata
-            and session.observation.completed_no_match
+            and session.observation.verified_no_match
             else None
         )
         # The Scheduler route has no ``start_task`` session. Its protected launcher may supply the host-consumed
@@ -459,10 +490,10 @@ class TrustedCoderHost:
         service = self._service
         if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
             raise WorkerRefused("ckr6-not-enforcing")
-        self._require_preflight(session)
         meta = session.metadata
         if len(meta.linked_issue_numbers) != 1:
             raise WorkerRefused("issue-link-not-unique")
+        self._require_preflight(session)
         if type(prompt_binding) is not str or not prompt_binding.strip():
             raise WorkerRefused("one-shot-pilot-prompt-unbound")
         if not service.gateway.guidance_pilot_configured:

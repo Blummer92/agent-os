@@ -87,9 +87,16 @@ force a ChatGPT host to invoke either route; host-side ordering remains an
 integration requirement. The landing-only mutation gate is a distinct
 post-change check.
 
+The protected runtime is the exception that is enforced in code:
+`TrustedCoderHost.start_task` runs this preflight before any edit, and in
+`enforce` mode its `preflight_verdict` stays **red** (edits, `run` work and
+workers refused) until the consumer-verified, correlated result admits the
+first substantial hypothesis, when it turns **green**. See the route table in
+[`docs/CKR6_GITHUB_MCP_ONLY.md`](docs/CKR6_GITHUB_MCP_ONLY.md).
+
 ### Optional installed stdio launch target (#2528)
 
 For hosts choosing the direct Agent OS MCP tool interface (not the
 GitHub-connector-only route), the `agent-os-execution-service` distribution installs `agent-os-mcp`, which launches the existing bounded `agent_os_execution_service.mcp_server` over MCP stdio transport. This gives an authorized MCP-capable host a stable executable target to attach without importing repository internals or inventing a second server/tool registry.
 
-The launch target does **not** register additional tools, select a host, edit ChatGPT/plugin configuration, deploy a service, expose a network listener, or grant credentials, workflow/protected-setting, production, repository-write, merge, closure, or external-write authority. Host attachment and product/connector exposure remain separately governed. A live ChatGPT surface that does not attach this executable can therefore remain non-conformant even when repository packaging tests pass.
+The launch target does **not** register additional tools, select a host, edit ChatGPT/plugin configuration, deploy a service, expose a network listener, or grant credentials, workflow/protected-setting, production, repository-write, merge, closure, or external-write authority. Host attachment and product/connector exposure remain separately governed. A host using this optional interface must actually attach and call it; one that uses neither this executable nor the GitHub connector route above stays non-conformant even when repository packaging tests pass.

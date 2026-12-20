@@ -16,6 +16,8 @@ from math import isfinite
 from time import monotonic, sleep
 from typing import Protocol
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import is_complete_assessment_not_needed
+
 from . import ckr6_github_bridge as bridge
 from .ckr6_mutation_gate import (
     DEFAULT_ALLOWED_ACTOR,
@@ -75,13 +77,56 @@ class TaskStartObservation:
             or result.get("selected_lessons") != []
         ):
             return False
-        handoff = result.get("handoff_projection")
-        facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
-        if type(facts) is not list or any(type(fact) is not str for fact in facts):
-            return False
-        return [
-            fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
-        ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
+        return _no_relevant_signal(result)
+
+    @property
+    def assessed_no_match(self) -> bool:
+        """Recognize the consumer-admitted complete-assessment no-match.
+
+        This is the ``not-needed`` result the producer emits only after a
+        complete current lesson snapshot found no applicable lesson. It must
+        already be admitted by the canonical boundary predicate, so a partial
+        lookup, fallback, or forged flag never qualifies. It is evidence of a
+        knowledge gap only: it grants no Notion, GitHub, or coding authority
+        beyond the admission the consumer already decided.
+        """
+        return _assessed_no_match(self.reason, self.request_comment_id, self.result)
+
+    @property
+    def verified_no_match(self) -> bool:
+        """Either canonical correlated no-match form; never an authorization."""
+        return self.completed_no_match or self.assessed_no_match
+
+
+def _assessed_no_match(reason: str, request_comment_id: int | None, result: Record | None) -> bool:
+    if (
+        reason != "result-consumed"
+        or result is None
+        or result.get("operation") != "issue-start"
+        or result.get("status") != "not-needed"
+        or type(result.get("reason_codes")) is not list
+        or result.get("selected_lesson_ids") != []
+        or result.get("selected_lessons") != []
+        or result.get("retrieval_required") is not True
+        or result.get("notion_read_performed") is not True
+        or type(request_comment_id) is not int
+        or result.get("request_comment_id") != request_comment_id
+        or not is_complete_assessment_not_needed(
+            "not-needed", result["reason_codes"], result["selected_lesson_ids"])
+        or not bridge.ckr6_result_admits_boundary(result)
+    ):
+        return False
+    return _no_relevant_signal(result)
+
+
+def _no_relevant_signal(result: Record) -> bool:
+    handoff = result.get("handoff_projection")
+    facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
+    if type(facts) is not list or any(type(fact) is not str for fact in facts):
+        return False
+    return [
+        fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
+    ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
 
 
 def observe_task_start(

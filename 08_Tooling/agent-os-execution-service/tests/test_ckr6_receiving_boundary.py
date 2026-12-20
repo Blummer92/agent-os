@@ -26,6 +26,7 @@ from test_ckr6_production_e2e import (
     assert_observation_and_worker_requests, plain_subprocess_spawner, stack, stage_worker_script,  # noqa: F401
 )
 from test_ckr6_trusted_host import meta
+from agent_os_execution_service.ckr6_production.host import TaskNotStarted
 
 GUARDRAIL = "Never leak a patched clock across tests."  # the lesson() fixture's guardrail text
 
@@ -138,8 +139,10 @@ def test_completed_no_match_delivers_no_lesson_and_dispatches_zero_provider_call
     host = service.host(spawn_worker=plain_subprocess_spawner)
     observation = host.start_task(meta(task_id="task-none")).observation
     assert observation.completed_no_match
-    report = _run_worker(host, "task-none", tmp_path)
-    assert report["first"]["admitted"] is False
-    assert_observation_and_worker_requests(sim, service, observation)
+    # A blocked no-match is RED under ENFORCE: no worker is spawned at all.
+    assert host.preflight_verdict("task-none") == "red"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        _run_worker(host, "task-none", tmp_path)
+    assert sim.posts == 1
     assert provider.prompts == []
     assert service.gateway.stats.snapshot()["backend_calls"] == 0

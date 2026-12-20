@@ -1144,3 +1144,134 @@ def test_independent_qa_handoff_refuses_cross_reader_divergence(tmp_path):
     assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-event-already-staged"
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
+
+
+# ---------------------------------------------------------------------------
+# PR #4441: startup GREEN/RED enforcement and verified no-match learning wake.
+
+_ROUTINE_HINTS = {"ecosystem_hints": ("python",), "capability_keywords": ("testing",)}
+
+
+def test_enforce_startup_is_green_only_for_an_admitted_result(tmp_path):
+    written = []
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: written.append(p))
+    session = host.start_task(meta(task_id="green"))
+    assert session.observation.result["status"] == "sufficient"
+    assert host.preflight_verdict("green") == "green"
+    host.edit("green", str(tmp_path / "f"), b"x")
+    assert written == [str(tmp_path / "f")] and sim.posts == 1
+
+
+@pytest.mark.parametrize("fault", ["timeout", "blocked-no-match", "issue-link-missing"])
+def test_enforce_startup_is_red_and_blocks_every_edit(tmp_path, fault):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"),
+                        spawn_worker=lambda *a, **k: pytest.fail("worker spawned"))
+    if fault == "timeout":
+        sim.producer_enabled = False
+        task = meta(task_id="red")
+    elif fault == "blocked-no-match":
+        sim.notion.rows.clear()  # a required known lesson cannot be satisfied
+        task = meta(task_id="red")
+    else:
+        task = meta(task_id="red", issues=())
+    host.start_task(task)
+    assert host.preflight_verdict("red") == "red"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("red", str(tmp_path / "f"), b"x")
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.run(task, lambda *_: pytest.fail("work ran"))
+    assert ("edit", "red") not in host.events
+
+
+def test_observe_and_off_report_their_advisory_verdict(tmp_path):
+    (tmp_path / "observe").mkdir()
+    (tmp_path / "off").mkdir()
+    service, _, _ = build(tmp_path / "observe")
+    host = service.host(write_file=lambda p, d: None)
+    host.start_task(meta(task_id="obs"))
+    assert host.preflight_verdict("obs") == "observe-only"
+    off, sim, _ = build(tmp_path / "off", mode="off", ceiling="off")
+    host = off.host(write_file=lambda p, d: None)
+    host.start_task(meta(task_id="off"))
+    assert host.preflight_verdict("off") == "disabled" and sim.posts == 0
+    with pytest.raises(TaskNotStarted, match="^task-start-required-before-edit$"):
+        host.preflight_verdict("never-started")
+
+
+def test_admitted_complete_assessment_no_match_wakes_the_existing_protected_writer(tmp_path):
+    """The producer's real no-match (not-needed, complete snapshot) reaches CKR5 staging."""
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    sim.notion.rows.clear()
+    host = service.host(write_file=lambda p, d: None,
+                        read_verified_learning_outcome=lambda _: _learning_outcome(),
+                        read_existing_lessons=lambda: ([], True))
+    task = meta(hints=_ROUTINE_HINTS)
+    session = host.run(task, lambda _host, session: session)
+    observation = session.observation
+    assert observation.result["status"] == "not-needed"
+    assert observation.result["reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
+    assert observation.assessed_no_match and observation.verified_no_match
+    assert not observation.completed_no_match
+    assert host.preflight_verdict(task.task_id) == "green"
+    assert publishable(service) == []
+
+    assert host.after_verified_qa(task) == "learning-proposal-staged"
+    ((key, record),) = staged_records(service).items()
+    assert record["knowledge_gap"] == {
+        "selection_basis": "no-relevant-signal",
+        "request_comment_id": observation.request_comment_id,
+    }
+    assert publishable(service) == [key]
+    assert record["publication_authorized"] is record["activation_authorized"] is False
+    assert sim.posts == 1
+
+
+@pytest.mark.parametrize("fault", ["unadmitted", "partial-read", "legacy-reason", "selected", "wrong-request"])
+def test_tampered_complete_assessment_no_match_never_becomes_a_knowledge_gap(tmp_path, fault):
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    base = _assessed_no_match_observation()
+    assert base.assessed_no_match
+    result = dict(base.result)
+    if fault == "unadmitted":
+        result["substantial_hypothesis_admissible"] = False
+    elif fault == "partial-read":
+        result["notion_read_performed"] = False
+    elif fault == "legacy-reason":
+        result["reason_codes"] = ["knowledge-not-needed"]
+    elif fault == "selected":
+        result["selected_lesson_ids"] = ["LL-1"]
+    else:
+        result["request_comment_id"] = base.request_comment_id + 1
+    forged = TaskStartObservation(base.reason, base.request_comment_id, result)
+    assert not forged.assessed_no_match and not forged.verified_no_match
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=None)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta(), trusted_no_match=forged) == "learning-preflight-binding-invalid"
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 0
+
+
+def _assessed_no_match_observation():
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    request_id = 337
+    return TaskStartObservation("result-consumed", request_id, {
+        "operation": "issue-start", "repository": "Blummer92/agent-os", "issue_number": 4026,
+        "request_comment_id": request_id, "status": "not-needed",
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"],
+        "selected_lesson_ids": [], "selected_lessons": [], "canonical_github_refs": [],
+        "retrieval_required": True, "notion_read_performed": True,
+        "materiality_source": "independent-assessment-required",
+        "substantial_hypothesis_admissible": True, "mutation_admissible": False,
+        "handoff_projection": {"known_facts": [
+            "coding-knowledge-sufficiency:not-needed",
+            "coding-knowledge-materiality:independent-assessment-required",
+            "coding-knowledge-selection-basis:no-relevant-signal",
+        ], "allowed_inspect_first": [], "prior_decisions": [], "stop_conditions": []},
+        "execution_authorized": False, "github_writes_authorized": False, "merge_authorized": False,
+        "closure_authorized": False, "side_effects_performed": False,
+    })

@@ -1940,6 +1940,7 @@ def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
     from test_ckr6_production_e2e import assert_observation_and_worker_requests, stage_worker_script
     from test_ckr6_production_gateway import production
     from test_ckr6_trusted_host import meta
+    from agent_os_execution_service.ckr6_production.host import TaskNotStarted
 
     if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
         assert os.geteuid() == 0, "privileged child marker without root"
@@ -1980,6 +1981,17 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
                 assert session.observation.reason == "result-consumed"
                 assert session.observation.completed_no_match is not match
                 assert sim.posts == 1
+                if not match:
+                    # ENFORCE gates coding: an unadmitted (insufficient) start is RED and
+                    # no worker, model prompt, or edit can begin.
+                    assert host.preflight_verdict(task.task_id) == "red"
+                    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+                        host.spawn_worker(
+                            task.task_id, [sys.executable, "-I", str(script)],
+                            prompt_binding="Check the exact task.")
+                    assert provider.prompts == [] and sim.posts == 1
+                    continue
+                assert host.preflight_verdict(task.task_id) == "green"
                 proc, _ = host.spawn_worker(
                     task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
                 try:

@@ -16,27 +16,62 @@ classifier, Scheduler, worker, or GitHub write authority.
 
 See the [source-linked CKR6 admission map](unified_lifecycle/CKR6_ADMISSION_MAP.md) for the six-view LikeC4 walkthrough: live bridge, protected coding, startup gaps, separate mutation gate, and Notion learning path.
 
+## Two routes: enforced protected runtime vs procedural ChatGPT connector
+
+| | Protected runtime (`TrustedCoderHost`) | ChatGPT GitHub connector |
+|---|---|---|
+| Who starts CKR6 | `start_task` runs automatically before any edit, `run` work or worker | the model must deliberately post the request |
+| Startup gate | `enforce` mode: `preflight_verdict` is **green** only for a consumer-verified, correlated, admitting `issue-start` result; otherwise **red** and `edit`, `run` and `spawn_worker` raise `TaskNotStarted("task-preflight-not-admitted")` | procedural STOP only |
+| Can coding begin without CKR6? | no, inside this runtime | **yes**: direct connector writes cannot be intercepted by repository code |
+| Verified no-match | recognized from the host's own consumed receipt and staged by `after_verified_qa` | advisory only; nothing is persisted |
+
+`observe` mode records the verdict `observe-only` and never gates; `off`
+records `disabled` and does no I/O. Only the protected runtime is mechanical
+enforcement. The connector route below remains a documented procedure.
+
 ## Existing, bounded protocol
 
 1. Obtain the current issue/PR through the connected GitHub read tools.
    For PR work, independently verify the linked implementation issue,
    the exact 40-character current PR head and the task scope.
-2. Before writing implementation code, use
-   `ckr6_request_composer.compose_request_comment` (or its exact grammar)
-   to construct one `issue-start` envelope. For PR comments, bind
-   `pr_number`, `head_sha`, and `linked_issue_number` and ensure
-   `task_reference` names exactly that PR and full head.
-3. Post the command as an **owner-authored top-level PR Conversation
-   comment** with the connected GitHub MCP action
-   `add_comment_to_issue(repo_full_name, pr_number, comment)`.
-   The bridge requires the owner identity; a different actor cannot
-   impersonate the owner by writing the same body.
+2. Before writing implementation code, construct one `issue-start`
+   envelope with `ckr6_request_composer.compose_request_comment`, or its
+   CLI (`python -m agent_os_execution_service.ckr6_request_composer
+   --pr-number <PR> --head-sha <40-hex> [--linked-issue-number <issue>]`).
+   A host that cannot run the composer must reproduce its **exact
+   grammar**: the literal prefix `/agent-os ckr6 ` followed by one JSON
+   object serialized with sorted keys, no whitespace (`,` and `:`
+   separators) and UTF-8 text, at most 16 KiB in total. Required keys are
+   `operation` (`"issue-start"`), `repository` (`"Blummer92/agent-os"`),
+   `issue_number` and `task_reference`; optional keys are the string lists
+   `ecosystem_hints`, `language_hints`, `library_hints`,
+   `capability_keywords`, `target_path_hints`, `canonical_rule_refs`,
+   `known_knowledge_refs` and the boolean `specialized_knowledge_required`.
+   No other key is accepted. For a PR, `task_reference` must name exactly
+   that one PR (`PR #<n>`) and one full 40-hex head, and `issue_number` is
+   the PR number or its verified linked issue.
+3. Post the command as an **owner-authored top-level comment** on the PR
+   Conversation (preferred: the request then carries the exact head) or
+   on the linked issue. An issue-thread request carries **no head
+   binding**, so a PR head check is still the host's job. Use the
+   connector's add-issue-comment action (named, for example,
+   `add_comment_to_issue` or `add_issue_comment` depending on the host).
+   The bridge requires the owner identity (`Blummer92`, account 32861845);
+   a different actor cannot impersonate the owner by writing the same body.
 4. Independently fetch the request comment and record its server-created
-   id/time. Read the PR's issue comments until the existing
-   `<!-- agent-os-ckr6-result:v1 -->` result appears. Verify bot
-   provenance, request id, operation, repository, PR-thread location,
-   timestamps and payload admission through the canonical bridge
-   result-consumer. The consumer itself does **not** verify the current
+   id/time. Poll the thread's issue comments **at most 12 times, at
+   least 30 seconds apart, within 6 minutes** (the canonical bound in
+   [`CKR6_GITHUB_BRIDGE.md`](../CKR6_GITHUB_BRIDGE.md) and
+   `ckr6_task_start.py`) for the existing
+   `<!-- agent-os-ckr6-result:v1 -->` result. A timeout is STOP, never a
+   reason to repost. The result must come from `github-actions[bot]`
+   (account 41898282, type `Bot`, app `github-actions` when present),
+   be unedited, be created after the request with a larger comment id,
+   and carry `request_comment_id` equal to the request id and literal
+   `false` authority flags. Verify bot provenance, request id, operation,
+   repository, thread location, timestamps and payload admission through
+   the canonical bridge result-consumer
+   (`ckr6_github_bridge.select_ckr6_result_comment`). The consumer itself does **not** verify the current
    PR head: independently re-fetch the live PR head and match the complete
    SHA in the original request task_reference before proceeding. The
    mutation gate separately checks the landing head. Never accept a
@@ -74,7 +109,14 @@ Scheduler, writer, or owner-approval cycle:
    `EngineeringLearningIntake` and canonical
    `capture_lesson_candidate` / CKR5 evaluation. The GitHub comment
    bridge, direct ChatGPT connector, and prewrite job must **not**
-   directly call a Notion writer.
+   directly call a Notion writer. The protected runtime recognizes the
+   host's own consumed receipt for both canonical no-match forms
+   (`TaskStartObservation.verified_no_match`: the admitted
+   complete-assessment `not-needed`, and the blocked
+   `insufficient`/`no-relevant-candidate`) and stages the knowledge gap as
+   `{"selection_basis": "no-relevant-signal", "request_comment_id": <id>}`,
+   the exact shape the existing publisher's enrollment check accepts. A
+   tampered, partial, unadmitted or uncorrelated `not-needed` is not a gap.
 3. If QA cannot establish a **new, reusable, evidence-backed** rule,
    finish with a no-match/learning observation **without creating a
    Notion lesson**. If a qualified novel `reusable-new` outcome
