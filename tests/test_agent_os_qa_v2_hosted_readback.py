@@ -9,6 +9,8 @@ from copy import deepcopy
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -185,9 +187,18 @@ outcome = qa_outcome_reader(
 assert outcome is not None and outcome.qa_verdict == "pass"
 print("independent-process-qa-v2-authenticated")
 """
+    # The root aggregate uses source-path injection in its pytest process,
+    # not an editable install. A child Python process needs the package's
+    # checkout path explicitly; preserving the existing PYTHONPATH also keeps
+    # the subprocess environment faithful to the invoking CI runner.
+    package_src = Path(__file__).resolve().parents[1] / "08_Tooling/agent-os-execution-service/src"
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        part for part in (str(package_src), env.get("PYTHONPATH", "")) if part
+    )
     run = subprocess.run(
         [sys.executable, "-c", script, str(store._file), json.dumps(world)],
-        capture_output=True, text=True, timeout=25, check=False,
+        capture_output=True, text=True, timeout=25, check=False, env=env,
     )
     assert run.returncode == 0, run.stderr[-3000:]
     assert run.stdout.strip() == "independent-process-qa-v2-authenticated"
