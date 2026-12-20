@@ -1,7 +1,7 @@
 """Deterministically shard execution-service test files for parallel CI legs.
 
 Every test_*.py file under the suite directory is assigned to exactly one
-shard by greedy size balancing (largest file first, least-loaded shard,
+shard by greedy duration balancing (heaviest file first, least-loaded shard,
 path tie-break), so the union of shards is the complete suite and the
 assignment is a pure function of the checked-out tree. Prints the shard's
 files one per line; an empty shard is an error, never a silent skip.
@@ -10,6 +10,35 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+
+# Measured per-file suite seconds (CI run 50692247808, max of baseline and
+# candidate). Weights affect balance only: every file is assigned to exactly
+# one shard regardless, so stale weights can unbalance legs but can never
+# drop coverage. Unlisted files are light (<5s measured); default 0.2.
+FILE_WEIGHTS = {
+    "test_ckr6_production_connection": 61,
+    "test_ckr6_focused_mutation_replay": 28,
+    "test_ckr6_provider_delivery_receipt": 26,
+    "test_ckr6_lesson_delivery_dispatch": 26,
+    "test_ckr6_provider_production": 22,
+    "test_ckr6_autonomous_e2e": 19,
+    "test_host_packaging": 18,
+    "test_ckr6_assignment_learning_replay": 17,
+    "test_executor_route_retirement": 16,
+    "test_scheduler_coding_worker_process_crash": 13,
+    "test_registry_decoupled_host_runtime": 12,
+    "test_ckr6_direct_gate": 10,
+    "test_ckr6_production_gateway": 10,
+    "test_ckr6_delivery_canary": 10,
+    "test_production_publication_packaging": 9,
+    "test_coding_worker_sandbox": 7,
+    "test_ckr6_production_e2e": 6,
+}
+DEFAULT_WEIGHT = 0.2
+
+
+def _weight(path: Path) -> float:
+    return FILE_WEIGHTS.get(path.stem, DEFAULT_WEIGHT)
 
 
 def shard_files(suite_dir: Path, shard_index: int, shard_count: int) -> list[Path]:
@@ -20,10 +49,10 @@ def shard_files(suite_dir: Path, shard_index: int, shard_count: int) -> list[Pat
         raise ValueError("no-test-files")
     loads = [0] * shard_count
     assigned: list[list[Path]] = [[] for _ in range(shard_count)]
-    for path in sorted(files, key=lambda p: (-p.stat().st_size, str(p))):
+    for path in sorted(files, key=lambda p: (-_weight(p), str(p))):
         target = min(range(shard_count), key=lambda i: (loads[i], i))
         assigned[target].append(path)
-        loads[target] += path.stat().st_size
+        loads[target] += _weight(path)
     selected = sorted(assigned[shard_index])
     if not selected:
         raise ValueError("empty-shard")

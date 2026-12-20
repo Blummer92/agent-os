@@ -138,9 +138,9 @@ jobs:
 
   # Speed trial (owner 2026-12-20, target ~1m): the baseline and candidate
   # full suites used to run serially in one job (8m52s-12m39s). Each
-  # revision is sharded by test file across 16 parallel legs (union of
-  # shards = complete suite, deterministic size-balanced assignment, empty
-  # shard fails) with pytest-xdist -n 2 inside each leg; xdist is already
+  # revision is sharded by test file across 8 parallel legs (union of
+  # shards = complete suite, deterministic duration-weighted assignment, empty
+  # shard fails) with pytest-xdist -n 4 inside each leg; xdist is already
   # declared in requirements-dev.txt. The compare job keeps the original
   # check name and exact failed-ID semantics: SHA+shard-bound artifacts,
   # source-sha.txt re-verified per shard, merge fails closed on duplicate
@@ -156,7 +156,7 @@ jobs:
       fail-fast: false
       matrix:
         revision: [baseline, candidate]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Check out exact ${{ matrix.revision }} revision independently
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -211,14 +211,14 @@ jobs:
             shard_script="$GITHUB_WORKSPACE/candidate/scripts/agent_os_ckr6_shard_files.py"
           fi
           mapfile -t shard_files < <(cd "$REVISION" && python "$shard_script" \
-            08_Tooling/agent-os-execution-service/tests "$SHARD" 16)
+            08_Tooling/agent-os-execution-service/tests "$SHARD" 8)
           test "${#shard_files[@]}" -gt 0
           echo "$REVISION shard $SHARD: ${#shard_files[@]} test files"
           set +e
           (
             cd "$REVISION"
             export PYTHONPATH="$PWD/08_Tooling/agent-os-execution-service/tests:$PWD"
-            python -m pytest -q -n 2 --dist loadfile "${shard_files[@]}" \
+            python -m pytest -q -n 4 --dist load "${shard_files[@]}" \
               --junitxml="$RUNNER_TEMP/ckr6-suite-$REVISION-shard$SHARD/$REVISION-shard$SHARD.xml"
           )
           result=$?
@@ -295,7 +295,7 @@ jobs:
           for revision in baseline candidate; do
             if [ "$revision" = baseline ]; then expected="$EXPECTED_BASE"; else expected="$EXPECTED_HEAD"; fi
             shard_xmls=()
-            for shard in $(seq 0 15); do
+            for shard in $(seq 0 7); do
               dir="$RUNNER_TEMP/ckr6-baseline-diff/$revision-shards/ckr6-full-suite-$revision-shard$shard-$expected-${{ github.run_attempt }}"
               test "$(cat "$dir/source-sha.txt")" = "$expected"
               test -s "$dir/$revision-shard$shard.xml"
