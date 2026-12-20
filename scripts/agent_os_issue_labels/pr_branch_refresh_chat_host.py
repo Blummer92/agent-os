@@ -52,12 +52,26 @@ consumed (a branch mutation was attempted); a refusal before mutation
 publishes no receipt comment, so its absence within the poll bound is
 reported as unverified, never as refreshed and never as a refusal this
 module did not observe.
+
+Ancestry evidence is deliberately weaker than a compare read, by owner
+decision (2026-12-19): the authorized main SHA must appear in the
+refreshed head's commit history within a bounded page budget
+(``commit-membership``). Membership proves the expected main is an
+ancestor-or-equal of the new head; absence or an exhausted budget
+proves nothing either way and yields ``unverified`` with an explicit
+reason, never ``verified-refreshed`` and never a fabricated refusal.
+No ahead/behind counts or merge base are claimed, and no compare
+payload is synthesized. The evidence callable is injectable so a host
+whose connector has no compare operation (the GitHub MCP binding) can
+serve membership from its own commit-list read; the default serves the
+same membership check over the injected REST ``get`` commits route.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import math
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -90,6 +104,13 @@ _ACTIONS_BOT_ID = 41898282
 # surfaced verbatim; neither is hidden behind a generic success.
 _REFRESH_APPLIED_STATUSES = frozenset({"converged", "validation-failing"})
 _MAX_POLL_TIMEOUT_SECONDS = 3600.0
+# Ancestry evidence: bounded commit-membership (see module docstring).
+# The budget bounds host reads; a history deeper than the budget is
+# unproven, not disproven.
+ANCESTRY_EVIDENCE_COMMIT_MEMBERSHIP = "commit-membership"
+COMMIT_MEMBERSHIP_PAGE_SIZE = 100
+COMMIT_MEMBERSHIP_MAX_PAGES = 10
+_SHA40 = re.compile(r"[0-9a-f]{40}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +136,8 @@ class ChatRefreshOutcome:
     ``actions-refused`` carries the receipt's exact reason codes;
     ``verification-failed`` means a receipt was observed but readback
     did not prove the authorized outcome; ``unverified`` means no
-    matching receipt arrived within the poll bound. Any other status is
+    matching receipt arrived within the poll bound, or ancestry
+    membership was unproven. Any other status is
     the adapter's submission status, surfaced verbatim.
     """
 
@@ -132,6 +154,9 @@ class ChatRefreshOutcome:
     observed_head_sha: str | None = None
     observed_main_sha: str | None = None
     reconciled_comment_id: int | None = None
+    # Name of the ancestry evidence actually consulted (currently only
+    # "commit-membership"), set when verification reached that check.
+    ancestry_evidence: str | None = None
 
     @property
     def verified_refreshed(self) -> bool:
@@ -240,33 +265,93 @@ def _matching_receipts(
     return tuple(matches)
 
 
-def _main_is_ancestor(
-    get: Callable[[str], object], expected_main_sha: str, new_head_sha: str,
-) -> bool:
-    """Prove expected main is ancestor-or-equal of the new head.
+@dataclass(frozen=True, slots=True)
+class AncestryCheck:
+    """Result of one ancestry-evidence consultation.
 
-    This checks exactly what the compare API evidence supports: the
-    comparison of ``expected_main...new_head`` reports ``ahead`` (or
-    ``identical`` when equal), ``behind_by`` is zero, and the merge base
-    is the expected main SHA itself. Anything else, including a
-    malformed payload, is not proof.
+    ``proven`` is true only when the evidence positively proves the
+    expected main is an ancestor-or-equal of the new head. Otherwise
+    ``reason_code`` names exactly why it is unproven (absent from a
+    complete history, budget exhausted, or evidence unavailable);
+    unproven is never reported as a refusal.
     """
-    payload = get(f"{_API}/compare/{expected_main_sha}...{new_head_sha}")
-    if type(payload) is not dict:
-        return False
-    merge_base = payload.get("merge_base_commit")
-    return (
-        payload.get("status") in {"ahead", "identical"}
-        and payload.get("behind_by") == 0
-        and type(payload.get("ahead_by")) is int
-        and type(merge_base) is dict
-        and merge_base.get("sha") == expected_main_sha
-    )
+
+    proven: bool
+    evidence: str
+    reason_code: str | None = None
+
+
+# (expected_main_sha, new_head_sha) -> AncestryCheck
+AncestryEvidence = Callable[[str, str], AncestryCheck]
+
+
+def commit_membership_check(
+    fetch_page: Callable[[int], object],
+    expected_main_sha: str,
+    new_head_sha: str,
+) -> AncestryCheck:
+    """Bounded commit-membership ancestry over paged commit SHAs.
+
+    ``fetch_page(page)`` returns one page (newest first) of commit SHAs
+    in ``new_head_sha``'s history, at most ``COMMIT_MEMBERSHIP_PAGE_SIZE``
+    rows, raising on any read failure. Membership of the expected main
+    within ``COMMIT_MEMBERSHIP_MAX_PAGES`` pages proves ancestry. A
+    short final page without membership proves absence from the
+    complete history; a full budget without membership is incomplete
+    evidence. Both are unproven, with distinct reason codes. The first
+    row must be the new head itself, or the history being searched is
+    not proven to be the new head's.
+    """
+    evidence = ANCESTRY_EVIDENCE_COMMIT_MEMBERSHIP
+    if (
+        type(expected_main_sha) is not str
+        or _SHA40.fullmatch(expected_main_sha) is None
+        or type(new_head_sha) is not str
+        or _SHA40.fullmatch(new_head_sha) is None
+    ):
+        return AncestryCheck(False, evidence, "host.ancestry-unproven:commit-membership-unavailable")
+    for page in range(1, COMMIT_MEMBERSHIP_MAX_PAGES + 1):
+        try:
+            rows = fetch_page(page)
+        except Exception:  # noqa: BLE001 - unavailable evidence is unproven.
+            return AncestryCheck(False, evidence, "host.ancestry-unproven:commit-membership-unavailable")
+        if (
+            type(rows) is not list
+            or len(rows) > COMMIT_MEMBERSHIP_PAGE_SIZE
+            or any(type(row) is not str or _SHA40.fullmatch(row) is None for row in rows)
+            or (page == 1 and (not rows or rows[0] != new_head_sha))
+        ):
+            return AncestryCheck(False, evidence, "host.ancestry-unproven:commit-membership-unavailable")
+        if expected_main_sha in rows:
+            return AncestryCheck(True, evidence)
+        if len(rows) < COMMIT_MEMBERSHIP_PAGE_SIZE:
+            return AncestryCheck(False, evidence, "host.ancestry-unproven:commit-membership-absent")
+    return AncestryCheck(False, evidence, "host.ancestry-unproven:commit-membership-incomplete")
+
+
+def commit_membership_ancestry(get: Callable[[str], object]) -> AncestryEvidence:
+    """Membership ancestry served over the injected REST ``get`` route."""
+
+    def check(expected_main_sha: str, new_head_sha: str) -> AncestryCheck:
+        def fetch_page(page: int) -> object:
+            payload = get(
+                f"{_API}/commits?sha={new_head_sha}"
+                f"&per_page={COMMIT_MEMBERSHIP_PAGE_SIZE}&page={page}"
+            )
+            if type(payload) is not list:
+                raise ValueError("commit page unavailable")
+            return [
+                row.get("sha") if type(row) is dict else None for row in payload
+            ]
+
+        return commit_membership_check(fetch_page, expected_main_sha, new_head_sha)
+
+    return check
 
 
 def _verify_submitted(
     connector: GitHubRefreshConnector,
-    get: Callable[[str], object],
+    ancestry_evidence: AncestryEvidence,
     submission: RefreshSubmission,
     decision_reference: str,
     *,
@@ -381,21 +466,39 @@ def _verify_submitted(
         failures.append("host.head-unchanged")
     if scope.changed_paths != record.allowed_changed_paths:
         failures.append("host.changed-path-scope-mismatch")
-    if not failures:
-        try:
-            ancestor = _main_is_ancestor(get, record.expected_main_sha, scope.head_sha)
-        except Exception:  # noqa: BLE001 - unproven ancestry is never verified.
-            ancestor = False
-        if not ancestor:
-            failures.append("host.expected-main-not-ancestor")
     if failures:
         return ChatRefreshOutcome(
             pr_number, "verification-failed", decision_reference, submission,
             **observed,
             **{**receipt_fields, "reason_codes": tuple(sorted(failures))},
         )
+    try:
+        ancestry = ancestry_evidence(record.expected_main_sha, scope.head_sha)
+    except Exception:  # noqa: BLE001 - unproven ancestry is never verified.
+        ancestry = AncestryCheck(
+            False, ANCESTRY_EVIDENCE_COMMIT_MEMBERSHIP,
+            "host.ancestry-unproven:commit-membership-unavailable",
+        )
+    if type(ancestry) is not AncestryCheck or ancestry.proven is not True:
+        # Membership absent/incomplete/unavailable proves nothing about
+        # whether the refresh happened; report unverified with the exact
+        # reason, never verified and never a fabricated refusal.
+        reason = (
+            ancestry.reason_code
+            if type(ancestry) is AncestryCheck and ancestry.reason_code
+            else "host.ancestry-unproven:commit-membership-unavailable"
+        )
+        return ChatRefreshOutcome(
+            pr_number, "unverified", decision_reference, submission,
+            ancestry_evidence=(
+                ancestry.evidence if type(ancestry) is AncestryCheck else None
+            ),
+            **observed,
+            **{**receipt_fields, "reason_codes": (reason,)},
+        )
     return ChatRefreshOutcome(
         pr_number, "verified-refreshed", decision_reference, submission,
+        ancestry_evidence=ancestry.evidence,
         **observed, **receipt_fields,
     )
 
@@ -464,6 +567,7 @@ def approve_refresh_from_chat(
     turn: OwnerChatTurn,
     get: Callable[[str], object],
     post_comment: Callable[[int, str], int],
+    ancestry_evidence: AncestryEvidence | None = None,
     poll_timeout_seconds: float = 900.0,
     poll_interval_seconds: float = 15.0,
     clock: Callable[[], float] = time.monotonic,
@@ -483,6 +587,10 @@ def approve_refresh_from_chat(
     decision_reference = derive_decision_reference(turn, pr_numbers)
     if not callable(get) or not callable(post_comment):
         raise ValueError("host must supply get and post_comment callables")
+    if ancestry_evidence is None:
+        ancestry_evidence = commit_membership_ancestry(get)
+    elif not callable(ancestry_evidence):
+        raise ValueError("ancestry_evidence must be callable when supplied")
     if (
         type(poll_timeout_seconds) not in (int, float)
         or not math.isfinite(poll_timeout_seconds)
@@ -501,7 +609,7 @@ def approve_refresh_from_chat(
     for submission in submissions:
         if submission.status == "submitted":
             outcomes.append(_verify_submitted(
-                connector, get, submission, decision_reference,
+                connector, ancestry_evidence, submission, decision_reference,
                 poll_timeout_seconds=float(poll_timeout_seconds),
                 poll_interval_seconds=float(poll_interval_seconds),
                 clock=clock, sleeper=sleeper,

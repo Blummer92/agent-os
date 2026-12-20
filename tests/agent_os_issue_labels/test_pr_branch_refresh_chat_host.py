@@ -67,7 +67,7 @@ class FakeGitHub:
         self.fail_approval_after_recording = False
         self.drift_head_after_approval = False
         self.scope_changes_on_refresh = False
-        self.compare_status = "ahead"
+        self.main_in_new_head_history = True
 
     # -- connector boundary injected into the host module -----------------
     def get(self, url):
@@ -96,16 +96,12 @@ class FakeGitHub:
         if match:
             comment_id = int(match.group(1))
             return self._row(next(c for c in self.comments if c["id"] == comment_id))
-        match = re.fullmatch(r"compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})", route)
+        match = re.fullmatch(r"commits\?sha=([0-9a-f]{40})&per_page=100&page=1", route)
         if match:
-            base = match.group(1)
-            ancestor = self.compare_status in {"ahead", "identical"}
-            return {
-                "status": self.compare_status,
-                "ahead_by": 3 if ancestor else 1,
-                "behind_by": 0 if ancestor else 2,
-                "merge_base_commit": {"sha": base if ancestor else "f" * 40},
-            }
+            history = [match.group(1), "b" * 40]
+            if self.main_in_new_head_history:
+                history.append(MAIN)
+            return [{"sha": sha} for sha in history]
         raise AssertionError(f"unexpected GET {url}")
 
     def post_comment(self, target, body):
@@ -219,8 +215,9 @@ def test_a_one_approval_posts_two_comments_and_verifies_refreshed():
     assert outcome.expected_head_sha == HEAD
     assert outcome.observed_head_sha == NEW_HEAD
     assert outcome.observed_main_sha == MAIN
-    assert any(f"/compare/{MAIN}...{NEW_HEAD}" in url for url in github.gets), (
-        "expected an ancestor compare of expected main against the new head"
+    assert outcome.ancestry_evidence == "commit-membership"
+    assert any(f"/commits?sha={NEW_HEAD}" in url for url in github.gets), (
+        "expected a commit-membership search of the new head history"
     )
 
 
@@ -431,16 +428,18 @@ def test_scope_mismatch_after_receipt_fails_verification():
     assert outcome.reason_codes == ("host.changed-path-scope-mismatch",)
 
 
-def test_expected_main_not_ancestor_fails_verification():
-    # 1. Arrange: receipt and scope pass, but the new head diverged from
-    #    the expected main instead of containing it.
+def test_expected_main_absent_from_history_is_unverified_not_refused():
+    # 1. Arrange: receipt and scope pass, but the expected main is absent
+    #    from the new head's complete commit history.
     github = FakeGitHub()
-    github.compare_status = "diverged"
+    github.main_in_new_head_history = False
 
     # 2. Act.
     outcome, = github.approve()
 
-    # 3. Assert verification fails closed on ancestry.
-    assert outcome.status == "verification-failed", f"unexpected outcome {outcome}"
+    # 3. Assert unverified with the explicit membership reason: never
+    #    verified, and never a fabricated refusal.
+    assert outcome.status == "unverified", f"unexpected outcome {outcome}"
     assert outcome.verified_refreshed is False
-    assert outcome.reason_codes == ("host.expected-main-not-ancestor",)
+    assert outcome.ancestry_evidence == "commit-membership"
+    assert outcome.reason_codes == ("host.ancestry-unproven:commit-membership-absent",)

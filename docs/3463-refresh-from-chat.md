@@ -32,6 +32,23 @@ branch-refresh route, not the separately governed Ready or merge route.
    refusal or uncertainty. No PAT, Git CLI, new GitHub app, or workflow permission
    is required. Serialize host submissions for each PR and hold one
    outstanding request per linked issue through its terminal receipt.
+   For the owner-connected GitHub MCP tools, call
+   `approve_refresh_from_chat_via_mcp` in
+   `scripts.agent_os_issue_labels.pr_branch_refresh_mcp_host` instead,
+   injecting `mcp_call(tool_name, arguments) -> decoded payload`. The
+   shim binds `add_issue_comment` (the two posts),
+   `issue_read`/`pull_request_read` (PR, issue, files, comments), and
+   `list_commits` (main SHA, ancestry) to the same contract, normalizing
+   MCP shapes fail-closed: string comment ids are validated and
+   int-converted, `issue_url` is synthesized from the known requested
+   target, the repository id is synthesized only on proven
+   `repo.full_name` equality, and issue `repository_url`/`pull_request`
+   are synthesized only when the issue `html_url` proves the canonical
+   repository and an ordinary issue. Each `add_issue_comment` is
+   write-classified and asks for its own approval, so one refresh
+   approval turn surfaces two approval taps (authorization record, then
+   trigger); there is no documented preapproval route for these writes,
+   and the shim does not batch around that.
    The governed-invocation workflow queues per issue with
    `queue: max` and `cancel-in-progress: false`, so a pending run is
    queued, not replaced; the lane discipline above is still required
@@ -63,10 +80,18 @@ branch-refresh route, not the separately governed Ready or merge route.
    receipt and is reported as unverified, never as refreshed. Only when
    the receipt proves the refresh was applied does the module verify
    independently: the PR head changed from the authorized head, the
-   authorized main SHA is ancestor-or-equal of the new head (compare
-   status `ahead`/`identical`, `behind_by` zero, merge base equal to
-   the authorized main), and the changed-path scope still equals the
-   authorized `allowed_changed_paths`. An Actions refusal receipt
+   authorized main SHA is a member of the new head's commit history
+   within a bounded page budget (10 pages of 100; ancestry evidence
+   `commit-membership`, named on the outcome), and the changed-path
+   scope still equals the authorized `allowed_changed_paths`.
+   Commit-membership is deliberately weaker than a compare read, by
+   owner decision: MCP has no compare tool, and no second credentialed
+   read path is introduced for it. Membership proves the authorized
+   main is ancestor-or-equal of the new head; absence from a complete
+   history, an exhausted budget, or an unavailable commit read proves
+   nothing either way and is reported `unverified` with the exact
+   reason, never verified and never as a refusal. No ahead/behind
+   counts or merge base are claimed. An Actions refusal receipt
    returns its exact reason codes; a timeout, or a changed head without
    a matching receipt, is an explicit unverified outcome. A posted
    comment, a green workflow, or a changed head alone is never
@@ -101,11 +126,23 @@ across host turns, not just within one batch.
 
 Single-PR live precedent: [#4192 refresh run](https://github.com/Blummer92/agent-os/actions/runs/47010139460)
 and [exact-head validation dispatch](https://github.com/Blummer92/agent-os/actions/runs/47010304270).
-The live operation preceded this adapter. The Muse chat-host binding
-and its receipt correlation/readback are covered with mocked GitHub I/O
-only (`tests/agent_os_issue_labels/test_pr_branch_refresh_chat_host.py`);
+The live operation preceded this adapter. The Muse chat-host binding,
+its receipt correlation/readback, and the GitHub MCP shim are covered
+with mocked GitHub I/O only
+(`tests/agent_os_issue_labels/test_pr_branch_refresh_chat_host.py`,
+`tests/agent_os_issue_labels/test_pr_branch_refresh_mcp_host.py`);
 no live refresh has been run through this binding yet, and no live
-multi-PR run is claimed. ChatGPT host registration is still not
+multi-PR run is claimed. Remaining gaps, stated plainly: a refusal
+before mutation publishes no receipt comment, so it is
+comment-invisible and reported `unverified`, not as the refusal it may
+have been; consumption accounting for the runner's own bot receipts is
+not provided by comment reads, so replay protection rests on the
+decision reference plus head/main binding moving; and the MCP posting
+identity, byte-exact body preservation (no appended footer), and the
+`add_issue_comment` return shape are unverified until a live post under
+a separately authorized named PR — the adapter's owner-authored
+byte-exact readback catches a footer or wrong actor fail-closed before
+the trigger posts, but that live proof has not run. ChatGPT host registration is still not
 shipped: nothing here registers the adapter with a hosted ChatGPT
 installation. The authenticated host still owns selection of
 operations, per-PR serialization, and CI monitoring. CKR6 admission,
