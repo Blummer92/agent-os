@@ -91,3 +91,102 @@ def test_non_json_and_missing_marker_fail_closed():
                 ("claude", "-p", prompt),
                 verified_advisory_context="verified",
             )
+
+
+
+def test_native_argv_exact_limits_and_complete_accounting():
+    from workflow_scheduler.execution.posix_process_adapter import (
+        MAX_ARGV_ITEMS, MAX_ARGUMENT_BYTES, MAX_COMMAND_BYTES,
+    )
+    arguments = ("/usr/local/bin/claude", "-p", "x" * MAX_ARGUMENT_BYTES)
+    evidence = measure_native_argv(arguments)
+    assert evidence.argv_count == 3
+    assert evidence.max_argument_utf8_bytes == MAX_ARGUMENT_BYTES
+    assert evidence.total_argument_utf8_bytes == sum(
+        len(item.encode("utf-8")) for item in arguments)
+    assert evidence.prompt_sha256 == hashlib.sha256(
+        arguments[2].encode("utf-8")).hexdigest()
+    assert evidence.advisory_context_sha256 is None
+    assert evidence.provider_received is False
+    assert evidence.execution_authorized is False
+    for arguments in (
+        ("claude", "-p", "x" * (MAX_ARGUMENT_BYTES + 1)),
+        ("claude", "-p", "é" * 2049),
+        ("claude", "-p", "ok") + ("x" * MAX_ARGUMENT_BYTES,) * 16,
+        ("claude", "-p", "ok") + ("x",) * MAX_ARGV_ITEMS,
+    ):
+        with pytest.raises(ValueError, match="Claude invocation exceeds bounded POSIX argv limits"):
+            measure_native_argv(arguments)
+
+
+@pytest.mark.parametrize("bad", [
+    ("claude", "-p", 123),
+    ("claude", "-p", False),
+    ("claude", "-p", None),
+    ("claude", "-p", "ok", ""),
+    ("claude", "-p", "ok", "has\x00nul"),
+    ("claude", "-p", "ok", "\ud800"),
+])
+def test_invalid_non_prompt_arguments_fail_closed(bad):
+    with pytest.raises(ValueError, match="bounded POSIX argv limits"):
+        measure_native_argv(bad)
+
+
+def test_argv_identity_is_byte_sensitive_and_no_receipt_claim():
+    one = measure_native_argv(("claude", "-p", "é"))
+    two = measure_native_argv(("claude", "-p", "e"))
+    assert one.prompt_sha256 != two.prompt_sha256
+    assert one.total_argument_utf8_bytes == two.total_argument_utf8_bytes + 1
+    assert one.max_argument_utf8_bytes >= 2
+    assert one.provider_received is False
+    assert one.execution_authorized is False
+
+
+def test_guided_handoff_exact_bound_packet_and_text_free_evidence():
+    context = "<<<ADVISORY-LESSON id=LL-2>>>\nGuardrail: do not widen scope"
+    arguments = argv(context)
+    result = verify_guided_native_handoff(
+        arguments, verified_advisory_context=context)
+    assert result.argv_count == len(arguments)
+    assert result.max_argument_utf8_bytes == max(
+        len(item.encode("utf-8")) for item in arguments)
+    assert result.total_argument_utf8_bytes == sum(
+        len(item.encode("utf-8")) for item in arguments)
+    assert result.prompt_sha256 == hashlib.sha256(
+        arguments[2].encode("utf-8")).hexdigest()
+    assert result.advisory_context_sha256 == hashlib.sha256(
+        context.encode("utf-8")).hexdigest()
+    assert result.provider_received is False
+    assert result.execution_authorized is False
+    assert not hasattr(result, "guidance_text")
+
+
+def test_guided_handoff_rejects_wrong_packet_types_and_repeated_markers():
+    context = "verified guidance"
+    for serialized in (
+        "[]", "null", '"verified guidance"', "42",
+        '{"advisory_context":null}', '{"advisory_context":true}',
+        '{"advisory_context":12}', '{"advisory_context":[]}',
+        '{"advisory_context":"different"}',
+    ):
+        with pytest.raises(ValueError, match="guided-Claude-handoff-unbound"):
+            verify_guided_native_handoff(
+                ("claude", "-p", "implementation_packet=" + serialized),
+                verified_advisory_context=context)
+    with pytest.raises(ValueError, match="guided-Claude-handoff-unbound"):
+        verify_guided_native_handoff(
+            ("claude", "-p", "implementation_packet="),
+            verified_advisory_context=context)
+
+
+def test_guided_handoff_exact_utf8_context_and_prompt_sha():
+    context = "Guardrail: do not expose résumé text"
+    arguments = argv(context)
+    result = verify_guided_native_handoff(
+        arguments, verified_advisory_context=context)
+    assert result.advisory_context_sha256 == hashlib.sha256(
+        context.encode("utf-8")).hexdigest()
+    with pytest.raises(ValueError, match="guided-Claude-handoff-unbound"):
+        verify_guided_native_handoff(
+            arguments,
+            verified_advisory_context="Guardrail: do not expose resume text")
