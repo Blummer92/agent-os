@@ -1,17 +1,48 @@
 {
  "collection": {
-  "collected_at": "2026-12-21T15:52:08Z",
+  "collected_at": "2026-12-21T18:36:10Z",
   "malformed_dropped": 0,
   "refused": {
-   "ckr6-producer-result-blocked": 4,
-   "operation-not-receipted": 1
+   "ckr6-producer-result-blocked": 4
   },
   "status": "collected"
  },
- "commit": "524af87b6d257c1141c3c5a978885c8e6181f64e",
+ "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
+  {
+   "evidence_class": "runtime-verified",
+   "lesson_source_read": true,
+   "operation": "issue-start",
+   "producer_run_attempt": 1,
+   "producer_run_id": 50862954084,
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/50862954084",
+   "proves": {
+    "ckr6-lesson-retrieval-and-delivery": [
+     "CKR6 bridge",
+     "lesson catalogue"
+    ],
+    "issue-to-coding-task": [
+     "CKR6 request comment",
+     "classify job",
+     "CKR6 bridge",
+     "execute job",
+     "producer attestation"
+    ]
+   },
+   "request_comment_id": 7921480542,
+   "request_created_at": "2026-12-21T17:53:52Z",
+   "request_url": "https://github.com/Blummer92/agent-os/issues/4457#issuecomment-7921480542",
+   "result_comment_id": 7921507549,
+   "result_created_at": "2026-12-21T17:54:52Z",
+   "result_sha256": "f6c2a43ddde06af356698176de71a3d4250b46e69d451680a18a2f7ac5f3c3b5",
+   "result_url": "https://github.com/Blummer92/agent-os/issues/4457#issuecomment-7921507549",
+   "selected_lesson_count": 2,
+   "thread": 4457,
+   "thread_kind": "issue",
+   "verified_at": "2026-12-21T18:36:10Z"
+  },
   {
    "evidence_class": "runtime-verified",
    "lesson_source_read": true,
