@@ -382,6 +382,25 @@ CAMPAIGNS = {
             "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
         },
     },
+    # PR #4462 Phase 5: synthetic-only, all new functions are gating.
+    "semantic-phase5-shadow": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
+                "evaluate_synthetic_semantic_discovery",
+            ]},
+            "tests": ["08_Tooling/agent-memory-context-manager/tests/test_semantic_discovery_shadow.py"],
+            "intent": "deterministic local synthetic semantic discovery and text-free unqualified ranking",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
+                "_validate_hint", "_vector",
+            ]},
+            "tests": ["08_Tooling/agent-memory-context-manager/tests/test_semantic_discovery_shadow.py"],
+            "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
@@ -741,7 +760,7 @@ CAMPAIGNS["ckr6-pr4441"] = {
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
         isinstance(module, str) and (
-            module.startswith(PACKAGE + ".") or module == PR_HISTORY_MODULE
+            module.startswith(PACKAGE + ".") or module in {PR_HISTORY_MODULE, "agent_memory_context_manager.semantic_discovery_shadow"}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -1202,7 +1221,7 @@ def replay(directory: Path, scratch: Path) -> None:
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
         name: scratch / (
-            PR_HISTORY_SERVICE if name == PR_HISTORY_MODULE else SERVICE
+            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.") else SERVICE
         ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
