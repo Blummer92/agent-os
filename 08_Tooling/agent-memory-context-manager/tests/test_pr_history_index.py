@@ -807,3 +807,266 @@ def test_phase2_skip_unqualified_first_hit_and_continue_to_valid_history(tmp_pat
     assert [item.pr_number for item in result.leads] == [20]
     assert result.leads[0].matched_paths == (PATH,)
     assert result.leads[0].matched_symbols == (SYMBOL,)
+
+
+def test_phase2_duplicate_conflict_reason_is_exact_not_substring():
+    with pytest.raises(ValueError, match="^conflicting-pr-identity$"):
+        history.build_synthetic_snapshot(
+            [record(10), record(10, disposition="dismissed")], task_head_sha=HEAD,
+        )
+
+
+def test_phase2_snapshot_ids_and_lexical_corpus_are_exact(tmp_path):
+    rows = [record(27, path="src/alpha.py", symbol="alpha_function"),
+            record(12, path=PATH, symbol=SYMBOL)]
+    path, digest = write(tmp_path, rows)
+    con = sqlite3.connect(":memory:")
+    try:
+        con.deserialize(path.read_bytes())
+        assert con.execute("SELECT id, pr_number FROM history ORDER BY id").fetchall() == [
+            (1, 12), (2, 27),
+        ]
+        assert con.execute(
+            "SELECT rowid, path_terms, symbol_terms FROM history_fts ORDER BY rowid"
+        ).fetchall() == [(1, PATH, SYMBOL), (2, "src/alpha.py", "alpha_function")]
+        assert con.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    finally:
+        con.close()
+    assert probe(path, digest).state == "scored"
+
+
+def test_phase2_snapshot_sql_transcript_is_deterministically_canonical(monkeypatch):
+    """SQL spelling is part of this reproducible synthetic evidence recipe."""
+    original = history.sqlite3.connect
+    transcript = []
+
+    def logged(*args, **kwargs):
+        con = original(*args, **kwargs)
+        con.set_trace_callback(transcript.append)
+        return con
+
+    monkeypatch.setattr(history.sqlite3, "connect", logged)
+    history.build_synthetic_snapshot([record()], task_head_sha=HEAD)
+    required = [
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        "INSERT INTO meta VALUES ('schema', ",
+        "INSERT INTO meta VALUES ('task_head_sha', ",
+        "CREATE TABLE paths (history_id INTEGER NOT NULL, path TEXT NOT NULL, UNIQUE(history_id, path))",
+        "CREATE TABLE symbols (history_id INTEGER NOT NULL, symbol TEXT NOT NULL, UNIQUE(history_id, symbol))",
+        "CREATE INDEX paths_by_name ON paths(path)",
+        "CREATE INDEX symbols_by_name ON symbols(symbol)",
+        "CREATE VIRTUAL TABLE history_fts USING fts5(path_terms, symbol_terms, tokenize='unicode61')",
+        "INSERT INTO history VALUES (",
+        "INSERT INTO paths VALUES (",
+        "INSERT INTO symbols VALUES (",
+        "INSERT INTO history_fts(rowid, path_terms, symbol_terms) VALUES (",
+    ]
+    for prefix in required:
+        assert any(sql.startswith(prefix) for sql in transcript), prefix
+
+
+def test_phase2_snapshot_size_contract_accepts_exact_max_and_refuses_over(monkeypatch):
+    records = [record()]
+    payload = history.build_synthetic_snapshot(records, task_head_sha=HEAD)
+    monkeypatch.setattr(history, "_MAX_BYTES", len(payload))
+    assert history.build_synthetic_snapshot(records, task_head_sha=HEAD) == payload
+    monkeypatch.setattr(history, "_MAX_BYTES", len(payload) - 1)
+    with pytest.raises(ValueError, match="^snapshot-too-large$"):
+        history.build_synthetic_snapshot(records, task_head_sha=HEAD)
+
+
+def test_phase2_serializer_unavailable_has_exact_fail_closed_reason(monkeypatch):
+    original = history.sqlite3.connect
+
+    class WithoutSerialize:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def __getattr__(self, name):
+            if name == "serialize":
+                raise AttributeError(name)
+            return getattr(self.connection, name)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *a, **k: WithoutSerialize(original(*a, **k)))
+    with pytest.raises(ValueError, match="^sqlite-serialization-unavailable$"):
+        history.build_synthetic_snapshot([record()], task_head_sha=HEAD)
+
+
+def test_phase2_file_read_accepts_single_byte_and_exact_stat_budget(tmp_path, monkeypatch):
+    short = tmp_path / "one-byte"
+    short.write_bytes(b"x")
+    assert history._regular_bytes(short) == b"x"
+    path, _digest = write(tmp_path, [record()])
+    monkeypatch.setattr(history, "_MAX_BYTES", path.stat().st_size)
+    assert history._regular_bytes(path) == path.read_bytes()
+
+
+def test_phase2_file_read_uses_finite_stat_bound_not_unlimited_read(tmp_path, monkeypatch):
+    path, _digest = write(tmp_path, [record()])
+    original_fdopen = history.os.fdopen
+    read_sizes = []
+
+    class Recorded:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            self.stream.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def read(self, amount):
+            read_sizes.append(amount)
+            return self.stream.read(amount)
+
+    monkeypatch.setattr(history.os, "fdopen",
+                        lambda fd, mode: Recorded(original_fdopen(fd, mode)))
+    assert history._regular_bytes(path) == path.read_bytes()
+    assert read_sizes == [history._MAX_BYTES + 1]
+
+
+def test_phase2_file_read_rejects_bad_poststat_read_lengths(tmp_path, monkeypatch):
+    path, _digest = write(tmp_path, [record()])
+    original_fdopen = history.os.fdopen
+
+    class CorruptRead:
+        def __init__(self, stream, content):
+            self.stream = stream
+            self.content = content
+
+        def __enter__(self):
+            self.stream.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def read(self, amount):
+            return self.content
+
+    for content in (b"", b"x" * (history._MAX_BYTES + 1)):
+        monkeypatch.setattr(history.os, "fdopen",
+                            lambda fd, mode: CorruptRead(original_fdopen(fd, mode), content))
+        with pytest.raises(ValueError, match="^snapshot-size-invalid$"):
+            history._regular_bytes(path)
+
+
+def test_phase2_exact_request_invalid_and_empty_reasons(tmp_path):
+    path, digest = write(tmp_path, [record()])
+    for invalid in (True, 42, "../bad"):
+        result = probe(path, digest, repository=invalid)
+        assert result.state == "unscorable"
+        assert result.reason == "request-invalid"
+        assert result.leads == ()
+    result = probe(path, digest, paths=(), symbols=())
+    assert (result.state, result.reason, result.leads) == ("unscorable", "context-empty", ())
+
+
+def test_phase2_exact_head_error_is_not_renamed():
+    with pytest.raises(ValueError, match="^task-head-invalid$"):
+        history.build_synthetic_snapshot([record()], task_head_sha="not-a-head")
+
+
+def test_phase2_missing_sqlite_deserializer_has_exact_refusal(tmp_path, monkeypatch):
+    path, digest = write(tmp_path, [record()])
+    original = history.sqlite3.connect
+
+    class WithoutDeserialize:
+        def __init__(self, real):
+            self.real = real
+
+        def __getattr__(self, name):
+            if name == "deserialize":
+                raise AttributeError(name)
+            return getattr(self.real, name)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *a, **k: WithoutDeserialize(original(*a, **k)))
+    result = probe(path, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "sqlite-deserialization-unavailable", (),
+    )
+
+
+def test_phase2_integrity_failure_is_explicit_even_with_valid_file_digest(tmp_path, monkeypatch):
+    path, digest = write(tmp_path, [record()])
+    original = history.sqlite3.connect
+
+    class Cursor:
+        def fetchone(self):
+            return ("integrity-failed",)
+
+    class BrokenIntegrity:
+        def __init__(self, con):
+            self.con = con
+
+        def __getattr__(self, name):
+            return getattr(self.con, name)
+
+        def execute(self, sql, *args):
+            if sql == "PRAGMA integrity_check":
+                return Cursor()
+            return self.con.execute(sql, *args)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *a, **k: BrokenIntegrity(original(*a, **k)))
+    result = probe(path, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "history-index-corrupt", (),
+    )
+
+
+@pytest.mark.parametrize("term_count,expected", [
+    (63, "scored"), (64, "scored"), (65, "unscorable"),
+])
+def test_phase2_query_token_limit_uses_exact_maximum(tmp_path, term_count, expected):
+    path, digest = write(tmp_path, [record()])
+    segments = [f"ab{i:03}" for i in range(term_count)]
+    paths = tuple("/".join(segments[offset:offset + 8])
+                  for offset in range(0, term_count, 8))
+    result = probe(path, digest, paths=paths, symbols=())
+    assert result.state == expected
+    assert result.reason == (
+        "search-hints-absent-or-oversized" if expected == "unscorable"
+        else "unqualified-pr-history-only"
+    )
+    assert result.leads == ()
+
+
+def test_phase2_nonfts_sqlite_failure_is_not_misreported_as_missing_fts5(tmp_path, monkeypatch):
+    path, digest = write(tmp_path, [record()])
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(history.sqlite3, "connect", locked)
+    result = probe(path, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "history-index-corrupt", (),
+    )
+
+
+def test_phase2_untrusted_snapshot_symlink_has_exact_fallback_reason(tmp_path):
+    path, digest = write(tmp_path, [record()])
+    symlink = tmp_path / "link-to-private"
+    symlink.symlink_to(path)
+    result = probe(symlink, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "snapshot-rejected", (),
+    )
+
+
+def test_phase2_selected_history_lead_exposes_exact_digest_and_canonical_url(tmp_path):
+    source = record(57)
+    path, digest = write(tmp_path, [source])
+    result = probe(path, digest)
+    assert result.state == "scored"
+    assert result.leads == (history.HistoryLead(
+        pr_number=57, canonical_url="https://github.com/demo/repo/pull/57",
+        outcome="merged", finding_disposition="fixed",
+        matched_paths=(PATH,), matched_symbols=(SYMBOL,),
+        source_digest=source.source_digest, authoritative=False,
+    ),)
