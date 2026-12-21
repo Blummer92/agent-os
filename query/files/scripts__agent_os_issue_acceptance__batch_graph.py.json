@@ -1,9 +1,9 @@
 {
- "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+ "commit": "641b308699dfeec9b54ae61f5007987bad331911",
  "file": "scripts/agent_os_issue_acceptance/batch_graph.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py",
  "symbols": [
   {
    "fields": [],
@@ -11,27 +11,27 @@
    "id": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
    "incoming": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 139,
@@ -39,10 +39,10 @@
      "source": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L139"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L139"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 238,
@@ -50,7 +50,7 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.reconstruct_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L238"
     }
    ],
    "incoming_not_shown": 0,
@@ -59,19 +59,19 @@
    "line": 24,
    "outgoing": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "target": "scripts.agent_os_issue_acceptance.readiness.ReadinessOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
+   "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
   },
   {
    "fields": [],
@@ -79,17 +79,17 @@
    "id": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
    "incoming": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -97,20 +97,20 @@
      "source": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L140"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff._graph_payload",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L185"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L185"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 214,
@@ -118,10 +118,10 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.compute_graph_digest",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L214"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L214"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 231,
@@ -129,10 +129,10 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.reconstruct_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L231"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L231"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 221,
@@ -140,7 +140,7 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L221"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L221"
     }
    ],
    "incoming_not_shown": 0,
@@ -149,19 +149,19 @@
    "line": 78,
    "outgoing": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
+   "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L78"
   },
   {
    "fields": [],
@@ -169,17 +169,17 @@
    "id": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
    "incoming": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 280,
@@ -187,10 +187,10 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.reconstruct_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L280"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L280"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 223,
@@ -198,7 +198,7 @@
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L223"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L223"
     }
    ],
    "incoming_not_shown": 0,
@@ -207,7 +207,7 @@
    "line": 138,
    "outgoing": [
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -215,10 +215,10 @@
      "source": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchGraph",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L140"
     },
     {
-     "commit": "82edd389b67f63f3773ab0292139bcc5f4d34936",
+     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 139,
@@ -226,14 +226,14 @@
      "source": "scripts.agent_os_issue_acceptance.batch_graph.build_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L139"
+     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L139"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "nodes"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/82edd389b67f63f3773ab0292139bcc5f4d34936/scripts/agent_os_issue_acceptance/batch_graph.py#L138"
+   "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/batch_graph.py#L138"
   }
  ]
 }
