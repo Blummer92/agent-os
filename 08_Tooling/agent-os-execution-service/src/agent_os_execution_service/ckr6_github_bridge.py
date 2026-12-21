@@ -440,7 +440,7 @@ def _verified_issue_start_pr_context(
     # Reject incomplete comparisons and never treat absent patch as AST proof.
     comparison = github.read_base_comparison(base, head)
     files = comparison.get("files") if isinstance(comparison, Mapping) else None
-    if (not isinstance(comparison, Mapping) or comparison.get("truncated", False) is not False
+    if (not isinstance(comparison, Mapping) or comparison.get("truncated") is not False
             or type(files) is not list or len(files) >= 300):
         return envelope, ()
     blobs: dict[str, set[str]] = {}
@@ -448,7 +448,9 @@ def _verified_issue_start_pr_context(
         if not isinstance(row, Mapping):
             return envelope, ()
         path, blob = row.get("filename"), row.get("sha")
-        if path in changed and _is_path(path) and type(blob) is str and _SHA.fullmatch(blob):
+        if type(path) is not str or not _is_path(path):
+            return envelope, ()
+        if path in changed and type(blob) is str and _SHA.fullmatch(blob):
             blobs.setdefault(path, set()).add(blob)
     findings = ()
     if set(blobs) == set(changed):
@@ -594,6 +596,9 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     reasons = raw.get("selection_reason_codes")
     if not isinstance(source, Mapping) and not isinstance(reasons, (list, tuple)):
         return None
+    # The rest of the projector reads only a canonical Mapping. Normalize once
+    # instead of repeating equivalent per-field Mapping guards.
+    source = source if isinstance(source, Mapping) else {}
     reason = "none"
     for item in reasons if isinstance(reasons, (list, tuple)) else ():
         if isinstance(item, str) and (
@@ -604,34 +609,31 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     projected: dict[str, object] = {"retrieval_reason_code": reason}
     # Never trust arbitrary source values. This remains a finite code, not
     # the exception message, page data, cursor, or a provider response.
-    incomplete = source.get("incomplete_reason_code") if isinstance(source, Mapping) else None
+    incomplete = source.get("incomplete_reason_code")
     projected["incomplete_reason_code"] = (
         incomplete if type(incomplete) is str and incomplete in _INCOMPLETE_REASON_CODES
         else "none"
     )
     for name in _RETRIEVAL_COUNTERS:
-        value = source.get(name) if isinstance(source, Mapping) else None
+        value = source.get(name)
         if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER:
             projected[name] = value
         else:
             projected[name] = 0
     # Separate actual read-executor invocations from whether a completed read
     # admitted a lesson. Do not infer provider calls from selection status.
-    if isinstance(source, Mapping) and (
-        "provider_read_attempted" in source or "provider_read_count" in source
-    ):
+    if {"provider_read_attempted", "provider_read_count"} <= source.keys():
         attempts = source.get("provider_read_count")
         attempted = source.get("provider_read_attempted")
         if (type(attempts) is int and 0 <= attempts <= _MAX_DIAGNOSTIC_COUNTER
                 and type(attempted) is bool and attempted == (attempts > 0)):
             projected["provider_read_count"] = attempts
             projected["provider_read_attempted"] = attempted
-    basis = source.get(_OPTIONAL_BASIS_KEY) if isinstance(source, Mapping) else None
+    basis = source.get(_OPTIONAL_BASIS_KEY)
     if type(basis) is str and basis in _SELECTION_BASIS_VALUES:
         projected[_OPTIONAL_BASIS_KEY] = basis
     if (
         basis == "no-relevant-signal"
-        and isinstance(source, Mapping)
         and all(name in source for name in _NO_MATCH_COUNTERS)
     ):
         for name in _NO_MATCH_COUNTERS:
@@ -640,7 +642,7 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
                 value if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER
                 else 0
             )
-    if isinstance(source, Mapping) and "terminal_query_bucket" in source:
+    if "terminal_query_bucket" in source:
         value = source.get("terminal_query_bucket")
         projected["terminal_query_bucket"] = (
             value if type(value) is str and value in _TERMINAL_QUERY_BUCKETS
@@ -650,8 +652,7 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     # the projection must apply the same rule, or it emits a diagnostic
     # neither export boundary will write.
     if (
-        isinstance(source, Mapping)
-        and _TERMINAL_PAGE_KEYS <= source.keys()
+        _TERMINAL_PAGE_KEYS <= source.keys()
         and "terminal_query_bucket" in source
     ):
         row_bucket = source["terminal_page_row_count_bucket"]
@@ -691,11 +692,10 @@ def _exportable_retrieval_diagnostics(
     if not isinstance(diagnostics, Mapping) or not _optional_miss_counter_keys_valid(diagnostics):
         return None
     required = {"retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS}
-    read_observations = {"provider_read_count", "provider_read_attempted"}
-    present_read_observations = set(diagnostics) & read_observations
-    if present_read_observations and present_read_observations != read_observations:
-        return None
-    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS, *read_observations} not in (
+    # Exact equality to the normalized projection below enforces atomic read
+    # observations; a separate partial-presence check duplicated that proof.
+    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS,
+                            "provider_read_count", "provider_read_attempted"} not in (
         required,
         required | {"terminal_query_bucket"},
         required | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
