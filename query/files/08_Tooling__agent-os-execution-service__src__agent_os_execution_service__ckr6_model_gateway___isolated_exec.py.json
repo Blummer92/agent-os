@@ -1,9 +1,9 @@
 {
- "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
+ "commit": "d4c092873b7b1d63306769a62b2fc598428a2657",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/_isolated_exec.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/_isolated_exec.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/d4c092873b7b1d63306769a62b2fc598428a2657/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/_isolated_exec.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/_isolated_exec.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/d4c092873b7b1d63306769a62b2fc598428a2657/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/_isolated_exec.py"
   }
  ]
 }
