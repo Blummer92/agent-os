@@ -112,7 +112,7 @@ def evaluate_synthetic_history_ablations(
                     arm: _one_arm(path, digest, task_head_sha, case, arm)
                     for arm in ARMS
                 }
-                for case in cases
+                for case in sorted(cases, key=lambda item: item.case_id)
             }
             if reference is None:
                 reference = receipt
