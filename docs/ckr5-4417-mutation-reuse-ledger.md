@@ -103,3 +103,14 @@ GitHub MCP manages repository operations and GitHub Actions runs validation and 
 - **Lesson:** [proposed candidate 7896206694](https://github.com/Blummer92/agent-os/pull/4417#issuecomment-7896206694) is awaiting independent QA and novelty/approval. No canonical Lesson ID, Notion write, approval or later lesson reuse is claimed.
 
 **Disposition remains HOLD** pending exact-head CI/negative mutation results, external Scheduler failure resolution, independent QA, protected issuer/store and trusted catalog prerequisites. No change in merge or publication authority.
+
+## December 21 follow-up: F-4417-06 publisher/consumer attempt URL
+
+**Source parent:** `b75597041152a3ea9bdae73b942c1ec40346487b`. **Scope:** the `agent-os/authoritative-aggregate` status `target_url` only; no change to the trusted publisher binding, ruleset, status context, issuer, grant or publication path.
+
+- **Cause:** both Validation publish steps posted `/actions/runs/<run>`. The canonical `certified_attempt` (used by CKR5 and by App-certified merge consumers) accepts only `/actions/runs/<run>/attempts/<attempt>`, so live trusted status `62129170979` certified no attempt and the probe returned `required-aggregate-not-established`.
+- **Fix:** the pending and terminal steps post `/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}`. They keep one identical expression, so the terminal step's own-pending ownership check is unchanged. The GitHub Actions publisher stays the bound source.
+- **Contract test:** `tests/agent_os_notion_lessons_write/test_qa_readiness_publisher_contract.py` renders the workflow's `TARGET_URL` for real run `50691610616` attempt 1 and replays the real run, PR and commit-status readbacks for this head. As returned by GitHub the probe refuses; with the URL the workflow now publishes it passes ingress (stopping at `independent-lesson-finding-unavailable`, since the hosted probe has no QA ports). Re-run attempt, other run, pending-only, skipped aggregate, untrusted or wrong-id publisher, other repository and newer failure stay refused. The test fails on the parent workflow (2 of 11).
+- **Local evidence (not hosted):** 108 + 11 readiness tests pass. Targeted text mutants: positive (publisher URL) 7/7 killed, negative (consumer certification) 7/7 killed, 0 survived. mutmut was not run; the broad current-head CKR5 campaign remains open (F-4417-04).
+- **Still to prove live:** a Validation attempt on the new head must publish the attempt URL and CKR5 must accept it. A new exact-head CKR6 request is needed after this commit.
+- **F-4417-07 (documented, not changed):** the probe's result is a point-in-time observation. Run, PR, status and QA-v2 state are separate reads with no shared snapshot; the aggregate and head are rechecked after QA, but any later action boundary must make its own currentness check and may not rely on this result.
