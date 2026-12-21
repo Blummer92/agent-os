@@ -368,11 +368,19 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-response-invalid")
         return value
 
-    def list_run_jobs(self, run_id: str) -> list[dict[str, Any]]:
+    def list_run_jobs(self, run_id: str, *, attempt: int | None = None) -> list[dict[str, Any]]:
         if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
             raise GitHubTransportError("github-identifier-invalid")
-        value = self._call(
-            "GET", f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+        if attempt is None:
+            path = f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+        elif type(attempt) is int and attempt >= 1:
+            # Exact-attempt jobs: a later rerun cannot substitute its jobs
+            # for the attempt the caller recorded.
+            path = (f"/repos/{self._repository}/actions/runs/{run_id}"
+                    f"/attempts/{attempt}/jobs?per_page=100")
+        else:
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call("GET", path)
         rows = value.get("jobs") if isinstance(value, dict) else None
         if (type(rows) is not list or value.get("total_count") != len(rows)
                 or any(not isinstance(r, dict) for r in rows)):

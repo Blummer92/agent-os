@@ -396,6 +396,24 @@ def _request(envelope: Ckr6Envelope) -> CodingKnowledgeRequest:
     )
 
 
+def _with_verified_ci_paths(event: Mapping[str, object], envelope: Ckr6Envelope, github) -> Ckr6Envelope:
+    """Reuse Path B's verified issue scope and comparison as preflight hints."""
+    from .ckr6_card_evidence import build_issue_scope_projection, _changed_review_targets
+
+    subject = build_issue_scope_projection(event, envelope, github)
+    if subject is None or "issue_scope" not in subject:
+        return envelope
+    # Only the issue's required files that actually changed at this head
+    # become hints. Neither the raw issue/PR text nor card output enters CKR2.
+    paths = _changed_review_targets(
+        github, subject["base"], subject["head"], subject["issue_scope"]["required_files"],
+    )
+    if not paths:
+        return envelope
+    merged = tuple(dict.fromkeys((*envelope.target_path_hints, *paths)))[:MAX_HINTS]
+    return replace(envelope, target_path_hints=merged)
+
+
 def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     if envelope.operation in LEARNING_OPERATIONS:
         # Capture never reads; refinement reads exactly the named lesson.
@@ -2595,6 +2613,22 @@ def main() -> int:
         else:
             if args.retrieval_required is None:
                 raise ValueError("--retrieval-required is required for execute")
+            if (
+                args.retrieval_required == "true"
+                and envelope.operation == "failed-repair"
+                and envelope.repair_context == RepairContext.CI_DIAGNOSIS.value
+            ):
+                from .ckr6_card_evidence import github_reader
+
+                token = os.environ.get("GITHUB_TOKEN", "")
+                if token:
+                    try:
+                        envelope = _with_verified_ci_paths(
+                            event, envelope, github_reader(args.repository, token),
+                        )
+                    except (TypeError, ValueError, RuntimeError, OSError):
+                        # Optional selection hints are not completeness evidence.
+                        print("ckr6-retry: verified-context-unavailable", file=sys.stderr)
             result = execute_envelope(
                 envelope,
                 retrieval_required=args.retrieval_required == "true",

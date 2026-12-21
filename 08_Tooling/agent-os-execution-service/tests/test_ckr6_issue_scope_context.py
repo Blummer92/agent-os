@@ -302,3 +302,91 @@ def test_exact_issue_scope_is_reread_before_card_postback():
     assert projection is not None and projection["issue_scope"]["required_files"] == [PATH]
     assert not evidence.projection_is_current(event, envelope, projection, github)
     assert observed == [ISSUE, ISSUE]
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("overlap", ("src/hypothesis/test_properties.py",)),
+    ("different-issue-scope", ()),
+    ("different-pr-change", ()),
+    ("truncated-comparison", ()),
+])
+def test_ci_retry_uses_only_verified_issue_files_changed_at_exact_head(case, expected):
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 4308,
+        "task_reference": ref.task_reference, "attempt_id": "ci-1-attempt-1",
+        "failed_hypothesis": "Validation should pass", "result_summary": "Validation failed",
+        "repair_context": "ci-diagnosis",
+    })
+    target = "src/hypothesis/test_properties.py"
+    required = "src/other.py" if case == "different-issue-scope" else target
+    changed = "src/other.py" if case == "different-pr-change" else target
+
+    def compare(base, head):
+        assert (base, head) == ("b" * 40, "a" * 40)
+        return {
+            "files": [{"filename": changed, "status": "modified"}],
+            "truncated": case == "truncated-comparison",
+        }
+
+    github = SimpleNamespace(
+        read_pull=lambda _: pull,
+        read_issue=lambda _: _issue(_body(files=[required])),
+        read_base_comparison=compare,
+    )
+    enriched = bridge._with_verified_ci_paths(event, envelope, github)
+    assert bridge._request(enriched).target_path_hints == expected
+    assert enriched.attempt_id == envelope.attempt_id
+    assert envelope.target_path_hints == ()
+
+    from agent_memory_context_manager.coding_knowledge_selection import (
+        CodingKnowledgeCandidate, KnowledgeCurrentness, select_coding_knowledge,
+    )
+
+    candidate = CodingKnowledgeCandidate(
+        knowledge_id="LL-53", source_system="notion", source_revision="rev-1",
+        currentness=KnowledgeCurrentness.CURRENT, name="Hypothesis",
+        ecosystem="python", library_name="hypothesis", capability_kind="property-based-testing",
+        keywords=("shrinking",), use_when=("Use for generated invariant coverage.",),
+        avoid_when=("Avoid when examples are clearer.",), version_scope="6.x",
+        qualification_ref="#1138", canonical_github_refs=(),
+        evidence_refs=("tests/reference.py",), authority_conflict=False,
+    )
+    selected = select_coding_knowledge(bridge._request(enriched), (candidate,))
+    assert selected.knowledge_refs == (("LL-53",) if expected else ())
+
+
+def test_execute_cli_passes_path_b_hints_to_failed_repair_without_a_card(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    event, ref, pull = _live_subject_inputs()
+    event.update(repository={"full_name": REPO}, action="created")
+    event["comment"].update(user={"login": "Blummer92"}, body=bridge.COMMAND_PREFIX + json.dumps({
+        "operation": "failed-repair", "repository": REPO, "issue_number": 4308,
+        "task_reference": ref.task_reference, "attempt_id": "ci-1-attempt-1",
+        "failed_hypothesis": "Validation should pass", "result_summary": "Validation failed",
+        "repair_context": "ci-diagnosis",
+    }))
+    fixture = tmp_path / "event.json"
+    fixture.write_text(json.dumps(event))
+    output = tmp_path / "result.json"
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic")
+    monkeypatch.setattr(sys, "argv", [
+        "ckr6", "--event", str(fixture), "--repository", REPO, "--phase", "execute",
+        "--retrieval-required", "true", "--output", str(output),
+    ])
+    monkeypatch.setattr(evidence, "github_reader", lambda *_: SimpleNamespace(
+        read_pull=lambda _: pull,
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {"files": [{"filename": PATH, "status": "modified"}]},
+    ))
+
+    def execute(envelope, **kwargs):
+        assert envelope.target_path_hints == (PATH,)
+        assert kwargs["retrieval_required"] is True
+        return {"operation": "failed-repair"}
+
+    monkeypatch.setattr(bridge, "execute_envelope", execute)
+    assert bridge.main() == 0
+    assert json.loads(output.read_text()) == {"operation": "failed-repair"}
