@@ -86,3 +86,58 @@ def test_phase3_adapter_explicit_enable_returns_non_authoritative_leads(monkeypa
         "changed_paths": ("src/a.py",), "changed_symbols": (),
         "enabled": True,
     }]
+
+
+def test_phase3_adapter_explicit_symbols_are_forwarded_not_defaulted(monkeypatch):
+    from agent_memory_context_manager import pr_history_phase3 as p
+    from agent_memory_context_manager.pr_history_index import HistoryProbe
+    observed = []
+    def fake_collect(get_json, **kwargs):
+        observed.append(kwargs)
+        stage = p.HistoricalStage(
+            repository="demo/repo", task_head_sha="a" * 40,
+            records=(), corpus_sha256="f" * 64)
+        return stage, HistoryProbe("unscorable", "history-empty-complete")
+    monkeypatch.setattr(p, "collect_and_discover", fake_collect)
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(
+        http_get=lambda *args: pytest.fail("unexpected HTTP GET"))
+    result = adapter.execute(_task({
+        "action": "collect_pr_history",
+        "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True,
+        "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ("src/a.py",),
+        "changed_symbols": ("important_symbol",),
+    }))
+    assert result["status"] == "success"
+    assert observed == [{
+        "repository": "demo/repo",
+        "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ("src/a.py",),
+        "changed_symbols": ("important_symbol",),
+        "enabled": True,
+    }]
+
+
+def test_phase3_adapter_none_stage_does_not_dereference_digest(monkeypatch):
+    from agent_memory_context_manager import pr_history_phase3 as p
+    from agent_memory_context_manager.pr_history_index import HistoryProbe
+    def fake_collect(get_json, **kwargs):
+        return None, HistoryProbe("unscorable", "history-empty-complete")
+    monkeypatch.setattr(p, "collect_and_discover", fake_collect)
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(
+        http_get=lambda *args: pytest.fail("unexpected HTTP GET"))
+    result = adapter.execute(_task({
+        "action": "collect_pr_history",
+        "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True,
+        "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ("src/a.py",),
+    }))
+    assert result["status"] == "success"
+    assert result["output"]["stage_digest"] is None
+    assert result["output"]["authoritative"] is False
+    assert result["output"]["leads"] == []
