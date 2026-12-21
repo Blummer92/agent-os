@@ -60,7 +60,7 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
     assert comparison["permissions"] == {"contents": "read"}
     assert suite["strategy"]["fail-fast"] is False
     assert suite["strategy"]["matrix"]["revision"] == ["baseline", "candidate"]
-    assert suite["strategy"]["matrix"]["shard"] == list(range(8))
+    assert suite["strategy"]["matrix"]["shard"] == list(range(16))
     # Compare must run (and go red) even if a suite leg failed, never skip.
     assert comparison["needs"] == "execution-service-suite"
     assert "!cancelled()" in comparison["if"]
