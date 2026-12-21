@@ -48,19 +48,27 @@ if [ "$VALIDATE_ALL_MAX_PARALLEL" -lt 1 ] || [ "$VALIDATE_ALL_MAX_PARALLEL" -gt 
   runner_error "VALIDATE_ALL_MAX_PARALLEL must be between 1 and 8."
 fi
 
-# Root suite lanes (scripts/agent_os_ci_root_lanes.py). The root suite is one
-# single-threaded pytest process and dominates the critical path; "auto" runs it as
-# up to four concurrent plain-pytest processes over disjoint whole test modules when
-# the machine has the CPUs, memory and modules for it. 1 forces the single process.
-# Lanes are merged back into the one root JUnit file and one root output, so every
-# downstream check (completeness, outcome, subtest receipt, manifest) is unchanged.
+# Suite lanes (scripts/agent_os_ci_root_lanes.py). The root and execution-service
+# suites are each one single-threaded pytest process and dominate the critical
+# path; "auto" runs each as up to four concurrent plain-pytest processes over
+# disjoint whole test modules when the machine has the CPUs, memory and modules
+# for it. 1 forces the single process. Lanes are merged back into the one suite
+# JUnit file and one suite output, so every downstream check (completeness,
+# outcome, subtest receipt, manifest) is unchanged. A suite with a coverage
+# target (scripts/ci-coverage-suites.tsv) is never laned: per-lane coverage
+# would need merging, so it keeps the single process.
 VALIDATE_ALL_ROOT_LANES="${VALIDATE_ALL_ROOT_LANES:-auto}"
 case "$VALIDATE_ALL_ROOT_LANES" in
   auto|[1-4]) ;;
   *) runner_error "VALIDATE_ALL_ROOT_LANES must be auto or an integer from 1 to 4." ;;
 esac
+VALIDATE_ALL_EXECUTION_SERVICE_LANES="${VALIDATE_ALL_EXECUTION_SERVICE_LANES:-auto}"
+case "$VALIDATE_ALL_EXECUTION_SERVICE_LANES" in
+  auto|[1-4]) ;;
+  *) runner_error "VALIDATE_ALL_EXECUTION_SERVICE_LANES must be auto or an integer from 1 to 4." ;;
+esac
 
-# Bound a single suite including its root lanes and packaging descendants.
+# Bound a single suite including its lanes and packaging descendants.
 VALIDATE_ALL_SUITE_TIMEOUT="${VALIDATE_ALL_SUITE_TIMEOUT:-1200}"
 case "$VALIDATE_ALL_SUITE_TIMEOUT" in
   ''|*[!0-9]*|0*) runner_error "VALIDATE_ALL_SUITE_TIMEOUT must be between 1 and 3600 seconds." ;;
@@ -517,17 +525,18 @@ kill_process_tree() {
   kill "$pid" 2>/dev/null || true
 }
 
-# Run the root suite as N concurrent pytest processes over the disjoint module
-# lists written by "agent_os_ci_root_lanes.py plan", then publish ONE root JUnit
-# file and ONE combined session summary. Pass/fail is not decided here: the exit
-# status is the worst lane status (or 2 when lane evidence cannot be merged), and
-# the unchanged completeness check still compares the merged JUnit with the
-# reference collection of the whole tests tree.
-run_root_lanes() {
-  local lanes_dir="$1" lane_count="$2" junit_path="$3"
-  [ -z "$4" ] || export PYTHONPATH="$4"
-  local lane_pids=() lane_args line k status worst=0 merge_summary
-  echo "ROOT LANES: $lane_count concurrent pytest processes over disjoint whole test modules (scripts/agent_os_ci_root_lanes.py)"
+# Run one suite as N concurrent pytest processes over the disjoint module
+# lists written by "agent_os_ci_root_lanes.py plan", then publish ONE suite
+# JUnit file and ONE combined session summary. Pass/fail is not decided here:
+# the exit status is the worst lane status (or 2 when lane evidence cannot be
+# merged), and the unchanged completeness check still compares the merged
+# JUnit with the reference collection of the whole tests tree.
+run_suite_lanes() {
+  local label="$1" lanes_dir="$2" lane_count="$3" junit_path="$4"
+  [ -z "$5" ] || export PYTHONPATH="$5"
+  local lane_pids=() lane_args line k status worst=0 merge_summary label_upper
+  label_upper="$(printf '%s' "$label" | tr '[:lower:]' '[:upper:]')"
+  echo "$label_upper LANES: $lane_count concurrent pytest processes over disjoint whole test modules (scripts/agent_os_ci_root_lanes.py)"
   trap 'for pid in ${lane_pids[@]+"${lane_pids[@]}"}; do kill_process_tree "$pid"; done; wait; exit 143' TERM INT HUP
   for ((k = 0; k < lane_count; k++)); do
     lane_args=()
@@ -548,19 +557,19 @@ run_root_lanes() {
     status=""
     [ ! -f "$lanes_dir/lane-$k.status" ] || status="$(cat "$lanes_dir/lane-$k.status")"
     if ! [[ "$status" =~ ^[0-9]{1,3}$ ]]; then
-      echo "root lane $k ended without a status receipt" >>"$lanes_dir/lane-$k.out"
+      echo "$label lane $k ended without a status receipt" >>"$lanes_dir/lane-$k.out"
       status=2
     fi
-    echo "--- root lane $k/$lane_count: $(grep -c . "$lanes_dir/lane-$k.paths") modules, pytest exit $status ---"
+    echo "--- $label lane $k/$lane_count: $(grep -c . "$lanes_dir/lane-$k.paths") modules, pytest exit $status ---"
     cat "$lanes_dir/lane-$k.out"
     [ "$status" -le "$worst" ] || worst="$status"
   done
   if merge_summary="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" merge \
       --dir "$lanes_dir" --lanes "$lane_count" --junit-out "$junit_path")"; then
-    echo "--- root lanes merged: one JUnit file, combined session summary ---"
+    echo "--- $label lanes merged: one JUnit file, combined session summary ---"
     echo "$merge_summary"
   else
-    echo "root lanes: lane evidence could not be merged; no root JUnit is published" >&2
+    echo "$label lanes: lane evidence could not be merged; no $label JUnit is published" >&2
     rm -f "$junit_path"
     [ "$worst" -ne 0 ] || worst=2
   fi
@@ -582,24 +591,38 @@ run_pytest_suite() {
       command_env+=("COVERAGE_FILE=$coverage_file")
     fi
   fi
-  if [ "$suite_name" = "root" ] && [ "$VALIDATE_ALL_ROOT_LANES" != 1 ] \
+  # Only the two long-pole suites lane, and only without a coverage target.
+  # The root suite balances with its historical weights file; execution-service
+  # partitions by test count only (--no-weights), so root weights and the root
+  # slow-file bias never leak into its plan.
+  local lane_label="" lane_setting=1 lane_plan_args=()
+  case "$suite_name" in
+    root) lane_label="root"; lane_setting="$VALIDATE_ALL_ROOT_LANES" ;;
+    08_Tooling/agent-os-execution-service)
+      lane_label="execution-service"
+      lane_setting="$VALIDATE_ALL_EXECUTION_SERVICE_LANES"
+      lane_plan_args=(--no-weights)
+      ;;
+  esac
+  if [ -n "$lane_label" ] && [ "$lane_setting" != 1 ] && [ -z "$coverage_target" ] \
       && [ -f "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" ]; then
-    local lanes_dir="$parallel_tmp/root-lanes" lane_plan lane_count
+    local lanes_dir="$parallel_tmp/$lane_label-lanes" lane_plan lane_count
     rm -rf -- "${lanes_dir:?}"
     if lane_plan="$("$PYTHON_BIN" "$ROOT_DIR/scripts/agent_os_ci_root_lanes.py" plan \
-        --repo-root "$suite_dir" --lanes "$VALIDATE_ALL_ROOT_LANES" --out "$lanes_dir")" \
+        --repo-root "$suite_dir" --lanes "$lane_setting" \
+        ${lane_plan_args[@]+"${lane_plan_args[@]}"} --out "$lanes_dir")" \
         && [[ "$lane_plan" =~ ^lanes=([1-4])$ ]]; then
       lane_count="${BASH_REMATCH[1]}"
     else
       # Unusable plan: run the ordinary single process, never a partial suite.
-      echo "root lanes: planner unavailable; running the root suite as one process" >&2
+      echo "$lane_label lanes: planner unavailable; running the $lane_label suite as one process" >&2
       lane_count=1
     fi
     if [ "$lane_count" -gt 1 ]; then
       local lane_pythonpath=""
       [ ! -d "$suite_dir/src" ] || lane_pythonpath="$(python_path_with_src "$(cd "$suite_dir" && pwd)/src")"
-      run_check "$suite_name" "$suite_dir" "$display" run_root_lanes "$lanes_dir" "$lane_count" \
-        "$(suite_junit_path_for "$suite_name")" "$lane_pythonpath"
+      run_check "$suite_name" "$suite_dir" "$display" run_suite_lanes "$lane_label" \
+        "$lanes_dir" "$lane_count" "$(suite_junit_path_for "$suite_name")" "$lane_pythonpath"
       return
     fi
   fi
@@ -900,7 +923,7 @@ trap 'exit 129' HUP
 
 # Bind every authoritative pytest process to HEAD before anything else runs: the
 # guard records HEAD's tree and the files already untracked now, and each suite,
-# root lane and reference collection loads HEAD's copy of the plugin (-p).
+# lane and reference collection loads HEAD's copy of the plugin (-p).
 source_guard_dir=""
 case "$source_guard" in
   '') ;;
@@ -978,8 +1001,9 @@ for suite_name in "${suite_names[@]}"; do
 done
 
 # The coach suite is exclusively foregrounded before starting other pytest
-# processes. Start the long root suite next so it does not sit behind the
-# short package suites and the previous full-batch synchronization barriers.
+# processes. Start the long root suite next, then execution-service (the other
+# long pole), so neither sits behind the short package suites and the previous
+# full-batch synchronization barriers.
 schedule_indices=()
 for i in "${!suite_names[@]}"; do
   [ "${suite_names[$i]}" = "08_Tooling/instructional-materials-coach" ] && schedule_indices+=("$i")
@@ -988,8 +1012,11 @@ for i in "${!suite_names[@]}"; do
   [ "${suite_names[$i]}" = "root" ] && schedule_indices+=("$i")
 done
 for i in "${!suite_names[@]}"; do
+  [ "${suite_names[$i]}" = "08_Tooling/agent-os-execution-service" ] && schedule_indices+=("$i")
+done
+for i in "${!suite_names[@]}"; do
   case "${suite_names[$i]}" in
-    root|08_Tooling/instructional-materials-coach) ;;
+    root|08_Tooling/instructional-materials-coach|08_Tooling/agent-os-execution-service) ;;
     *) schedule_indices+=("$i") ;;
   esac
 done

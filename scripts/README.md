@@ -75,19 +75,25 @@ its existing pytest command and isolated output capture; results and timings are
 rendered in deterministic discovery order after each bounded batch completes.
 The Workflow Scheduler remains one suite with its existing coverage command.
 
-The root suite is one pytest process and the longest step of the aggregate. With
-`VALIDATE_ALL_ROOT_LANES=auto` (the default) `validate-all.sh` runs it as up to four
-concurrent plain `pytest` processes over disjoint whole test modules, planned by
-`scripts/agent_os_ci_root_lanes.py` with the repository's `root_shadow.partition`.
-`auto` needs at least three CPUs, about 1 GiB of available memory per lane and 64 root
-test modules; otherwise (and with `VALIDATE_ALL_ROOT_LANES=1`) the root suite runs as
-the single process it always was. `2`-`4` force that many lanes. The lanes are merged
-back into the one root JUnit file, one root output and one status, and the unchanged
-completeness check still compares that file with the reference collection of the
-whole `tests` tree, so a module in no lane or in two lanes cannot pass. The planner
-weights modules with `scripts/ci_perf/root_lane_weights.json`; the weights only balance
-the lanes and never select or exclude a test, so a stale file costs speed, not
-correctness. Regenerate it from a serial root JUnit when the balance drifts.
+The root and execution-service suites are each one pytest process and the longest
+steps of the aggregate. With `VALIDATE_ALL_ROOT_LANES=auto` and
+`VALIDATE_ALL_EXECUTION_SERVICE_LANES=auto` (the defaults) `validate-all.sh` runs
+each as up to four concurrent plain `pytest` processes over disjoint whole test
+modules, planned by `scripts/agent_os_ci_root_lanes.py` with the repository's
+`root_shadow.partition`; execution-service is scheduled right after root so neither
+long pole waits behind the short package suites. `auto` needs at least three CPUs,
+about 1 GiB of available memory per lane and 64 test modules; otherwise (and with
+the setting at `1`) the suite runs as the single process it always was. `2`-`4`
+force that many lanes. A suite with a coverage target in
+`scripts/ci-coverage-suites.tsv` is never laned, so adding execution-service there
+would return it to one process. The lanes are merged back into the one suite JUnit
+file, one suite output and one status, and the unchanged completeness check still
+compares that file with the reference collection of the whole `tests` tree, so a
+module in no lane or in two lanes cannot pass. The planner weights root modules
+with `scripts/ci_perf/root_lane_weights.json`; execution-service partitions by test
+count only (`--no-weights`), so root weights never leak into its plan. Weights only
+balance the lanes and never select or exclude a test, so a stale file costs speed,
+not correctness. Regenerate it from a serial root JUnit when the balance drifts.
 
 The reference collections of the completeness check are recorded while each suite
 runs (the Coach suite's after it finishes, because it runs alone) and judged after the
