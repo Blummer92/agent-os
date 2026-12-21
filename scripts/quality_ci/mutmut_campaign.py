@@ -309,7 +309,7 @@ CAMPAIGNS = {
                 "build_synthetic_snapshot",
             ]},
             "tests": [
-                PR_HISTORY_SERVICE + "/tests/test_pr_history_index.py",
+                "tests/quality_ci/test_pr_history_index_mutation.py",
             ],
             "intent": "valid synthetic snapshots, deterministic history indexing, positive exact path/symbol matches and bounded lexical discovery",
         },
@@ -319,7 +319,7 @@ CAMPAIGNS = {
                 "_regular_bytes", "probe_synthetic_snapshot",
             ]},
             "tests": [
-                PR_HISTORY_SERVICE + "/tests/test_pr_history_index.py",
+                "tests/quality_ci/test_pr_history_index_mutation.py",
             ],
             "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
         },
