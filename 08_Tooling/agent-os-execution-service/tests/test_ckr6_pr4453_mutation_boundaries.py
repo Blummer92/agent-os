@@ -286,11 +286,16 @@ def test_pr4453_malformed_compare_path_fails_closed(pr_context, filename):
     assert ("definitions",) not in s["calls"]
 
 
-def test_pr4453_missing_or_invalid_blob_never_fabricates_ast(pr_context):
+@pytest.mark.parametrize("invalid_blob", [
+    None, "", "not-a-git-blob", True, 123, "0" * 39,
+])
+def test_pr4453_missing_or_invalid_blob_never_fabricates_ast(pr_context, invalid_blob):
     s = pr_context
-    s["comparison"]["files"][0]["sha"] = "not-a-git-blob"
+    s["comparison"]["files"][0]["sha"] = invalid_blob
     enriched, findings = _run_context(s)
-    assert enriched.target_path_hints == (PATH,)
+    # Missing or malformed Git blob provenance refuses the entire optional
+    # context, including paths. Do not turn an unverified path into a hint.
+    assert enriched == s["envelope"]
     assert findings == ()
     assert ("definitions",) not in s["calls"]
 
