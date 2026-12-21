@@ -707,7 +707,8 @@ CAMPAIGNS["ckr6-pr4441"] = {
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
         isinstance(module, str) and (
-            module.startswith(PACKAGE + ".") or module == PR_HISTORY_MODULE
+            module.startswith(PACKAGE + ".")
+            or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE}
         )
         and isinstance(functions, list) and functions
         and all(
