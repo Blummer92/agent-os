@@ -21,6 +21,7 @@ PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_
 PR_HISTORY_PHASE3_MODULE = "agent_memory_context_manager.pr_history_phase3"
 PR_HISTORY_PHASE3_ADAPTER = "workflow_scheduler.adapters.github_readonly_adapter"
 PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
+PR_HISTORY_SCHEDULER = "08_Tooling/workflow-scheduler"
 LANES = {
     "positive": {
         "module": PACKAGE + ".ckr6_card_evidence",
@@ -1170,7 +1171,9 @@ def replay(directory: Path, scratch: Path) -> None:
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
         name: scratch / (
-            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.") else SERVICE
+            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
+            else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
+            else SERVICE
         ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
@@ -1185,6 +1188,7 @@ def replay(directory: Path, scratch: Path) -> None:
     env["QA_REPLAY_ROOTS"] = os.pathsep.join((
         str(scratch / "src"), str(scratch / SERVICE / "src"),
         str(scratch / PR_HISTORY_SERVICE / "src"),
+        str(scratch / PR_HISTORY_SCHEDULER / "src"),
     ))
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
