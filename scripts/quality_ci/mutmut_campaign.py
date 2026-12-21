@@ -15,6 +15,9 @@ import xml.etree.ElementTree as ET
 
 SERVICE = "08_Tooling/agent-os-execution-service"
 PACKAGE = "agent_os_execution_service"
+# Explicit alternate package allowed only for the synthetic PR-history campaign.
+PR_HISTORY_MODULE = "agent_memory_context_manager.pr_history_index"
+PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
 LANES = {
     "positive": {
         "module": PACKAGE + ".ckr6_card_evidence",
@@ -353,6 +356,30 @@ CAMPAIGNS = {
             "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
             "verify_killed": True,
             "intent": "malformed diagnostics, stale heads, incomplete compare evidence and mismatched PR scope fail closed",
+        },
+    },
+    # Exhaustive partition of all ten top-level functions in PR #4454's new
+    # offline-only index. Every mutant is gating; none is diagnostic-only.
+    "pr-history-4454": {
+        "positive": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_canonical_record", "evidence_digest", "_terms",
+                "build_synthetic_snapshot",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_index_mutation.py",
+            ],
+            "intent": "valid synthetic snapshots, deterministic history indexing, positive exact path/symbol matches and bounded lexical discovery",
+        },
+        "negative": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_path", "_links", "_validate", "_validate_head",
+                "_regular_bytes", "probe_synthetic_snapshot",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_index_mutation.py",
+            ],
+            "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
         },
     },
     "ckr6-selection": {
@@ -713,7 +740,9 @@ CAMPAIGNS["ckr6-pr4441"] = {
 
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
-        isinstance(module, str) and module.startswith(PACKAGE + ".")
+        isinstance(module, str) and (
+            module.startswith(PACKAGE + ".") or module == PR_HISTORY_MODULE
+        )
         and isinstance(functions, list) and functions
         and all(
             isinstance(fn, str)
@@ -921,7 +950,10 @@ def pytest_sessionstart(session):
         expected = Path(os.environ["SCRATCH"]) / "mutants" / (
             "src/" + module_name.replace(".", "/") + ".py")
         if Path(module.__file__).resolve() != expected.resolve():
-            raise pytest.UsageError("Uninstrumented mutation import: " + module_name)
+            raise pytest.UsageError(
+                "Uninstrumented mutation import: " + module_name
+                + " actual=" + str(Path(module.__file__).resolve())
+                + " expected=" + str(expected.resolve()))
         if not all(_instrumented(module, fn) for fn in functions):
             raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
 '''
@@ -956,6 +988,10 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
+    if campaign == "pr-history-4454":
+        # Synthetic-only CI diagnostics: print the actual pytest error if the
+        # alternate package import guard or runner fails before mutations.
+        contents += "debug = true\n"
     if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
@@ -1165,7 +1201,9 @@ def replay(directory: Path, scratch: Path) -> None:
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
-        name: scratch / SERVICE / "src" / Path(module_source(name)).relative_to("src")
+        name: scratch / (
+            PR_HISTORY_SERVICE if name == PR_HISTORY_MODULE else SERVICE
+        ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
     originals = {name: path.read_bytes() for name, path in module_files.items()}

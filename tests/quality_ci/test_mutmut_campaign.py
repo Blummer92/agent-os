@@ -754,3 +754,49 @@ def test_4455_verified_kills_are_not_reclassified_as_survivors():
     assert 'row.get("classification") != "kill"' in source
     assert 'row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}' in source
     assert 'confirmed != len(audited_kills)' in source
+
+def test_phase2_pr4454_history_campaign_exhaustively_mutates_every_function():
+    """Two disjoint, wholly gating lanes partition the new module by AST."""
+    module = c.PR_HISTORY_MODULE
+    source = (Path(__file__).resolve().parents[2] / c.PR_HISTORY_SERVICE
+              / "src/agent_memory_context_manager/pr_history_index.py")
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    expected = {
+        node.name for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    campaign = c.CAMPAIGNS["pr-history-4454"]
+    assert set(campaign) == {"positive", "negative"}
+    seen = set()
+    for lane in ("positive", "negative"):
+        config = campaign[lane]
+        assert c.campaign_targets(config) == {module: config["targets"][module]}
+        assert c.diagnostic_targets(config) == {}
+        assert config["tests"] == [
+            "tests/quality_ci/test_pr_history_index_mutation.py",
+        ]
+        assert (Path(__file__).resolve().parents[2] / config["tests"][0]).is_file()
+        functions = config["targets"][module]
+        assert len(functions) == len(set(functions))
+        assert not (seen & set(functions))
+        seen.update(functions)
+        assert len(c.patterns(config)) == len(functions)
+    assert seen == expected, (sorted(seen - expected), sorted(expected - seen))
+
+
+def test_phase2_pr4454_mutation_gate_rejects_survivors_and_unverified_status():
+    cfg = c.CAMPAIGNS["pr-history-4454"]["positive"]
+    first = c.patterns(cfg)[0]
+    killed = first.replace("*", "1")
+    survived = first.replace("*", "2")
+    # The harness must never silently classify surviving mutants as success.
+    counts, findings = c.classify_results(
+        [killed + ": killed", survived + ": survived"],
+        [first],
+    )
+    assert counts == {"killed": 1, "survived": 1}
+    assert findings == [survived]
+    for message in ("skipped", "timeout", "no tests found"):
+        with pytest.raises(ValueError, match="unverified state"):
+            c.classify_results([killed + ": killed", survived + ": " + message], [first])
+
