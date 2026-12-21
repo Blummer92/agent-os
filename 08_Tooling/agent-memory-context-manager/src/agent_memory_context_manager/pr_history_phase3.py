@@ -201,8 +201,6 @@ def collect_merged_pr_pages(
             if stamp < updated_since:
                 older_timestamp = stamp
                 continue
-            if older_timestamp is not None:
-                raise ValueError("history-github-order-invalid")
             if item.get("merged_at") is None:
                 continue
             pr_number = item.get("number")
@@ -231,8 +229,6 @@ def collect_merged_pr_pages(
                 raise ValueError("history-github-files-incomplete")
             rows.append(_merged_record(repository, item, tuple(sorted(paths))))
             total += 1
-            if total > MAX_RECORDS:
-                raise ValueError("history-record-limit")
         # Store rows, not disposable page flags that would be overwritten.
         pages.append(tuple(rows))
         if older_timestamp is not None or len(raw) < PAGE_SIZE:

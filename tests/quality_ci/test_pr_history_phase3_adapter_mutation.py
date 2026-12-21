@@ -146,23 +146,26 @@ def test_phase3_adapter_none_stage_does_not_dereference_digest(monkeypatch):
 def test_phase3_json_list_context_scores_with_real_collector():
     """No mocked collector: JSON arrays must reach the actual FTS5 path."""
     stamp = "2026-12-21T00:00:00Z"
+    path = "src/processor.py"  # A real searchable token, unlike 'src/a.py'.
     requests = []
     def get(url, headers, timeout):
         requests.append(url)
         if "/files?" in url:
-            return [{"filename": "src/a.py"}]
+            return [{"filename": path}]
         return [{"number": 10, "merged_at": stamp, "updated_at": stamp,
                  "merge_commit_sha": "c" * 40}]
     adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(http_get=get)
     result = adapter.execute(_task({
         "action": "collect_pr_history", "repository_full_name": "demo/repo",
         "history_discovery_enabled": True, "task_head_sha": "a" * 40,
-        "updated_since": stamp, "changed_paths": ["src/a.py"],
+        "updated_since": stamp, "changed_paths": [path],
         "changed_symbols": [],
     }))
     assert result["status"] == "success"
     assert result["output"]["state"] == "scored"
     assert [lead["pr_number"] for lead in result["output"]["leads"]] == [10]
+    assert result["output"]["leads"][0]["matched_paths"] == [path]
+    assert result["output"]["reason"] == "unqualified-pr-history-only"
     assert result["output"]["authoritative"] is False
     assert len(requests) == 2
 

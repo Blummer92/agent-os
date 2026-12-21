@@ -576,3 +576,23 @@ def test_collection_reordered_paths_are_idempotent():
     second = p.collect_merged_pr_pages(get, repository=REPO,
                                        task_head_sha=HEAD, updated_since=STAMP)
     assert first == second
+
+
+def test_full_page_with_terminal_cutoff_does_not_fetch_next_page():
+    """The first out-of-window timestamp proves completeness even on a full page."""
+    requests = []
+    cutoff = "2026-12-21T00:00:00Z"
+    def get(url):
+        requests.append(url)
+        assert url.endswith("&page=1"), "terminal cutoff must not trigger a second page"
+        return [
+            {"updated_at": cutoff, "merged_at": None}
+            for _ in range(p.PAGE_SIZE - 1)
+        ] + [{"updated_at": "2026-12-20T23:59:59Z", "merged_at": None}]
+
+    pages = p.collect_merged_pr_pages(
+        get, repository=REPO, task_head_sha=HEAD, updated_since=cutoff)
+    assert len(pages) == 1
+    assert pages[0].records == ()
+    assert pages[0].has_more is False
+    assert len(requests) == 1
