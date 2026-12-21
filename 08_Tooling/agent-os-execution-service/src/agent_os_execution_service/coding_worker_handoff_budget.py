@@ -34,7 +34,7 @@ class HandoffBudgetEvidence:
 
 def measure_native_argv(argv: object) -> HandoffBudgetEvidence:
     """Refuse noncanonical or oversized native argv before process I/O."""
-    if type(argv) is not tuple or len(argv) > MAX_ARGV_ITEMS:
+    if type(argv) is not tuple or not 3 <= len(argv) <= MAX_ARGV_ITEMS:
         raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
     sizes: list[int] = []
     for item in argv:
