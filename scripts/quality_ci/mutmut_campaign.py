@@ -303,6 +303,10 @@ CAMPAIGNS = {
     # survivor must remain a blocking QA finding.
     "ckr6-pr4453": {
         "positive": {
+            # The source-layout workflow test expects no temporary `mutants/`
+            # directory. It runs in both canonical and isolated baselines;
+            # only the disposable survivor-replay baseline excludes it.
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
             "targets": {
                 PACKAGE + ".ckr6_github_bridge": [
                     "retrieval_diagnostics_projection",
@@ -329,6 +333,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 SERVICE + "/tests/test_issue_start_structural_findings.py",
             ],
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
             "intent": "malformed diagnostics, stale heads, incomplete compare evidence and mismatched PR scope fail closed",
         },
     },
