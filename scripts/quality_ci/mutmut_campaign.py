@@ -927,6 +927,10 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
+    if campaign == "pr-history-4454":
+        # Synthetic-only CI diagnostics: print the actual pytest error if the
+        # alternate package import guard or runner fails before mutations.
+        contents += "debug = true\n"
     if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
