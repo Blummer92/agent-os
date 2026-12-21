@@ -1,8 +1,8 @@
 {
- "commit": "d4c092873b7b1d63306769a62b2fc598428a2657",
+ "commit": "7914bce2640a6b2ba20c3e9e987aea3c1cc5f3b0",
  "evidence_class": "workflow-observed",
  "meaning": "GitHub reported these runs and job results. A successful or skipped job proves only that GitHub ran or skipped it; it never proves that Coder executed, received a lesson or contacted ModelGateway.",
- "observed_at": "2026-12-21T20:23:57Z",
+ "observed_at": "2026-12-21T22:28:14Z",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
  "workflows": [
@@ -14,94 +14,94 @@
   {
    "runs": [
     {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T20:19:15Z",
+     "conclusion": "success",
+     "created_at": "2026-12-21T22:23:33Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "5b6503f09a2187a41cfe7dab0a98308dba36415a",
+     "head_sha": "99cbfe5fe41dbc3d047f4b8267d70c164ff033ac",
      "jobs": [
       {
-       "conclusion": "skipped",
+       "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
        "name": "Plan CKR6 refresh (read-only)",
        "status": "completed"
       }
      ],
-     "run_id": 50890174422,
+     "run_id": 50913714148,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50890174422"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913714148"
     },
     {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T20:12:05Z",
+     "conclusion": "success",
+     "created_at": "2026-12-21T22:21:18Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "1082cc6331e502c2f86c8f9aea104ff58a0be18f",
+     "head_sha": "cae896ed63e14d85883c483211a082b226ef6ed5",
      "jobs": [
       {
-       "conclusion": "skipped",
+       "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
        "name": "Plan CKR6 refresh (read-only)",
        "status": "completed"
       }
      ],
-     "run_id": 50888820300,
+     "run_id": 50913291311,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888820300"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913291311"
     },
     {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T20:11:41Z",
+     "conclusion": "cancelled",
+     "created_at": "2026-12-21T22:20:51Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "eced740ae40366779cdb5cf62daf62a5cbf6743a",
+     "head_sha": "fee76cc5dcd433bcc365fe43885ea95131976aac",
      "jobs": [
       {
-       "conclusion": "skipped",
+       "conclusion": "cancelled",
        "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
        "name": "Plan CKR6 refresh (read-only)",
        "status": "completed"
       }
      ],
-     "run_id": 50888745756,
+     "run_id": 50913208564,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888745756"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913208564"
     },
     {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T20:07:49Z",
+     "conclusion": "success",
+     "created_at": "2026-12-21T22:03:18Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "87e1a0acd1fa4928a8c4f9c183fb95b7d72aee7a",
+     "head_sha": "581a40d7532777e7e7ce70e7e1ceb17c2632c746",
      "jobs": [
       {
-       "conclusion": "skipped",
+       "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
        "name": "Plan CKR6 refresh (read-only)",
        "status": "completed"
       }
      ],
-     "run_id": 50888030693,
+     "run_id": 50909920143,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888030693"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909920143"
     },
     {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T20:07:22Z",
+     "conclusion": "success",
+     "created_at": "2026-12-21T22:02:53Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "3ea7a21a7ce5accebca8feaca55ffdddcdffd2c1",
+     "head_sha": "a4b59ae3e1fad752bc0808ea1928c519dd741d30",
      "jobs": [
       {
-       "conclusion": "skipped",
+       "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-hosted-refresh.yml::plan-pr-refresh",
        "name": "Plan CKR6 refresh (read-only)",
        "status": "completed"
       }
      ],
-     "run_id": 50887945270,
+     "run_id": 50909843606,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50887945270"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909843606"
     }
    ],
    "status": "observed",
@@ -111,63 +111,15 @@
    "runs": [
     {
      "conclusion": "failure",
-     "created_at": "2026-12-21T20:19:15Z",
+     "created_at": "2026-12-21T22:23:33Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "5b6503f09a2187a41cfe7dab0a98308dba36415a",
+     "head_sha": "99cbfe5fe41dbc3d047f4b8267d70c164ff033ac",
      "jobs": [
-      {
-       "conclusion": "failure",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
-       "name": "CKR6 mutation boundary gate",
-       "status": "completed"
-      },
       {
        "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
        "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 5)",
        "status": "completed"
       },
       {
@@ -179,25 +131,13 @@
       {
        "conclusion": "success",
        "job": null,
-       "name": "CKR6 full-suite (candidate shard 3)",
+       "name": "CKR6 full-suite (baseline shard 3)",
        "status": "completed"
       },
       {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 2)",
+       "conclusion": "failure",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+       "name": "CKR6 mutation boundary gate",
        "status": "completed"
       },
       {
@@ -209,7 +149,37 @@
       {
        "conclusion": "success",
        "job": null,
-       "name": "CKR6 full-suite (candidate shard 4)",
+       "name": "CKR6 full-suite (baseline shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 2)",
        "status": "completed"
       },
       {
@@ -221,7 +191,37 @@
       {
        "conclusion": "success",
        "job": null,
+       "name": "CKR6 full-suite (candidate shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
        "name": "CKR6 full-suite (candidate shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 4)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 7)",
        "status": "completed"
       },
       {
@@ -231,17 +231,101 @@
        "status": "completed"
       }
      ],
-     "run_id": 50890174341,
+     "run_id": 50913714102,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50890174341"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913714102"
     },
     {
      "conclusion": "failure",
-     "created_at": "2026-12-21T20:12:05Z",
+     "created_at": "2026-12-21T22:21:18Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "1082cc6331e502c2f86c8f9aea104ff58a0be18f",
+     "head_sha": "cae896ed63e14d85883c483211a082b226ef6ed5",
      "jobs": [
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
+       "name": "CKR6 focused independent QA (exact head)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 4)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 4)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 6)",
+       "status": "completed"
+      },
       {
        "conclusion": "failure",
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
@@ -251,91 +335,7 @@
       {
        "conclusion": "success",
        "job": null,
-       "name": "CKR6 full-suite (baseline shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 4)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
        "name": "CKR6 full-suite (candidate shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
-       "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 1)",
        "status": "completed"
       },
       {
@@ -347,26 +347,26 @@
       {
        "conclusion": "success",
        "job": null,
-       "name": "CKR6 full-suite (baseline shard 4)",
+       "name": "CKR6 full-suite (candidate shard 7)",
        "status": "completed"
       },
       {
-       "conclusion": "success",
+       "conclusion": "failure",
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
        "name": "CKR6 exact-ID full-suite baseline comparison",
        "status": "completed"
       }
      ],
-     "run_id": 50888820348,
+     "run_id": 50913291214,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888820348"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913291214"
     },
     {
      "conclusion": "cancelled",
-     "created_at": "2026-12-21T20:11:43Z",
+     "created_at": "2026-12-21T22:20:52Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "eced740ae40366779cdb5cf62daf62a5cbf6743a",
+     "head_sha": "fee76cc5dcd433bcc365fe43885ea95131976aac",
      "jobs": [
       {
        "conclusion": "cancelled",
@@ -375,12 +375,6 @@
        "status": "completed"
       },
       {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 5)",
-       "status": "completed"
-      },
-      {
        "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
        "name": "CKR6 focused independent QA (exact head)",
@@ -389,37 +383,7 @@
       {
        "conclusion": "cancelled",
        "job": null,
-       "name": "CKR6 full-suite (candidate shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 6)",
+       "name": "CKR6 full-suite (baseline shard 0)",
        "status": "completed"
       },
       {
@@ -431,37 +395,7 @@
       {
        "conclusion": "cancelled",
        "job": null,
-       "name": "CKR6 full-suite (baseline shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
        "name": "CKR6 full-suite (baseline shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 3)",
        "status": "completed"
       },
       {
@@ -473,7 +407,73 @@
       {
        "conclusion": "cancelled",
        "job": null,
-       "name": "CKR6 full-suite (baseline shard 0)",
+       "name": "CKR6 full-suite (candidate shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "cancelled",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 0)",
        "status": "completed"
       },
       {
@@ -483,16 +483,142 @@
        "status": "completed"
       }
      ],
-     "run_id": 50888752998,
+     "run_id": 50913208581,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888752998"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50913208581"
     },
     {
      "conclusion": "failure",
-     "created_at": "2026-12-21T20:07:49Z",
+     "created_at": "2026-12-21T22:03:18Z",
      "event": "pull_request",
      "evidence_class": "workflow-observed",
-     "head_sha": "87e1a0acd1fa4928a8c4f9c183fb95b7d72aee7a",
+     "head_sha": "581a40d7532777e7e7ce70e7e1ceb17c2632c746",
+     "jobs": [
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
+       "name": "CKR6 focused independent QA (exact head)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "failure",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
+       "name": "CKR6 mutation boundary gate",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 3)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 4)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 4)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
+       "name": "CKR6 exact-ID full-suite baseline comparison",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50909920055,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909920055"
+    },
+    {
+     "conclusion": "failure",
+     "created_at": "2026-12-21T22:02:53Z",
+     "event": "pull_request",
+     "evidence_class": "workflow-observed",
+     "head_sha": "a4b59ae3e1fad752bc0808ea1928c519dd741d30",
      "jobs": [
       {
        "conclusion": "failure",
@@ -502,32 +628,14 @@
       },
       {
        "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
        "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
        "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 4)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 5)",
        "status": "completed"
       },
       {
@@ -539,31 +647,7 @@
       {
        "conclusion": "success",
        "job": null,
-       "name": "CKR6 full-suite (candidate shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
        "name": "CKR6 full-suite (baseline shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 6)",
        "status": "completed"
       },
       {
@@ -581,13 +665,55 @@
       {
        "conclusion": "success",
        "job": null,
+       "name": "CKR6 full-suite (candidate shard 2)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
        "name": "CKR6 full-suite (baseline shard 3)",
        "status": "completed"
       },
       {
        "conclusion": "success",
        "job": null,
+       "name": "CKR6 full-suite (baseline shard 7)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 6)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
        "name": "CKR6 full-suite (baseline shard 0)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (baseline shard 1)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 5)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "success",
+       "job": null,
+       "name": "CKR6 full-suite (candidate shard 4)",
        "status": "completed"
       },
       {
@@ -609,135 +735,9 @@
        "status": "completed"
       }
      ],
-     "run_id": 50888030742,
+     "run_id": 50909843661,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50888030742"
-    },
-    {
-     "conclusion": "cancelled",
-     "created_at": "2026-12-21T20:07:22Z",
-     "event": "pull_request",
-     "evidence_class": "workflow-observed",
-     "head_sha": "3ea7a21a7ce5accebca8feaca55ffdddcdffd2c1",
-     "jobs": [
-      {
-       "conclusion": "cancelled",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate",
-       "name": "CKR6 mutation boundary gate",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::ckr6-qa",
-       "name": "CKR6 focused independent QA (exact head)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 4)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 7)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 3)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 6)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 1)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 5)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 2)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (candidate shard 0)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": null,
-       "name": "CKR6 full-suite (baseline shard 4)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "cancelled",
-       "job": "job::.github/workflows/agent-os-ckr6-mutation-gate.yml::execution-service-baseline-diff",
-       "name": "CKR6 exact-ID full-suite baseline comparison",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50887945325,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50887945325"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909843661"
     }
    ],
    "status": "observed",
@@ -747,7 +747,55 @@
    "runs": [
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T20:18:44Z",
+     "created_at": "2026-12-21T22:08:34Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+       "name": "Dispatch admitted task through protected Scheduler host",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+       "name": "Verify CKR6 before controlled coding",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50910906628,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910906628"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T22:08:31Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
+       "name": "Dispatch admitted task through protected Scheduler host",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
+       "name": "Verify CKR6 before controlled coding",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50910898914,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910898914"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T21:58:45Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
      "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
@@ -765,40 +813,16 @@
        "status": "completed"
       }
      ],
-     "run_id": 50890083534,
+     "run_id": 50909060580,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50890083534"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909060580"
     },
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T19:43:47Z",
+     "created_at": "2026-12-21T21:44:19Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "56da61a399f616f1d3e646c31b3f110867ede6b0",
-     "jobs": [
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
-       "name": "Dispatch admitted task through protected Scheduler host",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
-       "name": "Verify CKR6 before controlled coding",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50883573265,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50883573265"
-    },
-    {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T19:21:34Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
        "conclusion": "skipped",
@@ -813,16 +837,16 @@
        "status": "completed"
       }
      ],
-     "run_id": 50879452423,
+     "run_id": 50906360713,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50879452423"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906360713"
     },
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T18:08:27Z",
+     "created_at": "2026-12-21T21:44:17Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
        "conclusion": "skipped",
@@ -837,33 +861,9 @@
        "status": "completed"
       }
      ],
-     "run_id": 50865711352,
+     "run_id": 50906356501,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50865711352"
-    },
-    {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T17:53:55Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
-     "jobs": [
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission",
-       "name": "Verify CKR6 before controlled coding",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding",
-       "name": "Dispatch admitted task through protected Scheduler host",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50862954099,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50862954099"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906356501"
     }
    ],
    "status": "observed",
@@ -873,7 +873,7 @@
    "runs": [
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T20:18:44Z",
+     "created_at": "2026-12-21T22:08:34Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
      "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
@@ -903,27 +903,21 @@
        "status": "completed"
       }
      ],
-     "run_id": 50890083843,
+     "run_id": 50910907134,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50890083843"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910907134"
     },
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T19:43:47Z",
+     "created_at": "2026-12-21T22:08:31Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "56da61a399f616f1d3e646c31b3f110867ede6b0",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
        "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-ckr6.yml::classify",
        "name": "Classify finite CKR6 request",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6.yml::execute",
-       "name": "Execute finite CKR6 request",
        "status": "completed"
       },
       {
@@ -937,18 +931,24 @@
        "job": "job::.github/workflows/agent-os-ckr6.yml::revalidate-after-postback",
        "name": "Revalidate exact-head CKR6 gate after trusted result postback",
        "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6.yml::execute",
+       "name": "Execute finite CKR6 request",
+       "status": "completed"
       }
      ],
-     "run_id": 50883573260,
+     "run_id": 50910899000,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50883573260"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910899000"
     },
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T19:21:34Z",
+     "created_at": "2026-12-21T21:58:45Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
        "conclusion": "skipped",
@@ -964,32 +964,38 @@
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6.yml::report-failure",
-       "name": "Report CKR6 infrastructure failure",
+       "job": "job::.github/workflows/agent-os-ckr6.yml::revalidate-after-postback",
+       "name": "Revalidate exact-head CKR6 gate after trusted result postback",
        "status": "completed"
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6.yml::revalidate-after-postback",
-       "name": "Revalidate exact-head CKR6 gate after trusted result postback",
+       "job": "job::.github/workflows/agent-os-ckr6.yml::report-failure",
+       "name": "Report CKR6 infrastructure failure",
        "status": "completed"
       }
      ],
-     "run_id": 50879452309,
+     "run_id": 50909060232,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50879452309"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909060232"
     },
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T18:08:27Z",
+     "created_at": "2026-12-21T21:44:19Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
        "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-ckr6.yml::classify",
        "name": "Classify finite CKR6 request",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-ckr6.yml::execute",
+       "name": "Execute finite CKR6 request",
        "status": "completed"
       },
       {
@@ -1003,39 +1009,33 @@
        "job": "job::.github/workflows/agent-os-ckr6.yml::report-failure",
        "name": "Report CKR6 infrastructure failure",
        "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-ckr6.yml::execute",
-       "name": "Execute finite CKR6 request",
-       "status": "completed"
       }
      ],
-     "run_id": 50865711222,
+     "run_id": 50906360673,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50865711222"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906360673"
     },
     {
-     "conclusion": "success",
-     "created_at": "2026-12-21T17:53:55Z",
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T21:44:17Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
      "jobs": [
       {
-       "conclusion": "success",
+       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-ckr6.yml::classify",
        "name": "Classify finite CKR6 request",
        "status": "completed"
       },
       {
-       "conclusion": "success",
+       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-ckr6.yml::execute",
        "name": "Execute finite CKR6 request",
        "status": "completed"
       },
       {
-       "conclusion": "success",
+       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-ckr6.yml::revalidate-after-postback",
        "name": "Revalidate exact-head CKR6 gate after trusted result postback",
        "status": "completed"
@@ -1047,9 +1047,9 @@
        "status": "completed"
       }
      ],
-     "run_id": 50862954084,
+     "run_id": 50906356622,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50862954084"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906356622"
     }
    ],
    "status": "observed",
@@ -1059,7 +1059,247 @@
    "runs": [
     {
      "conclusion": "skipped",
-     "created_at": "2026-12-21T20:18:44Z",
+     "created_at": "2026-12-21T22:08:34Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
+       "name": "Dispatch bounded Ready recovery (#2410)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
+       "name": "Start the existing authorized Codespace (#3345)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
+       "name": "Publish Draft validation dispatch receipt",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
+       "name": "Run finite Ready-for-Review admission",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
+       "name": "Run finite governed PR refresh",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
+       "name": "Run finite read-only merge-admission evidence acquisition",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+       "name": "Validate and transport bounded Agent OS invocation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
+       "name": "Dispatch bounded Draft final-candidate validation",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50910906793,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910906793"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T22:08:31Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
+       "name": "Dispatch bounded Draft final-candidate validation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
+       "name": "Publish Draft validation dispatch receipt",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
+       "name": "Run finite governed PR refresh",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+       "name": "Validate and transport bounded Agent OS invocation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
+       "name": "Run finite Ready-for-Review admission",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
+       "name": "Start the existing authorized Codespace (#3345)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
+       "name": "Dispatch bounded Ready recovery (#2410)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
+       "name": "Run finite read-only merge-admission evidence acquisition",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50910899273,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50910899273"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T21:58:45Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
+       "name": "Start the existing authorized Codespace (#3345)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
+       "name": "Dispatch bounded Ready recovery (#2410)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
+       "name": "Publish Draft validation dispatch receipt",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
+       "name": "Dispatch bounded Draft final-candidate validation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
+       "name": "Run finite governed PR refresh",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
+       "name": "Run finite Ready-for-Review admission",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+       "name": "Validate and transport bounded Agent OS invocation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
+       "name": "Run finite read-only merge-admission evidence acquisition",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50909060511,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50909060511"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T21:44:19Z",
+     "event": "issue_comment",
+     "evidence_class": "workflow-observed",
+     "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
+     "jobs": [
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
+       "name": "Run finite Ready-for-Review admission",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
+       "name": "Dispatch bounded Ready recovery (#2410)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
+       "name": "Publish Draft validation dispatch receipt",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
+       "name": "Start the existing authorized Codespace (#3345)",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
+       "name": "Dispatch bounded Draft final-candidate validation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
+       "name": "Validate and transport bounded Agent OS invocation",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
+       "name": "Run finite governed PR refresh",
+       "status": "completed"
+      },
+      {
+       "conclusion": "skipped",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
+       "name": "Run finite read-only merge-admission evidence acquisition",
+       "status": "completed"
+      }
+     ],
+     "run_id": 50906360738,
+     "status": "completed",
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906360738"
+    },
+    {
+     "conclusion": "skipped",
+     "created_at": "2026-12-21T21:44:17Z",
      "event": "issue_comment",
      "evidence_class": "workflow-observed",
      "head_sha": "d4c092873b7b1d63306769a62b2fc598428a2657",
@@ -1072,32 +1312,14 @@
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
-       "name": "Dispatch bounded Draft final-candidate validation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
-       "name": "Run finite read-only merge-admission evidence acquisition",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
-       "name": "Publish Draft validation dispatch receipt",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
        "name": "Dispatch bounded Ready recovery (#2410)",
        "status": "completed"
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
-       "name": "Run finite governed PR refresh",
+       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
+       "name": "Publish Draft validation dispatch receipt",
        "status": "completed"
       },
       {
@@ -1108,164 +1330,8 @@
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
-       "name": "Start the existing authorized Codespace (#3345)",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50890083619,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50890083619"
-    },
-    {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T19:43:47Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "56da61a399f616f1d3e646c31b3f110867ede6b0",
-     "jobs": [
-      {
-       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
        "name": "Dispatch bounded Draft final-candidate validation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
-       "name": "Run finite read-only merge-admission evidence acquisition",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
-       "name": "Publish Draft validation dispatch receipt",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
-       "name": "Run finite governed PR refresh",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
-       "name": "Start the existing authorized Codespace (#3345)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
-       "name": "Dispatch bounded Ready recovery (#2410)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
-       "name": "Validate and transport bounded Agent OS invocation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
-       "name": "Run finite Ready-for-Review admission",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50883573216,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50883573216"
-    },
-    {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T19:21:34Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "6408d6770e974d72455120208c6bd5f4e4562d5b",
-     "jobs": [
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
-       "name": "Run finite governed PR refresh",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
-       "name": "Validate and transport bounded Agent OS invocation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
-       "name": "Dispatch bounded Ready recovery (#2410)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
-       "name": "Publish Draft validation dispatch receipt",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
-       "name": "Dispatch bounded Draft final-candidate validation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
-       "name": "Run finite Ready-for-Review admission",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
-       "name": "Run finite read-only merge-admission evidence acquisition",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
-       "name": "Start the existing authorized Codespace (#3345)",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50879452486,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50879452486"
-    },
-    {
-     "conclusion": "skipped",
-     "created_at": "2026-12-21T18:08:27Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
-     "jobs": [
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
-       "name": "Run finite governed PR refresh",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
-       "name": "Dispatch bounded Ready recovery (#2410)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
-       "name": "Publish Draft validation dispatch receipt",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
-       "name": "Validate and transport bounded Agent OS invocation",
        "status": "completed"
       },
       {
@@ -1282,80 +1348,14 @@
       },
       {
        "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
-       "name": "Run finite Ready-for-Review admission",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
-       "name": "Dispatch bounded Draft final-candidate validation",
-       "status": "completed"
-      }
-     ],
-     "run_id": 50865711408,
-     "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50865711408"
-    },
-    {
-     "conclusion": "success",
-     "created_at": "2026-12-21T17:53:55Z",
-     "event": "issue_comment",
-     "evidence_class": "workflow-observed",
-     "head_sha": "524af87b6d257c1141c3c5a978885c8e6181f64e",
-     "jobs": [
-      {
-       "conclusion": "success",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ingress",
-       "name": "Validate and transport bounded Agent OS invocation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_dispatch",
-       "name": "Dispatch bounded Draft final-candidate validation",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::draft_validation_receipt",
-       "name": "Publish Draft validation dispatch receipt",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_recovery_dispatch",
-       "name": "Dispatch bounded Ready recovery (#2410)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
        "job": "job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr",
        "name": "Run finite governed PR refresh",
        "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
-       "name": "Start the existing authorized Codespace (#3345)",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::merge_admission",
-       "name": "Run finite read-only merge-admission evidence acquisition",
-       "status": "completed"
-      },
-      {
-       "conclusion": "skipped",
-       "job": "job::.github/workflows/agent-os-governed-invocation.yml::ready_admission",
-       "name": "Run finite Ready-for-Review admission",
-       "status": "completed"
       }
      ],
-     "run_id": 50862954042,
+     "run_id": 50906356630,
      "status": "completed",
-     "url": "https://github.com/Blummer92/agent-os/actions/runs/50862954042"
+     "url": "https://github.com/Blummer92/agent-os/actions/runs/50906356630"
     }
    ],
    "status": "observed",
