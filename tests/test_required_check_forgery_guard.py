@@ -909,3 +909,32 @@ def test_scheduler_wheel_ships_the_contract_its_consumers_import():
 
 def test_contract_changes_are_ci_authority_changes():
     assert pub.touches_authority({"scripts/agent_os_required_check/__init__.py"})
+
+
+def test_qa_context_unconfigured_app_trusts_nothing():
+    """F-01 slice 1: QA context registered, App blank, nothing trusted yet."""
+    assert contract.INDEPENDENT_QA_STATUS_CONTEXT == "agent-os/independent-qa-v2"
+    assert not contract.publisher_is_configured(contract.QA_APP_PUBLISHER)
+    assert contract.trusted_publisher_for(
+        contract.INDEPENDENT_QA_STATUS_CONTEXT) is None
+    forged = {"id": 1, "context": contract.INDEPENDENT_QA_STATUS_CONTEXT,
+              "state": "success",
+              "creator": {"login": "github-actions[bot]", "id": 41898282}}
+    assert contract.select_trusted_status(
+        [forged], contract.INDEPENDENT_QA_STATUS_CONTEXT) is None
+
+
+def test_qa_context_trusted_only_from_qa_app(monkeypatch):
+    qa_app = contract.StatusPublisher(
+        login="agent-os-independent-qa[bot]", user_id=900002,
+        app_slug="agent-os-independent-qa", integration_id=123457)
+    monkeypatch.setattr(contract, "QA_APP_PUBLISHER", qa_app)
+    context = contract.INDEPENDENT_QA_STATUS_CONTEXT
+    entries = [
+        {"id": 1, "context": context, "state": "success",
+         "creator": {"login": qa_app.login, "id": qa_app.user_id}},
+        {"id": 2, "context": context, "state": "success",
+         "creator": {"login": "github-actions[bot]", "id": 41898282}},
+    ]
+    assert contract.select_trusted_status(entries, context)["id"] == 1
+    assert contract.select_trusted_status([entries[1]], context) is None

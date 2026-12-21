@@ -121,3 +121,38 @@ Snapshot tests cover exact-head projections and permalink accuracy, component an
 ## Next integration (not implemented)
 
 For genuine runtime-call overlays, add an **authenticated, host-owned evidence exporter** that emits only: trusted task ID, request-comment ID, exact PR head, producer run/attempt, selected revision+digest, provider request ID/body digest and independently corroborated QA evidence. Bind events using the existing CKR6 `ModelGateway` and `Ckr6Observer`; do not make GitHub comments or caller-supplied JSON authoritative runtime evidence. The source graph can then display verified runtime edges *separately* from static edges.
+
+## CKR6 admission and delivery
+
+Check the snapshot manifest against current main. The pinned snapshot
+`cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5`, generated from main
+`b95ac8c0a2a83d45ab3d8ff42901d107de150f52`, is a comparison target only,
+not an exact-PR-head projection or proof of compliance. Follow its generated
+[request path](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/issue-to-coding-task.json),
+[prewrite and Scheduler guards](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/ckr6-admission.json),
+[lesson delivery](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/ckr6-lesson-retrieval-and-delivery.json)
+and [protected publishing](https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/query/paths/lesson-publishing.json).
+The bounded view `ckr6_task_start_and_first_write` is PROPOSED, not an
+existing validated view. Two separate routes share admission primitives;
+neither calls the other, and no `TrustedCoderHost` → Scheduler edge exists
+in source. Route 1 (undeployed host): owner GitHub connector request
+(OBSERVED) → canonical producer/run-owned attestation (SOURCE-DEFINED) →
+exact request/task/head binding (SOURCE-DEFINED) → `TrustedCoderHost`
+GREEN/PENDING/BLOCKED (SOURCE-DEFINED) → first edit/run/worker gate
+(SOURCE-DEFINED). It ends at the host's own edit/run/worker; it never
+claims or dispatches a Scheduler task. Route 2 (deployed-path candidate,
+deployment-gated): owner `/agent-os begin-coding` selector →
+`prewrite_decision` → non-authorizing receipt → protected Actions host
+re-running `prewrite_decision` to exact receipt equality →
+`run_admitted_coding_stage` → existing Scheduler `Executor` on one
+pre-existing owner-approved task. `TrustedCoderHost` is not involved in
+route 2. The final-head CKR6 mutation gate is a
+separate node, not proof of pre-coding admission. Direct connector writes
+remain procedural, not auto-intercepted (PROPOSED enforcement); runtime
+reachability of a real protected host is UNKNOWN until separately proven.
+The earlier six-view admission map was removed; do not restore it without
+regenerating from the exact head. The owner initiates each command
+separately. Unknown hops need independent evidence.
+For branch-specific behavior, inspect the [host](../08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py),
+[startup caller](../08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py)
+and [connector protocol](../08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md).

@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Root-suite lane planner and evidence merger for ``scripts/validate-all.sh``.
+"""Suite lane planner and evidence merger for ``scripts/validate-all.sh``.
 
-The root pytest suite is one single-threaded process and dominates the aggregate
-critical path. ``validate-all.sh`` can run it as several plain ``pytest``
-processes ("lanes"), each over a disjoint set of whole test modules, and then
-publish exactly the evidence a single process would have produced:
+The root and execution-service pytest suites are each one single-threaded
+process and dominate the aggregate critical path. ``validate-all.sh`` can run
+either as several plain ``pytest`` processes ("lanes"), each over a disjoint
+set of whole test modules, and then publish exactly the evidence a single
+process would have produced:
 
-* ``plan``  chooses the lane count from the machine, splits the root test modules
-  into disjoint lanes with the repository's own ``root_shadow.partition``, and
-  writes one ``lane-K.paths`` file per lane. A lane count of 1 means "run the
-  ordinary single process".
+* ``plan``  chooses the lane count from the machine, splits the suite's test
+  modules into disjoint lanes with the repository's own
+  ``root_shadow.partition``, and writes one ``lane-K.paths`` file per lane
+  (paths relative to the suite directory, the lane working directory). A lane
+  count of 1 means "run the ordinary single process". The root suite balances
+  lanes with its historical weights file; every other suite passes
+  ``--no-weights`` and partitions by test count only, so root weights and the
+  root slow-file bias can never leak into another suite's plan.
 * ``merge`` concatenates the lane JUnit files into the suite's one JUnit file and
   prints one combined pytest session-summary line (the sum of the lane summaries)
   so the existing subtest-receipt extractor sees a single summary.
@@ -72,10 +77,18 @@ def available_memory_mib() -> int | None:
     return None
 
 
-def root_test_modules(repo: Path) -> list[str]:
-    """Repo-relative POSIX paths of the root ``tests`` modules pytest would collect."""
+def suite_test_modules(suite_dir: Path) -> list[str]:
+    """Suite-relative POSIX paths of the ``tests`` modules pytest would collect.
+
+    Only ``test_*.py``: the repository ``pytest.ini`` sets
+    ``python_files = test_*.py`` and the laned suites have no pytest inifile
+    of their own, so ``*_test.py`` modules are not collected by the reference
+    collection either. Explicitly laning one would publish test ids the
+    reference never collected; if the config ever widens, the unchanged
+    completeness check fails closed on the omission instead.
+    """
     modules: list[str] = []
-    base = repo / "tests"
+    base = suite_dir / "tests"
     for current, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = sorted(
             d for d in dirnames
@@ -84,8 +97,13 @@ def root_test_modules(repo: Path) -> list[str]:
         )
         for name in sorted(filenames):
             if name.startswith("test_") and name.endswith(".py"):
-                modules.append((Path(current) / name).relative_to(repo).as_posix())
+                modules.append((Path(current) / name).relative_to(suite_dir).as_posix())
     return sorted(modules)
+
+
+def root_test_modules(repo: Path) -> list[str]:
+    """Repo-relative POSIX paths of the root ``tests`` modules pytest would collect."""
+    return suite_test_modules(repo)
 
 
 def choose_lane_count(requested: str, modules: int, min_modules: int) -> int:
@@ -114,8 +132,11 @@ def read_weights(path: Path | None) -> dict[str, int]:
         return {}
 
 
-def plan(repo: Path, requested: str, min_modules: int, weights: Path | None, out: Path) -> int:
-    modules = root_test_modules(repo)
+def plan(
+    repo: Path, requested: str, min_modules: int, weights: Path | None, out: Path,
+    *, count_only: bool = False,
+) -> int:
+    modules = suite_test_modules(repo)
     lanes = choose_lane_count(requested, len(modules), min_modules)
     if lanes <= 1:
         return 1
@@ -123,10 +144,11 @@ def plan(repo: Path, requested: str, min_modules: int, weights: Path | None, out
         m: max(1, len(_TEST_DEF.findall((repo / m).read_text(encoding="utf-8", errors="replace"))))
         for m in modules
     })
-    split = partition(counts, read_weights(weights) or None, lanes=lanes)
+    split = partition(counts, None if count_only else read_weights(weights) or None,
+                      count_only=count_only, lanes=lanes)
     flat = [m for lane in split for m in lane]
     if sorted(flat) != modules or len(set(flat)) != len(flat) or not all(split):
-        raise LaneError("lane plan is not a disjoint cover of the root test modules")
+        raise LaneError("lane plan is not a disjoint cover of the suite test modules")
     out.mkdir(parents=True, exist_ok=True)
     for index, lane in enumerate(split):
         (out / f"lane-{index}.paths").write_text("\n".join(lane) + "\n", encoding="utf-8")
@@ -242,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     plan_parser.add_argument("--lanes", default="auto", help="'auto' or a lane count")
     plan_parser.add_argument("--min-modules", type=int, default=DEFAULT_MIN_MODULES)
     plan_parser.add_argument("--weights", type=Path, default=DEFAULT_WEIGHTS)
+    plan_parser.add_argument("--no-weights", action="store_true",
+                             help="partition by test count only (non-root suites)")
     plan_parser.add_argument("--out", type=Path, required=True)
     merge_parser = commands.add_parser("merge")
     merge_parser.add_argument("--dir", type=Path, required=True)
@@ -252,13 +276,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan":
             if args.lanes != "auto" and not re.fullmatch(r"[1-9][0-9]?", args.lanes):
                 raise LaneError("--lanes must be 'auto' or a positive integer")
-            print(f"lanes={plan(args.repo_root, args.lanes, args.min_modules, args.weights, args.out)}")
+            print(f"lanes={plan(args.repo_root, args.lanes, args.min_modules, args.weights, args.out, count_only=args.no_weights)}")
         else:
             if args.lanes < 2:
                 raise LaneError("merge needs at least two lanes")
             print(merge(args.dir, args.lanes, args.junit_out))
     except (LaneError, OSError) as exc:
-        print(f"root lanes: {exc}", file=sys.stderr)
+        print(f"suite lanes: {exc}", file=sys.stderr)
         return 2
     return 0
 

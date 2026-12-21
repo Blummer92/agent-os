@@ -119,7 +119,10 @@ def _get(path: str, *, qa_read_token: str | None = None,
     if qa_read_token is not None:
         # Only the read-only readiness probe uses authentication. The owner
         # admission path remains credential-free even with a token in env.
-        if not qa_read_token or re.fullmatch(r"/(?:actions/runs|pulls)/[1-9][0-9]*", path) is None:
+        if not qa_read_token or re.fullmatch(
+            r"/(?:actions/runs|pulls)/[1-9][0-9]*"
+            r"|/commits/[0-9a-f]{40}/statuses\?per_page=100", path,
+        ) is None:
             raise WriteBlocked("qa-github-read-unavailable")
         headers["Authorization"] = f"Bearer {qa_read_token}"
     request = urllib.request.Request(

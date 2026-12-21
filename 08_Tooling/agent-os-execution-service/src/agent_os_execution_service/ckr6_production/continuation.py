@@ -24,7 +24,7 @@ from ..ckr6_scheduler_dispatch import (
     require_completed_coding_task, run_verified_head_coding_stage, scheduler_claim_guard,
 )
 from ..coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
-from ..coding_worker_contract import CodingWorkerRequest
+from ..coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
 from ..coding_worker_sandbox import require_installed
 from ..coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
 from ..lesson_reader_composition import SelectedLessonRowReader
@@ -81,7 +81,29 @@ class AssignmentConnection:
         """
         require_installed(*self._launcher)
 
+        # REPAIR is resumed only after independent failed-CI observation,
+        # not by the ordinary successful-head coding callback. Both modes
+        # reuse the same protected host, Scheduler and original owner claim.
+        from ..coding_worker_contract import CodingWorkerOperation
+        from .autonomous_service import bind_ci_debugging_callback
+        ci_callback = None
+        if self._request.operation is CodingWorkerOperation.REPAIR:
+            from .host import TrustedCoderHost
+            if (type(trusted_coder_host) is not TrustedCoderHost
+                    or not callable(getattr(trusted_coder_host, "_trusted_repair_runner", None))):
+                raise ConnectionInvalid("ckr6-repair-runner-not-installed")
+            # Coder owns ProductionCkr6Service; autonomous reconciliation
+            # owns Ckr6AutonomyService. They are deliberately different
+            # services/credential domains. Verify the original host type
+            # instead of erroneously requiring the two objects be identical.
+            from .factory import ProductionCkr6Service
+            if type(getattr(trusted_coder_host, "_service", None)) is not ProductionCkr6Service:
+                raise ConnectionInvalid("ckr6-repair-host-service-mismatch")
+            ci_callback = bind_ci_debugging_callback(trusted_coder_host)
+
         def on_verified_head(proof: Any) -> bool:
+            if self._request.operation is CodingWorkerOperation.REPAIR:
+                return False
             outcome = run_verified_head_coding_stage(
                 service=service, pr_number=self._claim["pr_number"], head_sha=proof.head_sha,
                 scheduler_claim=self._claim, worker_request=self._request,
@@ -99,7 +121,8 @@ class AssignmentConnection:
                 scheduler_repository=self._repository, scheduler_claim=self._claim,
                 task_metadata=self._metadata, trusted_coder_host=trusted_coder_host,
                 read_verified_qa=read_verified_qa, transport=read_transport, audit_log=audit_log,
-                verify_published_output=lambda head: self._published(git_reader, head)))
+                verify_published_output=lambda head: self._published(git_reader, head)),
+            on_verified_ci_failure=ci_callback)
 
     def _published(self, git_reader: Any, head: str) -> bool:
         from ..ckr6_scoped_publisher import published_output_matches
@@ -109,7 +132,8 @@ class AssignmentConnection:
             head=head, files=self._receipts.files(self._request))
 
     def publish(self, service: Any, *, current_publish_grant: Callable[[], object],
-                read_transport: Any, git_transport: Any) -> str:
+                read_transport: Any, git_transport: Any,
+                read_verified_failed_attempt: Callable[[str], object] | None = None) -> str:
         """Put the settled output on the PR branch at most once, and say where it stands.
 
         An uncertain update is settled by reading the branch. Repeating the
@@ -118,7 +142,9 @@ class AssignmentConnection:
         """
         from scripts.agent_os_github_git_objects.models import AtomicCommitStatus
         from scripts.agent_os_github_git_objects.transport import GitObjectTransportError
-        from ..ckr6_scoped_publisher import PublicationBlocked, publish_verified_head_result
+        from ..ckr6_scoped_publisher import (
+            PublicationBlocked, publish_verified_head_result, publish_verified_repair_result,
+        )
 
         def live_head() -> str:
             return read_transport.read_pull(self._claim["pr_number"])["head"]["sha"]
@@ -136,12 +162,21 @@ class AssignmentConnection:
         if not self._receipts.files(self._request):
             raise PublicationBlocked("ckr6-publish-output-unsupported")
         try:
-            outcome = publish_verified_head_result(
+            publisher = publish_verified_head_result
+            options = {}
+            if self._request.operation is CodingWorkerOperation.REPAIR:
+                if not callable(read_verified_failed_attempt):
+                    raise PublicationBlocked("ckr6-repair-publish-failure-reader-missing")
+                publisher = publish_verified_repair_result
+                options["read_verified_failure"] = read_verified_failed_attempt
+                options["task_metadata"] = self._metadata
+            outcome = publisher(
                 service=service, scheduler_claim=self._claim, worker_request=self._request,
                 worker_result=result, repository=self._repository,
                 verified_worker_readback=self._worker.verify_settled_result,
                 read_verified_file_bytes=self._receipts.read_recorded_bytes,
-                current_publish_grant=current_publish_grant, git_transport=git_transport)
+                current_publish_grant=current_publish_grant, git_transport=git_transport,
+                **options)
         except GitObjectTransportError:
             outcome = None
         if outcome is not None and outcome.status is AtomicCommitStatus.REF_UPDATED:
@@ -162,6 +197,8 @@ class ResultPublication:
 
     connection: AssignmentConnection
     current_publish_grant: Callable[[], object]
+    # Trusted owner-installed reader, mandatory only for protected CI REPAIR.
+    read_verified_failed_attempt: Callable[[str], object] | None = None
 
 
 def git_objects(token: str) -> Any:
