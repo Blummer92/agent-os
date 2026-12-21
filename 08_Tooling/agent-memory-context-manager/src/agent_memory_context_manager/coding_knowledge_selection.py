@@ -491,11 +491,20 @@ def _select_coding_knowledge(
     ranked = []
     traces = {}
     match_tokens = {}
+    # Parse and scope untrusted request hints once per selection, never once
+    # per lesson. These immutable token sets are safe to share across
+    # candidates; no process-wide cache retains potentially private hints.
+    request_signals = (
+        _request_applicability_signals(request)
+        if any(candidate.applicability_cases for candidate in deduped)
+        else None
+    )
     for candidate in deduped:
         trace: list[tuple[int, tuple[str, ...]]] = []
         evidence: list[tuple[str, ...]] = []
         bucket, reasons = _match_candidate(
-            request, candidate, applicability_trace=trace, matched_task_cases=evidence,
+            request, candidate, applicability_trace=trace,
+            matched_task_cases=evidence, _request_signals=request_signals,
         )
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
@@ -689,6 +698,37 @@ _PR_REFRESH_HISTORICAL_HINTS = frozenset({
     "git branch refresh", "rebase rejection", "merge-tree conflict detection", "bounded recovery",
 })
 _PR_REFRESH_REASON = "pr-refresh-reconciliation-text-match"
+
+_LESSON_TEST_REASON = "verified-lesson-relevance-test-match"
+# Keep task hints and the lesson's own title / primary guidance independent.
+_LESSON_TEST_MECHANISMS = (
+    (
+        frozenset({"selection basis", "caller reporting"}),
+        re.compile(r"\b(?:caller|handoff)\b"),
+        re.compile(r"\bselection reason\b[^.!?]*\bselector-to-caller\b"),
+    ),
+    (
+        frozenset({"lexical lesson relevance", "reversed instruction"}),
+        re.compile(r"\b(?:lexical lesson|relevance match)"),
+        re.compile(r"\bhard negatives?\b[^.!?]*\breverse (?:the )?(?:advice|action|order)\b"),
+    ),
+)
+_LESSON_TEST_NEGATION = re.compile(
+    r"\b(?:not|never|skip|avoid|cannot|no need|\w+n['’ʼ]t)\s+"
+    r"(?:test(?:ing)?|check(?:ing)?|pair(?:ing)?|revers(?:e|ing)|register(?:ing)?|extend(?:ing)?)\b"
+)
+
+
+def _lesson_test_mechanisms(candidate: CodingKnowledgeCandidate) -> tuple[frozenset[str], ...]:
+    if candidate.source_system != "notion-lessons-learned" or not candidate.use_when:
+        return ()
+    title = " ".join(candidate.name.casefold().split())
+    guidance = " ".join(candidate.use_when[0].casefold().split())
+    return tuple(
+        hints if not _LESSON_TEST_NEGATION.search(title + " " + guidance) else frozenset()
+        for hints, title_pattern, guidance_pattern in _LESSON_TEST_MECHANISMS
+        if title_pattern.search(title) and guidance_pattern.search(guidance)
+    )
 _PR_REFRESH_CONTRADICTION = re.compile(
     rf"\b(?:{_REVIEWED_NEGATION} (?:use|run|refresh|reconcile)"
     r"|(?:skip|avoid) (?:using|running|refreshing|reconciling))"
@@ -928,6 +968,30 @@ _APPLICABILITY_SCAFFOLD = frozenset({
     "for", "are", "its", "per", "via", "upon", "each", "such", "than",
     "then", "after", "before", "should", "must", "will", "would", "can",
 })
+# Owner-ratified generic process vocabulary (option B, 2026-12-20; #4416
+# F2, #4026). These words name workflow state shared by nearly every PR
+# task, not a mechanism: a task mentioning them incidentally does not make
+# a lesson whose case is phrased in them applicable, and counting them as
+# distinctive positive evidence was the F2 false-accept. Each token is
+# process-generic across unrelated mechanisms:
+#   exact         -- precision qualifier, attaches to any noun
+#   head/heads    -- branch-tip state every PR task has
+#   validation    -- the checking step itself
+#   evidence      -- the proof artifact generically, not its mechanism
+# "merge" is deliberately NOT scaffold: it is mechanism-bearing in
+# compounds such as "post-merge" (a reviewed case qualifies on
+# post+merge), no F2 probe needs it removed, and merge alone still
+# cannot qualify a case (two shared distinctive tokens are required).
+# Positive evidence only: exclusion (veto) tokenization retains these
+# tokens, so a do-not-apply case phrased in them can still fire and
+# padding a hint cannot suppress a veto. This is a vocabulary rule, not
+# semantic proof; the selection basis stays "generic-unique". Known cost:
+# a genuine exact-head/validation lesson can no longer qualify on these
+# tokens alone -- its distinctive companion tokens (e.g. provenance,
+# mismatch) or another matcher path must evidence it.
+_APPLICABILITY_GENERIC_PROCESS = frozenset({
+    "exact", "head", "heads", "validation", "evidence",
+})
 _APPLICABILITY_NEGATION = re.compile(
     r"\b(?:never|do not|must not|should not|don['\u2019\u02bc]t|avoid|skip|reject|not|no)\b"
 )
@@ -986,6 +1050,9 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
         token
         for token in _CONTEXT_TOKEN.findall(text.casefold())
         if token not in _APPLICABILITY_SCAFFOLD
+        # Generic process vocabulary is not distinctive positive evidence
+        # (option B above); veto tokenization keeps it, fail-closed.
+        and (exclusion or token not in _APPLICABILITY_GENERIC_PROCESS)
         and (
             len(token) >= _MIN_CONTEXT_TOKEN_CHARS
             or (exclusion and token in _APPLICABILITY_SHORT_EXCLUSION_TOKENS)
@@ -993,12 +1060,197 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
     )
 
 
+# Negation-aware hint reading (scenario QA rounds 2-3, finding C/K): a
+# hint that negates a condition ("no failed repair attempt exists",
+# "re-entry is not required", "without a prior attempt") must not
+# evidence that condition by bag-of-tokens overlap.
+#
+# Segment model: a hint is split only on genuine clause separators
+# (sentence punctuation, semicolon, contrast words, and a comma before
+# a sequenced next attempt). Commas, colons, em-dashes, hyphens, "and"
+# and "or" do NOT end negation scope, so list/colon/dash phrasing such
+# as "Not required: CKR6 re-entry", "no — failed repair attempt —
+# exists" and "no failed repair attempt, retry, or CKR6 re-entry
+# occurred" stays inside the negated segment. A segment in which any
+# subclause (split on commas/colons/dashes/"and"/"or" for this check
+# only) carries a negation contributes no tokens: coordinated
+# negations ("no failed attempt and CKR6 re-entry is not required")
+# negate their own subclauses and never cancel each other. The only
+# exception is a recognized double negation inside one subclause
+# ("not true that no ...", "never without ..."). Quoted spans are not
+# evidence: quoting a lesson's own text cannot select it, in any quote
+# style, balanced or not. Pre-state phrasing ("first triage", "before
+# any ...") scopes like negation, because the condition has not
+# happened yet.
+_HINT_NEGATION_WORDS = frozenset({
+    "absent", "absence", "cannot", "exempt", "lack", "lacking", "lacks",
+    "missing", "neither", "never", "no", "none", "nonfailed", "not",
+    "nothing", "optional", "passed", "succeeded", "succeeds",
+    "successful", "unable", "unfailed", "unnecessary", "unneeded",
+    "unrequired", "waived", "without", "zero",
+})
+# Contractions written without an apostrophe negate the same way.
+_HINT_UNAPOSTROPHIZED_NEGATIONS = frozenset({
+    "arent", "cant", "couldnt", "didnt", "doesnt", "dont", "hadnt",
+    "hasnt", "havent", "isnt", "mustnt", "neednt", "shouldnt", "wasnt",
+    "werent", "wont", "wouldnt",
+})
+# "not only/merely/just/simply ... but also" is correlative, not a
+# negation of what follows.
+_HINT_NOT_ONLY_FOLLOWERS = frozenset({"only", "merely", "just", "simply"})
+_HINT_PRE_STATE = re.compile(
+    r"\b(?:(?:first|initial)\s+(?:triage|diagnosis|look|pass)|before any)\b"
+)
+_HINT_CLAUSE_SPLIT = re.compile(
+    r"[.!?;]|\b(?:but|while|whereas|however)\b"
+    r"|,\s*(?=(?:second|third|fourth|another|later|subsequently|then)\b)"
+)
+# Subclause boundaries for the coordinated-negation check only; they do
+# not end negation scope (see segment model above).
+_HINT_SUBCLAUSE_SPLIT = re.compile(r"[,:\u2014\u2013]|\b(?:and|or)\b")
+_HINT_DOUBLE_NEGATION = re.compile(r"\bnot true that\b|\b(?:not|never) without\b")
+# "non-failed" / "non-required" negate the word they prefix; a bare
+# "non" elsewhere ("non-blocking") does not negate the segment.
+_HINT_NON_PREFIX = re.compile(r"\bnon[-\s]?(failed|failure|required)\b")
+# Apostrophe variants inside contractions (didn’t, doesnʼt), normalized
+# after quoted spans are stripped so curly quotes stay recognizable.
+_HINT_APOSTROPHES = str.maketrans({char: "'" for char in "‘’ʼ′´"})
+# Opening quote -> its closing quote: straight, curly, single, backtick,
+# guillemets (both directions) and German low-high quotes.
+_HINT_QUOTE_PAIRS = {
+    '"': '"', "'": "'", "`": "`",
+    "“": "”", "‘": "’", "«": "»", "»": "«",
+    "„": "“", "‚": "‘", "‹": "›", "›": "‹",
+}
+
+
+def _find_closing_quote(text: str, start: int, closing: str) -> int | None:
+    index = text.find(closing, start)
+    while index != -1:
+        # A single-quote mark followed by a letter is a contraction
+        # apostrophe inside the quoted span, not its closing quote.
+        if closing in {"'", "’"} and index + 1 < len(text) and text[index + 1].isalnum():
+            index = text.find(closing, index + 1)
+            continue
+        return index
+    return None
+
+
+def _strip_quoted_spans(text: str) -> str:
+    """Remove quoted spans; quoted text is not asserted evidence.
+
+    A single-word quoted span is kept: quoting a negator ('"no" failed
+    repair attempt exists') must not delete the negation, and one word
+    alone cannot evidence a case. An unbalanced opening quote quotes
+    the rest of the hint.
+    """
+    kept: list[str] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        closing = _HINT_QUOTE_PAIRS.get(char)
+        # An apostrophe inside a word (didn't, lessons') opens no quote.
+        if closing is None or (char == "'" and index and text[index - 1].isalnum()):
+            kept.append(char)
+            index += 1
+            continue
+        end = _find_closing_quote(text, index + 1, closing)
+        if end is None:
+            break  # unbalanced opening quote: the rest is quoted
+        quoted = text[index + 1:end]
+        quoted_words = _CONTEXT_TOKEN.findall(quoted)
+        if len(quoted_words) <= 1 or quoted.strip().translate(_HINT_APOSTROPHES) == "n't":
+            kept.append(f" {quoted} ")
+        else:
+            kept.append(" ")
+        index = end + 1
+    return "".join(kept)
+
+
+def _negation_marker_count(words: list[str]) -> int:
+    count = 0
+    nor_seen = False
+    for index, word in enumerate(words):
+        if word == "nor":
+            nor_seen = True  # handled below: correlative, not additive
+            continue
+        if word == "not" and index + 1 < len(words) and (
+            words[index + 1] in _HINT_NOT_ONLY_FOLLOWERS
+        ):
+            continue
+        if word in _HINT_NEGATION_WORDS or word in _HINT_UNAPOSTROPHIZED_NEGATIONS:
+            count += 1
+    if nor_seen and count == 0:
+        # Bare "nor" negates; "neither/no/not ... nor" is ONE negation,
+        # not a double negation that would re-assert the condition.
+        count = 1
+    return count
+
+
+def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
+    """Tokens a capability hint actually asserts, negation removed."""
+    unquoted = _strip_quoted_spans(hint.casefold())
+    # Tokenize "n't" as the negation it is: didn't -> "did not",
+    # doesn't -> "does not", can't -> "ca not" (the stem evidences
+    # nothing). Hyphens still split tokens ("re-entry" -> re, entry)
+    # but no longer split clauses, so "No CKR6 re-entry required"
+    # negates the whole segment.
+    normalized = unquoted.translate(_HINT_APOSTROPHES).replace("n't", " not")
+    normalized = _HINT_NON_PREFIX.sub(r"not \1", normalized)
+    def _subclause_negated(subclause: str) -> bool:
+        markers = _negation_marker_count(_CONTEXT_TOKEN.findall(subclause))
+        if markers == 0:
+            return False
+        # A recognized double negation re-asserts its subclause.
+        return not (markers == 2 and _HINT_DOUBLE_NEGATION.search(subclause))
+
+    tokens: set[str] = set()
+    for clause in _HINT_CLAUSE_SPLIT.split(normalized):
+        subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
+        if any(_subclause_negated(subclause) for subclause in subclauses):
+            continue  # negated segment: asserts the opposite, evidences nothing
+        pre_state_seen = False
+        for subclause in subclauses:
+            if _HINT_PRE_STATE.search(subclause):
+                pre_state_seen = True  # condition has not happened yet
+            if not pre_state_seen:
+                tokens |= _applicability_tokens(subclause, exclusion=exclusion)
+    return frozenset(tokens)
+
+
 def _strongest_case_evidence(
-    case_tokens: frozenset[str], task_signals: tuple[frozenset[str], ...],
+    case_tokens: frozenset[str],
+    task_signals: tuple[frozenset[str], ...],
+    *,
+    veto: bool = False,
 ) -> tuple[str, ...]:
-    # Resolve equally strong signals deterministically without merging them.
+    # Resolve equally strong signals deterministically without merging
+    # them: evidence must come from one coherent hint. Specificity
+    # guard (finding K1): a stuffed hint naming every lesson's
+    # vocabulary evidences none of them. Once the request's hints carry
+    # more than 12 distinct tokens in aggregate, a match must cover at
+    # least a quarter of that aggregate, not an incidental few. The
+    # aggregate denominator also closes splitting a stuffed hint into
+    # small per-lesson hints (5 hints x 5 tokens: each lesson covers
+    # only 5/25 of the request). Exclusion (veto) evidence is exempt:
+    # padding a hint must never suppress a veto, because withholding
+    # is the fail-closed direction.
+    matches = [tuple(sorted(case_tokens & signal)) for signal in task_signals]
+    if veto:
+        return max(matches, key=lambda match: (len(match), match), default=())
+    aggregate = frozenset().union(*task_signals)
+
+    def _specific(match: tuple[str, ...]) -> bool:
+        # Independent #4416 QA F1: never reject a fully evidenced short case
+        # merely because another (possibly empty/negated) task hint exists.
+        # Preserve the pre-existing K1 stuffed-hint budget and veto exemption.
+        # F2 generic-vocabulary distinctiveness is handled upstream in
+        # tokenization (_APPLICABILITY_GENERIC_PROCESS, option B); counting
+        # hint fields still proves nothing semantic.
+        return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
+
     return max(
-        (tuple(sorted(case_tokens & signal)) for signal in task_signals),
+        (match for match in matches if _specific(match)),
         key=lambda match: (len(match), match),
         default=(),
     )
@@ -1089,19 +1341,40 @@ def _path_case_satisfied(case: str, request: CodingKnowledgeRequest) -> bool:
     )
 
 
+def _request_applicability_signals(
+    request: CodingKnowledgeRequest,
+) -> tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]]:
+    """Compute positive and veto tokens once without retaining private hints."""
+    return (
+        tuple(_hint_tokens(hint) for hint in request.capability_keywords),
+        tuple(_hint_tokens(hint, exclusion=True) for hint in request.capability_keywords),
+    )
+
+
 def evaluate_applicability(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
 ) -> ApplicabilityEvaluation:
-    """Evaluate source-owned applicability cases against finite task signals.
+    """Validate caller inputs and evaluate source-owned applicability cases.
 
-    Pure and deterministic. Only verified-shaped inputs are accepted;
-    malformed caller data raises, as elsewhere in this module.
+    Caller-controlled hint text is always tokenized here; no public override
+    can supply fabricated precomputed positive/veto evidence.
     """
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
     if type(candidate) is not CodingKnowledgeCandidate:
         raise TypeError("candidate must be a CodingKnowledgeCandidate")
+    return _evaluate_applicability_with_signals(
+        request, candidate, _request_applicability_signals(request)
+    )
+
+
+def _evaluate_applicability_with_signals(
+    request: CodingKnowledgeRequest,
+    candidate: CodingKnowledgeCandidate,
+    signals: tuple[tuple[frozenset[str], ...], tuple[frozenset[str], ...]],
+) -> ApplicabilityEvaluation:
+    """Private fast path for selector-validated, immutable request signals."""
     cases = candidate.applicability_cases
 
     def _result(matched, reasons, satisfied, unsatisfied, fired, contradicted, evidence,
@@ -1132,12 +1405,18 @@ def evaluate_applicability(
     if len(cases) > _APPLICABILITY_MAX_CASES:
         return _result(False, ("oversized-applicability-record",), (), (), (), (), ())
 
-    task_signals = tuple(_applicability_tokens(hint) for hint in request.capability_keywords)
-    # As for positives, only one coherent task hint may evidence an exclusion.
-    exclusion_signals = tuple(
-        _applicability_tokens(hint, exclusion=True) for hint in request.capability_keywords
-    )
     kinds = [_applicability_case_kind(case) for case in cases]
+    # As for positives, one coherent task hint is required for a veto.
+    task_signals, exclusion_signals = signals
+    # An exclusion may only fire on tokens distinctive to it. Tokens it
+    # shares with a positive case describe the positive condition itself;
+    # counting them lets the exclusion veto every genuine match whose
+    # wording overlaps (finding C, shape A). An exclusion with fewer
+    # than two distinctive tokens restates the positive and cannot fire.
+    positive_tokens = frozenset().union(*(
+        _applicability_tokens(case)
+        for case, kind in zip(cases, kinds, strict=True) if kind == "positive"
+    )) if "positive" in kinds else frozenset()
     satisfied: list[int] = []
     unsatisfied: list[int] = []
     abstained: list[int] = []
@@ -1146,10 +1425,21 @@ def evaluate_applicability(
     for index, case in enumerate(cases):
         kind = kinds[index]
         if kind == "exclusion":
+            exclusion_tokens = _applicability_tokens(case, exclusion=True)
+            distinctive = exclusion_tokens - positive_tokens
+            # Veto evidence is exempt from the specificity guard: a
+            # padded hint must not suppress an exclusion.
             shared = _strongest_case_evidence(
-                _applicability_tokens(case, exclusion=True), exclusion_signals
-            )
-            if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
+                exclusion_tokens, exclusion_signals, veto=True)
+            distinctive_shared = _strongest_case_evidence(
+                distinctive, exclusion_signals, veto=True)
+            # Fire on distinctive evidence, or on a near-verbatim
+            # restatement of the positive case inside the exclusion
+            # (the contradiction bar). Partial overlap with the
+            # positive wording alone never vetoes a genuine match.
+            near_verbatim = bool(positive_tokens) and len(shared) >= max(
+                3, len(positive_tokens) - 1)
+            if len(distinctive_shared) >= _APPLICABILITY_MIN_SHARED_TOKENS or near_verbatim:
                 fired.append(index)
                 evidence.append((index, shared))
             continue
@@ -1240,6 +1530,9 @@ def _match_candidate(
     *,
     applicability_trace: list[tuple[int, tuple[str, ...]]] | None = None,
     matched_task_cases: list[tuple[str, ...]] | None = None,
+    _request_signals: tuple[
+        tuple[frozenset[str], ...], tuple[frozenset[str], ...]
+    ] | None = None,
 ) -> tuple[int, tuple[str, ...]]:
     # Structured applicability is authoritative for its own lesson: a fired
     # exclusion or contradicted guidance returns no match, and unsatisfied
@@ -1248,7 +1541,11 @@ def _match_candidate(
     # reviewed branches below have had their chance to decide.
     fallback = (0, ())
     if candidate.applicability_cases:
-        applicability = evaluate_applicability(request, candidate)
+        applicability = (
+            evaluate_applicability(request, candidate)
+            if _request_signals is None
+            else _evaluate_applicability_with_signals(request, candidate, _request_signals)
+        )
         if not applicability.matched:
             return 0, applicability.reason_codes
         if applicability_trace is not None or matched_task_cases is not None:
@@ -1271,7 +1568,7 @@ def _match_candidate(
             fallback = (2, (_APPLICABILITY_REASON, "definition-case-matched"))
 
     library_hints = {_norm(value) for value in request.library_hints}
-    candidate_library = _norm(candidate.library_name) if candidate.library_name else ""
+    candidate_library = _norm(candidate.library_name or "")
     candidate_name = _norm(candidate.name)
     exact_library = candidate_library in library_hints or candidate_name in library_hints
 
@@ -1284,9 +1581,9 @@ def _match_candidate(
     }
     capability_overlap = capability_hints & capability_terms
 
-    path_match = False
-    if candidate_library:
-        path_match = any(candidate_library in _norm(path) for path in request.target_path_hints)
+    path_match = bool(candidate_library) and any(
+        candidate_library in _norm(path) for path in request.target_path_hints
+    )
 
     exact_revision_request = "agent-os" in ecosystems and _EXECUTED_REVISION_HINTS <= capability_hints
     exact_revision_title = _EXECUTED_REVISION_TITLE.fullmatch(_reviewed_text(candidate.name).removesuffix("."))
@@ -1321,9 +1618,16 @@ def _match_candidate(
     # text. This is relevance only, never eligibility or authorization.
     ci_request = "ckr6 mutation boundary" in capability_hints
     if ci_request:
-        lesson_text = " ".join((candidate.name, *candidate.use_when)).casefold()
-        if all(re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", lesson_text)
-               for term in ("ckr6", "mutation")):
+        # Whole-word evidence can be checked per source-owned text field:
+        # joining fields with spaces cannot create a new contiguous token.
+        lesson_segments = (candidate.name, *candidate.use_when)
+        if all(
+            any(
+                re.search(r"(?<![a-z0-9])" + term + r"(?![a-z0-9])", part.casefold())
+                for part in lesson_segments
+            )
+            for term in ("ckr6", "mutation")
+        ):
             return 2, ("verified-ckr6-mutation-context-match",)
 
     # #4026: a specifically requested Git PR-refresh reconciliation
@@ -1336,9 +1640,9 @@ def _match_candidate(
     # attest to lesson applicability, currentness, provenance, or write authority.
     canonical_refresh = _PR_REFRESH_HINTS <= capability_hints
     historical_refresh = "git" in ecosystems and _PR_REFRESH_HISTORICAL_HINTS <= capability_hints
-    if canonical_refresh or historical_refresh:
+    if (canonical_refresh or historical_refresh) and candidate.use_when:
         title = candidate.name.casefold()
-        guidance = _reviewed_text(candidate.use_when[0]) if candidate.use_when else ""
+        guidance = _reviewed_text(candidate.use_when[0])
         if (
             not _PR_REFRESH_CONTRADICTION.search(guidance)
             and (canonical_refresh or not re.search(r"\b(?:not|never|avoid|skip|cannot)\b", guidance))
@@ -1366,11 +1670,12 @@ def _match_candidate(
         and ecosystem_match
         and candidate.source_system == "notion-lessons-learned"
         and "notion" in {_norm(tag) for tag in candidate.keywords}
+        and candidate.use_when
     ):
         title = candidate.name.casefold()
         # Primary guidance can qualify; all other guidance can only veto.
-        guidance = candidate.use_when[0].casefold() if candidate.use_when else ""
-        all_guidance = " ".join(candidate.use_when).casefold()
+        guidance = candidate.use_when[0].casefold()
+        reviewed_context = " ".join((candidate.name, *candidate.use_when)).casefold()
         avoidance = " ".join(candidate.avoid_when).casefold()
         def whole(pattern: str, text: str) -> bool:
             return bool(re.search(r"(?<![a-z0-9])(?:" + pattern + r")(?![a-z0-9])", text))
@@ -1414,7 +1719,7 @@ def _match_candidate(
                 ordered_verification.fullmatch(_reviewed_text(clause))
                 for clause in re.split(r"[.!?;]+", guidance)
             )
-            and not whole(negation, title + " " + all_guidance)
+            and not whole(negation, reviewed_context)
             and not readback_warning
         ):
             return 2, ("notion-writer-readback-text-match",)
@@ -1447,6 +1752,15 @@ def _match_candidate(
     # must say so instead of reporting a metadata overlap.
     if candidate.applicability_cases:
         return fallback
+
+    lesson_tests = _lesson_test_mechanisms(candidate)
+    if lesson_tests:
+        # Generic Testing/QA metadata is not enough for this mechanism.
+        capability_overlap.difference_update(("testing", "quality-assurance"))
+        if ecosystem_match and len(lesson_tests) == 1:
+            hints, = lesson_tests
+            if hints and hints <= capability_hints:
+                return 2, (_LESSON_TEST_REASON,)
 
     if ecosystem_match and capability_overlap:
         return 2, ("ecosystem-capability-match",)

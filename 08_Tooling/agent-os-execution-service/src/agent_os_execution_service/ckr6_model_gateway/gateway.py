@@ -371,7 +371,8 @@ class ModelGateway:
 
     # ---------------------------------------------------------------- invoke
     def invoke(self, request: InvocationRequest, *, cancel: Any = None, require_guidance: bool = False,
-               staged_issue_start_id: int | None = None) -> InvocationOutcome:
+               staged_issue_start_id: int | None = None,
+               trusted_repair_runner: Callable[[str, tuple, AdmissionProof], str] | None = None) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
         (normal/retry/resume/tool-continuation/subagent) gets a FRESH admission here."""
         gated = self._gate(request)
@@ -384,6 +385,10 @@ class ModelGateway:
                 raise StopBoundary("invalid-guidance-policy")
             if require_guidance and not self.guidance_pilot_configured:
                 raise StopBoundary("one-shot-pilot-requires-guidance")
+            if trusted_repair_runner is not None and (
+                    not callable(trusted_repair_runner) or not require_guidance
+                    or request.operation != "failed-repair" or request.kind != "retry"):
+                raise StopBoundary("trusted-repair-runner-unbound")
             request_hash = request.request_hash()
             if staged_issue_start_id is not None:
                 if type(staged_issue_start_id) is not int or staged_issue_start_id < 1:
@@ -393,6 +398,10 @@ class ModelGateway:
                 request_hash = sha256_text(f"staged-issue-start:{staged_issue_start_id}:{request_hash}")
             if require_guidance:
                 request_hash = sha256_text("requires-guidance:" + request_hash)
+            # An advisory-only invocation and a protected Scheduler REPAIR
+            # launch must never share a replay key for the same attempt.
+            if trusted_repair_runner is not None:
+                request_hash = sha256_text("scheduler-repair:" + request_hash)
         except (StopBoundary, TypeError, ValueError) as exc:
             return self._deny(self._trace(), exc.reason if isinstance(exc, StopBoundary) else "invalid-request")
         early = self._begin(request.invocation_id, request_hash)
@@ -407,7 +416,12 @@ class ModelGateway:
             proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
-            provider_prompt, guidance = self._admitted_composition(request, proof, admitted_result, trace)
+            # Reuse the one existing guidance composer; return its already
+            # verified lesson objects rather than doing a second Notion read.
+            provider_prompt, guidance = self._admitted_composition(
+                request, proof, admitted_result, trace)
+            if trusted_repair_runner is not None and not guidance:
+                raise StopBoundary("trusted-repair-guidance-required")
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)
             self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
@@ -415,7 +429,27 @@ class ModelGateway:
             outcome = self._deny(trace, self._admission_failure_reason(exc))
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        outcome = self._run_admitted(trace, provider_prompt, proof, guidance=guidance)
+        if trusted_repair_runner is None:
+            outcome = self._run_admitted(trace, provider_prompt, proof, guidance=guidance)
+        else:
+            # This callable is installed only by the trusted host. It may
+            # execute a pre-approved Scheduler REPAIR task, never mint one.
+            # The one-use CKR6 receipt has already been consumed and the
+            # caller's repair runner performs its own durable claim checks.
+            try:
+                self._still_current(request)
+                result = trusted_repair_runner(provider_prompt, guidance, proof)
+                if type(result) is not str:
+                    raise ValueError("trusted-repair-result-invalid")
+                self._still_current(request)
+                outcome = self._finish(trace, dict(
+                    admitted=True, reason="repair-stage-executed", output=result,
+                    admission=proof))
+            except Exception:
+                # A process may have started. Never attempt another launch.
+                outcome = self._finish(trace, dict(
+                    admitted=True, reason="repair-stage-unconfirmed", output=None,
+                    admission=proof))
         self._remember(request.invocation_id, request_hash, outcome)
         return outcome
 

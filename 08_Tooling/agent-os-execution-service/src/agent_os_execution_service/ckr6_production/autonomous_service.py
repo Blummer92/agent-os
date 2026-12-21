@@ -121,6 +121,7 @@ class Ckr6AutonomyService:
         max_attempts: int = 10,
         on_verified_head: Callable[[AggregateReceipt], bool] | None = None,
         scheduler_claim_ready: Callable[[AggregateReceipt], bool] | None = None,
+        on_verified_ci_failure: Callable[[AssignmentMetadata, int, str], bool] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -159,11 +160,15 @@ class Ckr6AutonomyService:
         # may launch (or reconcile) coding on this head.
         self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
+        if on_verified_ci_failure is not None and not callable(on_verified_ci_failure):
+            raise TypeError("ckr6-ci-debugging-continuation-invalid")
+        self._on_verified_ci_failure = on_verified_ci_failure
         self._completion: Any | None = None
 
     def install_continuation(self, *, on_verified_head: Callable[[AggregateReceipt], bool],
                              scheduler_claim_ready: Callable[[AggregateReceipt], bool],
-                             completion: Any | None = None) -> None:
+                             completion: Any | None = None,
+                             on_verified_ci_failure: Callable[[AssignmentMetadata, int, str], bool] | None = None) -> None:
         """Install the host's protected continuation ports exactly once.
 
         The callbacks need this service instance (``verify_coding_head``), so
@@ -181,8 +186,13 @@ class Ckr6AutonomyService:
         if completion is None or not all(
                 callable(getattr(completion, name, None)) for name in ("after_coding", "terminal")):
             raise TypeError("ckr6-autonomy-completion-invalid")
+        if on_verified_ci_failure is not None and not callable(on_verified_ci_failure):
+            raise TypeError("ckr6-ci-debugging-continuation-invalid")
+        if self._on_verified_ci_failure is not None:
+            raise ValueError("ckr6-ci-debugging-already-installed")
         self._scheduler_claim_ready = scheduler_claim_ready
         self._on_verified_head = on_verified_head
+        self._on_verified_ci_failure = on_verified_ci_failure
         self._completion = completion
 
     # ------------------------------------------------------- original grant
@@ -201,6 +211,26 @@ class Ckr6AutonomyService:
         )
         self._store.publish_active(approval.repository, approval.pr_number, record)
         return binding
+
+    def reconcile_owner_intake(self, proposal: ScopedTaskApproval) -> str:
+        """Adopt a host-scoped task only after the existing owner source approves it.
+
+        The proposal comes from the trusted host registry, never issue text.
+        New tasks use register(), which re-verifies the owner before storing.
+        Existing tasks use snapshot(), which independently rechecks owner
+        currentness and must match the exact original sealed approval.
+        No comment, worker or new authority is created. reconcile() owns
+        the subsequent durable per-head progression.
+        """
+        if type(proposal) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-invalid")
+        existing = self._store.snapshot(proposal.repository, proposal.pr_number)
+        if existing is None:
+            self.register(proposal)
+            return "registered"
+        if _open_record(existing.record, self._approval_key) != proposal:
+            raise TaskApprovalBlocked("ckr6-autonomy-intake-conflict")
+        return "already-registered"
 
     def _approval(self, repository: str, pr_number: int) -> ScopedTaskApproval:
         snapshot = self._store.snapshot(repository, pr_number)
@@ -284,6 +314,15 @@ class Ckr6AutonomyService:
         """Each PR is isolated: one broken assignment never blocks another."""
         try:
             metadata = self.assignment(repository, pr)
+            # A verified red CI result must be offered to the *existing*
+            # repair path before the completed-coding QA projection can
+            # return repair-task-approval-required. The callback itself
+            # independently verifies the exact failing attempt and current
+            # approved Scheduler REPAIR claim.
+            if self._on_verified_ci_failure is not None:
+                diagnosed = self._maybe_debug_failed_ci(metadata, pr)
+                if diagnosed is not None:
+                    return diagnosed
             if self._completion is not None:
                 terminal = self._terminal_step(metadata, pr)
                 if terminal is not None:
@@ -298,6 +337,43 @@ class Ckr6AutonomyService:
         except Exception:
             return ReconcileOutcome(pr, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
         return self.advance(pr, now=now)
+
+    def _maybe_debug_failed_ci(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
+        """Reuse the protected reconciliation wake for real CI failures.
+
+        Never inspect CI logs here. The separately installed protected Coder
+        callback must independently validate run/jobs and obtain CKR6 guidance
+        before it resumes the existing Scheduler repair claim.
+        """
+        try:
+            pull = self._transport.read_pull(pr)
+            head = pull["head"]["sha"]
+            run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
+            if (run is None or run.get("status") != "completed"
+                    or run.get("conclusion") != "failure"
+                    or run.get("head_sha") != head
+                    or type(run.get("id")) is not int):
+                return None
+            # An old CI result or webhook cannot independently launch coding.
+            # On a NEW repair head, the canonical producer may not yet have
+            # published its CKR6 evidence. Let the existing dispatcher
+            # reconcile/produce that head before trying this callback again;
+            # returning "pending" here would starve advance() forever.
+            try:
+                self.verify_coding_head(pr, head)
+            except Exception:
+                return None
+            self._current_binding(pr, head)
+            accepted = self._on_verified_ci_failure(metadata, pr, str(run["id"]))
+            if accepted is True:
+                # A settled Claude REPAIR task is not a published patch or
+                # passing CI. The independent scoped publisher and the
+                # existing current-head validation watcher own those stages.
+                return ReconcileOutcome(pr, "ci-repair-output-awaiting-publication", head)
+            return None  # e.g. only the governance gate failed, not code.
+        except Exception:
+            return ReconcileOutcome(pr, "ci-debugging-pending", None,
+                                    "ckr6-ci-debugging-unverified")
 
     def _terminal_step(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
         """Closed PR: derive the terminal state; retire only a terminal record."""
@@ -580,6 +656,37 @@ class Ckr6AutonomyService:
             raise DispatchBlocked("ckr6-coding-authorization-not-current") from None
         return proof, approval
 
+    def authorized_head(self, pr_number: int) -> dict[str, object] | None:
+        """The owner-approved assignment bound to the PR's live head, for QA evidence.
+
+        An open PR needs full coding-head verification. A merged one can no
+        longer pass it (the PR and then the issue are closed), so its head must
+        be the one this service already accepted, and the owner's grant must
+        still be current. Closed without merging, or anything else: ``None``.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull["head"]["sha"]
+        if pull.get("state") == "open":
+            approval = self.verify_coding_head(pr_number, head)[1]
+        else:
+            snapshot = self._store.snapshot(GITHUB_REPOSITORY, pr_number)
+            if (pull.get("merged") is not True or snapshot is None
+                    or snapshot.latest_accepted_head != head):
+                return None
+            approval = _open_record(snapshot.record, self._approval_key)
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": head}
+
+    def active_pull_requests(self) -> tuple[int, ...]:
+        """Every assignment still in the sweep. Being listed authorizes nothing."""
+        pulls, cursor = [], None
+        while True:
+            page, cursor = self._store.active_targets_page(after=cursor)
+            pulls.extend(pr for _, pr in page)
+            if cursor is None:
+                return tuple(pulls)
+
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,
@@ -628,6 +735,44 @@ class Ckr6AutonomyService:
             and creator.get("type") == "Bot" and type(creator.get("id")) is int
             and creator["id"] == self._writer_id
         )
+
+
+def bind_ci_debugging_callback(trusted_host: Any) -> Callable[[AssignmentMetadata, int, str], bool]:
+    """Connect the existing protected Coder host to autonomous CI reconciliation.
+
+    Only the already-started exact task session can be resumed; this does not
+    create an approval, host, worker, selector or Scheduler claim.
+    """
+    from .host import TrustedCoderHost
+    if type(trusted_host) is not TrustedCoderHost:
+        raise TypeError("ckr6-ci-debugging-host-untrusted")
+
+    def wake(assignment: AssignmentMetadata, pr_number: int, run_id: str) -> bool:
+        if type(assignment) is not AssignmentMetadata or pr_number != assignment.pr_number:
+            return False
+        try:
+            assignment.validate()
+            session = trusted_host._session(assignment.task_id)
+            meta = session.metadata
+            # The original owner-approved task ID, repository and issue are
+            # authoritative. Autonomous assignment() generates a separate
+            # descriptive task_reference, so comparing that freeform prose
+            # against the Coder task's preflight-bound reference would always
+            # reject a valid repair. Never use prose as an approval identity.
+            meta.validate()
+            if (meta.task_id != assignment.task_id
+                    or meta.repository != assignment.repository
+                    or meta.linked_issue_numbers != assignment.linked_issue_numbers):
+                return False
+            result = trusted_host.on_ci_run_completed(
+                assignment.task_id, pr_number=pr_number, run_id=run_id)
+            return (result is not None and result.admitted is True
+                    and result.reason == "repair-stage-executed"
+                    and result.output == "pass")
+        except Exception:
+            return False
+
+    return wake
 
 
 def _event_pr(body: bytes) -> int:

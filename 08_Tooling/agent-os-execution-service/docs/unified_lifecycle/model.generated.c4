@@ -195,11 +195,11 @@ model {
       }
     }
     dispatchHead = component 'run_verified_head_coding_stage' {
-      #test_only
-      description 'Admission for the exact-head path; refuses REPAIR; 9-key claim; hands over to the same _run_claimed_stage body.'
+      #source_reachable
+      description 'Admission for the exact-head path; refuses REPAIR; 9-key claim; hands over to the same _run_claimed_stage body. Called by AssignmentConnection, which only an owner-installed binding constructs.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L356 'run_verified_head_coding_stage @ ckr6_scheduler_dispatch.py:356'
       metadata {
-        status 'TEST_ONLY'
+        status 'SOURCE_REACHABLE'
         symbols 'S014'
       }
     }
@@ -289,13 +289,13 @@ model {
       }
     }
     claudeHost = component 'ProtectedClaudeCodingWorkerHost' {
-      #test_only
-      description 'Claude CLI host exposing guided_launcher and trusted_scheduler_ports.'
+      #source_reachable
+      description 'Claude CLI host exposing guided_launcher and trusted_scheduler_ports. Constructed by AssignmentConnection.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L39 'ProtectedClaudeCodingWorkerHost @ coding_worker_claude_scheduler_host.py:39'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L124 'ProtectedClaudeCodingWorkerHost.guided_launcher @ coding_worker_claude_scheduler_host.py:124'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L139 'ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports @ coding_worker_claude_scheduler_host.py:139'
       metadata {
-        status 'TEST_ONLY'
+        status 'SOURCE_REACHABLE'
         symbols 'S024,S025,S026'
       }
     }
@@ -380,6 +380,13 @@ model {
         symbols 'S041'
       }
     }
+    verifiedHead = component 'publish_verified_head_result' {
+      #source_reachable
+      description 'Exact-head admission to the same publication body: one commit on the claim head, under a separate grant ref that GitHub compares atomically.'
+      metadata {
+        status 'SOURCE_REACHABLE'
+      }
+    }
     atomic = component 'execute_atomic_commit_from_blobs' {
       #source_reachable
       description 'GraphQL updateRefs compare-and-set commit.'
@@ -404,12 +411,19 @@ model {
       }
     }
     completion = component 'AssignmentCompletion' {
-      #test_only
-      description 'The one resume point after coding: settled task, exact head, signed QA, then learning. Owner-installed bindings construct it; nothing in this repository does outside tests.'
+      #source_reachable
+      description 'The one resume point after coding: settled task, exact head, signed QA, then learning. Constructed by AssignmentConnection, which only an owner-installed binding constructs.'
       link https://github.com/Blummer92/agent-os/blob/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py#L100 'AssignmentCompletion @ assignment_completion.py:100'
       metadata {
-        status 'TEST_ONLY'
+        status 'SOURCE_REACHABLE'
         symbols 'S062'
+      }
+    }
+    connection = component 'AssignmentConnection' {
+      #source_reachable
+      description 'Composes one assignment’s claim, checkout, worker, receipts and publication. reconcile and publish-result use it in separate processes with separate credentials. An owner-installed binding must construct it.'
+      metadata {
+        status 'SOURCE_REACHABLE'
       }
     }
     latestRun = component 'Ckr6AutonomyService._latest_run' {
@@ -771,10 +785,10 @@ model {
       classification 'VERIFIED_STATIC'
     }
   }
-  scheduler.guided .test_only host.claudeHost 'guided_launcher injected by host bindings (instantiated only in tests)' {
+  scheduler.guided .verified_static host.claudeHost 'guided_launcher from trusted_scheduler_ports (wired by AssignmentConnection)' {
     metadata {
       edge_id 'E030'
-      classification 'TEST_ONLY'
+      classification 'VERIFIED_STATIC'
     }
   }
   host.claudeHost .verified_static host.claudeCli 'run_bounded_posix_process spawns the Claude CLI' {
@@ -848,12 +862,12 @@ model {
       classification 'VERIFIED_STATIC'
     }
   }
-  scheduler.dispatchPr .missing publication.publisher 'completed claim -> publish_scoped_result (no production caller)' {
+  scheduler.dispatchPr .missing publication.publisher 'owner-comment claim -> publish_scoped_result (no production caller)' {
     metadata {
       edge_id 'E044'
       classification 'MISSING'
       owner 'Repository owner'
-      next_action 'Compose a protected publisher host that calls publish_scoped_result after settlement; claim shapes must be reconciled (8 keys here vs 9 keys on the exact-head path).'
+      next_action 'Owner decision. The exact-head route now publishes through AssignmentConnection (E056). The owner-comment route still has no caller; its 8-key claim is admitted by a different decision.'
     }
   }
   publication.publisher .verified_static publication.atomic 'prepare/execute atomic commit (updateRefs CAS)' {
@@ -923,12 +937,48 @@ model {
       classification 'PROPOSED'
     }
   }
-  scheduler.dispatchHead .missing publication.publisher 'exact-head claim (9 keys) cannot feed the publisher (8 keys); no production caller' {
+  autonomy.connection .verified_static publication.verifiedHead 'publish-result: settled output to the PR branch, at most once' {
     metadata {
       edge_id 'E056'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  publication.verifiedHead .verified_static publication.atomic 'same publication body and updateRefs comparison' {
+    metadata {
+      edge_id 'E072'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  autonomy.service .verified_static autonomy.connection 'reconcile: verified head, continue coding' {
+    metadata {
+      edge_id 'E073'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  autonomy.connection .verified_static scheduler.dispatchHead 'launch under the original Scheduler claim' {
+    metadata {
+      edge_id 'E074'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  autonomy.connection .verified_static host.claudeHost 'constructs the worker host with host-owned receipts' {
+    metadata {
+      edge_id 'E075'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  autonomy.connection .verified_static autonomy.completion 'installs the one resume point' {
+    metadata {
+      edge_id 'E076'
+      classification 'VERIFIED_STATIC'
+    }
+  }
+  host.bindings .missing autonomy.connection 'load_autonomous_continuation / load_result_publication (owner-installed)' {
+    metadata {
+      edge_id 'E077'
       classification 'MISSING'
-      owner 'Repository owner'
-      next_action 'Reconcile the claim shape and add a protected publication host; blocked on the same host-installation boundary.'
+      owner 'Repository owner (host installation)'
+      next_action 'Install the bindings module described in docs/ckr6-autonomy-units/README.md, plus the units, credentials and grant issuer.'
     }
   }
   autonomy.jobs .verified_static github.ci 'GET /actions/runs/{id}/jobs?filter=latest' {

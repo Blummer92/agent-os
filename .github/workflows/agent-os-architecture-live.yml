@@ -1,0 +1,258 @@
+name: Agent OS Linked Architecture (read-only)
+
+# Generates the linked architecture from committed source and publishes it as a
+# sealed, read-only snapshot on a data-only branch that chat assistants can read
+# through the ordinary GitHub API:
+#   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main)
+#   preview channel  -> branch architecture-snapshot-preview  (same-repository pull requests)
+# Runtime receipts are read-only: an owner CKR6 request is receipted only when the
+# existing producer verifier proves the canonical CKR6 run posted its result.
+# No production setting, ruleset or protected branch is touched. The publishing
+# job runs no repository code: it checks the sealed bundle with git, jq and
+# sha256sum and makes one non-forced fast-forward commit, so a failed run never
+# replaces the last valid snapshot (it only records the failure in status.json).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/agent_os_architecture_live.py'
+      - 'scripts/agent_os_architecture_snapshot.py'
+      - 'scripts/agent_os_architecture_receipts.py'
+      - 'scripts/agent_os_architecture_viewer.html'
+      - 'tests/test_agent_os_architecture_live.py'
+      - 'tests/test_agent_os_architecture_snapshot.py'
+      - 'tests/test_agent_os_architecture_receipts.py'
+      - '.github/workflows/agent-os-architecture-live.yml'
+  push:
+    # Every main commit, so the published snapshot can match main exactly.
+    branches: [main]
+  schedule:
+    # Every 6 hours, so a CKR6 result is receipted inside the producer
+    # verifier's 24-hour window even on days with no push to main.
+    - cron: '23 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-linked-architecture-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LIKEC4_VERSION: '1.61.1'
+  SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  analyze-and-export:
+    name: Discover source graph and publish read-only artifact
+    if: github.repository == 'Blummer92/agent-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Read-only: CKR6 comments, producer runs, jobs and attestation artifacts.
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted current branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Never label the temporary PR merge commit as the PR head.
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Prepare pinned Python analysis
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Prepare pinned Node for the LikeC4 compiler
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install existing pinned analyzer
+        run: python -m pip install 'pyan3==2.9.0' 'PyYAML>=6,<7'
+      - name: Install existing Agent OS runtime for receipt verification
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Produce canonical Pyan3 graph
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          python -m scripts.pyan3_advisory --root . --output "$RUNNER_TEMP/pyan-architecture"
+      - name: Generate linked C4 source, explorer and query projections
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_live \
+            --root . \
+            --pyan-graph "$RUNNER_TEMP/pyan-architecture/raw/pyan3-graph.json" \
+            --output "$RUNNER_TEMP/linked-architecture"
+      - name: Validate LikeC4 DSL with the official compiler
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/likec4-check"
+          cp "$RUNNER_TEMP/linked-architecture/architecture.c4" "$RUNNER_TEMP/likec4-check/"
+          npx --yes "likec4@${LIKEC4_VERSION}" validate "$RUNNER_TEMP/likec4-check"
+      - name: Collect verified CKR6 run receipts (read-only, never blocks)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_receipts --output "$RUNNER_TEMP/runtime-receipts.json"
+      - name: Seal snapshot with manifest, workflow observations and receipts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+          CHANNEL: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && 'main' || 'preview' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_snapshot finalize \
+            --bundle "$RUNNER_TEMP/linked-architecture" \
+            --source-ref "$SOURCE_REF" --channel "$CHANNEL" \
+            ${PR_NUMBER:+--pull-request "$PR_NUMBER"} \
+            --likec4-version "$LIKEC4_VERSION" --observe \
+            --receipts "$RUNNER_TEMP/runtime-receipts.json"
+          python -m scripts.agent_os_architecture_snapshot verify \
+            --bundle "$RUNNER_TEMP/linked-architecture" \
+            --expected-commit "$SOURCE_COMMIT" --require-likec4
+      - name: Run architecture tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_agent_os_architecture_*.py' -v
+      - name: Upload independently inspectable source-linked bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-os-linked-architecture-${{ env.SOURCE_COMMIT }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linked-architecture/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish-snapshot:
+    name: Publish sealed snapshot to read-only branch
+    needs: analyze-and-export
+    # Main channel from main only; preview only for pull requests from this repository.
+    if: >-
+      always() && github.repository == 'Blummer92/agent-os' &&
+      needs.analyze-and-export.result != 'cancelled' && needs.analyze-and-export.result != 'skipped' &&
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: agent-os-architecture-snapshot-publish-${{ github.event_name == 'pull_request' && 'preview' || 'main' }}
+      cancel-in-progress: false
+    env:
+      BRANCH: ${{ github.event_name == 'pull_request' && 'architecture-snapshot-preview' || 'architecture-snapshot' }}
+      CHANNEL: ${{ github.event_name == 'pull_request' && 'preview' || 'main' }}
+      RESULT: ${{ needs.analyze-and-export.result }}
+    steps:
+      - name: Download sealed bundle
+        if: needs.analyze-and-export.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-os-linked-architecture-${{ env.SOURCE_COMMIT }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bundle
+      - name: Verify seal and fast-forward the snapshot branch (no repository code runs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/bundle"
+          work="$RUNNER_TEMP/snapshot-branch"
+          remote="https://github.com/${GITHUB_REPOSITORY}.git"
+          basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${basic}"
+          auth="AUTHORIZATION: basic ${basic}"
+          sealed_ok() {
+            test -f "$bundle/manifest.json" || return 1
+            jq -e --arg c "$SOURCE_COMMIT" --arg ch "$CHANNEL" '
+              .schema == "agent-os-architecture-snapshot/v1" and .complete == true and
+              .source_commit == $c and .channel == $ch and .likec4.validated == true' \
+              "$bundle/manifest.json" >/dev/null || return 1
+            (cd "$bundle" && jq -r '.files | to_entries[] | "\(.value.sha256)  \(.key)"' manifest.json \
+              | sha256sum --check --strict --quiet) || return 1
+            listed="$(jq -r '.files | keys[]' "$bundle/manifest.json" | LC_ALL=C sort)"
+            present="$(cd "$bundle" && find . -type f ! -path ./manifest.json ! -path ./status.json \
+              | sed 's|^\./||' | LC_ALL=C sort)"
+            test -n "$listed" && test "$listed" = "$present"
+          }
+          result="$RESULT"
+          if [ "$result" = success ]; then
+            if sealed_ok; then result=published; else result=verification-failed; fi
+          else
+            result=generation-failed
+          fi
+          git init -q "$work"
+          cd "$work"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git -c http.extraheader="$auth" fetch -q --depth 1 "$remote" "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git checkout -q -B "$BRANCH" "refs/remotes/origin/$BRANCH"
+          else
+            git checkout -q --orphan "$BRANCH"
+          fi
+          if [ "$result" = published ]; then
+            git rm -rq --ignore-unmatch . >/dev/null
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+            cp -R "$bundle"/. .
+          fi
+          # status.json is the only unsealed file: it reports the last attempt.
+          jq -n --arg r "$result" --arg c "$SOURCE_COMMIT" --arg ch "$CHANNEL" \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson run "$GITHUB_RUN_ID" \
+            --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" '{
+              schema: "agent-os-architecture-snapshot-status/v1", channel: $ch,
+              last_attempt: {result: $r, attempted_commit: $c, at: $at,
+                producer: {workflow: ".github/workflows/agent-os-architecture-live.yml",
+                  run_id: $run, run_attempt: $attempt, run_url: $url}},
+              meaning: "When result is not published, manifest.json still describes the last valid snapshot, which is stale relative to attempted_commit."
+            }' > status.json
+          git add -A
+          git commit -q -m "architecture snapshot ${CHANNEL}: ${result} ${SOURCE_COMMIT}"
+          # Non-forced push: the ref moves atomically or not at all.
+          git -c http.extraheader="$auth" push -q "$remote" "HEAD:refs/heads/$BRANCH"
+          {
+            echo "### Architecture snapshot: ${result}"
+            echo "- Branch: \`${BRANCH}\` at \`$(git rev-parse HEAD)\`"
+            echo "- Source commit: \`${SOURCE_COMMIT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$result" = published
+
+  readback:
+    name: Read the published snapshot back through the GitHub API
+    needs: publish-snapshot
+    if: needs.publish-snapshot.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reader at the same commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Prepare pinned Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Retrieve, digest-check and freshness-check the published snapshot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event_name == 'pull_request' && 'architecture-snapshot-preview' || 'architecture-snapshot' }}
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_snapshot readback \
+            --branch "$BRANCH" --expected-commit "$SOURCE_COMMIT" | tee "$RUNNER_TEMP/readback.json"
+          { echo '### Snapshot readback'; echo '```json'; cat "$RUNNER_TEMP/readback.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

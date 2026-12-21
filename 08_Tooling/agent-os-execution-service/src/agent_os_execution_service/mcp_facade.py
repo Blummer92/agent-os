@@ -29,6 +29,7 @@ from scripts.agent_os_issue_acceptance.validation_failure_classifier import Vali
 from agent_os_execution_service.validation_supersession import ValidationSupersessionEvidence
 from workflow_scheduler.execution.recovery_progress import RecoverySemanticEvidence
 from scripts.agent_os_execution_interface.mission_completion_admission import evaluate_mission_completion_admission
+from scripts.agent_os_execution_interface.repository_identity import is_repository_name
 from scripts.agent_os_execution_interface.post_selection_continuation import (
     ContinuationLineage,
     NonAbsorbedDomain,
@@ -37,7 +38,6 @@ from scripts.agent_os_execution_interface.post_selection_continuation import (
     classify_post_selection_continuation,
 )
 
-_REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _HANDOFF_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 
 
@@ -56,7 +56,7 @@ class AgentOsContinuationPlan(TypedDict):
 
 
 def _repository(value: object) -> str:
-    if type(value) is not str or _REPOSITORY_RE.fullmatch(value) is None:
+    if not is_repository_name(value):
         raise ValueError("repository must use bounded owner/name syntax")
     return value
 

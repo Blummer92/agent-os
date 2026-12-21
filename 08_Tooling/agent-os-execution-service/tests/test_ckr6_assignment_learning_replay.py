@@ -106,6 +106,10 @@ class Assignment:
         self.coding = _completion_world(world, tmp_path, trusted_host=self._trusted_host(),
                                         read_qa=self.read_qa)
 
+    def finish(self):
+        assert len(self.coding.launches) == 1, "learning or publication reran coding"
+        self.coding.repository.close()
+
     def observe_qa_at(self, head):
         """The independent QA run, its assessment and the owner's grant all name one head."""
         binding = dict(assignment_id=ASSIGNMENT, repository=REPO, issue_number=ISSUE,
@@ -160,20 +164,19 @@ def assignment(world, tmp_path, monkeypatch, request):  # noqa: F811
     monkeypatch.setattr(publication, "Transport", NotionAndReservations)
     _, receipts, _, transport = request.getfixturevalue("protected")
     # The host's private state shares this temporary folder; it is not checkout content.
-    (tmp_path / ".git" / "info" / "exclude").write_text("/trusted/\n/scheduler/\n/audit/\n/qa/\n/ckr6/\n")
+    (tmp_path / ".git" / "info" / "exclude").write_text("/trusted/\n/scheduler/\n/audit/\n/qa/\n/ckr6/\n/worker/\n/state/\n/agent_os_*\n")
     provider = SimpleNamespace(receipts=receipts, transport=transport)
     opened = []
 
-    def start(**changes):
-        value = Assignment(world, tmp_path, provider, **changes)
+    def start(kind=Assignment, **changes):
+        value = kind(world, tmp_path, provider, **changes)
         opened.append(value)
         monkeypatch.setattr(protected_publisher, "JournalReader", lambda *_a, **_kw: value.journal)
         return value
 
     yield start
     for value in opened:
-        assert len(value.coding.launches) == 1, "learning or publication reran coding"
-        value.coding.repository.close()
+        value.finish()
 
 
 def _complete_with_qa(assignment):

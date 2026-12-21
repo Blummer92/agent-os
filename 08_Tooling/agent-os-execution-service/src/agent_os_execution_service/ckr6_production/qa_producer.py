@@ -236,12 +236,18 @@ def qa_outcome_reader(
     read_current_head: Callable[[int], str],
     read_authorized_task: Callable[[str], object],
     read_live_linked_issue: Callable[[int], object],
+    read_qualified_dispatch_run: Callable[..., object],
     qa_key: bytes,
     trusted_workflow_id: int,
     trusted_job_name: str,
     expected_repository: str,
 ) -> AuthenticatedQAOutcomeReader:
-    """The ``read_verified_qa`` port for assignment completion, backed by this store."""
+    """The ``read_verified_qa`` port for assignment completion, backed by this store.
+
+    ``read_qualified_dispatch_run`` is required: the exact-type reader must
+    re-qualify workflow-dispatch provenance on every read, so no caller can
+    construct it without that veto-only port installed.
+    """
     def read_signed_record(task_id: str) -> object:
         # Select by the current protected assignment, not by insertion order.
         # The authenticated reader still checks the live head and grant again.
@@ -254,7 +260,8 @@ def qa_outcome_reader(
     return AuthenticatedQAOutcomeReader(
         read_signed_record=read_signed_record, read_run=read_run, read_job=read_job,
         read_current_head=read_current_head, read_authorized_task=read_authorized_task,
-        read_live_linked_issue=read_live_linked_issue, qa_key=qa_key,
+        read_live_linked_issue=read_live_linked_issue,
+        read_qualified_dispatch_run=read_qualified_dispatch_run, qa_key=qa_key,
         trusted_workflow_id=trusted_workflow_id, trusted_job_name=trusted_job_name,
         expected_repository=expected_repository,
     )

@@ -18,6 +18,7 @@ REASONS = frozenset((
     "canonical-readback-mismatch", "provider-capability-or-read-unavailable",
     "write-receipt-target-mismatch", "protected-field-present-after-create",
     "canonical-reader-contract-invalid", "non-routine-property-changed",
+    "malformed-supporting-cases", "legacy-source-link-would-be-lost",
     "event-byte-bound-exceeded", "event-invalid-structure", "event-invalid-json",
     "event-invalid-encoding", "untrusted-execution-context", "created-comment-required",
     "repository-mismatch", "ordinary-issue-request-required",
@@ -26,6 +27,11 @@ REASONS = frozenset((
     "exact-update-binding-required", "reviewed-target-lesson-mismatch",
     "canonical-owner-request-unavailable", "canonical-comment-target-mismatch",
     "canonical-owner-request-changed",
+    "lesson-pr-not-merged", "lesson-approval-missing", "lesson-approval-stale",
+    "create-reservation-already-exists", "create-reservation-unavailable",
+    "ambiguous-lesson", "existing-lesson-requires-reviewed-update-entry",
+    "incomplete-duplicate-scan", "canonical-notion-read-unavailable",
+    "canonical-lessons-destination-mismatch",
 ))
 
 def _read(path: Path) -> dict:

@@ -1018,22 +1018,19 @@
    "id": "scheduler.dispatchHead",
    "kind": "component",
    "title": "run_verified_head_coding_stage",
-   "description": "Admission for the exact-head path; refuses REPAIR; 9-key claim; hands over to the same _run_claimed_stage body.",
-   "status": "TEST_ONLY",
+   "description": "Admission for the exact-head path; refuses REPAIR; 9-key claim; hands over to the same _run_claimed_stage body. Called by AssignmentConnection, which only an owner-installed binding constructs.",
+   "status": "SOURCE_REACHABLE",
    "evidence": [
     {
      "type": "symbol",
      "symbol": "S014"
     },
     {
-     "type": "no_production_reference",
-     "name": "run_verified_head_coding_stage"
-    },
-    {
-     "type": "test_ref",
-     "path": "08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py",
-     "test": "test_protected_coding_continuation_uses_existing_scheduler_claim",
-     "calls": "run_verified_head_coding_stage"
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.install.on_verified_head",
+     "callee": "run_verified_head_coding_stage",
+     "line": 78
     }
    ],
    "symbols": [
@@ -1153,7 +1150,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
      "caller": "_execute_bound_task",
      "callee": "execute",
-     "line": 644
+     "line": 663
     }
    ],
    "symbols": [
@@ -1228,7 +1225,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
      "caller": "main",
      "callee": "run_guarded_host",
-     "line": 174
+     "line": 179
     }
    ],
    "symbols": [
@@ -1267,26 +1264,19 @@
    "id": "host.claudeHost",
    "kind": "component",
    "title": "ProtectedClaudeCodingWorkerHost",
-   "description": "Claude CLI host exposing guided_launcher and trusted_scheduler_ports.",
-   "status": "TEST_ONLY",
+   "description": "Claude CLI host exposing guided_launcher and trusted_scheduler_ports. Constructed by AssignmentConnection.",
+   "status": "SOURCE_REACHABLE",
    "evidence": [
     {
      "type": "symbol",
      "symbol": "S024"
     },
     {
-     "type": "no_production_reference",
-     "name": "ProtectedClaudeCodingWorkerHost"
-    },
-    {
-     "type": "no_production_reference",
-     "name": "trusted_scheduler_ports"
-    },
-    {
-     "type": "test_ref",
-     "path": "08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py",
-     "test": "test_host_exposes_only_existing_verified_scheduler_ports",
-     "calls": "trusted_scheduler_ports"
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.__init__",
+     "callee": "ProtectedClaudeCodingWorkerHost",
+     "line": 67
     }
    ],
    "symbols": [
@@ -1476,6 +1466,28 @@
    ]
   },
   {
+   "id": "publication.verifiedHead",
+   "kind": "component",
+   "title": "publish_verified_head_result",
+   "description": "Exact-head admission to the same publication body: one commit on the claim head, under a separate grant ref that GitHub compares atomically.",
+   "status": "SOURCE_REACHABLE",
+   "evidence": [
+    {
+     "type": "text_line",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
+     "line": 112,
+     "contains": "def publish_verified_head_result("
+    },
+    {
+     "type": "text_line",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "line": 132,
+     "contains": "outcome = publish_verified_head_result("
+    }
+   ],
+   "symbols": []
+  },
+  {
    "id": "publication.atomic",
    "kind": "component",
    "title": "execute_atomic_commit_from_blobs",
@@ -1489,9 +1501,9 @@
     {
      "type": "call_site",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
-     "caller": "publish_scoped_result",
+     "caller": "_publish_settled_result",
      "callee": "execute_atomic_commit_from_blobs",
-     "line": 256
+     "line": 416
     }
    ],
    "symbols": [
@@ -1520,7 +1532,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
      "caller": "build_service",
      "callee": "Ckr6AutonomyService",
-     "line": 142
+     "line": 152
     }
    ],
    "symbols": [
@@ -1533,27 +1545,46 @@
    "id": "autonomy.completion",
    "kind": "component",
    "title": "AssignmentCompletion",
-   "description": "The one resume point after coding: settled task, exact head, signed QA, then learning. Owner-installed bindings construct it; nothing in this repository does outside tests.",
-   "status": "TEST_ONLY",
+   "description": "The one resume point after coding: settled task, exact head, signed QA, then learning. Constructed by AssignmentConnection, which only an owner-installed binding constructs.",
+   "status": "SOURCE_REACHABLE",
    "evidence": [
     {
      "type": "symbol",
      "symbol": "S062"
     },
     {
-     "type": "no_production_reference",
-     "name": "AssignmentCompletion"
-    },
-    {
-     "type": "test_ref",
-     "path": "08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py",
-     "test": "_completion_world",
-     "calls": "AssignmentCompletion"
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.install",
+     "callee": "AssignmentCompletion",
+     "line": 91
     }
    ],
    "symbols": [
     "S062"
    ]
+  },
+  {
+   "id": "autonomy.connection",
+   "kind": "component",
+   "title": "AssignmentConnection",
+   "description": "Composes one assignment's claim, checkout, worker, receipts and publication. reconcile and publish-result use it in separate processes with separate credentials. An owner-installed binding must construct it.",
+   "status": "SOURCE_REACHABLE",
+   "evidence": [
+    {
+     "type": "text_line",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "line": 42,
+     "contains": "class AssignmentConnection:"
+    },
+    {
+     "type": "text_line",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
+     "line": 356,
+     "contains": "state = publication.connection.publish("
+    }
+   ],
+   "symbols": []
   },
   {
    "id": "autonomy.latestRun",
@@ -1615,7 +1646,7 @@
     {
      "type": "text_line",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py",
-     "line": 372,
+     "line": 373,
      "contains": "/jobs?filter=latest"
     }
    ],
@@ -1704,7 +1735,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py",
      "caller": "AssignmentCompletion.after_coding",
      "callee": "after_verified_qa",
-     "line": 195
+     "line": 206
     }
    ],
    "symbols": [
@@ -2749,7 +2780,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
      "caller": "_execute_bound_task",
      "callee": "execute",
-     "line": 644
+     "line": 663
     }
    ],
    "views": [
@@ -2793,8 +2824,8 @@
    "id": "E030",
    "from": "scheduler.guided",
    "to": "host.claudeHost",
-   "classification": "TEST_ONLY",
-   "label": "guided_launcher injected by host bindings (instantiated only in tests)",
+   "classification": "VERIFIED_STATIC",
+   "label": "guided_launcher from trusted_scheduler_ports (wired by AssignmentConnection)",
    "evidence": [
     {
      "type": "call_site",
@@ -2804,19 +2835,16 @@
      "line": 123
     },
     {
-     "type": "no_production_reference",
-     "name": "ProtectedClaudeCodingWorkerHost"
-    },
-    {
-     "type": "test_ref",
-     "path": "08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py",
-     "test": "test_host_exposes_only_existing_verified_scheduler_ports",
-     "calls": "trusted_scheduler_ports"
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.install.on_verified_head",
+     "callee": "trusted_scheduler_ports",
+     "line": 82
     }
    ],
    "views": [
-    "gap_analysis",
-    "issue_to_pr_sequence"
+    "issue_to_pr_sequence",
+    "production_architecture"
    ],
    "steps": [
     {
@@ -3105,7 +3133,7 @@
    "from": "scheduler.dispatchPr",
    "to": "publication.publisher",
    "classification": "MISSING",
-   "label": "completed claim -> publish_scoped_result (no production caller)",
+   "label": "owner-comment claim -> publish_scoped_result (no production caller)",
    "evidence": [
     {
      "type": "no_production_reference",
@@ -3129,7 +3157,7 @@
     }
    ],
    "owner": "Repository owner",
-   "next_action": "Compose a protected publisher host that calls publish_scoped_result after settlement; claim shapes must be reconciled (8 keys here vs 9 keys on the exact-head path)."
+   "next_action": "Owner decision. The exact-head route now publishes through AssignmentConnection (E056). The owner-comment route still has no caller; its 8-key claim is admitted by a different decision."
   },
   {
    "id": "E045",
@@ -3142,8 +3170,15 @@
      "type": "call_site",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
      "caller": "publish_scoped_result",
+     "callee": "_publish_settled_result",
+     "line": 98
+    },
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
+     "caller": "_publish_settled_result",
      "callee": "execute_atomic_commit_from_blobs",
-     "line": 256
+     "line": 416
     }
    ],
    "views": [
@@ -3167,7 +3202,7 @@
     {
      "type": "text_line",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
-     "line": 165,
+     "line": 91,
      "contains": "_pr_binding(github_reader.read_pull(pr), pr, head)"
     }
    ],
@@ -3413,7 +3448,7 @@
     {
      "type": "text_line",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
-     "line": 405,
+     "line": 392,
      "contains": "worker_request.operation is CodingWorkerOperation.REPAIR"
     },
     {
@@ -3438,38 +3473,145 @@
   },
   {
    "id": "E056",
-   "from": "scheduler.dispatchHead",
-   "to": "publication.publisher",
-   "classification": "MISSING",
-   "label": "exact-head claim (9 keys) cannot feed the publisher (8 keys); no production caller",
+   "from": "autonomy.connection",
+   "to": "publication.verifiedHead",
+   "classification": "VERIFIED_STATIC",
+   "label": "publish-result: settled output to the PR branch, at most once",
    "evidence": [
     {
      "type": "text_line",
-     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
-     "line": 409,
-     "contains": "\"pr_number\", \"head_sha\", \"issue_number\", \"assignment_id\","
-    },
-    {
-     "type": "no_production_reference",
-     "name": "run_verified_head_coding_stage"
-    },
-    {
-     "type": "no_production_reference",
-     "name": "publish_scoped_result"
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "line": 132,
+     "contains": "outcome = publish_verified_head_result("
     }
    ],
    "views": [
     "ci_debugging_loop",
-    "gap_analysis"
+    "production_architecture"
    ],
    "steps": [
     {
      "view": "ci_debugging_loop",
      "order": 10
     }
+   ]
+  },
+  {
+   "id": "E072",
+   "from": "publication.verifiedHead",
+   "to": "publication.atomic",
+   "classification": "VERIFIED_STATIC",
+   "label": "same publication body and updateRefs comparison",
+   "evidence": [
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
+     "caller": "_publish_settled_result",
+     "callee": "execute_atomic_commit_from_blobs",
+     "line": 416
+    }
    ],
-   "owner": "Repository owner",
-   "next_action": "Reconcile the claim shape and add a protected publication host; blocked on the same host-installation boundary."
+   "views": [
+    "production_architecture"
+   ]
+  },
+  {
+   "id": "E073",
+   "from": "autonomy.service",
+   "to": "autonomy.connection",
+   "classification": "VERIFIED_STATIC",
+   "label": "reconcile: verified head, continue coding",
+   "evidence": [
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+     "caller": "Ckr6AutonomyService._continue_coding",
+     "callee": "_on_verified_head",
+     "line": 339
+    }
+   ],
+   "views": [
+    "production_architecture"
+   ]
+  },
+  {
+   "id": "E074",
+   "from": "autonomy.connection",
+   "to": "scheduler.dispatchHead",
+   "classification": "VERIFIED_STATIC",
+   "label": "launch under the original Scheduler claim",
+   "evidence": [
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.install.on_verified_head",
+     "callee": "run_verified_head_coding_stage",
+     "line": 78
+    }
+   ],
+   "views": [
+    "production_architecture"
+   ]
+  },
+  {
+   "id": "E075",
+   "from": "autonomy.connection",
+   "to": "host.claudeHost",
+   "classification": "VERIFIED_STATIC",
+   "label": "constructs the worker host with host-owned receipts",
+   "evidence": [
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.__init__",
+     "callee": "ProtectedClaudeCodingWorkerHost",
+     "line": 67
+    }
+   ],
+   "views": [
+    "production_architecture"
+   ]
+  },
+  {
+   "id": "E076",
+   "from": "autonomy.connection",
+   "to": "autonomy.completion",
+   "classification": "VERIFIED_STATIC",
+   "label": "installs the one resume point",
+   "evidence": [
+    {
+     "type": "call_site",
+     "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
+     "caller": "AssignmentConnection.install",
+     "callee": "AssignmentCompletion",
+     "line": 91
+    }
+   ],
+   "views": [
+    "production_architecture"
+   ]
+  },
+  {
+   "id": "E077",
+   "from": "host.bindings",
+   "to": "autonomy.connection",
+   "classification": "MISSING",
+   "label": "load_autonomous_continuation / load_result_publication (owner-installed)",
+   "evidence": [
+    {
+     "type": "absent_symbol",
+     "name": "load_autonomous_continuation"
+    },
+    {
+     "type": "absent_symbol",
+     "name": "load_result_publication"
+    }
+   ],
+   "views": [
+    "gap_analysis"
+   ],
+   "owner": "Repository owner (host installation)",
+   "next_action": "Install the bindings module described in docs/ckr6-autonomy-units/README.md, plus the units, credentials and grant issuer."
   },
   {
    "id": "E057",
@@ -3481,7 +3623,7 @@
     {
      "type": "text_line",
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py",
-     "line": 372,
+     "line": 373,
      "contains": "/jobs?filter=latest"
     }
    ],
@@ -3527,7 +3669,7 @@
      "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py",
      "caller": "AssignmentCompletion.after_coding",
      "callee": "after_verified_qa",
-     "line": 195
+     "line": 206
     }
    ],
    "views": [

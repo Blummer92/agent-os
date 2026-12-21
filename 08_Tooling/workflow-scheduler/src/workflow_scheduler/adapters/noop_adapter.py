@@ -17,6 +17,10 @@ class NoopAdapter(TaskAdapter):
         self.execution_log: list[Dict[str, Any]] = []
 
     def execute(self, value: Task | ExecutionRequest) -> Dict[str, Any]:
+        # A simulator must not report production work as completed.
+        # Do not record a simulated execution when production is requested.
+        if value.mode == "Production" or value.production_ready:
+            return {"success": False, "error": "production_adapter_required", "output": None}
         if isinstance(value, ExecutionRequest):
             task_id = value.task_id
             workflow_id = value.workflow_id

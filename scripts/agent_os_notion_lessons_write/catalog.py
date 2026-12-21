@@ -5,12 +5,17 @@ PR). Low-trust comments cannot supply content, properties, destinations, targets
 or authorization booleans; they may only name a reviewed request id and, for an
 update entry, bind the exact current revision of its reviewed target lesson.
 """
+from collections.abc import Mapping
 from types import MappingProxyType
 import re
 
 REQUEST_ID = "ckr6-execution-path-2026-10-05"
 LL93_METADATA_REQUEST_ID = "ll-93-descriptive-metadata-2026-10-08"
 LL87_GUARDRAIL_REQUEST_ID = "ll-87-guardrail-refinement-2026-10-10"
+TEST_DETECTION_REQUEST_ID = "ll-new-test-detection-proof-2026-10-29"
+MERGE_ACCEPTANCE_REQUEST_ID = "ll-new-merge-is-not-acceptance-2026-10-29"
+LL10_FIXTURE_REQUEST_ID = "ll-10-single-fault-fixtures-2026-10-29"
+LL18_METRIC_REQUEST_ID = "ll-18-metric-integrity-2026-10-29"
 CONTINUATION_CONSUMER_REQUEST_ID = "continuation-live-consumer-2026-10-30"
 CKR6_SELECTION_SUFFICIENCY_REQUEST_ID = "ckr6-selection-sufficiency-2026-11-18"
 FIXTURE_RETIREMENT_PROOF_REQUEST_ID = "fixture-retirement-proof-2026-11-27"
@@ -839,13 +844,13 @@ LESSONS = MappingProxyType({
     "v57-ll-043-20261209": MappingProxyType({
         "target_lesson_id": "LL-43",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when a scheduler test refactor must pass a static value gate before implementation or CI work begins",
+            "Supporting Cases": "Apply before spending implementation or CI work on any refactor whose main payoff is less code or less repetition, such as folding scheduler test callers into a shared helper; for shortening names or methods, also apply LL-60",
         }),
     }),
     "v57-ll-044-20261209": MappingProxyType({
         "target_lesson_id": "LL-44",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when an immutable baseline validation is red before a planned refactor branch or feature change; Do not apply to attributing a red pre-change baseline to the planned implementation",
+            "Supporting Cases": "Apply when an immutable baseline validation is red before a planned refactor branch or feature change; Do not apply when the baseline is green and a failure first appears after the planned change",
         }),
     }),
     "v57-ll-045-20261209": MappingProxyType({
@@ -935,7 +940,7 @@ LESSONS = MappingProxyType({
     "v57-ll-060-20261209": MappingProxyType({
         "target_lesson_id": "LL-60",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply when shortening long function or method names, decomposing long methods, or extracting a shared shorthand for repeated verbose call patterns",
+            "Supporting Cases": "Apply when shortening long function or method names, decomposing long methods, or extracting a shared shorthand for repeated verbose call patterns; run LL-43's value gate first, then use these naming and method-size measures",
         }),
     }),
     "v57-ll-061-20261209": MappingProxyType({
@@ -953,7 +958,7 @@ LESSONS = MappingProxyType({
     "v57-ll-063-20261209": MappingProxyType({
         "target_lesson_id": "LL-63",
         "properties": MappingProxyType({
-            "Supporting Cases": "Apply before forming an initial repair hypothesis or a materially new hypothesis after a failure, when relevant Lessons Learned have not yet been consulted",
+            "Supporting Cases": "Apply before forming the first implementation or repair hypothesis, when relevant Lessons Learned have not yet been consulted; after a failed attempt, use LL-51 instead",
         }),
     }),
     "v57-ll-064-20261209": MappingProxyType({
@@ -1204,6 +1209,227 @@ LESSONS = MappingProxyType({
             "Supporting Cases": "Apply when verifying a CKR result read from the selected repository conversation for a request; Do not apply to satisfying a PR thread result with a result found only on the linked issue",
         }),
     }),
+    # #3418 October 29 evidence campaign; reviewed proposals, inert until owner write.
+    TEST_DETECTION_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "A passing or mapped test is not proof it detects the protected regression",
+            "What Happened": "Oct 28-29 2026 mutation runs: M07 and M10 in parse_pr.py survived the 76-test #3506 file that exercised both functions; PR #3742 added 7 cases that kill each (3 failures). On main bb43fc08, removing timed_out, cancelled and action_required from validation-currentness failure conclusions, or letting the oldest duplicate check run win in merge applicability, still passed every collected test in tests/agent_os_issue_acceptance and tests/agent_os_remote_validation.",
+            "What To Do Next Time": "For each guard you add or change, write a single-fault case that asserts its exact reason code. Then remove the guard and confirm that named test fails at the exact SHA; record mutant, SHA and killing test. Classify each mutant: killed, survived, downstream-guarded, or unverified. Treat coverage, static links and duplicate-looking tests as candidates; never delete one without comparing unique detection.",
+            "Guardrail": "Test execution, coverage, static test links and green CI never prove detection. Call a guard protected only when a recorded test fails for its mutant at the exact SHA. A downstream safeguard does not close a gap at the producer boundary.",
+            "Area": "Testing",
+            "Learning Type": "Testing lesson",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/3506",
+        }),
+    }),
+    # #3418 October 29 evidence campaign; reviewed proposals, inert until owner write.
+    MERGE_ACCEPTANCE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "A merged PR with green CI is delivery evidence, not acceptance",
+            "What Happened": "Oct 2026: PRs #3693, #3742, #3728, #3739, #3737, #3738 and #3723 merged with exact-head aggregate PASS while their issues stayed open for a live receipt, post-merge mutant rerun, closure canary or acceptance admission. Before PR #3708 (57cedc86, merged 2026-10-22), report-only Issue Acceptance jobs, e.g. on #3511, #3703, #3671 and #3658, logged 'Overall result: fail' then exited 0, so the check showed green while its verdict was FAIL.",
+            "What To Do Next Time": "Track each acceptance criterion with its own evidence: code merged, exact-head CI, independent QA at the final head, post-merge or live execution, and authorized closure. Read the checker verdict, not the job colour; WARN and MANUAL_REVIEW exit 0 by design. Keep the issue open and name the missing evidence. An open issue alone does not mean the fix failed.",
+            "Guardrail": "Never report an issue accepted or fixed because its PR merged or a report-only job is green. Each criterion without its own evidence stays NOT_VERIFIED.",
+            "Area": "Governance",
+            "Learning Type": "Mistake",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/3691",
+        }),
+    }),
+    # #3418 October 29 evidence campaign; reviewed proposals, inert until owner write.
+    LL10_FIXTURE_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": "LL-10",
+        "properties": MappingProxyType({
+            "What To Do Next Time": "Define the adversarial matrix before implementation and make ambiguity, contradictions, malformed or oversized inputs, distinct-but-similar cases, and no-change outcomes first-class fixtures. Treat the happy path as only one case in the contract. Give every guard one single-fault case that asserts its exact reason code, and cover each terminal value the code branches on, such as timed_out, cancelled and action_required.",
+            "Guardrail": "Characterize current behavior and protect failure, ambiguity, boundedness, and no-side-effect paths with deterministic fixtures before changing automation behavior. Multi-fault cases and prefix-only assertions cannot show which guard fired, so they hide guard removal.",
+        }),
+    }),
+    # #3418 October 29 evidence campaign; reviewed proposals, inert until owner write.
+    LL18_METRIC_REQUEST_ID: MappingProxyType({
+        "target_lesson_id": "LL-18",
+        "properties": MappingProxyType({
+            "What To Do Next Time": "Bind completeness to the requested scope, pagination state, repository identity, and exact revision. Require positive terminal pagination proof; incomplete, unknown, moved, or partial retrieval must remain explicit and fail closed/manual review. Before using a count or rate, check that the stated total equals its listed parts under one population definition and that the sample is representative.",
+            "Guardrail": "One valid page is not a complete scan. Never promote partial or unknown pagination evidence to complete repository state. A total that disagrees with its parts, or mixes event types under one label, stays manual review and is not decision evidence.",
+        }),
+    }),
+    # Reviewed, non-authorizing lesson candidates from consolidated #4115/#4117.
+    "ckr2-selection-reason-caller-basis": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Selection reporting is observational evidence, never admission, eligibility, or write authority. Missing reason registration must fail loudly in tests, not silently in handoff envelopes.",
+            "Learning Type": "Testing lesson",
+            "Lesson Learned": "When you add a lesson-matching rule, test what the caller actually sees",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4114",
+            "What Happened": "PR #4114 added a verified contextual match reason to the lesson selector, but the basis classifier in the reporting layer was not updated, so a successful match was diagnosed as no-relevant-signal with relevance-miss counters attached. Independent QA caught the contradiction pre-merge; the fix registered the reason in the existing basis fallback and added selector-to-caller assertions in the same change.",
+            "What To Do Next Time": "When adding or renaming a selection reason, register it in every diagnostics/reporting consumer in the same PR and extend the selector-to-caller regression test: a true match reports the right basis, an unrelated task still reports no signal, and an incomplete read stays not-evaluated.",
+            "Area": "Governance",
+            "Supporting Source Links": ("https://github.com/Blummer92/agent-os/issues/4026",),
+        }),
+    }),
+    "ckr6-mutation-identity-executed-code": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Guardrail": "Do not credit a green mutant run as evidence of test adequacy unless the mutated code actually executed. Absent or mismatched import proof is INVALID, not PASS. Never mistake this local QA evidence for full mutation coverage or CKR6 admission.",
+            "Learning Type": "QA feedback",
+            "Lesson Learned": "Verify the executed code identity before trusting mutation-test results",
+            "Source Link": "https://github.com/Blummer92/agent-os/issues/4026",
+            "What Happened": "PR #4114 QA v1 ran three deliberately defective selector variants; all reported 58 passing tests. Its import check ran in a separate process, so the results did not prove which code pytest executed. QA v2 verified the mutant module path and SHA-256 inside pytest; all three mutants were caught (3, 7, and 6 failures). Diagnosis: A preflight import in one process does not bind a later pytest run to the same mutated source.",
+            "What To Do Next Time": "In the actual pytest process, verify the loaded module path, source hash, and module identity before and after the test run. Include a known-fault control, preserve per-mutant logs, and distinguish killed, survived, and invalid outcomes.",
+            "Area": "Testing",
+            "Supporting Source Links": (
+                "https://github.com/Blummer92/agent-os/pull/4114",
+            ),
+        }),
+    }),
+
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-workflow-owner-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Verify CI workflow ownership independently from its verifier checkout",
+            "What Happened": "PR #4189 used a PR-defined workflow with a verifier checked out from main; the checkout did not prove the workflow itself was trusted.",
+            "What To Do Next Time": "Verify the trigger and protected workflow revision separately from verifier/policy provenance, then authenticate the evidence-producing job.",
+            "Guardrail": "A trusted checkout or green check alone cannot establish workflow or producer authority.",
+            "Supporting Cases": "Applies to CI checks that claim protected authority; Do not apply to purely advisory checks.",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-ca-by-descriptor-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Load custom TLS CA bytes from the trusted verified descriptor",
+            "What Happened": "PR #4189 exposed unusable CA paths and replacement races. Validation and TLS construction could otherwise observe different files.",
+            "What To Do Next Time": "Open and validate a private regular CA file once, construct TLS from its verified bytes, and test invalid and valid controls.",
+            "Guardrail": "Path existence is not trust; keep hostname and certificate validation enabled.",
+            "Supporting Cases": "Applies to custom operator-supplied TLS CA files; Do not apply to ordinary system CA trust.",
+            "Area": "Governance",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-default-off-complete-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep default-off startup inert and validate complete mode-file contents",
+            "What Happened": "The disabled gateway initially performed audit-related I/O, and a valid mode-file prefix with trailing bytes could be accepted.",
+            "What To Do Next Time": "Prove startup with missing opt-in creates no transport or audit I/O; read past maximum mode-file length to reject trailing bytes.",
+            "Guardrail": "A file-based switch may lower but never raise the authorized enforcement ceiling.",
+            "Supporting Cases": "Applies to optional enforcement mode files; Do not apply to unrelated unprivileged feature flags.",
+            "Area": "Governance",
+            "Learning Type": "Mistake",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-time-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Preserve uncertain journal claims with invalid recovery timestamps",
+            "What Happened": "Missing, naive or future-dated journal and remote timestamps could crash reconciliation or adopt invalid receipts.",
+            "What To Do Next Time": "Reject untrustworthy timestamps, preserve pending state, and prove a valid matching receipt is adopted only once after restart.",
+            "Guardrail": "An invalid timestamp never grants permission to retry the write.",
+            "Supporting Cases": "Applies to durable remote receipt reconciliation; Do not apply to memory-only tasks.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-journal-write-all-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Persist every byte of a journal or audit record before fsync",
+            "What Happened": "A short os.write could leave truncated journal JSON or a partial audit line while the process treated fsync and atomic replacement as a successful claim.",
+            "What To Do Next Time": "Loop until all bytes are written or fail; inject short writes and verify complete, parseable records from a fresh reader instance.",
+            "Guardrail": "One successful low-level write call does not prove the record is complete.",
+            "Supporting Cases": "Applies to low-level journal and audit persistence; Do not apply to storage interfaces with verified complete-write guarantees.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-fifo-before-check-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Open untrusted files nonblockingly before checking their type",
+            "What Happened": "Opening substituted FIFO entries could hang journal recovery or the audit sink before the regular-file check ran.",
+            "What To Do Next Time": "Use no-follow and nonblocking opens, then verify descriptor type, permissions and ownership. Exercise FIFO and link replacements.",
+            "Guardrail": "A security check after a blocking open cannot protect against hostile special files.",
+            "Supporting Cases": "Applies to private state directories with replaceable entries; Do not apply to immutable packaged resources.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-observer-nonblocking-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Keep diagnostic sinks outside gateway decision locks",
+            "What Happened": "Independent QA reproduced slow or blocked logging delaying model invocations and unrelated callers through shared locks.",
+            "What To Do Next Time": "Count decisions inline; enqueue bounded sanitized diagnostic records asynchronously and test a blocked sink.",
+            "Guardrail": "Observability must not change the admission decision or indefinitely delay unrelated calls.",
+            "Supporting Cases": "Applies to logging and metrics on an execution gateway; Do not apply to mandatory authorization logging.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-rpc-frame-size-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Enforce RPC frame limits even when a newline is already present",
+            "What Happened": "The gateway RPC size check originally rejected oversized reads only if the line lacked a newline; a newline-terminated frame one byte over the limit passed parsing.",
+            "What To Do Next Time": "Reject bytes above the bound regardless of the terminator; test exact-limit and over-limit newline-terminated controls.",
+            "Guardrail": "Framing completeness must not override a worker trust-boundary byte limit.",
+            "Supporting Cases": "Applies to line-delimited worker RPC; Do not apply to externally size-enforced framed protocols.",
+            "Area": "Testing",
+            "Learning Type": "Testing lesson",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-real-isolated-worker-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Exercise the real production worker isolation boundary",
+            "What Happened": "End-to-end coverage used a plain test spawner and privileged tests used helpers, leaving the actual trusted host composition less directly tested.",
+            "What To Do Next Time": "Drive TrustedCoderHost.spawn_worker on a capable host; record UID, forbidden network and filesystem access, and the single bound invoke.",
+            "Guardrail": "Fake provider tests or skipped isolation witnesses cannot prove runtime isolation.",
+            "Supporting Cases": "Applies to sandboxed coding-worker claims; Do not apply to ordinary test-only subprocesses.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Proposed from PR #4189. Not enrolled; Notion publication requires separate review.
+    "ckr4189-recursive-input-20261217": MappingProxyType({
+        "target_lesson_id": None,
+        "properties": MappingProxyType({
+            "Lesson Learned": "Convert recursive structured evidence into explicit finite refusals",
+            "What Happened": "Recursive JSON and Mapping inputs escaped from config, journal, GitHub and guidance verification boundaries despite size limits.",
+            "What To Do Next Time": "Map recursion at every independent reader to stable refusal codes; cover deeply nested bytes and recursive in-memory mappings.",
+            "Guardrail": "Byte limits alone do not bound depth, and handling recursion in one reader does not protect another.",
+            "Supporting Cases": "Applies to nested external or structured evidence; Do not apply to flat prevalidated scalar records.",
+            "Area": "Testing",
+            "Learning Type": "QA feedback",
+            "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
+        }),
+    }),
+    # Dec 18 evidence intake (Test 6): LL-39 is Applied + Surface YES with
+    # empty Supporting Cases, so it selects through the legacy generic
+    # keyword fallback. These cases make applicability authoritative.
+    "ckr6-ll39-supporting-cases-20261218": MappingProxyType({
+        "target_lesson_id": "LL-39",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when a verified record is present and only ranking order is disputed",
+        }),
+    }),
 })
 
 
@@ -1246,6 +1472,13 @@ def _valid_value(name: str, value: object) -> bool:
     if kind == "select":
         return value.strip() == value and len(value) <= 100
     return True
+
+
+def entry_values(properties: Mapping) -> dict:
+    """JSON has no tuples: give each list field the type ``validate_entry`` requires."""
+    return {name: tuple(value) if type(value) is list and (
+                name == SUPPORTING_SOURCE_LINKS or WRITABLE_TYPES.get(name) == "multi_select") else value
+            for name, value in properties.items()}
 
 
 def validate_entry(entry: object) -> MappingProxyType:

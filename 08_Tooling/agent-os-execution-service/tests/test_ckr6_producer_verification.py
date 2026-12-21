@@ -143,3 +143,262 @@ def test_synthetic_bot_record_without_matching_run_is_refused(monkeypatch):
     transport.run["conclusion"] = "failure"
     with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
         verify(transport, record)
+
+
+class _NoProvenanceReads:
+    def list_workflow_runs(self, *args):
+        raise AssertionError("provenance re-read despite proven receipt")
+
+    list_run_jobs = download_run_artifact = list_workflow_runs
+
+
+def _verify_proven(record, proven, *, records=None, selector=SELECTOR_AT, **kwargs):
+    return verify_producer(
+        _NoProvenanceReads(), Reader(records if records is not None else [record]),
+        thread=PR, kind="pr", request_id=700, request_created=REQUEST_AT,
+        request_body=REQUEST_BODY, selector_created=selector,
+        expected_issue=2425, proven_result_comment_id=proven, **kwargs)
+
+
+def test_proven_receipt_skips_only_immutable_provenance_reads(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    _, record = fixture()
+    assert _verify_proven(record, 900) == 900
+
+
+@pytest.mark.parametrize("proven", [901, 0, -1, True, "900"])
+def test_proven_receipt_must_name_the_freshly_selected_record(monkeypatch, proven):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    _, record = fixture()
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+        _verify_proven(record, proven)
+
+
+def test_proven_receipt_never_bypasses_freshness_checks(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    duplicate = dict(record, id=902)
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-ambiguous"):
+        _verify_proven(record, 900, records=[record, duplicate])
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+        _verify_proven(record, 900, expected_result=dict(result, status="not-needed"))
+    monkeypatch.setattr(module, "datetime", TwoDaysLater)
+    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+        _verify_proven(record, 900)
+
+
+# ---------------------------------------------------------------------------
+# Lane C: single-field hostile producer provenance. Each case flips exactly
+# one field of an otherwise canonical run/job/proof, so a mutant that drops
+# or weakens that one conjunct in verify_producer admits and is killed.
+
+def _hostile(monkeypatch, mutate):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    mutate(transport)
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+        verify(transport, record)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("actor", {"id": 9999}),                      # not the owner
+    ("actor", {"login": "Blummer92"}),            # login without exact id
+    ("actor", None),
+    ("repository", {"full_name": "fork/agent-os"}),
+    ("repository", None),
+    ("path", ".github/workflows/other.yml"),
+    ("path", ".github/workflows/agent-os-ckr6.yml@refs/heads/evil"),
+    ("path", ".github/workflows/agent-os-ckr6.yml@refs/heads/main-evil"),
+    ("path", None),
+    ("path", 42),
+    ("event", "push"),
+    ("event", "workflow_dispatch"),
+    ("head_branch", "feature"),
+    ("head_branch", None),
+    ("status", "in_progress"),
+    ("status", "queued"),
+    ("conclusion", "cancelled"),
+    ("conclusion", None),
+    ("run_attempt", 0),
+    ("run_attempt", -1),
+    ("run_attempt", True),
+    ("run_attempt", "1"),
+    ("id", "400"),
+    ("id", True),
+    ("created_at", "2026-12-09T17:02:01Z"),      # after the selector
+])
+def test_single_field_hostile_run_is_refused(monkeypatch, field, value):
+    _hostile(monkeypatch, lambda t: t.run.update({field: value}))
+
+
+def test_canonical_path_with_main_ref_suffix_still_admits(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.run["path"] = ".github/workflows/agent-os-ckr6.yml@refs/heads/main"
+    assert verify(transport, record) == 900
+
+
+def test_run_created_exactly_at_selector_still_admits(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.run["created_at"] = SELECTOR_AT
+    assert verify(transport, record) == 900
+
+
+def test_run_with_invalid_created_at_is_typed_refusal(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.run["created_at"] = "not-a-time"
+    with pytest.raises(ProducerUnproven, match="ckr6-producer-time-invalid"):
+        verify(transport, record)
+
+
+@pytest.mark.parametrize("jobs", [
+    [],
+    [{"name": "Other job", "run_attempt": 1, "conclusion": "success"}],
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+      "conclusion": "failure"}],
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+      "conclusion": None}],
+    [{"name": "Execute finite CKR6 request", "run_attempt": 2,
+      "conclusion": "success"}],
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+      "conclusion": "success"}] * 2,              # two execute jobs
+    ["not-a-mapping"],
+])
+def test_single_field_hostile_job_set_is_refused(monkeypatch, jobs):
+    _hostile(monkeypatch, lambda t: setattr(t, "list_run_jobs",
+                                           lambda run_id: jobs))
+
+
+@pytest.mark.parametrize("changed", [
+    {"repository": "fork/agent-os"},
+    {"workflow": ".github/workflows/other.yml"},
+    {"workflow": ".github/workflows/agent-os-ckr6.yml@refs/heads/main"},
+    {"run_id": 401},
+    {"thread_number": PR + 1},
+    {"request_created_at": "2026-12-09T16:59:00Z"},
+])
+def test_single_field_hostile_attestation_is_refused(monkeypatch, changed):
+    _hostile(monkeypatch, lambda t: t.proof.update(changed))
+
+
+def test_result_artifact_bytes_must_equal_selected_payload(monkeypatch):
+    def swap(transport):
+        payload = json.loads(transport.result_bytes)
+        payload["status"] = "not-needed"
+        transport.result_bytes = json.dumps(
+            payload, sort_keys=True, separators=(",", ":")).encode()
+        transport.proof["result_sha256"] = hashlib.sha256(
+            transport.result_bytes).hexdigest()
+    _hostile(monkeypatch, swap)
+
+
+def test_unavailable_artifact_for_only_candidate_is_refused(monkeypatch):
+    def unavailable(transport):
+        def download(run_id, *, name, member, max_bytes):
+            raise OSError("artifact expired")
+        transport.download_run_artifact = download
+    _hostile(monkeypatch, unavailable)
+
+
+@pytest.mark.parametrize("response,reason", [
+    ({"total_count": 201, "workflow_runs": []},
+     "ckr6-producer-runs-incomplete"),
+    ({"total_count": "1", "workflow_runs": []},
+     "ckr6-producer-runs-incomplete"),
+    ({"total_count": -1, "workflow_runs": []},
+     "ckr6-producer-runs-incomplete"),
+    ({"total_count": 2, "workflow_runs": []},
+     "ckr6-producer-runs-incomplete"),
+    ({"total_count": 1, "workflow_runs": ["not-a-mapping"]},
+     "ckr6-producer-runs-incomplete"),
+    ({"workflow_runs": []}, "ckr6-producer-runs-incomplete"),
+    ({"total_count": 0}, "ckr6-producer-runs-unavailable"),
+    ({"total_count": 0, "workflow_runs": {}}, "ckr6-producer-runs-unavailable"),
+    ([], "ckr6-producer-runs-unavailable"),
+])
+def test_hostile_run_population_is_refused(monkeypatch, response, reason):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.list_workflow_runs = lambda workflow, params: response
+    with pytest.raises(ProducerUnproven, match=reason):
+        verify(transport, record)
+
+
+def test_three_full_pages_are_incomplete_not_truncated(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    pages = []
+
+    def runs(workflow, params):
+        pages.append(params["page"])
+        return {"total_count": 200,
+                "workflow_runs": [dict(transport.run) for _ in range(100)]}
+
+    transport.list_workflow_runs = runs
+    with pytest.raises(ProducerUnproven,
+                       match="ckr6-producer-runs-incomplete"):
+        verify(transport, record)
+    assert pages == ["1", "2", "3"]
+
+
+def _verify_at(monkeypatch, *, request_at=REQUEST_AT, selector=SELECTOR_AT,
+               now=None):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    # The proof binds the request creation time; keep it consistent so only
+    # the freshness bound under test can refuse.
+    transport = Transport(result, record, request_created_at=request_at)
+    return verify_producer(
+        transport, Reader([record]), thread=PR, kind="pr",
+        request_id=700, request_created=request_at,
+        request_body=REQUEST_BODY, selector_created=selector,
+        expected_issue=2425, now=now)
+
+
+def test_24h_request_to_selector_boundary(monkeypatch):
+    # Exactly 24h admits; one second beyond is stale. Selector is also the
+    # run-population upper bound, so move now with it.
+    assert _verify_at(
+        monkeypatch, request_at="2026-12-08T17:02:00Z",
+        now=datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)) == 900
+    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+        _verify_at(monkeypatch, request_at="2026-12-08T17:01:59Z",
+                   now=datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc))
+
+
+def test_24h_selector_to_now_boundary(monkeypatch):
+    assert _verify_at(
+        monkeypatch,
+        now=datetime(2026, 12, 10, 17, 2, tzinfo=timezone.utc)) == 900
+    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+        _verify_at(monkeypatch,
+                   now=datetime(2026, 12, 10, 17, 2, 1,
+                                tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("request_at,selector,now", [
+    ("2026-12-09T17:02:01Z", SELECTOR_AT, None),   # request after selector
+    (REQUEST_AT, "2026-12-09T17:03:01Z", None),    # selector after now
+])
+def test_chronology_inversion_is_stale(monkeypatch, request_at, selector, now):
+    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+        _verify_at(monkeypatch, request_at=request_at, selector=selector,
+                   now=now)
