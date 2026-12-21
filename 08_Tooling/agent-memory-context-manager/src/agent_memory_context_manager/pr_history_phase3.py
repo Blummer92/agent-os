@@ -185,7 +185,9 @@ def collect_merged_pr_pages(
         if type(raw) is not list or len(raw) > PAGE_SIZE:
             raise ValueError("history-github-page-invalid")
         rows = []
-        seen_older = False
+        # Preserve the actual cutoff timestamp, not a truthy flag.
+        # A None sentinel means no out-of-window item was encountered.
+        older_timestamp: str | None = None
         for item in raw:
             if type(item) is not dict:
                 raise ValueError("history-github-pr-invalid")
@@ -193,9 +195,9 @@ def collect_merged_pr_pages(
             if type(stamp) is not str or _TIME.fullmatch(stamp) is None:
                 raise ValueError("history-github-timestamp-invalid")
             if stamp < updated_since:
-                seen_older = True
+                older_timestamp = stamp
                 continue
-            if seen_older:
+            if older_timestamp is not None:
                 raise ValueError("history-github-order-invalid")
             if item.get("merged_at") is None:
                 continue
@@ -227,7 +229,7 @@ def collect_merged_pr_pages(
                 raise ValueError("history-record-limit")
         # Store rows, not disposable page flags that would be overwritten.
         pages.append(tuple(rows))
-        if seen_older or len(raw) < PAGE_SIZE:
+        if older_timestamp is not None or len(raw) < PAGE_SIZE:
             break
     else:
         raise ValueError("history-github-window-incomplete")
