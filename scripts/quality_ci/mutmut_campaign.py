@@ -389,7 +389,7 @@ CAMPAIGNS = {
             "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
                 "evaluate_synthetic_semantic_discovery",
             ]},
-            "tests": ["08_Tooling/agent-memory-context-manager/tests/test_semantic_discovery_shadow.py"],
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
             "intent": "deterministic local synthetic semantic discovery and text-free unqualified ranking",
         },
         "negative": {
@@ -397,7 +397,7 @@ CAMPAIGNS = {
             "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
                 "_validate_hint", "_vector",
             ]},
-            "tests": ["08_Tooling/agent-memory-context-manager/tests/test_semantic_discovery_shadow.py"],
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
             "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
     },
