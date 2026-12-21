@@ -341,11 +341,27 @@ def _payload(**overrides):
      "permissions-narrower"),
     (_payload(permissions={"statuses": "admin", "metadata": "read"}),
      "permissions-wider"),
+    # Unhashable/wrong-type levels must raise AppTokenError, not TypeError.
+    (_payload(permissions={"statuses": ["write"], "metadata": "read"}),
+     "response-invalid"),
+    (_payload(permissions={"statuses": {"level": "write"},
+                           "metadata": "read"}), "response-invalid"),
+    (_payload(permissions={"statuses": "write", "metadata": ["read"]}),
+     "response-invalid"),
+    (_payload(permissions={"statuses": "write", "contents": ["read"]}),
+     "response-invalid"),
+    (_payload(permissions={"statuses": 2, "metadata": "read"}),
+     "response-invalid"),
+    # Non-string key serializes to "7": unknown permission, refused wider.
+    (_payload(permissions={7: "write", "statuses": "write"}),
+     "permissions-wider"),
     # Expiry: past, equal-now, far-future, malformed, missing.
     (_payload(expires_at="2025-12-29T09:19:00Z"), "expiry-invalid"),
     (_payload(expires_at="2025-12-29T09:20:00Z"), "expiry-invalid"),
     (_payload(expires_at="2035-12-29T10:20:00Z"), "expiry-invalid"),
     (_payload(expires_at="not-a-date"), "expiry-invalid"),
+    (_payload(expires_at=1767000000), "expiry-invalid"),
+    (_payload(expires_at=["2025-12-29T10:20:00Z"]), "expiry-invalid"),
     ({k: v for k, v in _payload().items() if k != "expires_at"},
      "expiry-invalid"),
     # Scope: other repo, all-repos, missing selection, wrong app slug.

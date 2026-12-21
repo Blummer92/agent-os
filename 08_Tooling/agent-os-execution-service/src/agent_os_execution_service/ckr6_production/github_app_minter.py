@@ -372,7 +372,8 @@ class GitHubAppTokenMinter:
         for name, level in granted.items():
             if name == "metadata" and level == "read":
                 continue  # automatic, unavoidable
-            if type(name) is not str or level not in _PERMISSION_RANKS:
+            if (type(name) is not str or type(level) is not str
+                    or level not in _PERMISSION_RANKS):
                 raise AppTokenError("github-app-token-response-invalid")
             if name not in requested:
                 raise AppTokenError(
