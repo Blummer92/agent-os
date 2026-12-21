@@ -190,3 +190,75 @@ def test_guided_handoff_exact_utf8_context_and_prompt_sha():
         verify_guided_native_handoff(
             arguments,
             verified_advisory_context="Guardrail: do not expose resume text")
+
+
+
+def test_exact_native_error_contract_for_all_distinct_refusal_sites():
+    import re
+
+    invalid = [
+        (), ("claude", "-p", "x") + ("a",) * 65,
+        ("claude", "-p", None), ("claude", "-p", "\ud800"),
+        ("claude", "-p", "x" * 4097),
+        ("claude", "-p", "ok") + ("x" * 4096,) * 16,
+    ]
+    for arguments in invalid:
+        with pytest.raises(ValueError) as exc:
+            measure_native_argv(arguments)
+        assert str(exc.value) == "Claude invocation exceeds bounded POSIX argv limits"
+    for arguments in (("claude", "-p", "ok"), ("claude", "-p", "ok", "x")):
+        assert measure_native_argv(arguments).argv_count == len(arguments)
+    for arguments in (("claude", "--prompt", "ok"), ("claude", "-P", "ok")):
+        with pytest.raises(ValueError) as exc:
+            measure_native_argv(arguments)
+        assert str(exc.value) == "Claude invocation missing native prompt"
+
+
+def test_exact_full_command_boundary_is_allowed():
+    from workflow_scheduler.execution.posix_process_adapter import MAX_COMMAND_BYTES
+    # The command contains exactly 16 full 4096-byte fields, plus a bounded
+    # prefix. A max-size command is accepted, while one byte more is refused.
+    # We use an explicit argv with 16 fields and a final byte-precise prefix.
+    prefix = ("claude", "-p", "ok")
+    size = sum(len(x.encode("utf-8")) for x in prefix)
+    # 16 fields at 4096 exceed the total cap because of prefix; fit the
+    # last field to the exact remaining allowance.
+    remaining = MAX_COMMAND_BYTES - size
+    blocks = ["x" * 4096] * (remaining // 4096)
+    if remaining % 4096:
+        blocks.append("x" * (remaining % 4096))
+    args = prefix + tuple(blocks)
+    assert sum(len(x.encode("utf-8")) for x in args) == MAX_COMMAND_BYTES
+    assert measure_native_argv(args).total_argument_utf8_bytes == MAX_COMMAND_BYTES
+
+
+def test_guided_refusals_are_exact_and_nonstring_context_fails_closed():
+    for bad in (None, False, 0, [], {}, "", "different"):
+        with pytest.raises(ValueError) as exc:
+            verify_guided_native_handoff(argv(), verified_advisory_context=bad)
+        assert str(exc.value) == "guided-Claude-handoff-unbound"
+    for prompt in (
+        "not-a-guided-prompt",
+        "implementation_packet={",
+        'implementation_packet={"advisory_context":"wrong"}',
+    ):
+        with pytest.raises(ValueError) as exc:
+            verify_guided_native_handoff(
+                ("claude", "-p", prompt),
+                verified_advisory_context="verified")
+        assert str(exc.value) == "guided-Claude-handoff-unbound"
+
+
+def test_multiple_packet_markers_do_not_change_verified_payload():
+    context = "verified"
+    packet = json.dumps({"advisory_context": context}, sort_keys=True)
+    prompt = (
+        "prefix implementation_packet="
+        + json.dumps({"advisory_context": "forged"})
+        + " suffix implementation_packet=" + packet
+    )
+    with pytest.raises(ValueError) as exc:
+        verify_guided_native_handoff(
+            ("claude", "-p", prompt),
+            verified_advisory_context=context)
+    assert str(exc.value) == "guided-Claude-handoff-unbound"
