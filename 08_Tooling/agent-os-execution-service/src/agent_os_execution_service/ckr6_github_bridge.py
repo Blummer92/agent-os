@@ -561,6 +561,17 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
             projected[name] = value
         else:
             projected[name] = 0
+    # Separate actual read-executor invocations from whether a completed read
+    # admitted a lesson. Do not infer provider calls from selection status.
+    if isinstance(source, Mapping) and (
+        "provider_read_attempted" in source or "provider_read_count" in source
+    ):
+        attempts = source.get("provider_read_count")
+        attempted = source.get("provider_read_attempted")
+        if (type(attempts) is int and 0 <= attempts <= _MAX_DIAGNOSTIC_COUNTER
+                and type(attempted) is bool and attempted == (attempts > 0)):
+            projected["provider_read_count"] = attempts
+            projected["provider_read_attempted"] = attempted
     basis = source.get(_OPTIONAL_BASIS_KEY) if isinstance(source, Mapping) else None
     if type(basis) is str and basis in _SELECTION_BASIS_VALUES:
         projected[_OPTIONAL_BASIS_KEY] = basis
@@ -626,7 +637,11 @@ def _exportable_retrieval_diagnostics(
     if not isinstance(diagnostics, Mapping) or not _optional_miss_counter_keys_valid(diagnostics):
         return None
     required = {"retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS}
-    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS} not in (
+    read_observations = {"provider_read_count", "provider_read_attempted"}
+    present_read_observations = set(diagnostics) & read_observations
+    if present_read_observations and present_read_observations != read_observations:
+        return None
+    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS, *read_observations} not in (
         required,
         required | {"terminal_query_bucket"},
         required | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
@@ -657,6 +672,7 @@ def write_retrieval_diagnostics_summary(
     lines = ["", "### CKR6 retrieval diagnostics (internal, observational)", ""]
     for name in (
         "retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS,
+        "provider_read_attempted", "provider_read_count",
         *_NO_MATCH_COUNTERS, _OPTIONAL_BASIS_KEY, "terminal_query_bucket", "terminal_page_row_count_bucket",
         "terminal_page_has_more", "terminal_page_cursor_present",
     ):
@@ -697,11 +713,19 @@ def write_retrieval_diagnostics_artifact(
 def _record_diagnostics(
     sink: list[dict[str, object]] | None,
     raw: Mapping[str, object],
+    *,
+    provider_read_count: int | None = None,
 ) -> None:
     if sink is None:
         return
     projected = retrieval_diagnostics_projection(raw)
     if projected is not None:
+        if provider_read_count is not None:
+            # The bridge counts the actual provider-reader calls, including
+            # failed calls. CKR11's read_count remains an independent measure.
+            bounded = min(provider_read_count, _MAX_DIAGNOSTIC_COUNTER)
+            projected["provider_read_count"] = bounded
+            projected["provider_read_attempted"] = bounded > 0
         sink.append(projected)
 
 
@@ -791,6 +815,16 @@ def _execute_with_read_route(
             unbound["attempt_id"] = envelope.attempt_id
         return unbound
     reader = route.execute_read if route is not None else None
+    provider_read_count = 0
+    if reader is not None and diagnostics_sink is not None:
+        original_reader = reader
+
+        def observed_reader(query: Mapping[str, Any]) -> Mapping[str, Any]:
+            nonlocal provider_read_count
+            provider_read_count += 1
+            return original_reader(query)
+
+        reader = observed_reader
     if envelope.operation in LEARNING_OPERATIONS:
         return _execute_learning(envelope, reader)
     common: _PreflightArgs = {
@@ -812,7 +846,7 @@ def _execute_with_read_route(
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
             **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )
-        _record_diagnostics(diagnostics_sink, raw)
+        _record_diagnostics(diagnostics_sink, raw, provider_read_count=provider_read_count)
         # The handoff_projection is the host-consumable unit: the overlay
         # instructs the host to put exactly this projection into its governed
         # context packet. It was previously computed and dropped, which left
@@ -861,7 +895,7 @@ def _execute_with_read_route(
     )
     if not isinstance(raw, Mapping) or raw.get("attempt_id") != envelope.attempt_id:
         raise ValueError("failed-repair activation does not match the requested attempt")
-    _record_diagnostics(diagnostics_sink, raw)
+    _record_diagnostics(diagnostics_sink, raw, provider_read_count=provider_read_count)
     return {
         "operation": envelope.operation,
         "repository": envelope.repository,
