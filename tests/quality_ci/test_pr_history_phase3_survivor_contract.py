@@ -263,3 +263,95 @@ def test_discovery_rejects_wrong_type_context_without_building_snapshot(monkeypa
         assert result.state == "unscorable"
         assert result.reason == "history-context-over-bound"
         assert result.leads == ()
+
+
+
+def test_exact_pr_identity_upper_bound_and_invalid_get_contract():
+    good = dict(number=10_000_000, merge_commit_sha="c" * 40,
+                updated_at=STAMP)
+    assert p._merged_record(REPO, good, (PATH,)).pr_number == 10_000_000
+    for bad in (0, False, 10_000_001):
+        def get(url):
+            if "/files?" in url:
+                return [{"filename": PATH}]
+            return [dict(good, number=bad, merged_at=STAMP)]
+        with pytest.raises(ValueError) as error:
+            p.collect_merged_pr_pages(
+                get, repository=REPO, task_head_sha=HEAD,
+                updated_since=STAMP)
+        assert str(error.value) == "history-github-pr-invalid"
+    with pytest.raises(TypeError) as error:
+        p.collect_merged_pr_pages(
+            None, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP)
+    assert str(error.value) == "history-get-json-required"
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            lambda _: [], repository=REPO, task_head_sha=HEAD,
+            updated_since="invalid")
+    assert str(error.value) == "history-cutoff-invalid"
+
+
+def test_merged_collection_exact_eight_paths_and_ninth_refused():
+    row = [dict(number=17, merged_at=STAMP, updated_at=STAMP,
+                merge_commit_sha="c" * 40)]
+    def get(url):
+        if "/files?" in url:
+            return [{"filename": f"src/file{i}.py"} for i in range(8)]
+        return row
+    pages = p.collect_merged_pr_pages(
+        get, repository=REPO, task_head_sha=HEAD, updated_since=STAMP)
+    assert pages[0].records[0].matched_paths == tuple(
+        f"src/file{i}.py" for i in range(8))
+    def over(url):
+        if "/files?" in url:
+            return [{"filename": f"src/file{i}.py"} for i in range(9)]
+        return row
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            over, repository=REPO, task_head_sha=HEAD, updated_since=STAMP)
+    assert str(error.value) == "history-pr-paths-exceed-bound"
+
+
+def test_collection_skips_unmerged_and_keeps_later_merged_pr():
+    def get(url):
+        if "/files?" in url:
+            return [{"filename": PATH}]
+        return [
+            dict(number=5, merged_at=None, updated_at=STAMP),
+            dict(number=4, merged_at=STAMP, updated_at=STAMP,
+                 merge_commit_sha="c" * 40),
+        ]
+    pages = p.collect_merged_pr_pages(
+        get, repository=REPO, task_head_sha=HEAD, updated_since=STAMP)
+    assert [row.pr_number for row in pages[0].records] == [4]
+
+
+def test_exact_discovery_context_maximum_is_accepted(monkeypatch):
+    item = stage()
+    raw = b"verified-fixture"
+    digest = hashlib.sha256(raw).hexdigest()
+    calls = []
+    monkeypatch.setattr(
+        p, "build_synthetic_snapshot",
+        lambda records, *, task_head_sha: raw)
+    def probe(path, **kwargs):
+        calls.append(kwargs)
+        return HistoryProbe("scored", "unqualified-pr-history-only", (), digest)
+    monkeypatch.setattr(p, "probe_synthetic_snapshot", probe)
+    paths = tuple(f"src/file{i}.py" for i in range(8))
+    symbols = tuple(f"symbol_{i}" for i in range(8))
+    result = p.discover_history(
+        item, repository=REPO, task_head_sha=HEAD,
+        changed_paths=paths, changed_symbols=symbols, enabled=True)
+    assert result.state == "scored"
+    assert calls[0]["changed_paths"] == paths
+    assert calls[0]["changed_symbols"] == symbols
+
+
+def test_discovery_default_is_disabled_without_accessing_stage():
+    result = p.discover_history(
+        object(), repository=REPO, task_head_sha=HEAD,
+        changed_paths=(PATH,))
+    assert (result.state, result.reason, result.leads) == (
+        "unscorable", "history-discovery-disabled", ())
