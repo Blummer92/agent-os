@@ -297,6 +297,41 @@ def _pr4379_campaign(scope):
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
     "pilot": LANES,
+    # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
+    # the new observational read/verified PR-context implementation seams.
+    # Do not add diagnostic (non-gating) mutants: every generated scoped
+    # survivor must remain a blocking QA finding.
+    "ckr6-pr4453": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "retrieval_diagnostics_projection",
+                    "_record_diagnostics",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
+            ],
+            "intent": "successful, insufficient and failed CKR6 reads report actual executor attempts only in bounded observational diagnostics",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "_exportable_retrieval_diagnostics",
+                    "_verified_issue_start_pr_context",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
+            ],
+            "intent": "malformed diagnostics, stale heads, incomplete compare evidence and mismatched PR scope fail closed",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
