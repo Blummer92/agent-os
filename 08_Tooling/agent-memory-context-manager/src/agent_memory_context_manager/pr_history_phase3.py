@@ -153,7 +153,7 @@ def _merged_record(repo: str, row: dict, paths: tuple[str, ...]
         # A merged PR does NOT establish that a review finding was fixed.
         finding_disposition="none",
         canonical_url=f"https://github.com/{repo}/pull/{number}",
-        observed_at=updated, source_digest="0" * 64,
+        observed_at=updated, source_digest=str(),
     )
     record = replace(record, source_digest=evidence_digest(record))
     _validate(record)
@@ -178,7 +178,6 @@ def collect_merged_pr_pages(
         raise TypeError("history-get-json-required")
     pages = []
     total = 0
-    complete = False
     for number in range(1, MAX_PAGES + 1):
         url = (f"/repos/{repository}/pulls?state=closed&sort=updated"
                f"&direction=desc&per_page={PAGE_SIZE}&page={number}")
@@ -186,7 +185,7 @@ def collect_merged_pr_pages(
         if type(raw) is not list or len(raw) > PAGE_SIZE:
             raise ValueError("history-github-page-invalid")
         rows = []
-        older = False
+        older = 0
         for item in raw:
             if type(item) is not dict:
                 raise ValueError("history-github-pr-invalid")
@@ -194,7 +193,7 @@ def collect_merged_pr_pages(
             if type(stamp) is not str or _TIME.fullmatch(stamp) is None:
                 raise ValueError("history-github-timestamp-invalid")
             if stamp < updated_since:
-                older = True
+                older += 1
                 continue
             if older:
                 raise ValueError("history-github-order-invalid")
@@ -226,17 +225,19 @@ def collect_merged_pr_pages(
             total += 1
             if total > MAX_RECORDS:
                 raise ValueError("history-record-limit")
-        pages.append(HistoricalPage(
-            repository=repository, task_head_sha=task_head_sha, number=number,
-            records=tuple(rows), has_more=True,
-        ))
+        # Store rows, not disposable page flags that would be overwritten.
+        pages.append(tuple(rows))
         if older or len(raw) < PAGE_SIZE:
-            complete = True
             break
-    if not complete:
+    else:
         raise ValueError("history-github-window-incomplete")
-    return tuple(replace(page, has_more=(i < len(pages) - 1))
-                 for i, page in enumerate(pages))
+    return tuple(
+        HistoricalPage(
+            repository=repository, task_head_sha=task_head_sha, number=i + 1,
+            records=rows, has_more=(i < len(pages) - 1),
+        )
+        for i, rows in enumerate(pages)
+    )
 
 
 def discover_history(
