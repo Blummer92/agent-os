@@ -488,9 +488,46 @@ def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int
         raise ConfigError("agent_os_ckr6_result_publish-unavailable") from None
     if type(publication) is not ResultPublication:
         raise ConfigError("agent_os_ckr6_result_publish-bindings-invalid")
+    publisher_options = {}
+    if publication.read_verified_failed_attempt is not None and not callable(
+            publication.read_verified_failed_attempt):
+        raise ConfigError("agent_os_ckr6_repair_publish-reader-invalid")
+    from ..coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
+    worker_request = getattr(publication.connection, "_request", None)
+    if (type(worker_request) is CodingWorkerRequest
+            and worker_request.operation is CodingWorkerOperation.REPAIR):
+        # Publishing runs in a separate process. Reuse the canonical CI
+        # failure source but reconstruct its evidence from live GitHub + the
+        # protected owner assignment instead of the coder process's memory.
+        from .ci_failure_source import TrustedCIFailureSource
+        try:
+            source = TrustedCIFailureSource(service._transport)
+            current = source.bind_publisher_reader(
+                service, pr_number=publication.connection._claim["pr_number"],
+                task_metadata=publication.connection._metadata)
+        except Exception:
+            raise ConfigError("agent_os_ckr6_repair_publish-reader-unavailable") from None
+        owner_read = publication.read_verified_failed_attempt
+        if owner_read is None:
+            publisher_options["read_verified_failed_attempt"] = current
+        else:
+            # An optional host-owned registered reader may narrow admission,
+            # never replace GitHub/owner verification or broaden it.
+            def verify_both(attempt_id: str):
+                canonical = current(attempt_id)
+                if canonical is None:
+                    return None
+                try:
+                    return canonical if owner_read(attempt_id) == canonical else None
+                except Exception:
+                    return None
+            publisher_options["read_verified_failed_attempt"] = verify_both
+    elif publication.read_verified_failed_attempt is not None:
+        publisher_options["read_verified_failed_attempt"] = publication.read_verified_failed_attempt
     state = publication.connection.publish(
         service, current_publish_grant=publication.current_publish_grant,
-        read_transport=_read_transport(env), git_transport=git_objects(token))
+        read_transport=_read_transport(env), git_transport=git_objects(token),
+        **publisher_options)
     _emit({"state": state, "merge_authorized": False})
     return _EXIT_BLOCKED if state == "result-publication-unconfirmed" else 0
 

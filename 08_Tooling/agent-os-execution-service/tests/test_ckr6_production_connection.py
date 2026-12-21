@@ -913,3 +913,402 @@ def test_the_git_client_never_retries_a_write_by_itself():
     assert client.requester._Requester__retry is None
     with pytest.raises(ConnectionInvalid):
         git_objects("")
+
+
+
+def _install_connection_subject(operation, *, worker=None):
+    """One install test fixture for both protected REPAIR and IMPLEMENT paths."""
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=operation)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._repository = object()
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    conn._worker = worker if worker is not None else object()
+    conn._lesson_reader = object()
+    conn._metadata = object()
+    conn._receipts = object()
+    return conn
+
+
+def test_repair_connection_installs_existing_ci_callback_without_normal_launch(monkeypatch):
+    """The protected REPAIR assignment must reach the original CI host callback.
+
+    This is a local composition test, not an owner approval or a real Claude
+    launch. The autonomous head-success callback may never run a REPAIR task.
+    """
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production import autonomous_service
+
+    conn = _install_connection_subject(CodingWorkerOperation.REPAIR)
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from agent_os_execution_service.ckr6_production.factory import ProductionCkr6Service
+    # Only the host's type and existing protected runner port are relevant
+    # to this install-level test. No worker is launched and no authorization
+    # is synthesized.
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = lambda *_: "pass"
+    current = {}
+    installed = {}
+    fake_callback = lambda *_: True
+
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard",
+                        lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion",
+                        lambda **_: object())
+    monkeypatch.setattr(autonomous_service, "bind_ci_debugging_callback",
+                        lambda value: (current.update(host=value) or fake_callback))
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
+                        lambda **_: pytest.fail("repair must not launch on green head"))
+    service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
+    host._service = object.__new__(ProductionCkr6Service)
+    conn.install(
+        service, trusted_coder_host=host,
+        read_verified_qa=lambda *_: None, read_transport=object(),
+        git_reader=object(), audit_log=object(),
+    )
+    assert current["host"] is host
+    assert installed["on_verified_ci_failure"] is fake_callback
+    assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is False
+
+
+def test_implementation_connection_retains_original_head_callback(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+
+    conn = _install_connection_subject(
+        CodingWorkerOperation.IMPLEMENT,
+        worker=SimpleNamespace(trusted_scheduler_ports=lambda _: {}),
+    )
+    installed = {}
+    invoked = []
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    monkeypatch.setattr(continuation, "scheduler_claim_guard",
+                        lambda **_: lambda *_: True)
+    monkeypatch.setattr(continuation, "AssignmentCompletion", lambda **_: object())
+    monkeypatch.setattr(continuation, "run_verified_head_coding_stage",
+                        lambda **kwargs: (invoked.append(kwargs) or SimpleNamespace(status="pass")))
+    service = SimpleNamespace(install_continuation=lambda **kwargs: installed.update(kwargs))
+    conn.install(
+        service, trusted_coder_host=object(), read_verified_qa=lambda *_: None,
+        read_transport=object(), git_reader=object(), audit_log=object(),
+    )
+    assert installed["on_verified_ci_failure"] is None
+    assert installed["on_verified_head"](SimpleNamespace(head_sha="a" * 40)) is True
+    assert len(invoked) == 1
+
+
+def test_repair_connection_refuses_missing_owner_installed_runner(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = None
+    with pytest.raises(ConnectionInvalid, match="ckr6-repair-runner-not-installed"):
+        conn.install(
+            SimpleNamespace(install_continuation=lambda **_: pytest.fail("cannot install")),
+            trusted_coder_host=host, read_verified_qa=lambda *_: None,
+            read_transport=object(), git_reader=object(), audit_log=object(),
+        )
+
+
+def test_repair_connection_rejects_coder_host_for_other_service(monkeypatch):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+
+    conn = object.__new__(AssignmentConnection)
+    conn._request = SimpleNamespace(operation=CodingWorkerOperation.REPAIR)
+    conn._claim = {"pr_number": 4374, "head_sha": "a" * 40}
+    conn._launcher = ("/usr/local/bin/claude", "/workspace")
+    monkeypatch.setattr(continuation, "require_installed", lambda *_: None)
+    host = object.__new__(TrustedCoderHost)
+    host._trusted_repair_runner = lambda *_: "pass"
+    host._service = object()
+    with pytest.raises(ConnectionInvalid, match="ckr6-repair-host-service-mismatch"):
+        conn.install(
+            SimpleNamespace(install_continuation=lambda **_: pytest.fail("cannot install")),
+            trusted_coder_host=host, read_verified_qa=lambda *_: None,
+            read_transport=object(), git_reader=object(), audit_log=object(),
+        )
+
+
+def test_repair_publish_command_composes_independent_failure_reader(monkeypatch):
+    """A new publisher process uses the verified head, not the coder's cache."""
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production import ci_failure_source
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from _scheduler_coding_worker_fixtures import worker_request
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+
+    request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
+                      normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+                      request_id="")
+    owner_metadata = TrustedTaskMetadata(
+        task_id=request.task_id, repository=request.repository,
+        linked_issue_numbers=(4267,), task_reference="Original owner-approved repair task",
+    )
+    reads = []
+    sentinel = object()
+    def verified(self, service, *, pr_number, task_metadata):
+        reads.append(("verify", service, pr_number, task_metadata, self._transport))
+        return lambda _: sentinel
+
+    monkeypatch.setattr(ci_failure_source.TrustedCIFailureSource,
+                        "bind_publisher_reader", verified)
+    published = []
+    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
+                           _metadata=owner_metadata)
+    def publish(service, **kwargs):
+        published.append((service, kwargs))
+        assert kwargs["read_verified_failed_attempt"]("ci-9001-attempt-1") is sentinel
+        return "result-published"
+    conn.publish = publish
+    owner_grant = lambda: None
+    monkeypatch.setattr(protected_host, "_load_protected_host",
+                        lambda: SimpleNamespace(
+                            load_result_publication=lambda _: ResultPublication(
+                                conn, owner_grant)))
+    monkeypatch.setattr(cli, "_read_transport", lambda _env: object())
+    monkeypatch.setattr(cli, "git_objects", lambda token: ("git", token))
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = object()
+    assert cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service) == 0
+    assert reads == [("verify", service, 4374, owner_metadata, service._transport)]
+    assert len(published) == 1
+    assert published[0][1]["current_publish_grant"] is owner_grant
+
+
+def test_repair_publish_command_refuses_untrusted_current_attempt_reader(monkeypatch):
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production import ci_failure_source
+    from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from _scheduler_coding_worker_fixtures import worker_request
+
+    request = replace(worker_request(), operation=CodingWorkerOperation.REPAIR,
+                      normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+                      request_id="")
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+    owner_metadata = TrustedTaskMetadata(
+        task_id=request.task_id, repository=request.repository,
+        linked_issue_numbers=(4267,), task_reference="Original owner-approved repair task",
+    )
+    conn = SimpleNamespace(_request=request, _claim={"pr_number": 4374},
+                           _metadata=owner_metadata,
+                           publish=lambda *_a, **_k: pytest.fail("no publisher on reader error"))
+    monkeypatch.setattr(protected_host, "_load_protected_host",
+                        lambda: SimpleNamespace(
+                            load_result_publication=lambda _: ResultPublication(
+                                conn, lambda: None)))
+    def unavailable(self, *args, **kwargs):
+        raise ValueError("protected owner context unavailable")
+    monkeypatch.setattr(ci_failure_source.TrustedCIFailureSource,
+                        "bind_publisher_reader", unavailable)
+    service = object.__new__(Ckr6AutonomyService)
+    service._transport = object()
+    with pytest.raises(cli.ConfigError, match="agent_os_ckr6_repair_publish-reader-unavailable"):
+        cli._publish_result({"AGENT_OS_CKR6_PUBLISH_TOKEN": "separate-token"}, service)
+
+
+@pytest.mark.parametrize("case", [
+    "valid", "empty_files", "wrong_commit_sha", "wrong_parent",
+    "wrong_compare_status", "multiple_commits", "missing_change",
+    "removed_change", "extra_change", "wrong_blob", "wrong_mode",
+    "truncated_tree", "missing_tree_entry", "unexpected_path_same_file_count",
+])
+def test_published_output_matches_rechecks_exact_git_objects(case, monkeypatch):
+    """Direct oracle for the existing GitObjects fixture, not a second Git fake.
+
+    A passing worker receipt is not enough: read back the exact Git delta,
+    including its parent, paths, blob identities and file modes.
+    """
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_scoped_publisher import published_output_matches
+    from scripts.agent_os_github_git_objects.models import GitTreeEntry
+
+    git = GitObjects(SimpleNamespace(head=B))
+    git.parent = A
+    expected = GitTreeEntry(path="src/b.py", mode="100644", type="blob", sha="d" * 40)
+    git.entries = (expected,)
+    files = {expected.path: (expected.mode, expected.sha)}
+    if case == "empty_files":
+        files = {}
+    elif case == "wrong_commit_sha":
+        original = git.get_commit
+        monkeypatch.setattr(git, "get_commit", lambda *a, **k: replace(
+            original(*a, **k), sha="f" * 40))
+    elif case == "wrong_parent":
+        git.parent = BASE
+    elif case in {"wrong_compare_status", "multiple_commits",
+                  "missing_change", "removed_change"}:
+        original = git.compare
+        def compared(*a, **k):
+            result = original(*a, **k)
+            if case == "wrong_compare_status":
+                return replace(result, status="behind")
+            if case == "multiple_commits":
+                return replace(result, total_commits=2)
+            if case == "missing_change":
+                return replace(result, changed_files=())
+            return replace(result, changed_files=(
+                replace(result.changed_files[0], status="removed"),))
+        monkeypatch.setattr(git, "compare", compared)
+    elif case == "extra_change":
+        git.entries = (expected, GitTreeEntry(
+            path="src/extra.py", mode="100644", type="blob", sha="e" * 40))
+    elif case == "unexpected_path_same_file_count":
+        # Same number and blob hash, but a different path: must reject rather
+        # than index an untrusted changed-file name into the allowlisted map.
+        git.entries = (replace(expected, path="src/unexpected.py"),)
+    elif case == "wrong_blob":
+        git.entries = (replace(expected, sha="e" * 40),)
+    elif case == "wrong_mode":
+        git.entries = (replace(expected, mode="100755"),)
+    elif case in {"truncated_tree", "missing_tree_entry"}:
+        original = git.get_tree
+        def tree(*a, **k):
+            result = original(*a, **k)
+            if case == "truncated_tree":
+                return replace(result, truncated=True)
+            return replace(result, entries=())
+        monkeypatch.setattr(git, "get_tree", tree)
+    assert published_output_matches(
+        git, repository=REPO, start=A, head=B, files=files
+    ) is (case == "valid")
+
+
+def test_ci_debugging_callback_uses_original_host_and_rejects_stale_assignments():
+    """Exercise the real callback; installation tests previously stubbed it out."""
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        AssignmentMetadata, bind_ci_debugging_callback,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from test_ckr6_trusted_host import meta
+
+    owner = meta()
+    host = TrustedCoderHost(SimpleNamespace())
+    host._sessions[owner.task_id] = SimpleNamespace(metadata=owner)
+    calls = []
+    state = {"result": SimpleNamespace(
+        admitted=True, reason="repair-stage-executed", output="pass",
+    )}
+
+    def completed(task_id, *, pr_number, run_id):
+        calls.append((task_id, pr_number, run_id))
+        return state["result"]
+    host.on_ci_run_completed = completed
+    wake = bind_ci_debugging_callback(host)
+    assigned = AssignmentMetadata(
+        task_id=owner.task_id, repository=owner.repository,
+        linked_issue_numbers=owner.linked_issue_numbers,
+        pr_number=PR, task_reference="separate descriptive assignment prose",
+        hints=owner.hints,
+    )
+    assert wake(assigned, PR, "9001") is True
+    assert calls == [(owner.task_id, PR, "9001")]
+    assert wake(replace(assigned, task_reference="other harmless prose"),
+                PR, "9002") is True
+    assert calls[-1] == (owner.task_id, PR, "9002")
+    count = len(calls)
+    for wrong in (
+        replace(assigned, task_id="different-task"),
+        replace(assigned, repository="different/repository"),
+        replace(assigned, linked_issue_numbers=(4027,)),
+        replace(assigned, pr_number=PR + 1),
+    ):
+        assert wake(wrong, PR, "9001") is False
+    assert wake(assigned, PR + 1, "9001") is False
+    assert wake(object(), PR, "9001") is False
+    assert len(calls) == count, "invalid assignment must never dispatch CI repair"
+    for rejected in (
+        None,
+        SimpleNamespace(admitted=False, reason="repair-stage-executed", output="pass"),
+        SimpleNamespace(admitted=True, reason="admitted", output="pass"),
+        SimpleNamespace(admitted=True, reason="repair-stage-executed", output="failure"),
+    ):
+        state["result"] = rejected
+        assert wake(assigned, PR, "9001") is False
+    host.on_ci_run_completed = lambda *a, **k: (_ for _ in ()).throw(
+        RuntimeError("provider unavailable"))
+    assert wake(assigned, PR, "9001") is False
+    with pytest.raises(TypeError, match="ckr6-ci-debugging-host-untrusted"):
+        bind_ci_debugging_callback(object())
+
+def test_published_output_matches_binds_exact_reader_arguments(monkeypatch):
+    """The original GitObjects fake must observe correct repo, SHAs and recursive tree."""
+    from agent_os_execution_service.ckr6_scoped_publisher import published_output_matches
+    from scripts.agent_os_github_git_objects.models import GitTreeEntry
+
+    git = GitObjects(SimpleNamespace(head=B))
+    git.parent = A
+    entry = GitTreeEntry(path="src/new.py", mode="100755", type="blob", sha="f" * 40)
+    git.entries = (entry,)
+    observed = []
+    commit, compare, tree = git.get_commit, git.compare, git.get_tree
+
+    def read_commit(repository, sha):
+        observed.append(("commit", repository, sha))
+        return commit(repository, sha)
+
+    def read_compare(repository, *, base_sha, head_sha):
+        observed.append(("compare", repository, base_sha, head_sha))
+        original = compare(repository, base_sha=base_sha, head_sha=head_sha)
+        return replace(original, changed_files=(
+            replace(original.changed_files[0], status="added"),))
+
+    def read_tree(repository, sha, *, recursive):
+        observed.append(("tree", repository, sha, recursive))
+        return tree(repository, sha, recursive=recursive)
+
+    from dataclasses import replace
+    monkeypatch.setattr(git, "get_commit", read_commit)
+    monkeypatch.setattr(git, "compare", read_compare)
+    monkeypatch.setattr(git, "get_tree", read_tree)
+    assert published_output_matches(
+        git, repository=REPO, start=A, head=B, files={
+            entry.path: (entry.mode, entry.sha)
+        },
+    ) is True
+    assert observed == [
+        ("commit", REPO, B),
+        ("compare", REPO, A, B),
+        ("tree", REPO, "2" * 40, True),
+    ]
+
+
+def test_ci_debugging_callback_rejects_wrong_owner_session_identity():
+    from dataclasses import replace
+    from agent_os_execution_service.ckr6_production.autonomous_service import (
+        AssignmentMetadata, bind_ci_debugging_callback,
+    )
+    from agent_os_execution_service.ckr6_production.host import TrustedCoderHost
+    from test_ckr6_trusted_host import meta
+
+    owner = meta()
+    host = TrustedCoderHost(SimpleNamespace())
+    calls = []
+    host.on_ci_run_completed = lambda *a, **k: calls.append((a, k)) or SimpleNamespace(
+        admitted=True, reason="repair-stage-executed", output="pass")
+    assigned = AssignmentMetadata(
+        task_id=owner.task_id, repository=owner.repository, pr_number=PR,
+        linked_issue_numbers=owner.linked_issue_numbers, task_reference="independent description",
+        hints=owner.hints,
+    )
+    wake = bind_ci_debugging_callback(host)
+    for forged in (
+        replace(owner, task_id="other-approved-task"),
+        replace(owner, repository="other/repository"),
+        replace(owner, linked_issue_numbers=(ISSUE + 1,)),
+    ):
+        host._sessions[owner.task_id] = SimpleNamespace(metadata=forged)
+        assert wake(assigned, PR, "9001") is False
+    assert calls == []
+    with pytest.raises(TypeError) as exc:
+        bind_ci_debugging_callback(object())
+    assert str(exc.value) == "ckr6-ci-debugging-host-untrusted"

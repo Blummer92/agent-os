@@ -40,6 +40,8 @@ _LOCK_NAME = ".journal.lock"
 _VERSION = 1
 _LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
 _WORKER_REQUEST = re.compile(r"coding-worker-request:([0-9a-f]{64})")
+_CI_ATTEMPT = re.compile(r"ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]*")
+_CI_REPAIR_KEYS = frozenset({"attempt_id", "prompt_sha256", "reason", "output"})
 _LEARNING_FILENAME = re.compile(r"learning-([0-9a-f]{64})\.json")
 _MAX_LEARNING_DISCOVERY_ENTRIES = 4096
 _MAX_ENTRY_BYTES = 64 * 1024
@@ -249,6 +251,42 @@ class FileTaskRequestJournal:
             raise JournalUnavailable("journal-entry-corrupt")
         return saved["payload"]
 
+    # ------------------------------------------- executed CI repair attempts
+    def _ci_repair_slot(self, attempt_id: str) -> str:
+        if type(attempt_id) is not str or _CI_ATTEMPT.fullmatch(attempt_id) is None:
+            raise JournalUnavailable("ci-repair-attempt-invalid")
+        identity = f"ckr6-ci-repair\x00{self._task_id}\x00{attempt_id}"
+        return "ci-repair-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+    def record_ci_repair_once(self, attempt_id: str, payload: dict) -> bool:
+        """Persist that one verified CI attempt already ran its Scheduler REPAIR stage.
+
+        This is a replay marker so a restarted host does not post another
+        failed-repair CKR6 request for the same attempt. It is never a
+        publication, launch or retry permission.
+        """
+        slot = self._ci_repair_slot(attempt_id)
+        if (type(payload) is not dict or set(payload) != _CI_REPAIR_KEYS
+                or payload["attempt_id"] != attempt_id
+                or any(type(payload[key]) is not str for key in _CI_REPAIR_KEYS)):
+            raise JournalUnavailable("ci-repair-record-invalid")
+        entry = {"version": _VERSION, "key": slot, "state": "executed", "payload": payload}
+        return self._stage_once(slot, entry, "ci-repair-record-conflict")
+
+    def read_ci_repair(self, attempt_id: str) -> dict | None:
+        slot = self._ci_repair_slot(attempt_id)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+        if saved is None:
+            return None
+        if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
+                or saved["key"] != slot or saved["state"] != "executed"
+                or type(saved["payload"]) is not dict
+                or set(saved["payload"]) != _CI_REPAIR_KEYS
+                or saved["payload"]["attempt_id"] != attempt_id):
+            raise JournalUnavailable("journal-entry-corrupt")
+        return saved["payload"]
+
     def staged_learning_page(self, after: str | None = None, *,
                              limit: int = 128) -> tuple[tuple[str, ...], bool]:
         """Read one bounded ordered page regardless of retained journal size.
@@ -352,6 +390,29 @@ class FileTaskRequestJournal:
             if entry["state"] == "recorded":
                 return int(entry["comment_id"])
             return None  # pending: in flight or uncertain; never expires into a new write
+
+    def supersede_recorded(self, issue: int, body: str, comment_id: int) -> bool:
+        """Release only this task's exact recorded request for re-admission.
+
+        The caller then posts a fresh identical request that supersedes the
+        old one on the thread; a pending/uncertain claim is never released.
+        """
+        if type(issue) is not int or issue < 1 or type(body) is not str or not body:
+            return False
+        if type(comment_id) is not int or comment_id < 1:
+            return False
+        key = self._key(issue, body)
+        with self._locked():
+            entry = self._read(key)
+            if (entry is None or entry["state"] != "recorded"
+                    or entry.get("task_id") != self._task_id
+                    or entry.get("comment_id") != comment_id
+                    or entry.get("issue") != issue
+                    or entry.get("body_sha256") != _body_sha256(body)):
+                return False
+            os.unlink(self._path(key))
+            self._sync_directory()
+            return True
 
     def owns_request(self, issue: int, body: str, comment_id: int) -> bool:
         """A shared lookup does not transfer coding admission to another task."""
