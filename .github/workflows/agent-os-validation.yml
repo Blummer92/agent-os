@@ -388,7 +388,10 @@ jobs:
       authoritative: ${{ steps.authority.outputs.authoritative }}
       head_sha: ${{ steps.authority.outputs.head_sha }}
       pending_status_id: ${{ steps.pending_status.outputs.id }}
-      aggregate_outcome: ${{ steps.aggregate.outcome }}
+      # #3690: a verified exact-head Draft aggregate counts as this run's
+      # aggregate success; every other path reports the step's own outcome.
+      aggregate_outcome: ${{ steps.reuse.outputs.reused == 'true' && 'success' || steps.aggregate.outcome }}
+      aggregate_reused_from_run: ${{ steps.reuse.outputs.reused == 'true' && steps.reuse.outputs.source_run_id || '' }}
       main_health_outcome: ${{ steps.main_health.outcome }}
       main_recovery_stop_outcome: ${{ steps.main_recovery_stop.outcome }}
     steps:
@@ -1044,7 +1047,29 @@ jobs:
             printf 'CKR_REPLAY_ROOT=%s\n' "$RUNNER_TEMP/ckr-replay" >> "$GITHUB_ENV"
           fi
 
+      - name: Reuse exact-head Draft aggregate evidence
+        # #3690 reverses #4059 for the aggregate step only. An admitted Ready
+        # run still published its own pending status above and still runs the
+        # plan, frontend and exact-current main-health checks fresh. It skips
+        # the aggregate only when the canonical status just before its pending
+        # is a github-actions success from a completed, green Draft
+        # final-candidate dispatch of this workflow on the same head and
+        # branch, with an identical workflow file. Any doubt runs the
+        # aggregate as before; this step never fails the job.
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && steps.authority.outputs.authoritative == 'true' }}
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          AUTHORITY_HEAD_SHA: ${{ steps.authority.outputs.head_sha }}
+          PENDING_STATUS_ID: ${{ steps.pending_status.outputs.id }}
+          JUNIT_DIR: ${{ runner.temp }}/junit-aggregate
+        run: python3 scripts/agent_os_ready_aggregate_reuse.py >> "$GITHUB_OUTPUT"
+
       - name: Run aggregate validation
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
         id: aggregate
         env:
           CI_JUNIT_DIR: ${{ runner.temp }}/junit-aggregate
@@ -1137,6 +1162,7 @@ jobs:
           MAIN_HEALTH_REASONS: ${{ steps.main_health.outputs.reason_codes }}
           MAIN_RECOVERY_STOP_OUTCOME: ${{ steps.main_recovery_stop.outcome }}
           AGGREGATE_OUTCOME: ${{ steps.aggregate.outcome }}
+          AGGREGATE_REUSED_FROM_RUN: ${{ steps.reuse.outputs.reused == 'true' && steps.reuse.outputs.source_run_id || '' }}
         run: |
           tested_sha="$(git rev-parse HEAD 2>/dev/null || printf %s not-checked-out-in-this-run)"
           {
@@ -1161,7 +1187,9 @@ jobs:
             elif [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
               echo "- Failure class: \`candidate-aggregate\`. Aggregate step failed; inspect JUnit and logs before classifying the failure."
             fi
-            if [ "${AGGREGATE_OUTCOME:-}" = "success" ] || [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
+            if [ -n "${AGGREGATE_REUSED_FROM_RUN:-}" ]; then
+              echo "- Aggregate reused from exact-head Draft final-candidate run \`$AGGREGATE_REUSED_FROM_RUN\` (same head, same workflow file); plan, frontend and main health ran fresh in this run."
+            elif [ "${AGGREGATE_OUTCOME:-}" = "success" ] || [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
               echo "- Aggregate step completed; verify test execution using JUnit and the manifest."
             else
               echo "- Aggregate execution not established in this run (outcome: \`${AGGREGATE_OUTCOME:-not-reached}\`)."
@@ -1422,6 +1450,7 @@ jobs:
           AUTHORITATIVE: ${{ steps.terminal_authority.outputs.authoritative }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           AGGREGATE_OUTCOME: ${{ needs.validate.outputs.aggregate_outcome }}
+          AGGREGATE_REUSED_FROM_RUN: ${{ needs.validate.outputs.aggregate_reused_from_run }}
           MAIN_HEALTH_OUTCOME: ${{ needs.validate.outputs.main_health_outcome }}
           MAIN_RECOVERY_STOP_OUTCOME: ${{ needs.validate.outputs.main_recovery_stop_outcome }}
           PLAN_RESULT: ${{ needs.plan.result }}

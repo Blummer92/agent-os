@@ -32,7 +32,7 @@ Eligible Tier 0 and Tier 1 repository work may use `safe-implementation-lane.md`
 
 An exact-head successful Draft final-candidate aggregate can satisfy the pre-Ready evidence prerequisite. Manual `workflow_dispatch` final-candidate validation remains authoritative pre-Ready when admitted at the exact head; ordinary Draft events still defer aggregate validation.
 
-An admitted `ready_for_review` event is a separate validation generation (#4059). It publishes fresh `pending` on the same exact head before checkout and reruns authoritative aggregate validation; it does not reuse or re-mint the pre-Ready success. The current plan, frontend, and aggregate outcomes determine the terminal status. The canonical `agent-os/authoritative-aggregate` check name and protection settings are unchanged.
+An admitted `ready_for_review` event is a separate validation generation (#4059). It publishes fresh `pending` on the same exact head before checkout and runs the plan, frontend, and exact-current main-health checks fresh. Since #3690 it skips only the aggregate step, and only when it verifies that the canonical status just before its own `pending` is a `github-actions[bot]` success from a completed, successful Draft final-candidate `workflow_dispatch` run of this workflow on the same head and branch, with exactly one successful aggregate job and one successful gate job, under an identical workflow file. Both runs test the pull request head checkout, not a merge commit. Any failed check, read error, or newer status runs the aggregate as before. A reused aggregate publishes a terminal success that names the source run; it is never re-minted without this run's own pending receipt, and a fresh plan or frontend failure still supersedes it. The trusted pilot publisher treats live reuse as non-certifying pending. The canonical `agent-os/authoritative-aggregate` check name and protection settings are unchanged.
 
 An authoritative run that published pending checks that its own pending status is still the newest canonical record before posting a terminal status. This filters terminal writes already known to be stale. GitHub does not make the read and status write atomic, and the Ready job cannot post before it starts. Neither the pre-pending interval nor arbitrary overlap between already-admitted publishers is a proven merge barrier. Do not treat a pre-Ready green as proof of completed Ready validation.
 
@@ -138,6 +138,7 @@ Do not add a legacy label to a new issue. Do not claim a disposition beyond this
 ## Changelog
 
 - #4059 separates the pre-Ready evidence prerequisite from fresh aggregate authority after Ready. The 0.7.0 reuse rule below is historical, not current Ready-event behavior.
+- #3690 narrows #4059: Ready keeps fresh pending, plan, frontend, and main health, and reuses only a verified exact-head Draft aggregate under the same workflow file. The status-only 0.7.0 reuse rule below stays historical.
 
 - 0.8.0 closes the #3407 converse gap in the one-issue-one-PR invariant: one primary PR claims exactly one primary implementation issue, and a PR body naming two issues as primary is a `needs-decision` stop (shared-file overlap is not an exception, per the #3392 repair-and-split). No new registry, scheduler, lineage store, or orchestration framework is added.
 
