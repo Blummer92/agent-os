@@ -84,11 +84,21 @@ def test_multi_target_manifest_requires_real_functions():
         c.patterns(config)
 
 
-def test_replay_guard_rejects_unrelated_source_root():
-    assert "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_consts or (
-        "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_names
-        or "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_varnames
+def test_replay_guard_rejects_unrelated_source_root(monkeypatch, tmp_path):
+    """Exercise the real guard rather than inspecting a refactored code constant."""
+    namespace = {}
+    exec(c.REPLAY_GUARD, namespace)
+    module_name = "agent_os_execution_service.ckr6_github_bridge"
+    fake_module = types.SimpleNamespace(
+        __file__=str(tmp_path / "outside" / "ckr6_github_bridge.py")
     )
+    namespace["importlib"] = types.SimpleNamespace(
+        import_module=lambda name: fake_module
+    )
+    monkeypatch.setenv("QA_REPLAY_ROOTS", str(tmp_path / "scratch"))
+    monkeypatch.setenv("QA_MUTMUT_TARGETS_JSON", json.dumps({module_name: []}))
+    with pytest.raises(pytest.UsageError, match="Replay imported checkout outside scratch"):
+        namespace["pytest_sessionstart"](object())
     assert "GITHUB_WORKSPACE" not in c.REPLAY_GUARD
 
 
@@ -656,20 +666,39 @@ def test_pr4453_both_mutmut_lanes_cover_verified_retrieval_seams_without_gaps():
     assert set(campaign) == {"positive", "negative"}
     positive = c.campaign_targets(campaign["positive"])[module]
     negative = c.campaign_targets(campaign["negative"])[module]
-    assert positive == ["retrieval_diagnostics_projection", "_record_diagnostics"]
-    assert negative == [
-        "_exportable_retrieval_diagnostics", "_verified_issue_start_pr_context",
+    expected_positive = [
+        "retrieval_diagnostics_projection", "_record_diagnostics",
+        "_execute_with_read_route", "write_retrieval_diagnostics_summary",
+        "write_retrieval_diagnostics_artifact",
     ]
+    expected_negative = [
+        "_exportable_retrieval_diagnostics", "_verified_issue_start_pr_context",
+        "main",
+    ]
+    evidence_module = c.PACKAGE + ".ckr6_card_evidence"
+    expected_evidence = [
+        "build_issue_scope_projection", "_changed_review_targets",
+        "_changed_definitions",
+    ]
+    assert positive == expected_positive
+    assert negative == expected_negative
+    assert c.campaign_targets(campaign["negative"])[evidence_module] == expected_evidence
     assert set(positive).isdisjoint(negative)
-    assert set(positive + negative) <= set(
-        _ast_function_and_method_names("ckr6_github_bridge")
-    )
+    for selected_module, functions in (
+        (module, positive + negative),
+        (evidence_module, expected_evidence),
+    ):
+        assert len(functions) == len(set(functions)), "Mutation targets duplicated"
+        assert set(functions) <= set(_ast_function_and_method_names(
+            selected_module.rsplit(".", 1)[-1]
+        ))
     for lane in ("positive", "negative"):
         config = campaign[lane]
         assert c.diagnostic_targets(config) == {}
+        assert config["verify_killed"] is True
         assert config["tests"]
         assert all(Path(path).is_file() for path in config["tests"])
-        assert len(c.patterns(config)) == len(c.campaign_targets(config)[module])
+        assert len(c.patterns(config)) == sum(map(len, c.campaign_targets(config).values()))
         assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(config))
         assert "test_ckr6_retrieval_diagnostics.py" in " ".join(config["tests"])
         with pytest.raises(ValueError, match="unverified state"):
