@@ -616,8 +616,10 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     )
     for name in _RETRIEVAL_COUNTERS:
         value = source.get(name)
-        if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER:
-            projected[name] = value
+        # Clamp a signed in-range integer to the minimum public value.
+        # Negative, boolean, oversized and non-integer input remain zero.
+        if type(value) is int and value <= _MAX_DIAGNOSTIC_COUNTER:
+            projected[name] = max(0, value)
         else:
             projected[name] = 0
     # Separate actual read-executor invocations from whether a completed read
@@ -639,7 +641,7 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
         for name in _NO_MATCH_COUNTERS:
             value = source[name]
             projected[name] = (
-                value if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER
+                max(0, value) if type(value) is int and value <= _MAX_DIAGNOSTIC_COUNTER
                 else 0
             )
     if "terminal_query_bucket" in source:
@@ -652,7 +654,7 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     # the projection must apply the same rule, or it emits a diagnostic
     # neither export boundary will write.
     if (
-        _TERMINAL_PAGE_KEYS <= source.keys()
+        all(name in source for name in _TERMINAL_PAGE_KEYS)
         and "terminal_query_bucket" in source
     ):
         row_bucket = source["terminal_page_row_count_bucket"]
