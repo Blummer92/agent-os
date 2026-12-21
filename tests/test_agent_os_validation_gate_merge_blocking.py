@@ -70,19 +70,53 @@ def _steps() -> dict:
     return {step["name"]: step for step in workflow["jobs"]["validate"]["steps"]}
 
 
-def test_ready_always_enters_fresh_authoritative_aggregate() -> None:
+def test_ready_publishes_fresh_pending_and_reuses_only_verified_exact_head_aggregate() -> None:
+    """#3690 reverses #4059 for the aggregate step only.
+
+    Ready still publishes its own pending status unconditionally and runs the
+    plan, frontend and main-health checks; the aggregate step alone is skipped,
+    and only when the reuse step verified exact-head Draft evidence.
+    """
     content = _workflow()
     steps = _steps()
+    names = list(steps)
     assert "aggregate_evidence" not in content
     assert "Reuse valid exact-head aggregate evidence" not in steps
     assert steps["Publish authoritative aggregate pending status"]["if"] == (
         "${{ steps.authority.outputs.authoritative == 'true' }}"
     )
-    assert "if" not in steps["Run aggregate validation"]
+    reuse = steps["Reuse exact-head Draft aggregate evidence"]
+    assert reuse["id"] == "reuse"
+    assert reuse["if"] == (
+        "${{ github.event_name == 'pull_request' && github.event.action == 'ready_for_review' "
+        "&& steps.authority.outputs.authoritative == 'true' }}"
+    )
+    assert reuse["run"].strip() == 'python3 scripts/agent_os_ready_aggregate_reuse.py >> "$GITHUB_OUTPUT"'
+    assert not reuse.get("continue-on-error")
+    assert reuse["env"]["PENDING_STATUS_ID"] == "${{ steps.pending_status.outputs.id }}"
+    assert reuse["env"]["AUTHORITY_HEAD_SHA"] == "${{ steps.authority.outputs.head_sha }}"
+    assert names.index("Publish authoritative aggregate pending status") < names.index(
+        "Reuse exact-head Draft aggregate evidence"
+    ) < names.index("Run aggregate validation")
+    assert steps["Run aggregate validation"]["if"] == "${{ steps.reuse.outputs.reused != 'true' }}"
     assert_single_hosted_aggregate(ROOT)
+    outputs = yaml.safe_load(content)["jobs"]["validate"]["outputs"]
+    assert outputs["aggregate_outcome"] == (
+        "${{ steps.reuse.outputs.reused == 'true' && 'success' || steps.aggregate.outcome }}"
+    )
+    assert outputs["aggregate_reused_from_run"] == (
+        "${{ steps.reuse.outputs.reused == 'true' && steps.reuse.outputs.source_run_id || '' }}"
+    )
     terminal = yaml.safe_load(content)["jobs"]["aggregate-gate"]["steps"]
     publish = next(step for step in terminal if step["name"] == "Publish terminal authoritative aggregate status")
     assert "REUSED" not in publish["env"]
+    assert publish["env"]["AGGREGATE_REUSED_FROM_RUN"] == "${{ needs.validate.outputs.aggregate_reused_from_run }}"
+
+
+def test_draft_dispatch_main_push_and_schedule_never_reuse() -> None:
+    reuse = _steps()["Reuse exact-head Draft aggregate evidence"]
+    assert "github.event.action == 'ready_for_review'" in reuse["if"]
+    assert "github.event_name == 'pull_request'" in reuse["if"]
 
 
 def test_pending_supersedes_prior_green_before_current_tests(tmp_path: Path) -> None:
@@ -101,7 +135,8 @@ def test_pending_supersedes_prior_green_before_current_tests(tmp_path: Path) -> 
         "assert 'state=pending' in args and 'context=agent-os/authoritative-aggregate' in args\n"
         "path = pathlib.Path(os.environ['GH_FIXTURE'])\n"
         "statuses = json.loads(path.read_text())\n"
-        "statuses.append(dict(id=2, state='pending', context='agent-os/authoritative-aggregate'))\n"
+        "statuses.append(dict(id=2, state='pending', context='agent-os/authoritative-aggregate',\n"
+        "                     creator=dict(login='github-actions[bot]', id=41898282)))\n"
         "path.write_text(json.dumps(statuses))\n"
         "assert args[-2:] == ['--jq', '.id']\n"
         "print(2)\n",
@@ -146,7 +181,11 @@ def test_dispatch_modes_keep_their_authority_contract() -> None:
 
 
 def _status(status_id: int, state: str, context: str = "agent-os/authoritative-aggregate") -> dict:
-    return {"id": status_id, "state": state, "context": context}
+    # Created by whichever source the identity contract binds in this phase.
+    from scripts.agent_os_aggregate_gate import AUTHORITATIVE_PUBLISHER as source
+
+    return {"id": status_id, "state": state, "context": context,
+            "creator": {"login": source.login, "id": source.user_id}}
 
 
 # (statuses newest-first as GitHub returns them, expected state, run_required)

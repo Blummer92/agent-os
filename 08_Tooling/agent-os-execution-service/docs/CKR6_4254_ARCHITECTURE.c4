@@ -74,7 +74,7 @@ model {
     host = component 'TrustedCoderHost (CURRENT)' {
       metadata {
         source 'ckr6_production/host.py'
-        methods 'register_pr_task_approval; refresh_pr_request'
+        methods 'refresh_pr_request (registration: Ckr6AutonomyService.register)'
         caveat 'no deployed authoritative intake adapter proven'
       }
     }
@@ -152,7 +152,7 @@ model {
     event -> observer 'read current PR and prior request only'
     event -> producer 'SOURCE-CONNECTED: wake per new head without manual command'
     host -> grant 'get previously authenticated intake decision'
-    host -> store 'register_pr_task_approval -> publish_active'
+    host -> store 'Ckr6AutonomyService.register -> publish_active'
     producer -> store 'fresh active grant and revocation read'
     store -> binder 'read_active for canonical exact-head checks'
     binder -> verified 'return scoped immutable head binding'

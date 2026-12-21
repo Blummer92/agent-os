@@ -94,3 +94,46 @@ def test_capsule_remains_non_authorizing() -> None:
     assert "execution_authorized=True" not in source
     assert "merge_authorized=True" not in source
     assert "external_writes_authorized=True" not in source
+
+def test_current_candidate_rebuild_pins_planning_time_without_staling_observation(
+    monkeypatch,
+) -> None:
+    """The production caller preserves approved planning identity across runs."""
+    from types import SimpleNamespace
+
+    original_time = "2026-10-08T00:05:00Z"
+    new_time = "2026-10-08T00:05:01Z"
+    packet = SimpleNamespace(
+        repository="Blummer92/agent-os",
+        issue_number=3690,
+        base_branch="main",
+        invocation_id="invocation-1",
+        evaluator_sha="a" * 40,
+        external_build_sha=None,
+        evaluated_at=original_time,
+    )
+    observation = SimpleNamespace(base_sha="b" * 40)
+    calls = []
+
+    def capture(**kwargs):
+        calls.append(kwargs)
+        return "captured"
+
+    monkeypatch.setattr(publication, "prepare_candidate_packet", capture)
+    monkeypatch.setattr(
+        publication, "post_approval_dependency_identity_evidence",
+        lambda **kwargs: None,
+    )
+    result = publication.prepare_current_candidate_packet(
+        packet=packet,
+        issue_reader=object(),
+        repository_reader=object(),
+        observation=observation,
+        now=new_time,
+    )
+    assert result == "captured"
+    assert len(calls) == 1
+    assert calls[0]["planning_created_at"] == original_time
+    assert calls[0]["observed_at"] == new_time
+    assert calls[0]["compiler_evaluated_at"] == new_time
+    assert calls[0]["repository_observation"] is observation

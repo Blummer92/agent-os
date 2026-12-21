@@ -202,7 +202,7 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
     from workflow_scheduler.execution import Executor
     from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
     from workflow_scheduler.repository import SQLiteRepository
-    from _scheduler_coding_worker_fixtures import task_for
+    from _scheduler_coding_worker_fixtures import authorize_launch, running_parent, task_for
 
     request = worker_request()
     receipts = {}
@@ -244,12 +244,16 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
     first = SQLiteRepository(db)
     try:
         first.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+        running_parent(first)
         first.create_approval_request(ApprovalRequest(
             id="host-restart-approved", task_id=request.task_id,
             requested_by="system", decision=ApprovalDecision.APPROVED,
         ))
         original = host._invoke
         def receipt_then_lost_ack(bound):
+            # Protected dispatch authorizes immediately before provider I/O;
+            # settlement requires that committed decision (QA #4437 Q-01).
+            authorize_launch(first, bound)
             original(bound)
             raise RuntimeError("lost Scheduler acknowledgment after receipt")
         host.adapter._invoke = receipt_then_lost_ack
@@ -281,3 +285,131 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
         assert launches == [request.request_id]
     finally:
         second.close()
+
+
+def test_guided_claude_launcher_composes_exact_prompt_without_running_provider(monkeypatch):
+    """A host launcher is an inert builder until the Scheduler validates it."""
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, guidance_identity_sha256,
+        verify_launch_guidance,
+    )
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    import hashlib
+
+    host, _, _ = _host()
+    g = ResolvedGuidance(
+        "LL-1", "2026-12-01T00:00:00.000Z",
+        "Always inspect the durable claim before launch.",
+        "Never retry an uncertain provider dispatch.",
+        guidance_digest("LL-1", "2026-12-01T00:00:00.000Z",
+                        "Always inspect the durable claim before launch.",
+                        "Never retry an uncertain provider dispatch."),
+    )
+    advisory = advisory_context((g,))
+    carriage = GuidanceCarriage(
+        "sufficient", (g,),
+        guidance_identity_sha256([(g.lesson_id, g.source_revision, g.digest)]),
+        hashlib.sha256(advisory.encode()).hexdigest(), advisory,
+    )
+    invocations = []
+    monkeypatch.setattr(host, "_invoke_native", lambda request, native:
+                        invocations.append(native) or verified_result(request, files_changed=()))
+    prompt, run = host.guided_launcher(host.request, carriage)
+    assert verify_launch_guidance(prompt, (g,), carriage.context_sha256) is None
+    assert "LL-1" in prompt
+    assert invocations == []
+    assert run() == verified_result(host.request, files_changed=())
+    assert len(invocations) == 1
+    assert invocations[0].argv[2] == prompt
+
+
+def test_guided_claude_launcher_rejects_unbound_request_or_guidance():
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    host, _, _ = _host()
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
+        host.guided_launcher(host.request, GuidanceCarriage("not-needed"))
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
+        host.guided_launcher(worker_request(), GuidanceCarriage("sufficient"))
+
+
+def test_host_exposes_only_existing_verified_scheduler_ports():
+    from agent_os_execution_service.lesson_reader_composition import SelectedLessonRowReader
+    host, _, _ = _host()
+    with pytest.raises(TypeError, match="canonical-selected-lesson-reader-required"):
+        host.trusted_scheduler_ports(lambda _: [])
+    reader = SelectedLessonRowReader(lambda query: {"results": [], "has_more": False, "next_cursor": None})
+    ports = host.trusted_scheduler_ports(reader)
+    assert set(ports) == {
+        "provider_invoke", "verify_result", "read_result", "guidance_reader", "guided_launcher",
+    }
+    assert ports["guidance_reader"] is reader
+    assert ports["guided_launcher"] == host.guided_launcher
+
+
+def test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_prompt():
+    from dataclasses import replace
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerOperation
+    from agent_os_execution_service.ckr6_production.debugging import VerifiedDebuggingFailure
+    from agent_os_execution_service.ckr6_scheduler_dispatch import GuidanceCarriage
+    from agent_os_execution_service.ckr_guidance_delivery import (
+        ResolvedGuidance, advisory_context, verify_launch_guidance,
+    )
+    from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+
+    old, _, _ = _host()
+    repair = replace(
+        old.request, operation=CodingWorkerOperation.REPAIR,
+        normalized_failure_evidence_id_or_none="ci-9001-attempt-1",
+        request_id="",
+    )
+    receipts = {}
+    host = ProtectedClaudeCodingWorkerHost(
+        request=repair, workflow_id="workflow-4267", expected_owner="system",
+        implementation_packet={"objective": "repair existing failed CI"},
+        packet_source_fingerprint="1" * 64,
+        source_identity_fingerprint="2" * 64,
+        executable_path="/usr/local/bin/claude",
+        observed_version="2.1.233", authenticated=True,
+        working_directory="/workspace/agent-os",
+        receipt_writer=lambda bound, result: receipts.update({bound.request_id: result}),
+        receipt_reader=lambda bound: receipts.get(bound.request_id),
+        workspace_reader=lambda bound: CodingWorkerWorkspaceReadback(
+            repository=bound.repository, base_sha=bound.base_sha,
+            workspace_identity=bound.workspace_identity, changed_paths=(),
+        ),
+    )
+    failure = VerifiedDebuggingFailure(
+        task_id="task-1", repository=repair.repository,
+        issue_number=4267, task_reference="Authorized CI repair",
+        pr_number=4374, head_sha=repair.base_sha,
+        attempt_id="ci-9001-attempt-1",
+        failed_hypothesis="The tests pass on this commit",
+        result_summary="Run 9001 failed: regression test",
+    )
+    guidance = (ResolvedGuidance(
+        lesson_id="lesson-1", source_revision="rev-1",
+        what_to_do_next_time="Reproduce red before editing",
+        guardrail="Do not change unrelated files",
+        digest=guidance_digest("lesson-1", "rev-1",
+                               "Reproduce red before editing", "Do not change unrelated files"),
+    ),)
+    context = advisory_context(guidance)
+    carriage = GuidanceCarriage(
+        status="sufficient", guidance=guidance, context=context,
+        context_sha256=sha256_text(context),
+    )
+    prompt, runner = host.guided_launcher(repair, carriage, failure=failure)
+    assert callable(runner)
+    assert verify_launch_guidance(prompt, guidance, carriage.context_sha256) is None
+    assert "verified_ci_failure" in prompt
+    assert failure.attempt_id in prompt
+    assert failure.result_summary in prompt
+    assert "Reproduce red before editing" in prompt
+
+    # An unrelated request fails the common exact-host identity guard first.
+    with pytest.raises(ValueError, match="guided-Claude-launch-unbound"):
+        host.guided_launcher(old.request, carriage, failure=failure)
+    with pytest.raises(ValueError, match="guided-Claude-repair-unbound"):
+        host.guided_launcher(repair, carriage, failure=replace(failure, attempt_id="ci-other"))

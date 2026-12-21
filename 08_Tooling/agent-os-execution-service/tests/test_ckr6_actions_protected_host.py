@@ -1,6 +1,7 @@
 """Independent guarded Actions -> canonical Scheduler host dispatch tests."""
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,8 +9,17 @@ from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service import ckr6_actions_protected_host as host
+import test_ckr6_assignment_completion as completion
 from test_ckr6_actions_prewrite import event
 from test_ckr6_actions_receipt_guard import admitting_receipt
+from agent_os_execution_service import ckr6_scheduler_dispatch as _dispatch
+
+
+@pytest.fixture(autouse=True)
+def _nonmaterial_authenticated_result(monkeypatch):
+    """These tests exercise claim/launch mechanics under a ``not-needed`` result; material delivery has its own suite."""
+    monkeypatch.setattr(_dispatch, "_authenticated_result", lambda *_a, **_k: {
+        "status": "not-needed", "selected_lessons": [], "selected_lesson_ids": []})
 
 
 def test_missing_admission_never_calls_host_or_scheduler(monkeypatch):
@@ -295,3 +305,103 @@ def test_protected_scheduler_gateway_delivers_selected_lesson(monkeypatch, tmp_p
         assert len(model.prompts) == 1
     finally:
         repository.close()
+
+
+def _assignment_completion(*, repository, read_qa, staged):
+    """The one post-coding path; the Actions route has no learning entry of its own."""
+    def after_verified_qa(metadata, *, expected_outcome):
+        staged.append((metadata.task_id, expected_outcome))
+        return "learning-proposal-staged"
+
+    return completion.mod.AssignmentCompletion(
+        scheduler_repository=repository, scheduler_claim=dict(completion.CLAIM),
+        task_metadata=completion.TrustedTaskMetadata(
+            task_id=completion.CLAIM["task_id"], repository=completion.REPO,
+            linked_issue_numbers=(completion.ISSUE,), task_reference="Verify original task"),
+        trusted_coder_host=SimpleNamespace(after_verified_qa=after_verified_qa),
+        read_verified_qa=read_qa, transport=completion.Transport(),
+        audit_log=SimpleNamespace(write=lambda _record: None))
+
+
+def _completed_task():
+    from workflow_scheduler.models import TaskMode, TaskStatus
+
+    claim = completion.CLAIM
+    return SimpleNamespace(
+        id=claim["task_id"], workflow_id=claim["workflow_id"], owner=claim["owner"],
+        idempotency_key=claim["request_id"], action="coding-worker:implement",
+        mode=TaskMode.PRODUCTION, production_ready=True, status=TaskStatus.COMPLETED,
+        lease_lock=None, payload={"coding_worker_request_id": claim["request_id"], "result": {
+            "coding_worker_base_sha": completion.BASE, "coding_worker_result_sha": completion.B,
+            "coding_worker_files_changed": ["src/b.py"]}})
+
+
+@pytest.fixture
+def settled(monkeypatch):
+    monkeypatch.setattr(_dispatch, "require_protected_scheduler_store", lambda _repo: None)
+    task, staged, qa = _completed_task(), [], {"outcome": completion._outcome()}
+    path = _assignment_completion(
+        repository=SimpleNamespace(get_task=lambda tid: task if tid == task.id else None),
+        read_qa=lambda _task: qa["outcome"], staged=staged)
+    return SimpleNamespace(task=task, staged=staged, qa=qa, path=path)
+
+
+def test_bindings_that_still_install_the_retired_qa_handoff_are_refused(monkeypatch):
+    """An older installed bindings file stops closed; it does not silently skip learning."""
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: admitting_receipt())
+    protected = SimpleNamespace(load_admitted_execution=lambda _receipt: host.ExecutionBindings(
+        repository=object(), scheduler_claim={}, worker_request=object(),
+        provider_invoke=lambda *_: None, verify_result=lambda *_: True, qa_handoff=object()))
+    with pytest.raises(TypeError, match="qa_handoff"):
+        host.run_guarded_host(event(), admitting_receipt(), transport=object(),
+                              reader=object(), host=protected)
+
+
+def test_authenticated_qa_handoff_requires_current_head_and_qa_evidence(settled):
+    good = settled.qa["outcome"]
+    for broken, reason in (
+        (replace(good, qa_verdict=None), "qa-verdict-missing"),
+        (replace(good, qa_evidence_id=None), "learning-qa-evidence-binding-invalid"),
+        (replace(good, issue_number=good.issue_number + 1), "learning-qa-evidence-binding-invalid"),
+        (None, "learning-qa-evidence-unavailable"),
+    ):
+        settled.qa["outcome"] = broken
+        step = settled.path.after_coding(completion.ASSIGNMENT, completion._proof())
+        assert (step.state, step.reason) == ("qa-pending", reason)
+    settled.qa["outcome"] = good
+    settled.path._transport.head = "f" * 40
+    step = settled.path.after_coding(completion.ASSIGNMENT, completion._proof())
+    assert (step.state, step.reason) == ("qa-pending", "learning-qa-head-stale")
+    assert settled.staged == []
+    settled.path._transport.head = completion.B
+    assert settled.path.after_coding(
+        completion.ASSIGNMENT, completion._proof()).state == "awaiting-governed-merge"
+    assert settled.staged == [(completion.CLAIM["assignment_id"], good)]
+
+
+def test_late_qa_recovery_reads_completed_scheduler_without_rerunning_worker(settled):
+    from workflow_scheduler.models import TaskStatus
+
+    late, settled.qa["outcome"] = settled.qa["outcome"], None
+    resume = lambda: settled.path.after_coding(completion.ASSIGNMENT, completion._proof())  # noqa: E731
+    assert resume().state == "qa-pending"
+    settled.qa["outcome"] = late
+    assert resume().state == "awaiting-governed-merge"
+    assert len(settled.staged) == 1
+    # Anything but the original settled task gives completion nothing to resume.
+    settled.task.status = TaskStatus.RUNNING
+    assert resume() is None
+    settled.task.status = TaskStatus.COMPLETED
+    settled.task.payload.pop("result")
+    assert resume() is None
+    assert len(settled.staged) == 1
+
+
+def test_late_qa_recovery_refuses_stale_original_admission(settled):
+    read = []
+    settled.path._read_qa = lambda task: read.append(task)
+    other = SimpleNamespace(**{**vars(completion.ASSIGNMENT), "task_id": "another-assignment"})
+    assert settled.path.after_coding(other, completion._proof()) is None
+    assert settled.path.after_coding(
+        completion.ASSIGNMENT, completion._proof(head="f" * 40)).state == "coding-output-unattributed"
+    assert read == [] and settled.staged == []

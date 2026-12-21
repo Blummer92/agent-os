@@ -1,0 +1,9 @@
+{
+ "finding": "CI observation exists on main and is read-only. Nothing on main calls it to start a failed-repair run; the entry is on_ci_run_completed in open Draft #4374.",
+ "observation_on_main": [
+  "Ckr6AutonomyService._latest_run",
+  "GitHubRestTransport.list_run_jobs",
+  "ckr6_fulfillment_ci._Verifier._job"
+ ],
+ "trigger_into_debugging_on_main": null
+}

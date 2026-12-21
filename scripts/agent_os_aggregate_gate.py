@@ -26,11 +26,53 @@ from typing import Iterable, Mapping, NamedTuple
 
 AGGREGATE_JOB_NAME = "Run aggregate validation"
 
-# Canonical future server-required identity (#2589). It is a *commit status*
-# published only by authoritative (non-Draft / admitted final-candidate) runs
-# of the Agent OS Validation Gate. Ordinary Draft runs never publish it, so
-# deferred Draft validation can never satisfy it.
-AUTHORITATIVE_STATUS_CONTEXT = "agent-os/authoritative-aggregate"
+# The required-check publisher identity contract lives in the
+# scripts.agent_os_required_check package, which the workflow-scheduler wheel
+# ships (#4316); this module re-exports it for its CLI and existing callers.
+try:  # imported as scripts.agent_os_aggregate_gate (repo root on sys.path)
+    from scripts.agent_os_required_check import (  # noqa: F401
+        AUTHORITATIVE_STATUS_CONTEXT,
+        StatusPublisher,
+        GITHUB_ACTIONS_PUBLISHER,
+        STATUS_APP_PUBLISHER,
+        AUTHORITATIVE_PUBLISHER,
+        CANDIDATE_STATUS_CONTEXT,
+        APP_PUBLISHED_CONTEXTS,
+        publisher_is_configured,
+        trusted_publisher_for,
+        consumer_identity,
+        created_by,
+        select_trusted_status,
+        VALIDATION_WORKFLOW_PATH,
+        attempt_url,
+        certified_attempt,
+        newest_validation_run,
+        certification_is_current,
+        latest_authoritative_state,
+    )
+except ModuleNotFoundError:  # run as `python3 scripts/agent_os_aggregate_gate.py`
+    from agent_os_required_check import (  # type: ignore[no-redef]  # noqa: F401
+        AUTHORITATIVE_STATUS_CONTEXT,
+        StatusPublisher,
+        GITHUB_ACTIONS_PUBLISHER,
+        STATUS_APP_PUBLISHER,
+        AUTHORITATIVE_PUBLISHER,
+        CANDIDATE_STATUS_CONTEXT,
+        APP_PUBLISHED_CONTEXTS,
+        publisher_is_configured,
+        trusted_publisher_for,
+        consumer_identity,
+        created_by,
+        select_trusted_status,
+        VALIDATION_WORKFLOW_PATH,
+        attempt_url,
+        certified_attempt,
+        newest_validation_run,
+        certification_is_current,
+        latest_authoritative_state,
+    )
+
+
 
 # A publishable verdict SHA is a full 40-hex commit SHA; anything else is
 # unbound and fails closed (see resolve_terminal_authority).
@@ -185,27 +227,12 @@ def evaluate_aggregate_gate(
     )
 
 
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
+
+
 class TerminalStatus(NamedTuple):
     state: str
     description: str
-
-
-def latest_authoritative_state(statuses: Iterable[Mapping[str, object]]) -> str:
-    """Return the state of the newest status for the canonical context.
-
-    ``statuses`` is the GitHub commit-status list for one exact SHA. Only the
-    newest entry (highest status ``id``) for ``AUTHORITATIVE_STATUS_CONTEXT``
-    governs, so an older ``success`` can never mask a newer contradictory
-    ``failure``/``error``/``pending`` (#2761). ``missing`` means no status.
-    """
-    newest = None
-    for entry in statuses:
-        if entry.get("context") != AUTHORITATIVE_STATUS_CONTEXT:
-            continue
-        if newest is None or int(entry.get("id") or 0) > int(newest.get("id") or 0):
-            newest = entry
-    state = newest.get("state") if newest else None
-    return state if state in ("success", "failure", "error", "pending") else "missing"
 
 
 def evaluate_reuse(statuses: Iterable[Mapping[str, object]]) -> tuple[bool, str]:
@@ -228,6 +255,7 @@ def decide_terminal_status(
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
     ckr6_state: str = "not-applicable",
+    aggregate_reused_from_run: str = "",
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -259,6 +287,17 @@ def decide_terminal_status(
             return TerminalStatus("error", "CKR6 evidence rejected for this exact head; no verdict can pass")
         if reused:
             return None
+        if aggregate_reused_from_run:
+            # #3690: this Ready run verified that an exact-head Draft
+            # final-candidate run already passed the aggregate under the same
+            # workflow file; its own plan/frontend/main-health ran fresh. A
+            # malformed source id never becomes success.
+            if aggregate_outcome != "success" or not _RUN_ID.fullmatch(aggregate_reused_from_run):
+                return TerminalStatus("error", "Aggregate reuse evidence is malformed; no verdict can pass")
+            return TerminalStatus(
+                "success",
+                f"Exact-head aggregate reused from Draft run {aggregate_reused_from_run}; Ready checks ran fresh",
+            )
         if aggregate_outcome == "success":
             return TerminalStatus("success", "Authoritative aggregate validation passed on this exact head")
         return TerminalStatus("error", "Aggregate job reported success without a successful aggregate step")
@@ -401,6 +440,7 @@ def status_main() -> int:
         frontend_tested_sha=env("FRONTEND_TESTED_SHA", ""),
         frontend_expected_sha=env("FRONTEND_EXPECTED_SHA", ""),
         ckr6_state=_ckr6_state_from_env(env),
+        aggregate_reused_from_run=env("AGGREGATE_REUSED_FROM_RUN", ""),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))

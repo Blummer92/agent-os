@@ -294,7 +294,7 @@ def test_ckr11_page_cap_fails_closed_without_unbounded_reads():
         calls.append(dict(query))
         return {"results": [], "has_more": True, "next_cursor": f"cursor-{len(calls)}"}
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
-    assert len(calls) == MAX_RETRIEVAL_PAGES
+    assert len(calls) == MAX_PREFLIGHT_READS
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert "lesson-read-incomplete" in result.selection_reason_codes
 
@@ -526,39 +526,6 @@ def _stress_snapshot_rows():
             n += 1
             rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
     return rows
-
-
-
-
-def _stress_or_shape_rows(*, with_testing_lesson_overflow):
-    # ADVERSARIAL STRESS FIXTURE, not a count-consistent reproduction.
-    # Mistake 26 and QA feedback 28 exceed the measured 13 and 15, and the
-    # optional Governance overflow (25 rows) exceeds the measured 23. The
-    # single planted Automation x Testing lesson row also contradicts the exact
-    # measured Automation x Testing lesson = 8. It stays
-    # useful because it forces every OR alternative and the Learning Type
-    # alternative to overflow. The only Testing-lesson-typed row is planted in
-    # Automation, so selecting it proves the cell union reached it.
-    plan = {("Testing", "Mistake"): 13, ("Testing", "QA feedback"): 15,
-            ("Automation", "Mistake"): 13, ("Automation", "QA feedback"): 13}
-    rows, n = [], 3000
-    for (area, learning_type), count in plan.items():
-        for _ in range(count):
-            n += 1
-            rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
-    planted = _ckr6_area_row(9003, "Automation", learning_type="Testing lesson")
-    rows.append(planted)
-    if with_testing_lesson_overflow:
-        rows += [_ckr6_area_row(3500 + i, "Governance", learning_type="Testing lesson")
-                 for i in range(25)]
-    return rows
-
-
-
-
-
-
-
 
 def test_identical_sub_queries_reached_from_two_alternatives_are_read_once():
     rows = _stress_snapshot_rows()
@@ -907,7 +874,7 @@ def test_budget_stop_names_last_issued_query_not_the_refused_one(monkeypatch):
 def test_terminal_row_overflow_reports_exact_bucket_and_read_count_without_selecting():
     # Restored coverage (GAP 2): exact terminal bucket and read_count pins.
     # Full 100-row pages with advancing cursors overflow the snapshot row
-    # bound at exactly 5 reads; the bucket names the issued snapshot query
+    # bound at the shared read ceiling; the bucket names the issued snapshot query
     # and nothing is selected.
     seen = []
 
@@ -925,7 +892,7 @@ def test_terminal_row_overflow_reports_exact_bucket_and_read_count_without_selec
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
     assert result.retrieval_diagnostics["terminal_query_bucket"] == "workspace"
-    assert result.retrieval_diagnostics["read_count"] == len(seen) == 5
+    assert result.retrieval_diagnostics["read_count"] == len(seen) == MAX_PREFLIGHT_READS
 
 
 def _adapter_executor(pages, bodies=None):
@@ -1145,7 +1112,7 @@ def test_4011_snapshot_late_page_overflow_signature_is_latest_only():
     assert "SECRET_CURSOR" not in str(d)
 
 
-def test_4011_snapshot_exact_500_with_more_is_incomplete():
+def test_4011_snapshot_at_full_row_budget_with_more_is_incomplete():
     seen = []
     def read(q):
         seen.append(q)
@@ -1153,7 +1120,7 @@ def test_4011_snapshot_exact_500_with_more_is_incomplete():
                 "has_more": True, "next_cursor": f"SECRET-{len(seen)}"}
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
     d = result.retrieval_diagnostics
-    assert len(seen) == 5
+    assert len(seen) == MAX_PREFLIGHT_READS
     assert d["incomplete_reason_code"] == "row-bound-exceeded"
     assert d["terminal_query_bucket"] == "workspace"
     assert d["terminal_page_row_count_bucket"] == "100"
@@ -1228,7 +1195,8 @@ def test_ckr11_adapter_contradictory_terminal_page_fails_closed():
     assert result.selected_lesson_ids == ()
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "malformed-pagination"
-    assert "lesson-read-incomplete" in result.selection_reason_codes
+    # This path is rejected by the real adapter, not by CKR11's raw-page guard.
+    assert "notion-malformed-pagination" in result.selection_reason_codes
 
 
 def test_ckr11_adapter_valid_terminal_page_still_selects_lesson():
@@ -1527,7 +1495,8 @@ def test_ckr11_page_bound_with_padded_cursors_still_fails_closed(path):
         return {"results": [], "has_more": True, "next_cursor": f"  cursor-{len(calls)}  "}
 
     result = orchestrate_lesson_retrieval(request(**path), execute_read=read)
-    assert len(calls) == MAX_RETRIEVAL_PAGES
+    expected = MAX_RETRIEVAL_PAGES if path.get("known_knowledge_refs") else MAX_PREFLIGHT_READS
+    assert len(calls) == expected
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "page-bound-exceeded"
 
@@ -1544,7 +1513,7 @@ def test_ckr11_snapshot_row_bound_with_padded_cursors_still_fails_closed():
         }
 
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
-    assert len(calls) == 5
+    assert len(calls) == MAX_PREFLIGHT_READS
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
 

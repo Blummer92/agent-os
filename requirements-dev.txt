@@ -17,7 +17,7 @@ ruff==0.17.6
 vulture>=2.16,<3
 # Native call-graph contracts collected by the root aggregate suite.
 pyan3==2.9.0
-mypy>=2.4.1
+mypy==2.4.1
 isort>=9.0.2
 
 # Documentation
@@ -25,14 +25,14 @@ markdown>=3.11
 
 # Validation Runtime Dependencies
 pyyaml>=6.0.3
-google-auth>=2.60.0
+google-auth>=2.63.6
 google-api-python-client>=2.202.0
 google-auth-oauthlib>=1.5.0
 PyGithub==2.10.0
 mcp>=2.3,<2.4
 
 # Coverage
-coverage[toml]>=7.16.2
+coverage[toml]>=7.18.0
 
 # Local editable packages (development convenience only; wheel tests prove packaging)
 -e ./src

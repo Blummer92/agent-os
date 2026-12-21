@@ -1,0 +1,367 @@
+// Phase 2 slice B: Independent QA views 4-6. Pins: main b95ac8c0, #4391 2cba8f80 Draft/blocked, #4417 d6ef2029 Draft/blocked.
+// Evidence ceiling: SOURCE-DEFINED only; zero runtime-verified edges. MISSING endpoints are disconnected (no arrow).
+model {
+  v04_approved_head = object "Approved PR head (exact SHA)" {
+    #candidate
+    description "EXTERNAL input to #4391 dispatch: pr_number + expected_head_sha; head must equal live PR head."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L15 "Pinned source"
+  }
+  v04_dispatch = workflow "workflow_dispatch (manual only)" {
+    #candidate
+    description "#4391 workflow trigger, inputs exactly pr_number/expected_head_sha; permissions {} (L20). Not on main."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L9 "Pinned source"
+  }
+  v04_admit_job = job "admit job: Check owner approval" {
+    #candidate
+    description "#4391 admit job; non-default-branch guard L35, read-only permissions."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L31 "Pinned source"
+  }
+  v04_assignment = method "_current_assignment()" {
+    #candidate
+    description "#4391 newest unedited owner assignment covering head."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L52 "Pinned source"
+  }
+  v04_admit_method = method "admit()" {
+    #candidate
+    description "#4391 exact inputs, GITHUB_SHA/ref/live-head equality, open same-repo PR, no authority paths."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L85 "Pinned source"
+  }
+  v04_base_job = job "base job: Full suite on the base" {
+    #candidate
+    description "#4391 needs admit (L72); contents:read only, no cache/secrets."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L70 "Pinned source"
+  }
+  v04_head_job = job "head job: Full suite on PR head" {
+    #candidate
+    description "#4391 needs admit (L113); only job checking out PR head (L132), no token env."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L111 "Pinned source"
+  }
+  v04_suite = code "agent_os_ independent_qa_suite.sh" {
+    #candidate
+    description "#4391 canonical full suite in one checkout at expected SHA; red suite is a result. Line UNKNOWN."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa_suite.sh "Pinned source"
+  }
+  v04_assess_job = job "assess job: Independent QA" {
+    #candidate
+    description "#4391 needs admit/base/head (L155); host pins exact job name Independent QA."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L152 "Pinned source"
+  }
+  v04_judge = method "judge()" {
+    #candidate
+    description "#4391 pass only if head suite green and no base test lost; JUnit parsed as untrusted data."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L169 "Pinned source"
+  }
+  v04_assessment = method "assessment()" {
+    #candidate
+    description "#4391 exact object existing signer accepts; reusable_rule_proven always False."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L186 "Pinned source"
+  }
+  v04_artifact = object "assessment artifact (unsigned, v04 dispatch)" {
+    #candidate
+    description "#4391 upload name agent-os-independent-qa-assessment / assessment.json; unsigned evidence."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L206 "Pinned source"
+  }
+  v04_missing_dispatcher = state "MISSING: automatic dispatcher" {
+    #missing
+    description "No automatic dispatch per governed task / replay-safe scheduling in #4391. Evidence required: dispatcher source + real dispatch receipt."
+  }
+  v04_missing_real_run = state "MISSING: real dispatch run on main" {
+    #missing
+    description "Workflow absent from main b95ac8c0; no run/job/artifact ids. Evidence required: merged workflow + real dispatch run ids."
+  }
+  v05_artifact = object "assessment artifact (unsigned, v05 signer input)" {
+    #candidate
+    description "#4391 assess upload; artifact existence is not signer authority."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L206 "Pinned source"
+  }
+  v05_qa_attest = method "_qa_attest() host CLI" {
+    #source_defined
+    description "Main host CLI: verdict from run artifact, key from file, distinct-key check; CLI not a deployment."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L303 "Pinned source"
+  }
+  v05_provenance = method "qualified_dispatch_run()" {
+    #candidate
+    description "#4391 provenance: workflow_dispatch, pinned workflow id, exact head, workflow byte-equality, double readback."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_dispatch_provenance.py#L50 "Pinned source"
+  }
+  v05_attest = method "attest_independent_qa()" {
+    #source_defined
+    description "Main producer entry in qa_producer.py."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L178 "Pinned source"
+  }
+  v05_signer = method "sign_independent_qa_result()" {
+    #source_defined
+    description "Main HMAC QA-v2 signer; independent service must own secret and persist record."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L226 "Pinned source"
+  }
+  v05_store = code "ProtectedQARecordStore" {
+    #source_defined
+    description "Main insert-once SQLite store, PK assignment+head."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L76 "Pinned source"
+  }
+  v05_record = object "durable QA-v2 record" {
+    #source_defined
+    description "Main signed record persisted in ProtectedQARecordStore; no real record in evidence."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L76 "Pinned source"
+  }
+  v05_qa_outcome_reader = method "qa_outcome_reader()" {
+    #source_defined
+    description "Main factory in qa_producer.py; exact line UNKNOWN in Phase 1 ledger."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py "Pinned source"
+  }
+  v05_reader = code "Authenticated QAOutcomeReader" {
+    #source_defined
+    description "Main exact run/job/head, owner-grant + linked-issue binding, double readback."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Pinned source"
+  }
+  v05_wrapped_reader = method "independent_qa_reader() plain callable (v05)" {
+    #candidate
+    description "#4391 wrapper: authenticate, provenance, re-authenticate, snapshot. Plain callable, not exact reader type."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L358 "Pinned source"
+  }
+  v05_outcome = object "VerifiedEngineeringOutcome (v05 reader output)" {
+    #source_defined
+    description "Main verified outcome returned by authenticated reader."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L78 "Pinned source"
+  }
+  v05_missing_host = state "MISSING: hosted signer/store host" {
+    #missing
+    description "No hosted signer/store: key custody, pinned workflow id/job, store provisioning unverified. Evidence required: host deployment receipt."
+  }
+  v05_missing_real_record = state "MISSING: real signed record + readback" {
+    #missing
+    description "Fixtures/synthetic GitHub only. Evidence required: real dispatch artifact to signed record to authenticated readback ids."
+  }
+  v06_validation_job = job "qa_draft_readiness job (var-gated)" {
+    #source_defined
+    description "Main workflow_run probe job, gated by vars.AGENT_OS_QA_DRAFT_READINESS; exact line UNKNOWN (~146 Phase 1), var value UNKNOWN."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-notion-lessons-write.yml "Pinned source"
+  }
+  v06_probe = method "inspect_completed_run()" {
+    #candidate
+    description "#4417 requires success conclusion event+API; optional QA ports unwired in main()."
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Pinned source"
+  }
+  v06_aggregate = method "_required_aggregate_ran()" {
+    #candidate
+    description "#4417 newest trusted authoritative aggregate on exact head must succeed and certify attempt."
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L21 "Pinned source"
+  }
+  v06_required_check = code "AUTHORITATIVE_ STATUS_CONTEXT" {
+    #source_defined
+    description "Main agent-os/authoritative-aggregate; Draft runs never publish it."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_required_check/__init__.py#L18 "Pinned source"
+  }
+  v06_resolve = method "resolve_verified_qa_for_pr()" {
+    #source_defined
+    description "Main QA-v2 readback; requires exact-type AuthenticatedQAOutcomeReader (L48), pass verdict, double read."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/qa_v2_assignment_readback.py#L32 "Pinned source"
+  }
+  v06_exact_reader = code "Authenticated QAOutcomeReader (exact type)" {
+    #source_defined
+    description "Main exact type required by resolve_verified_qa_for_pr L48."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Pinned source"
+  }
+  v06_wrapped_reader = method "independent_qa_reader() plain callable (v06 seam)" {
+    #candidate
+    description "#4391 wrapped reader is a plain callable, NOT AuthenticatedQAOutcomeReader type. No arrow: seam unowned."
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L358 "Pinned source"
+  }
+  v06_missing_adapter = state "MISSING: exact-type provenance adapter" {
+    #missing
+    description "Unowned seam: #4417 needs exact-type reader, #4391 supplies plain callable. Evidence required: adapter exposing exact type with provenance inside, or resolve contract change. No arrow."
+  }
+  v06_observation = state "observation-only disposition" {
+    #candidate
+    description "#4417 independent-qa-outcome-observed-no-learning-proposal; never an eligible proposal."
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Pinned source"
+  }
+  v06_outcome = object "VerifiedEngineeringOutcome (v06 learning input)" {
+    #source_defined
+    description "Main verified outcome feeding learning intake."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L78 "Pinned source"
+  }
+  v06_intake = method "EngineeringLearning Intake.after_task()" {
+    #source_defined
+    description "Main strips producer catalog claims; trusted catalog port or hold; publication_authorized False."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L130 "Pinned source"
+  }
+  v06_decision = method "lesson_decision() / capture" {
+    #source_defined
+    description "Main qualified learning review decision path."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L32 "Pinned source"
+  }
+  v06_staged = state "staged ckr6-learning-v1 report" {
+    #source_defined
+    description "Main staged report, publication_authorized: False; not publication."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L130 "Pinned source"
+  }
+  v06_missing_catalog = state "MISSING: trusted catalog + stage ports" {
+    #missing
+    description "No trusted complete catalog / stage store wired. Evidence required: host-installed ports + staged proposal receipt."
+  }
+  v06_publication = checkpoint "MISSING: separate owner publication authority" {
+    #missing
+    description "Publication is a separate owner authority endpoint, disconnected by design. Neither PR wires or authorizes it. Evidence required: separate owner grant + publication receipt. No arrow."
+  }
+  v04_dispatch -> v04_admit_job "SOURCE-DEFINED: workflow_dispatch starts admit" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L9 "Call site / needs line"
+  }
+  v04_approved_head -> v04_admit_method "SOURCE-DEFINED: expected_head_sha validated exact" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L85 "Call site / needs line"
+  }
+  v04_assignment -> v04_admit_method "SOURCE-DEFINED: owner assignment covers head" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L52 "Call site / needs line"
+  }
+  v04_admit_job -> v04_admit_method "SOURCE-DEFINED: runs admit command" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L68 "Call site / needs line"
+  }
+  v04_admit_job -> v04_base_job "SOURCE-DEFINED: needs admit, admission gate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L72 "Call site / needs line"
+  }
+  v04_admit_job -> v04_head_job "SOURCE-DEFINED: needs admit, admission gate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L113 "Call site / needs line"
+  }
+  v04_base_job -> v04_suite "SOURCE-DEFINED: suite on base_sha" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L101 "Call site / needs line"
+  }
+  v04_head_job -> v04_suite "SOURCE-DEFINED: suite on head_sha isolated" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L142 "Call site / needs line"
+  }
+  v04_base_job -> v04_assess_job "SOURCE-DEFINED: needs base artifact" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L155 "Call site / needs line"
+  }
+  v04_head_job -> v04_assess_job "SOURCE-DEFINED: needs head artifact" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L155 "Call site / needs line"
+  }
+  v04_assess_job -> v04_judge "SOURCE-DEFINED: assess recomputes, judges" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L200 "Call site / needs line"
+  }
+  v04_judge -> v04_assessment "SOURCE-DEFINED: verdict into assessment" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/scripts/agent_os_independent_qa.py#L169 "Call site / needs line"
+  }
+  v04_assessment -> v04_artifact "SOURCE-DEFINED: uploads assessment.json" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/.github/workflows/agent-os-independent-qa.yml#L206 "Call site / needs line"
+  }
+  v05_artifact -> v05_qa_attest "SOURCE-DEFINED: host reads pinned artifact" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L303 "Call site / needs line"
+  }
+  v05_qa_attest -> v05_provenance "SOURCE-DEFINED: read_run provenance guard #4391" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L319 "Call site / needs line"
+  }
+  v05_qa_attest -> v05_attest "SOURCE-DEFINED: qa-attest calls producer" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L303 "Call site / needs line"
+  }
+  v05_attest -> v05_signer "SOURCE-DEFINED: producer signs result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L178 "Call site / needs line"
+  }
+  v05_signer -> v05_record "SOURCE-DEFINED: signed QA-v2 record" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L226 "Call site / needs line"
+  }
+  v05_attest -> v05_store "SOURCE-DEFINED: insert-once put" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L178 "Call site / needs line"
+  }
+  v05_store -> v05_record "SOURCE-DEFINED: persists record" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py#L76 "Call site / needs line"
+  }
+  v05_store -> v05_qa_outcome_reader "SOURCE-DEFINED: store-backed reader factory" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py "Call site / needs line"
+  }
+  v05_qa_outcome_reader -> v05_reader "SOURCE-DEFINED: constructs authenticated reader" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py "Call site / needs line"
+  }
+  v05_reader -> v05_outcome "SOURCE-DEFINED: returns verified outcome" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Call site / needs line"
+  }
+  v05_wrapped_reader -> v05_provenance "SOURCE-DEFINED: wrapper provenance check #4391" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L407 "Call site / needs line"
+  }
+  v05_wrapped_reader -> v05_outcome "SOURCE-DEFINED: re-authenticate, snapshot #4391" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/2cba8f80a5ee8a3e74adafe5c79721918ff57cb4/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L358 "Call site / needs line"
+  }
+  v06_validation_job -> v06_probe "SOURCE-DEFINED: workflow_run probe, var-gated" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-notion-lessons-write.yml "Call site / needs line"
+  }
+  v06_probe -> v06_aggregate "SOURCE-DEFINED: aggregate gate #4417" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Call site / needs line"
+  }
+  v06_aggregate -> v06_required_check "SOURCE-DEFINED: trusted aggregate status" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L21 "Call site / needs line"
+  }
+  v06_probe -> v06_resolve "SOURCE-DEFINED: optional ports, unwired in main()" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Call site / needs line"
+  }
+  v06_resolve -> v06_exact_reader "SOURCE-DEFINED: requires exact reader type" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/qa_v2_assignment_readback.py#L48 "Call site / needs line"
+  }
+  v06_exact_reader -> v06_outcome "SOURCE-DEFINED: authenticated verified outcome" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py#L96 "Call site / needs line"
+  }
+  v06_resolve -> v06_observation "SOURCE-DEFINED: observation only, no proposal" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51/scripts/agent_os_notion_lessons_write/qa_readiness.py#L56 "Call site / needs line"
+  }
+  v06_outcome -> v06_intake "SOURCE-DEFINED: host-installed composition only" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L130 "Call site / needs line"
+  }
+  v06_intake -> v06_decision "SOURCE-DEFINED: capture and lesson decision" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L130 "Call site / needs line"
+  }
+  v06_decision -> v06_staged "SOURCE-DEFINED: staged, publication not authorized" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L32 "Call site / needs line"
+  }
+}
+views {
+  view v04_qa_dispatch {
+    title "04 — QA workflow dispatch to isolated base/head testing"
+    description "Evidence ceiling SOURCE-DEFINED (#4391 Draft/blocked, workflow not on main). MISSING dispatcher and real run disconnected; zero runtime-verified edges."
+    include v04_approved_head, v04_dispatch, v04_admit_job, v04_assignment, v04_admit_method, v04_base_job, v04_head_job, v04_suite, v04_assess_job, v04_judge, v04_assessment, v04_artifact, v04_missing_dispatcher, v04_missing_real_run
+    autoLayout LeftRight
+  }
+  view v05_qa_signer_reader {
+    title "05 — QA artifacts to protected signer, durable record, reader"
+    description "Evidence ceiling SOURCE-DEFINED (main signer/store/reader + #4391 provenance). MISSING deployed host and real signed record disconnected."
+    include v05_artifact, v05_qa_attest, v05_provenance, v05_attest, v05_signer, v05_store, v05_record, v05_qa_outcome_reader, v05_reader, v05_wrapped_reader, v05_outcome, v05_missing_host, v05_missing_real_record
+    autoLayout LeftRight
+  }
+  view v06_qa_ckr5_publication {
+    title "06 — QA-v2 to CKR5 qualified review, independent publication"
+    description "Evidence ceiling SOURCE-DEFINED (#4417 Draft/blocked, ports unwired). Unowned exact-type seam and separate owner publication authority disconnected, no arrows."
+    include v06_validation_job, v06_probe, v06_aggregate, v06_required_check, v06_resolve, v06_exact_reader, v06_wrapped_reader, v06_missing_adapter, v06_observation, v06_outcome, v06_intake, v06_decision, v06_staged, v06_missing_catalog, v06_publication
+    autoLayout LeftRight
+  }
+}

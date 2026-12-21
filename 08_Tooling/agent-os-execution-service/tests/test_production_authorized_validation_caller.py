@@ -80,7 +80,7 @@ def test_shared_candidate_rebuild_forwards_exact_canonical_inputs(monkeypatch) -
     packet = SimpleNamespace(
         repository="Blummer92/agent-os", issue_number=3690,
         base_branch="main", invocation_id="invocation", evaluator_sha="a" * 40,
-        external_build_sha="b" * 40,
+        external_build_sha="b" * 40, evaluated_at="2026-12-01T04:00:00Z",
     )
     issue_reader = object()
     repository_reader = object()
@@ -123,6 +123,7 @@ def test_shared_candidate_rebuild_forwards_exact_canonical_inputs(monkeypatch) -
         "requested_phase": publication.CandidatePacketPhase.APPROVAL_READY,
         "external_build_sha": packet.external_build_sha,
         "compiler_evaluated_at": "2026-12-07T05:00:00Z",
+        "planning_created_at": packet.evaluated_at,
     }
 
 

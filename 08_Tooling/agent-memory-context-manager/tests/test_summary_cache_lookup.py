@@ -19,10 +19,7 @@ from agent_memory_context_manager import (  # noqa: E402
     MISS_TRUST_NOT_CURRENT,
     MISS_UNSAFE_PATH_OR_ENTRY,
     MISS_UNSUPPORTED_VERSION,
-    RENDERER_VERSION,
     SUMMARY_CACHE_MISS_REASONS,
-    SUPPORTED_PACKET_SCHEMA_VERSION,
-    RenderingEvidence,
     build_handoff_packet,
     build_handoff_packet_cache_key,
     build_handoff_packet_cache_key_v2,
@@ -30,13 +27,14 @@ from agent_memory_context_manager import (  # noqa: E402
     build_summary_cache_namespace_v2,
     build_summary_cache_path,
     build_summary_cache_path_v2,
-    handoff_packet_source_fingerprint,
     lookup_summary_cache_entry,
     lookup_summary_cache_v2,
     write_summary_cache_entry,
     write_summary_cache_for_packet,
     write_summary_cache_v2,
 )
+
+from test_summary_cache import current_evidence
 
 
 def sample_packet():
@@ -148,16 +146,6 @@ def v2_packet(**overrides):
     }
     fields.update(overrides)
     return build_handoff_packet(**fields)
-
-
-def current_evidence(packet, producer="memory-h3-test"):
-    return RenderingEvidence(
-        producer=producer,
-        packet_schema_version=SUPPORTED_PACKET_SCHEMA_VERSION,
-        renderer_version=RENDERER_VERSION,
-        provenance_status="supplied",
-        source_fingerprint=handoff_packet_source_fingerprint(packet),
-    )
 
 
 def seed_entry(cache_root, packet=None, producer="memory-h3-test"):

@@ -38,6 +38,8 @@ from agent_memory_context_manager import (  # noqa: E402
     summary_cache_writer as writer_module,
 )
 
+from test_summary_cache_lookup import symlink_or_skip
+
 
 def sample_packet():
     return build_handoff_packet(
@@ -494,13 +496,6 @@ def test_a_successful_rewrite_replaces_the_entry_atomically(tmp_path):
 
 
 # --- Symlink and path boundary ----------------------------------------------
-
-
-def symlink_or_skip(link, target):
-    try:
-        os.symlink(os.fspath(target), os.fspath(link))
-    except (OSError, NotImplementedError, AttributeError):
-        pytest.skip("this platform does not support creating symlinks in this test")
 
 
 def test_write_rejects_a_symlinked_namespace(tmp_path):

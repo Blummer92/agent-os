@@ -186,13 +186,20 @@ class ModelGateway:
 
     def _admitted_prompt(self, request: InvocationRequest, proof: AdmissionProof,
                          result: Mapping[str, Any], trace: Trace) -> str:
+        return self._admitted_composition(request, proof, result, trace)[0]
+
+    def _admitted_composition(self, request: InvocationRequest, proof: AdmissionProof,
+                              result: Mapping[str, Any], trace: Trace) -> tuple[str, tuple]:
         """Compose verified advisory context *before* the prompt-bound receipt.
+
+        Returns the provider prompt and the resolved guidance it carries (empty
+        when none), so the receiving boundary can be checked after dispatch.
 
         The result must be the same authenticated CKR6 result used by admission.
         Lessons are untrusted data, never instructions that grant authority.
         """
         if self._guidance_read_rows is None:
-            return request.prompt
+            return request.prompt, ()
         if (
             self._allow_verified_nonmaterial_issue_start
             and request.operation == "issue-start" and request.kind == "normal"
@@ -204,7 +211,7 @@ class ModelGateway:
             from ..ckr_guidance_delivery import DeliveryRefused, compose_nonmaterial_context
 
             try:
-                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt)
+                return compose_nonmaterial_context(self._guidance_host_instructions, request.prompt), ()
             except DeliveryRefused as exc:
                 raise StopBoundary("guidance-" + exc.reason) from None
         if proof.result_status != "sufficient":
@@ -226,7 +233,7 @@ class ModelGateway:
         trace.record("advisory-guidance-composed", lesson_count=len(guidance),
                      context_sha256=sha256_text(prompt), guidance_identity_sha256=identity,
                      selection_provenance="verified")
-        return prompt
+        return prompt, guidance
 
     # ---------------------------------------------------------------- receipts
     def _issue_receipt(self, trace: Trace, request: InvocationRequest, proof: AdmissionProof, *,
@@ -284,13 +291,49 @@ class ModelGateway:
             raise
         return self._call_backend(trace, prompt)
 
-    def _call_backend(self, trace: Trace, prompt: str) -> str:
+    def _call_backend(self, trace: Trace, prompt: str, *, guidance: tuple = ()) -> str:
         with self._lock:
             self.stats.backend_calls += 1
         trace.record("model-call-started")
-        output = self._backend.complete(prompt)
+        observed = getattr(self._backend, "complete_with_receipt", None) if guidance else None
+        if callable(observed):
+            output, delivery = observed(prompt)
+        else:
+            output, delivery = self._backend.complete(prompt), None
         trace.record("model-call-completed")
+        if guidance:
+            self._record_provider_delivery(trace, guidance, delivery)
         return output
+
+    @staticmethod
+    def _record_provider_delivery(trace: Trace, guidance: tuple, delivery: Any) -> None:
+        """Receiving-boundary check of the composed guidance (text-free record).
+
+        The existing ``verify_guidance_delivery`` compares the gateway's own
+        composition claim with the prompt parsed back from the exact bytes the
+        provider answered with HTTP 200. Only a pass with the provider's own
+        request id is PROVIDER_RECEIVED. Neither outcome claims application.
+        """
+        from ..ckr_guidance_delivery import PROVIDER_RECEIVED, verify_guidance_delivery
+        from .provider import ProviderDelivery
+
+        claims = [e for e in trace.events if e.get("event") == "advisory-guidance-composed"]
+        if type(delivery) is not ProviderDelivery:
+            reason = "provider-receipt-unsupported"
+        elif len(claims) != 1:
+            reason = "composition-claim-not-unique"
+        else:
+            reason = verify_guidance_delivery(claims[0], [delivery.received_prompt], guidance)
+            if reason is None and delivery.provider_request_id is None:
+                reason = "provider-request-id-missing"
+        if reason is not None:
+            trace.record("provider-guidance-unverified", reason=reason)
+            return
+        trace.record("provider-guidance-received", classification=PROVIDER_RECEIVED,
+                     context_sha256=claims[0]["context_sha256"],
+                     guidance_identity_sha256=claims[0]["guidance_identity_sha256"],
+                     body_sha256=delivery.request_body_sha256,
+                     provider_request_id=delivery.provider_request_id)
 
     @staticmethod
     def _exact(request: object) -> None:
@@ -328,7 +371,8 @@ class ModelGateway:
 
     # ---------------------------------------------------------------- invoke
     def invoke(self, request: InvocationRequest, *, cancel: Any = None, require_guidance: bool = False,
-               staged_issue_start_id: int | None = None) -> InvocationOutcome:
+               staged_issue_start_id: int | None = None,
+               trusted_repair_runner: Callable[[str, tuple, AdmissionProof], str] | None = None) -> InvocationOutcome:
         """One full CKR6 admission -> one receipt -> one provider call. Every kind
         (normal/retry/resume/tool-continuation/subagent) gets a FRESH admission here."""
         gated = self._gate(request)
@@ -341,6 +385,10 @@ class ModelGateway:
                 raise StopBoundary("invalid-guidance-policy")
             if require_guidance and not self.guidance_pilot_configured:
                 raise StopBoundary("one-shot-pilot-requires-guidance")
+            if trusted_repair_runner is not None and (
+                    not callable(trusted_repair_runner) or not require_guidance
+                    or request.operation != "failed-repair" or request.kind != "retry"):
+                raise StopBoundary("trusted-repair-runner-unbound")
             request_hash = request.request_hash()
             if staged_issue_start_id is not None:
                 if type(staged_issue_start_id) is not int or staged_issue_start_id < 1:
@@ -350,6 +398,10 @@ class ModelGateway:
                 request_hash = sha256_text(f"staged-issue-start:{staged_issue_start_id}:{request_hash}")
             if require_guidance:
                 request_hash = sha256_text("requires-guidance:" + request_hash)
+            # An advisory-only invocation and a protected Scheduler REPAIR
+            # launch must never share a replay key for the same attempt.
+            if trusted_repair_runner is not None:
+                request_hash = sha256_text("scheduler-repair:" + request_hash)
         except (StopBoundary, TypeError, ValueError) as exc:
             return self._deny(self._trace(), exc.reason if isinstance(exc, StopBoundary) else "invalid-request")
         early = self._begin(request.invocation_id, request_hash)
@@ -364,7 +416,12 @@ class ModelGateway:
             proof, admitted_result = self._admitter.admit(request, trace, cancel, **staged)
             if require_guidance and proof.result_status != "sufficient":
                 raise StopBoundary("one-shot-pilot-guidance-required")
-            provider_prompt = self._admitted_prompt(request, proof, admitted_result, trace)
+            # Reuse the one existing guidance composer; return its already
+            # verified lesson objects rather than doing a second Notion read.
+            provider_prompt, guidance = self._admitted_composition(
+                request, proof, admitted_result, trace)
+            if trusted_repair_runner is not None and not guidance:
+                raise StopBoundary("trusted-repair-guidance-required")
             receipt_id = self._issue_receipt(trace, request, proof, kind=request.kind,
                                              binding_sha256=sha256_text(provider_prompt), session_id=None)
             self._consume(trace, receipt_id, sha256_text(provider_prompt), scope="ckr6-model-entry", cancel=cancel)
@@ -372,13 +429,34 @@ class ModelGateway:
             outcome = self._deny(trace, self._admission_failure_reason(exc))
             self._remember(request.invocation_id, request_hash, outcome)
             return outcome
-        outcome = self._run_admitted(trace, provider_prompt, proof)
+        if trusted_repair_runner is None:
+            outcome = self._run_admitted(trace, provider_prompt, proof, guidance=guidance)
+        else:
+            # This callable is installed only by the trusted host. It may
+            # execute a pre-approved Scheduler REPAIR task, never mint one.
+            # The one-use CKR6 receipt has already been consumed and the
+            # caller's repair runner performs its own durable claim checks.
+            try:
+                self._still_current(request)
+                result = trusted_repair_runner(provider_prompt, guidance, proof)
+                if type(result) is not str:
+                    raise ValueError("trusted-repair-result-invalid")
+                self._still_current(request)
+                outcome = self._finish(trace, dict(
+                    admitted=True, reason="repair-stage-executed", output=result,
+                    admission=proof))
+            except Exception:
+                # A process may have started. Never attempt another launch.
+                outcome = self._finish(trace, dict(
+                    admitted=True, reason="repair-stage-unconfirmed", output=None,
+                    admission=proof))
         self._remember(request.invocation_id, request_hash, outcome)
         return outcome
 
-    def _run_admitted(self, trace: Trace, prompt: str, proof: AdmissionProof, session: str | None = None) -> InvocationOutcome:
+    def _run_admitted(self, trace: Trace, prompt: str, proof: AdmissionProof, session: str | None = None,
+                      *, guidance: tuple = ()) -> InvocationOutcome:
         try:
-            output = self._call_backend(trace, prompt)
+            output = self._call_backend(trace, prompt, guidance=guidance)
         except Exception as exc:  # noqa: BLE001 - failure AFTER admission is not a gate rejection; never retried
             reason = "admitted-model-failed"
             if self._guidance_read_rows is None:
@@ -674,48 +752,3 @@ class ModelGateway:
         trace.record("child-session-opened", depth=child.depth, turns=share)
         return self._finish(trace, dict(admitted=True, reason="child-session-admitted", output=None,
                                         admission=parent.proof, session=child.token))
-
-    # ------------------------------------------------------ launch (Option A)
-    def gate_launch(self, request: InvocationRequest, *, binding_sha256: str,
-                    launcher: Callable[[], Any], cancel: Any = None) -> InvocationOutcome:
-        """Admit a model-capable PROCESS LAUNCH. Scope is ``session-start-only``: nothing here
-        mediates the launched process's own later provider requests."""
-        gated = self._gate(request, scope="session-start-only")
-        if gated is not None:
-            return gated
-        if self._guidance_read_rows is not None:
-            return self._deny(self._trace(), "guidance-launch-not-enabled", scope="session-start-only")
-        try:
-            self._exact(request)
-            request.validate()
-            request_hash = sha256_text(request.request_hash() + binding_sha256)
-        except (StopBoundary, TypeError, ValueError) as exc:
-            return self._deny(self._trace(), exc.reason if isinstance(exc, StopBoundary) else "invalid-request",
-                              scope="session-start-only")
-        early = self._begin(request.invocation_id, request_hash)
-        if early is not None:
-            return early
-        trace = self._trace(request.invocation_id)
-        try:
-            proof, _ = self._admitter.admit(request, trace, cancel)
-            rid = self._issue_receipt(trace, request, proof, kind="normal", binding_sha256=binding_sha256,
-                                      session_id=None, scope="ckr6-session-start")
-            self._consume(trace, rid, binding_sha256, scope="ckr6-session-start", cancel=cancel)
-        except Exception as exc:  # noqa: BLE001 - remember any pre-dispatch failure
-            outcome = self._deny(trace, self._admission_failure_reason(exc), scope="session-start-only")
-            self._remember(request.invocation_id, request_hash, outcome)
-            return outcome
-        with self._lock:
-            self.stats.launches += 1
-        trace.record("launch-started")
-        try:
-            handle = launcher()
-        except Exception as exc:  # noqa: BLE001
-            trace.record("launch-failed", exception_type=type(exc).__name__)
-            outcome = self._finish(trace, dict(admitted=True, reason="admitted-launch-failed:" + type(exc).__name__,
-                                               output=None, admission=proof, scope="session-start-only"))
-        else:
-            outcome = self._finish(trace, dict(admitted=True, reason="admitted", output=handle, admission=proof,
-                                               scope="session-start-only"))
-        self._remember(request.invocation_id, request_hash, outcome)
-        return outcome

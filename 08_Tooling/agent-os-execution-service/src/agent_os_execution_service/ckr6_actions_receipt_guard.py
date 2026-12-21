@@ -80,6 +80,7 @@ def require_claim_bound_worker(
     worker_request: object,
     provider_invoke: object,
     verify_result: object,
+    delivery_binding: object = None,
 ) -> object:
     """Construct the existing durable-claim adapter only with trusted inputs.
 
@@ -115,7 +116,10 @@ def require_claim_bound_worker(
         or scheduler_claim["request_id"] != worker_request.request_id
         or scheduler_claim["task_id"] != worker_request.task_id
         or worker_request.repository != scheduler_claim["repository"]
-        or worker_request.base_sha != receipt["head_sha"]
+        # CodingWorkerRequest.base_sha is the checked-out PR HEAD at the
+        # initial worker edit, NOT the PR's base-branch commit. The original
+        # contract name is retained for wire and request-id compatibility.
+        or worker_request.base_sha != scheduler_claim["head_sha"]
         or type(scheduler_claim["workflow_id"]) is not str
         or not scheduler_claim["workflow_id"].strip()
         or type(scheduler_claim["owner"]) is not str
@@ -131,4 +135,5 @@ def require_claim_bound_worker(
         expected_owner=scheduler_claim["owner"],
         invoke=provider_invoke,
         verify=verify_result,
+        delivery_binding=delivery_binding,
     )

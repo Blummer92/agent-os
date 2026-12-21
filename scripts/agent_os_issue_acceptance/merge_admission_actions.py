@@ -126,9 +126,15 @@ _HOST_DISPATCH_CONTRACT = {
         "receipt.expected_head_sha equals the live PR head SHA reacquired at dispatch time",
         "receipt.authorization_expires_at is in the future at dispatch time",
         "the native merge call carries expected_head_sha == receipt.expected_head_sha",
+        "the protected host routes the native merge through "
+        "governed_merge_executor.execute_governed_merge, which reacquires "
+        "dispatch applicability before and after the per-call human approval card",
+        "the native merge call supplies exact commit_title and commit_message equal to "
+        "receipt.human_origin_attestation.binding.merge_message, with expected_head_sha; "
+        "require_bound_merge_message validates the exact pair immediately before mutation",
         "a fresh per-call runtime human approval card was tapped for exactly "
         "receipt.human_origin_attestation.binding (repository, PR number, head SHA, "
-        "base branch and SHA, merge method, authorization identity, scope fingerprint), "
+        "base branch and SHA, merge method, authorization identity, scope fingerprint, merge message), "
         "with no standing merge grant and a re-prompt on any parameter change",
     ],
     "forbidden": [
@@ -140,6 +146,8 @@ _HOST_DISPATCH_CONTRACT = {
         "reusing a receipt whose authorization record was consumed, superseded, "
         "revoked, or invalidated after the receipt was produced",
         "reusing one approval-card tap for a different parameter set or a second merge",
+        "omitting commit_title or commit_message or supplying unbound merge text",
+        "calling an unguarded native merge route or using rebase until its message contract can be verified",
     ],
     "note": "This consumer never emits merge_authorized=true, and neither does "
     "merge_applicability.py: a content-passing dispatch receipt has status "

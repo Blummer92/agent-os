@@ -67,7 +67,11 @@ def envelope(operation: str, specialized: bool | None = False, **hints):
         ("issue-start", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
         ("failed-repair", False, True, "filtered-data-source-query", "failed-pr-repair-material-use-evaluation-required", {}),
         ("failed-repair", True, True, "filtered-data-source-query", "lesson-retrieval-required", {}),
-        ("lesson-candidate", False, False, "none", "learning-operation:lesson-candidate", {}),
+        # Preserve the established pytest node ID across the expected-read contract change.
+        # The historical False in the ID is identity only; the asserted value is True.
+        pytest.param("lesson-candidate", False, True, "none",
+                     "learning-operation:lesson-candidate", {},
+                     id="lesson-candidate-False-False-none-learning-operation:lesson-candidate-hints4"),
         ("lesson-refinement", False, True, "known-reference", "learning-operation:lesson-refinement", {}),
         ("failed-repair", None, True, "filtered-data-source-query",
          "failed-pr-repair-material-use-evaluation-required", {}),

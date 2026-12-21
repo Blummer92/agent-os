@@ -1,0 +1,319 @@
+# Advisory QA for PR #4372 only. GitHub hosted: no secrets, deployment or Notion writes.
+name: CKR6 4372 hosted mutmut and quality
+on:
+  pull_request:
+    types: [synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr6-4372-hosted-qa-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4372 ${{ matrix.lane }} mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+      LANE: ${{ matrix.lane }}
+    steps:
+      - name: Checkout exact PR head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing runtime and pinned mutmut
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+      - name: Prepare canonical and isolated baselines
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr6-4372-$LANE"
+          evidence="$RUNNER_TEMP/ckr6-4372-$LANE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign ckr6-4372 --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
+            > "$evidence/canonical.log" 2>&1
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" "${tests[@]}" \
+              > "$evidence/isolated.log" 2>&1
+          )
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
+      - name: Run bounded mutations
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          set +e
+          timeout --signal=INT --kill-after=20s 20m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1
+          result=$?
+          set -e
+          printf '%s\n' "$result" > "$EVIDENCE/campaign-exit.txt"
+          exit "$result"
+      - name: Report actual targeted mutant results
+        if: always()
+        run: |
+          set -euo pipefail
+          if test ! -d "$RUNNER_TEMP/ckr6-4372-$LANE/mutants"; then
+            echo "No instrumented mutant run: not verified"
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/ckr6-4372-$LANE"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
+            --evidence "$RUNNER_TEMP/ckr6-4372-$LANE-evidence"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          summary=json.loads((Path(os.environ["EVIDENCE"])/"summary.json").read_text())
+          print("SCOPED_MUTATION_COUNTS",summary["states"])
+          if summary["states"].get("survived",0):
+              raise SystemExit("Survivors require triage; do not declare mutation pass")
+          PY
+      - name: Upload scoped mutation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-4372-${{ matrix.lane }}-mutmut-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4372-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mechanical:
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4372 Desloppify and Ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact PR head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Run mechanical quality scan on execution-service only
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'desloppify[full]==1.0' 'ruff>=0.9,<1'
+          mkdir -p "$RUNNER_TEMP/ckr6-4372-quality"
+          ruff check \
+            "$SERVICE/src/agent_os_execution_service/ckr6_application_review.py" \
+            "$SERVICE/src/agent_os_execution_service/ckr6_application_observation.py" \
+            "$SERVICE/src/agent_os_execution_service/ckr6_delivery_canary.py" \
+            "$SERVICE/src/agent_os_execution_service/ckr6_model_gateway/gateway.py" \
+            "$SERVICE/src/agent_os_execution_service/ckr6_model_gateway/provider.py" \
+            "$SERVICE/qa/test_ckr6_4372_properties.py" \
+            "$SERVICE/tests/test_ckr6_provider_delivery_receipt.py" \
+            > "$RUNNER_TEMP/ckr6-4372-quality/ruff.log" 2>&1
+          (
+            cd "$SERVICE"
+            desloppify scan --path . --profile ci --no-badge \
+              > "$RUNNER_TEMP/ckr6-4372-quality/scan.log" 2>&1
+            desloppify status --json \
+              > "$RUNNER_TEMP/ckr6-4372-quality/status.json"
+          )
+          python -m json.tool "$RUNNER_TEMP/ckr6-4372-quality/status.json" >/dev/null
+          echo "### CKR6 4372 advisory mechanical quality" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source head: $EXPECTED_HEAD" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare measured quality with same-revision main baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/ckr6-4372-quality"
+          baseline="$RUNNER_TEMP/ckr6-4372-main-baseline"
+          mkdir -p "$baseline"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git archive "$BASE_SHA" | tar -x -C "$baseline"
+          (
+            cd "$baseline/$SERVICE"
+            desloppify scan --path . --profile ci --no-badge > "$evidence/main-scan.log" 2>&1
+            desloppify status --json > "$evidence/main-status.json"
+          )
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4372-quality"
+          main = json.loads((evidence / "main-status.json").read_text())
+          head = json.loads((evidence / "status.json").read_text())
+          dimensions = ("Code quality", "Security", "File health", "Test health")
+          scores = {}
+          for label, payload in (("main", main), ("pr", head)):
+              scores[label] = {"objective": payload["objective_score"]}
+              scores[label].update({name: payload["dimension_scores"][name]["score"]
+                                    for name in dimensions})
+          delta = {name: round(scores["pr"][name] - scores["main"][name], 2)
+                   for name in scores["main"]}
+          report = {"head": os.environ["EXPECTED_HEAD"], "base": os.environ["BASE_SHA"],
+                    "scores": scores, "delta": delta,
+                    "interpretation": "The overall score includes unassessed subjective dimensions; compare measured dimensions."}
+          (evidence / "quality-diff.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as out:
+              out.write("\n### PR #4372 measured score comparison with main\n\n")
+              out.write("| Metric | Main | PR | Delta |\n|---|---:|---:|---:|\n")
+              for metric in scores["main"]:
+                  out.write(f"| {metric} | {scores['main'][metric]:.1f} | "
+                            f"{scores['pr'][metric]:.1f} | {delta[metric]:+.1f} |\n")
+              out.write("\nThe 0-point subjective placeholders are NOT measured quality failures. "
+                        "Investigate adverse deltas; do not inflate scores by suppressing findings.\n")
+          PY
+      - name: Audit CKR6 changed-module dependency graph
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import ast
+          import importlib.util
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["SERVICE"]) / "src"
+          names = (
+              "ckr6_application_review",
+              "ckr6_application_observation",
+              "ckr6_delivery_canary",
+              "ckr6_model_gateway.gateway",
+              "ckr6_model_gateway.provider",
+              "ckr6_production.observability",
+          )
+          package = "agent_os_execution_service"
+          modules = {package + "." + name: root / package.replace(".", "/") /
+                     (name.replace(".", "/") + ".py") for name in names}
+          edges = {}
+          largest = {}
+          for module, path in modules.items():
+              tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+              deps = set()
+              functions = []
+              for node in ast.walk(tree):
+                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                      functions.append((node.end_lineno - node.lineno + 1, node.name))
+                  if isinstance(node, ast.ImportFrom) and node.level:
+                      target = importlib.util.resolve_name("." * node.level + (node.module or ""),
+                                                           module.rpartition(".")[0])
+                      for candidate in (target, *(target + "." + a.name for a in node.names)):
+                          if candidate in modules:
+                              deps.add(candidate)
+              edges[module] = sorted(deps)
+              largest[module] = max(functions, default=(0, "-"))
+          finished, active = set(), set()
+          def visit(node):
+              if node in active:
+                  raise SystemExit("CKR6 changed-module import cycle: " + node)
+              if node in finished:
+                  return
+              active.add(node)
+              for child in edges[node]:
+                  visit(child)
+              active.remove(node)
+              finished.add(node)
+          for name in modules:
+              visit(name)
+          report = {"head": os.environ["EXPECTED_HEAD"], "dependencies": edges,
+                    "longest_functions": largest, "cycles_found": 0,
+                    "scope": "six touched production modules; dynamic/runtime imports are not exhaustively assessed"}
+          out = Path(os.environ["RUNNER_TEMP"]) / "ckr6-4372-quality" / "architecture.json"
+          out.write_text(json.dumps(report, indent=2, sort_keys=True))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as f:
+              f.write("\n### Changed-module architecture audit\n\n")
+              f.write(f"Static dependency cycles: 0 among {len(modules)} changed production modules.\n\n")
+              f.write("Large functions and runtime composition still require manual review; "
+                      "this check does not prove production delivery or absence of all dependencies.\n")
+          PY
+      - name: Upload advisory quality evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-4372-desloppify-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4372-quality/
+          if-no-files-found: warn
+          retention-days: 14
+
+  properties:
+    if: ${{ github.event.pull_request.number == 4372 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4372 property, fault injection and independent synthetic E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact PR head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install real production runtime graph and Hypothesis
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'hypothesis>=6,<7' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+      - name: Test evidence properties, provider faults, and production-path synthetic canary
+        run: |
+          set -euo pipefail
+          # Optional property tests are intentionally excluded from the
+          # canonical aggregate, but REQUIRED in this hosted qualification lane.
+          test ! -e "$SERVICE/tests/test_ckr6_4372_properties.py"
+          python -c 'import hypothesis'
+          PYTHONPATH="$SERVICE/tests${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -q -rs \
+            "$SERVICE/qa/test_ckr6_4372_properties.py" \
+            "$SERVICE/tests/test_ckr6_gateway_delivery_state.py" \
+            "$SERVICE/tests/test_ckr6_provider_delivery_receipt.py" \
+            "$SERVICE/tests/test_ckr6_delivery_canary.py" \
+            "$SERVICE/tests/test_ckr6_production_gateway.py" \
+            --junitxml="$RUNNER_TEMP/ckr6-4372-properties-junit.xml"
+          echo "Synthetic provider boundary only: no real Claude call or live deployment." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload independent hosted regression evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-4372-properties-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4372-properties-junit.xml
+          if-no-files-found: warn
+          retention-days: 14

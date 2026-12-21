@@ -81,9 +81,11 @@ class ProtectedClaudeCodingWorkerHost:
         self._workspace_reader = workspace_reader
         self._timeout_seconds = timeout_seconds
         self._environment = dict(environment) if environment is not None else None
-        self.invocation = build_claude_coding_worker_invocation(
+        # Freeze original host-owned launch parameters, never accept replacements
+        # from worker output, GitHub comments or task payloads.
+        self._launch_settings = dict(
             request=request,
-            implementation_packet=implementation_packet,
+            implementation_packet=dict(implementation_packet),
             packet_source_fingerprint=packet_source_fingerprint,
             source_identity_fingerprint=source_identity_fingerprint,
             executable_path=executable_path,
@@ -92,16 +94,8 @@ class ProtectedClaudeCodingWorkerHost:
             working_directory=working_directory,
             max_turns=max_turns,
         )
-        # The canonical Claude prompt can be 32 KiB, while the existing
-        # bounded POSIX executor permits at most 4 KiB per argv item.
-        # Reject the mismatch BEFORE a Scheduler claim or provider launch;
-        # do not broaden global process limits or strand a reserved claim.
-        arguments = self.invocation.native_invocation.argv
-        if (
-            any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
-            or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES
-        ):
-            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
+        self.invocation = self._build_invocation()
+
         self.adapter = GovernedCodingWorkerTaskAdapter(
             request=request,
             workflow_id=workflow_id,
@@ -109,6 +103,91 @@ class ProtectedClaudeCodingWorkerHost:
             invoke=self._invoke,
             verify=self._verify,
         )
+
+    @staticmethod
+    def _check_native_limits(native: object) -> None:
+        # The provider adapter permits a larger context than the bounded
+        # POSIX runner. Refuse oversized argv before any native process I/O.
+        arguments = native.argv
+        if (any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
+                or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES):
+            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
+
+    def _build_invocation(self, *, advisory_context: str | None = None,
+                          implementation_packet: Mapping[str, object] | None = None):
+        settings = dict(self._launch_settings)
+        if advisory_context is not None:
+            settings["advisory_context"] = advisory_context
+        if implementation_packet is not None:
+            settings["implementation_packet"] = dict(implementation_packet)
+        invocation = build_claude_coding_worker_invocation(**settings)
+        self._check_native_limits(invocation.native_invocation)
+        return invocation
+
+    def guided_launcher(self, request: CodingWorkerRequest, carriage: object,
+                        *, failure: object | None = None):
+        """The ONE existing Claude guided launcher, also for verified CI REPAIR.
+
+        CKR6 Scheduler independently verifies the prompt and records its
+        text-free guidance identity before the one-use launch. A trusted
+        failed-attempt record may add bounded diagnostic data; it never
+        grants scope or execution authority.
+        """
+        from .ckr6_scheduler_dispatch import GuidanceCarriage
+        if (request is not self.request or type(carriage) is not GuidanceCarriage
+                or carriage.status != "sufficient" or not carriage.guidance
+                or not carriage.context):
+            raise ValueError("guided-Claude-launch-unbound")
+        packet = None
+        if failure is not None:
+            from .coding_worker_contract import CodingWorkerOperation
+            from .ckr6_production.debugging import VerifiedDebuggingFailure
+            if (request.operation is not CodingWorkerOperation.REPAIR
+                    or type(failure) is not VerifiedDebuggingFailure
+                    or request.normalized_failure_evidence_id_or_none != failure.attempt_id):
+                raise ValueError("guided-Claude-repair-unbound")
+            failure.validate()
+            packet = dict(self._launch_settings["implementation_packet"])
+            if "verified_ci_failure" in packet or "repair_instruction" in packet:
+                raise ValueError("guided-Claude-repair-packet-conflict")
+            packet["verified_ci_failure"] = {
+                "attempt_id": failure.attempt_id,
+                "head_sha": failure.head_sha,
+                "pr_number": failure.pr_number,
+                "failed_hypothesis": failure.failed_hypothesis,
+                "result_summary": failure.result_summary,
+            }
+            # The canonical launch already carries verified CKR6 context,
+            # approved paths and no-write rules. Avoid duplicating them:
+            # this bounded argv path enforces a strict 4096-byte argument
+            # ceiling and refuses oversized prompts before any process I/O.
+            packet["repair_instruction"] = (
+                "Apply CKR6 guidance; diagnose CI, repair scoped files and "
+                "report evidence. No Git, shell, tests or external writes."
+            )
+        native = self._build_invocation(
+            advisory_context=carriage.context,
+            implementation_packet=packet,
+        ).native_invocation
+        return native.argv[2], lambda: self._invoke_native(request, native)
+
+    def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
+        """Install already-canonical host reads into either existing Scheduler route.
+
+        This returns callbacks, not a worker dispatch or any new authority.
+        No provider execution occurs until the Scheduler reserves a single-use
+        claim and independently verifies the generated prompt.
+        """
+        from .lesson_reader_composition import SelectedLessonRowReader
+        if type(lesson_reader) is not SelectedLessonRowReader:
+            raise TypeError("canonical-selected-lesson-reader-required")
+        return {
+            "provider_invoke": self._invoke,
+            "verify_result": self._verify,
+            "read_result": self._receipt_reader,
+            "guidance_reader": lesson_reader,
+            "guided_launcher": self.guided_launcher,
+        }
 
     def _readback_identity(self, observation: object) -> bool:
         request = self.request
@@ -125,6 +204,9 @@ class ProtectedClaudeCodingWorkerHost:
         )
 
     def _invoke(self, request: CodingWorkerRequest) -> CodingWorkerResult:
+        return self._invoke_native(request, self.invocation.native_invocation)
+
+    def _invoke_native(self, request: CodingWorkerRequest, native) -> CodingWorkerResult:
         if request is not self.request:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-request-mismatch")
         # This read is after the Scheduler's durable dispatch reservation.
@@ -132,7 +214,6 @@ class ProtectedClaudeCodingWorkerHost:
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-preflight-unconfirmed")
-        native = self.invocation.native_invocation
         try:
             outcome = run_bounded_posix_process(
                 native.argv,
@@ -188,6 +269,10 @@ class ProtectedClaudeCodingWorkerHost:
             and self._readback_identity(observed)
             and set(observed.changed_paths) == set(result.files_changed)
         )
+
+    def verify_settled_result(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> bool:
+        """The same receipt and checkout check, for a later read-only consumer."""
+        return self._verify(request, result)
 
     def reconcile(self, repository: object, *, claim_token: str) -> bool:
         """Read only the original host receipt; never relaunch the worker."""

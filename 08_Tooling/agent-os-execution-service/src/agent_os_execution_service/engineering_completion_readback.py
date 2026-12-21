@@ -64,6 +64,14 @@ class EngineeringCheckOwners:
 class EngineeringReadback:
     head_sha: str
     qa_passed: bool
+    # The one pinned-owner QA check run observed for the exact subject; set
+    # only when ``qa_passed``. A locator for session registration, not authority.
+    qa_check_id: int | None = None
+    # The subject identity the observation was bound to (never caller-rebound).
+    repository: str | None = None
+    issue_number: int | None = None
+    pr_number: int | None = None
+    issue_body_digest: str | None = None
 
 
 def engineering_completion_subject(repository, issue_number, pr_number, head, base_sha, body, claims):
@@ -207,4 +215,80 @@ def read_engineering_completion(reader, owners, repository, issue_number, body, 
         return None
     if observed_issue_body(reader.get_issue(repository, issue_number), issue_number) != body:
         return None
-    return EngineeringReadback(head_sha=claimed_head, qa_passed=qa == "passed")
+    qa_check_id = None
+    if qa == "passed":
+        qa_check_id = next(
+            item["id"] for item in checks
+            if item.get("name") == QA_CHECK and item["app"]["id"] == owners.qa_app_id
+        )
+    return EngineeringReadback(
+        head_sha=claimed_head, qa_passed=qa == "passed", qa_check_id=qa_check_id,
+        repository=repository, issue_number=issue_number, pr_number=pr_number,
+        issue_body_digest=issue_body_digest(body),
+    )
+
+
+def qa_record_from_engineering_readback(
+    readback, owners, issue_number, body, *, pr_number=None, claims=None,
+):
+    """Project QA only from a fresh protected GitHub provider observation.
+
+    Caller-constructed readbacks and injected reader callbacks are never
+    authority. Reconstruct the GitHub read-only transport from protected host
+    configuration on every call, and compare its independently observed
+    pinned-App pass to the claimed readback before projecting session QA.
+    The host must keep its token/configuration outside the candidate runtime.
+    """
+    from scripts.agent_os_issue_acceptance.session_closure_adapter import QaRecord
+
+    if (
+        type(readback) is not EngineeringReadback
+        or type(owners) is not EngineeringCheckOwners
+        or readback.qa_passed is not True
+        or type(readback.qa_check_id) is not int or readback.qa_check_id < 1
+        or type(readback.head_sha) is not str or not _SHA.fullmatch(readback.head_sha)
+        or type(issue_number) is not int or issue_number < 1
+        or type(body) is not str
+        # The observation's own subject must be exactly this issue and body:
+        # a QA pass for one issue is never re-labelled as another's.
+        or type(readback.repository) is not str
+        or readback.repository.casefold() != owners.repository.casefold()
+        or readback.issue_number != issue_number
+        or readback.issue_body_digest != issue_body_digest(body)
+        or type(readback.pr_number) is not int
+        or (pr_number is not None and readback.pr_number != pr_number)
+    ):
+        return None
+    if type(claims) is not dict or claims.get("pr_number") != readback.pr_number:
+        return None
+    if pr_number is not None and claims["pr_number"] != pr_number:
+        return None
+    # Never accept a caller-provided fake read_json port; the protected
+    # environment owns both the GitHub credential and QA-App identity.
+    from .host_github_read_transport import (
+        HostGitHubTransportUnavailable,
+        build_host_github_read_transport_from_environment,
+    )
+
+    try:
+        transport = build_host_github_read_transport_from_environment()
+        if transport.engineering_check_owners != owners:
+            return None
+        observed = transport.get_engineering_completion(
+            owners.repository, issue_number, body, claims,
+        )
+    except (HostGitHubTransportUnavailable, OSError, RuntimeError,
+            ValueError, TypeError, KeyError, AttributeError):
+        return None
+    if observed != readback:
+        return None
+    locator = f"github-check-run:{readback.qa_check_id}"
+    return QaRecord(
+        verdict="pass",
+        evidence_id=locator,
+        evaluator_id=f"github-app:{owners.qa_app_id}",
+        issue_number=issue_number,
+        validated_head_sha=readback.head_sha,
+        issue_body_digest=issue_body_digest(body),
+        delivery_ref=locator,
+    )
