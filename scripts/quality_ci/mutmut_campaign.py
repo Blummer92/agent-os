@@ -892,7 +892,10 @@ def pytest_sessionstart(session):
         expected = Path(os.environ["SCRATCH"]) / "mutants" / (
             "src/" + module_name.replace(".", "/") + ".py")
         if Path(module.__file__).resolve() != expected.resolve():
-            raise pytest.UsageError("Uninstrumented mutation import: " + module_name)
+            raise pytest.UsageError(
+                "Uninstrumented mutation import: " + module_name
+                + " actual=" + str(Path(module.__file__).resolve())
+                + " expected=" + str(expected.resolve()))
         if not all(_instrumented(module, fn) for fn in functions):
             raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
 '''
