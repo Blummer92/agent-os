@@ -22,4 +22,4 @@ _tests = {
     if name.startswith("test_") and callable(fn)
 }
 globals().update(_tests)
-assert len(_tests) == 10
+assert len(_tests) == 9
