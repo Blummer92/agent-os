@@ -177,9 +177,10 @@ def test_two_git_hub_pages_have_exact_paths_and_proven_terminal():
     assert visited[0] == (
         "/repos/demo/repo/pulls?state=closed&sort=updated"
         "&direction=desc&per_page=50&page=1")
-    assert visited[-1] == (
+    assert visited[-2] == (
         "/repos/demo/repo/pulls?state=closed&sort=updated"
         "&direction=desc&per_page=50&page=2")
+    assert visited[-1] == "/repos/demo/repo/pulls/51/files?per_page=100&page=1"
     assert len(visited) == 53
 
 
