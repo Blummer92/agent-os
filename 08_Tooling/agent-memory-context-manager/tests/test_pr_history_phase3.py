@@ -460,3 +460,61 @@ def test_disabled_discovery_reports_exact_unscorable_state():
     assert stage is None
     assert (result.state, result.reason, result.leads) == (
         "unscorable", "history-discovery-disabled", ())
+
+
+def test_stage_digest_matches_independent_canonical_json_sha256():
+    import hashlib
+    import json
+    rows = (record(1), record(2))
+    expected_payload = {
+        "schema": "agent-os-history-stage/v1",
+        "repository": REPO,
+        "head": HEAD,
+        "rows": [[item.pr_number, evidence_digest(item)] for item in rows],
+    }
+    expected = hashlib.sha256(json.dumps(
+        expected_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert p._stage_digest(REPO, HEAD, rows) == expected
+    assert p._stage_digest(REPO, HEAD, ()) != expected
+
+
+def test_stage_rejects_overlong_page_and_noncanonical_number():
+    for bad in (
+        replace(page(1, []), records=tuple(record(n) for n in range(1, 52))),
+        replace(page(1, []), number=0),
+        replace(page(1, []), has_more="false"),
+    ):
+        with pytest.raises(ValueError, match="^history-page-invalid-or-stale$"):
+            p.stage_history_pages([bad], repository=REPO, task_head_sha=HEAD)
+
+
+def test_collection_rejects_oversized_github_page_and_invalid_file_page():
+    valid = [{"number": 1, "merged_at": STAMP, "updated_at": STAMP,
+              "merge_commit_sha": "c" * 40}]
+    for response in ([{"updated_at": STAMP}] * 51,):
+        with pytest.raises(ValueError, match="^history-github-page-invalid$"):
+            p.collect_merged_pr_pages(
+                lambda _: response, repository=REPO,
+                task_head_sha=HEAD, updated_since=STAMP)
+    for files in ([{"filename": PATH}] * 101, [{"filename": None}]):
+        with pytest.raises(ValueError, match="^history-github-files-invalid$"):
+            p.collect_merged_pr_pages(
+                lambda url: files if "/files?" in url else valid,
+                repository=REPO, task_head_sha=HEAD, updated_since=STAMP)
+
+
+def test_collection_rejects_unverified_page_and_path_types():
+    for bad in ({"updated_at": STAMP}, [False], [{"updated_at": None}]):
+        with pytest.raises(ValueError):
+            p.collect_merged_pr_pages(
+                lambda _: bad, repository=REPO,
+                task_head_sha=HEAD, updated_since=STAMP)
+
+
+def test_discover_disabled_is_exactly_unscorable_without_touching_stage():
+    result = p.discover_history(
+        object(), repository=REPO, task_head_sha=HEAD,
+        changed_paths=(PATH,), enabled=False)
+    assert result.state == "unscorable"
+    assert result.reason == "history-discovery-disabled"
+    assert result.leads == ()
