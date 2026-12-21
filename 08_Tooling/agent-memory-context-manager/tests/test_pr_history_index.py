@@ -554,3 +554,256 @@ def test_phase2_index_rows_start_at_one_and_retain_stable_order():
         ]
     finally:
         con.close()
+
+
+def test_phase2_validation_separates_lone_path_or_symbol_from_empty():
+    path_only = record(path=PATH, symbol="")
+    symbol_only = record(path="", symbol=SYMBOL)
+    history._validate(path_only)
+    history._validate(symbol_only)
+    for row in (path_only, symbol_only):
+        assert history.build_synthetic_snapshot([row], task_head_sha=HEAD)
+
+
+@pytest.mark.parametrize("bad", [None, 4, True, [], {}])
+def test_phase2_non_string_digest_fails_as_invalid_record_not_unhandled_type(bad):
+    row = replace(record(), source_digest=bad)
+    with pytest.raises(ValueError, match="^record-invalid$"):
+        history._validate(row)
+
+
+def test_phase2_number_upper_bound_and_exact_rejection_reasons():
+    edge = record(10_000_000)
+    history._validate(edge)
+    wrong = replace(edge, pr_number=10_000_001,
+                    canonical_url="https://github.com/demo/repo/pull/10000001")
+    wrong = replace(wrong, source_digest=history.evidence_digest(wrong))
+    with pytest.raises(ValueError, match="^record-invalid$"):
+        history._validate(wrong)
+    bad_outcome = replace(record(), outcome="closed-unmerged")
+    bad_outcome = replace(bad_outcome, source_digest=history.evidence_digest(bad_outcome))
+    with pytest.raises(ValueError, match="^record-outcome-conflict$"):
+        history._validate(bad_outcome)
+    with pytest.raises(ValueError, match="^task-head-invalid$"):
+        history._validate_head("badsignature")
+
+
+def test_phase2_regular_byte_reader_checks_exact_small_file_bounds(tmp_path, monkeypatch):
+    target = tmp_path / "one-byte.bin"
+    target.write_bytes(b"Z")
+    monkeypatch.setattr(history, "_MAX_BYTES", 1)
+    assert history._regular_bytes(target) == b"Z"
+    target.write_bytes(b"")
+    with pytest.raises(ValueError, match="^snapshot-not-regular-or-bounded$"):
+        history._regular_bytes(target)
+    target.write_bytes(b"ZZ")
+    with pytest.raises(ValueError, match="^snapshot-not-regular-or-bounded$"):
+        history._regular_bytes(target)
+
+
+@pytest.mark.parametrize("read_data,expected_reason", [
+    (b"", "snapshot-size-invalid"),
+    (b"ABCDE", "snapshot-size-invalid"),
+    (b"ABC", None),
+])
+def test_phase2_file_growth_race_is_bounded_at_the_fd_read(tmp_path, monkeypatch,
+                                                            read_data, expected_reason):
+    path = tmp_path / "race.bin"
+    path.write_bytes(b"ABC")
+    monkeypatch.setattr(history, "_MAX_BYTES", 3)
+    real_fdopen = history.os.fdopen
+    calls = []
+
+    class ReadSpy:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            self.stream.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def read(self, length):
+            calls.append(length)
+            return read_data
+
+    monkeypatch.setattr(
+        history.os, "fdopen",
+        lambda fd, mode: ReadSpy(real_fdopen(fd, mode)),
+    )
+    if expected_reason:
+        with pytest.raises(ValueError, match="^" + expected_reason + "$"):
+            history._regular_bytes(path)
+    else:
+        assert history._regular_bytes(path) == b"ABC"
+    assert calls == [4], "must read at most the approved bound plus one"
+
+
+def test_phase2_probe_invalid_requests_have_closed_reason_codes(tmp_path):
+    path, digest = write(tmp_path, [record()])
+    cases = [
+        dict(repository="../other"), dict(repository=34),
+        dict(paths=("../invalid",), symbols=()),
+        dict(paths=(), symbols=("bad name",)),
+        dict(paths=(PATH, PATH), symbols=()),
+    ]
+    for inputs in cases:
+        result = probe(path, digest, **inputs)
+        assert (result.state, result.reason, result.leads) == (
+            "unscorable", "request-invalid", (),
+        )
+    assert probe(path, digest, paths=(), symbols=()).reason == "context-empty"
+    assert probe(path, digest, head=OTHER_HEAD).reason == "context-head-mismatch"
+
+
+def test_phase2_query_64_terms_is_allowed_but_65_refused(tmp_path):
+    path, digest = write(tmp_path, [record()])
+    def paths_for(n):
+        terms = [f"q{index:03d}" for index in range(n)]
+        return tuple("/".join(terms[i:i + 20])
+                     for i in range(0, len(terms), 20))
+    allowed = probe(path, digest, paths=paths_for(64), symbols=())
+    assert allowed.state == "scored"
+    too_many = probe(path, digest, paths=paths_for(65), symbols=())
+    assert (too_many.state, too_many.reason, too_many.leads) == (
+        "unscorable", "search-hints-absent-or-oversized", (),
+    )
+
+
+def test_phase2_probe_sqlite_statement_and_database_name_are_exact(monkeypatch,
+                                                                    tmp_path):
+    path, digest = write(tmp_path, [record()])
+    real_connect = sqlite3.connect
+    seen = []
+
+    class Spy:
+        def __init__(self, con):
+            self.con = con
+
+        def execute(self, sql, params=()):
+            seen.append(sql)
+            return self.con.execute(sql, params)
+
+        def __getattr__(self, key):
+            return getattr(self.con, key)
+
+    def connect(filename, *args, **kwargs):
+        assert filename == ":memory:", "no file-backed SQLite allowed"
+        return Spy(real_connect(filename, *args, **kwargs))
+
+    monkeypatch.setattr(history.sqlite3, "connect", connect)
+    result = probe(path, digest)
+    assert result.state == "scored"
+    assert seen[0] == "PRAGMA integrity_check"
+    assert seen[1] == "SELECT key, value FROM meta"
+    assert seen[2:6] == [
+        "SELECT COUNT(*) FROM history",
+        "SELECT COUNT(*) FROM paths",
+        "SELECT COUNT(*) FROM symbols",
+        "SELECT COUNT(*) FROM history_fts",
+    ]
+    assert seen[-2:] == [
+        "SELECT path FROM paths WHERE history_id = ?",
+        "SELECT symbol FROM symbols WHERE history_id = ?",
+    ]
+
+
+def test_phase2_probe_rejects_missing_deserializer(monkeypatch, tmp_path):
+    path, digest = write(tmp_path, [record()])
+    real_connect = sqlite3.connect
+    class WithoutDeserializer:
+        def __init__(self, con):
+            self.con = con
+
+        def __getattr__(self, name):
+            if name == "deserialize":
+                raise AttributeError(name)
+            return getattr(self.con, name)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *args, **kw: WithoutDeserializer(real_connect(*args, **kw)))
+    result = probe(path, digest)
+    assert (result.state, result.reason) == (
+        "unavailable", "sqlite-deserialization-unavailable",
+    )
+
+
+def test_phase2_integrity_check_failure_blocks_all_results(monkeypatch, tmp_path):
+    path, digest = write(tmp_path, [record()])
+    real_connect = sqlite3.connect
+    class Cursor:
+        def fetchone(self):
+            return ("not ok",)
+    class Spy:
+        def __init__(self, con):
+            self.con = con
+
+        def execute(self, sql, *args):
+            if sql == "PRAGMA integrity_check":
+                return Cursor()
+            return self.con.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self.con, name)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *args, **kw: Spy(real_connect(*args, **kw)))
+    result = probe(path, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "history-index-corrupt", (),
+    )
+
+
+@pytest.mark.parametrize("value,reason", [
+    ("no such module: fts5", "sqlite-fts5-unavailable"),
+    ("malformed database schema", "history-index-corrupt"),
+])
+def test_phase2_sqlite_error_codes_are_distinct(monkeypatch, tmp_path, value, reason):
+    path, digest = write(tmp_path, [record()])
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError(value)
+
+    monkeypatch.setattr(history.sqlite3, "connect", fail)
+    result = probe(path, digest)
+    assert (result.state, result.reason, result.leads) == ("unavailable", reason, ())
+
+
+@pytest.mark.parametrize("column,value", [
+    ("canonical_url", "https://github.com/forged/repo/pull/10"),
+    ("source_digest", "not-a-hash"),
+    ("finding_disposition", "forged"),
+    ("outcome", "pending"),
+])
+def test_phase2_corrupt_result_row_is_not_proposed_as_history_lead(tmp_path,
+                                                                   column, value):
+    path, _digest = write(tmp_path, [record()])
+    con = sqlite3.connect(":memory:")
+    try:
+        con.deserialize(path.read_bytes())
+        assert column in ("canonical_url", "source_digest",
+                          "finding_disposition", "outcome")
+        con.execute("UPDATE history SET " + column + " = ?", (value,))
+        con.commit()
+        payload = con.serialize()
+    finally:
+        con.close()
+    path.write_bytes(payload)
+    result = probe(path, hashlib.sha256(payload).hexdigest())
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "history-row-invalid", (),
+    )
+
+
+def test_phase2_skip_unqualified_first_hit_and_continue_to_valid_history(tmp_path):
+    historical = [
+        record(10, path="src/other/selector.py", symbol="other_function"),
+        record(20, path=PATH, symbol=SYMBOL),
+    ]
+    path, digest = write(tmp_path, historical)
+    result = probe(path, digest)
+    assert result.state == "scored"
+    assert [item.pr_number for item in result.leads] == [20]
+    assert result.leads[0].matched_paths == (PATH,)
+    assert result.leads[0].matched_symbols == (SYMBOL,)
