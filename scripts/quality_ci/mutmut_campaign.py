@@ -18,7 +18,10 @@ PACKAGE = "agent_os_execution_service"
 # Explicit alternate package allowed only for the synthetic PR-history campaign.
 PR_HISTORY_MODULE = "agent_memory_context_manager.pr_history_index"
 PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_ablations"
+PR_HISTORY_PHASE3_MODULE = "agent_memory_context_manager.pr_history_phase3"
+PR_HISTORY_PHASE3_ADAPTER = "workflow_scheduler.adapters.github_readonly_adapter"
 PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
+PR_HISTORY_SCHEDULER = "08_Tooling/workflow-scheduler"
 LANES = {
     "positive": {
         "module": PACKAGE + ".ckr6_card_evidence",
@@ -364,6 +367,33 @@ CAMPAIGNS = {
     # PR #4458: phase-2 synthetic-only C-history ablations. All three new
     # top-level functions are mutated exactly once across the two gating
     # lanes. No diagnostic / non-gating targets or skips.
+    # Phase 3 entire changed-production surface: 8 history functions and
+    # the Scheduler default-off adapter method, partitioned without omissions.
+    "pr-history-phase3": {
+        "positive": {
+            "targets": {PR_HISTORY_PHASE3_MODULE: [
+                "_stage_digest", "stage_history_pages", "_merged_record",
+                "collect_merged_pr_pages", "discover_history",
+            ]},
+            "tests": ["tests/quality_ci/test_pr_history_phase3_mutation.py",
+                      "tests/quality_ci/test_pr_history_phase3_survivor_contract.py"],
+            "intent": "bounded completed GitHub pages, idempotent incremental stages, exact path discovery and content-free advisory results",
+        },
+        "negative": {
+            "targets": {
+                PR_HISTORY_PHASE3_MODULE: [
+                    "_identity", "_verified_stage", "collect_and_discover",
+                ],
+                PR_HISTORY_PHASE3_ADAPTER: ["GitHubReadOnlyAdapter._action_collect_pr_history"],
+            },
+            "tests": [
+                "tests/quality_ci/test_pr_history_phase3_mutation.py",
+                "tests/quality_ci/test_pr_history_phase3_adapter_mutation.py",
+                "tests/quality_ci/test_pr_history_phase3_survivor_contract.py",
+            ],
+            "intent": "stale, malformed, incomplete, conflicting or tampered evidence and default-off adapter must never authorize or ingest",
+        },
+    },
     "pr-history-4458": {
         "positive": {
             "targets": {PR_HISTORY_ABLATION_MODULE: [
@@ -766,7 +796,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
     if not isinstance(targets, dict) or not targets or not all(
         isinstance(module, str) and (
             module.startswith(PACKAGE + ".")
-            or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE}
+            or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
+                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -1013,7 +1044,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"pr-history-4454", "pr-history-4458"}:
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1227,7 +1258,9 @@ def replay(directory: Path, scratch: Path) -> None:
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
         name: scratch / (
-            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.") else SERVICE
+            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
+            else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
+            else SERVICE
         ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
@@ -1242,6 +1275,7 @@ def replay(directory: Path, scratch: Path) -> None:
     env["QA_REPLAY_ROOTS"] = os.pathsep.join((
         str(scratch / "src"), str(scratch / SERVICE / "src"),
         str(scratch / PR_HISTORY_SERVICE / "src"),
+        str(scratch / PR_HISTORY_SCHEDULER / "src"),
     ))
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
