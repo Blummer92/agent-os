@@ -178,6 +178,7 @@ def collect_merged_pr_pages(
         raise TypeError("history-get-json-required")
     pages = []
     total = 0
+    last_timestamp: str | None = None
     for number in range(1, MAX_PAGES + 1):
         url = (f"/repos/{repository}/pulls?state=closed&sort=updated"
                f"&direction=desc&per_page={PAGE_SIZE}&page={number}")
@@ -194,6 +195,9 @@ def collect_merged_pr_pages(
             stamp = item.get("updated_at")
             if type(stamp) is not str or _TIME.fullmatch(stamp) is None:
                 raise ValueError("history-github-timestamp-invalid")
+            if last_timestamp is not None and stamp > last_timestamp:
+                raise ValueError("history-github-order-invalid")
+            last_timestamp = stamp
             if stamp < updated_since:
                 older_timestamp = stamp
                 continue
@@ -204,6 +208,8 @@ def collect_merged_pr_pages(
             pr_number = item.get("number")
             if type(pr_number) is not int or not 0 < pr_number <= 10_000_000:
                 raise ValueError("history-github-pr-invalid")
+            if total >= MAX_RECORDS:
+                raise ValueError("history-record-limit")
             paths = []
             for file_page in range(1, MAX_FILE_PAGES + 1):
                 files = get_json(
@@ -223,7 +229,7 @@ def collect_merged_pr_pages(
                     break
             else:
                 raise ValueError("history-github-files-incomplete")
-            rows.append(_merged_record(repository, item, tuple(paths)))
+            rows.append(_merged_record(repository, item, tuple(sorted(paths))))
             total += 1
             if total > MAX_RECORDS:
                 raise ValueError("history-record-limit")

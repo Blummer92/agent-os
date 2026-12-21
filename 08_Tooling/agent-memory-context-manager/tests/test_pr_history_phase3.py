@@ -518,3 +518,61 @@ def test_discover_disabled_is_exactly_unscorable_without_touching_stage():
     assert result.state == "unscorable"
     assert result.reason == "history-discovery-disabled"
     assert result.leads == ()
+
+
+def test_collection_rejects_cross_page_timestamp_regression():
+    seen = []
+    newer = "2026-12-21T03:00:00Z"
+    older = "2026-12-21T02:00:00Z"
+    def get(url):
+        seen.append(url)
+        if url.endswith("&page=1"):
+            return [{"updated_at": older, "merged_at": None}] * 50
+        if url.endswith("&page=2"):
+            return [{"updated_at": newer, "merged_at": None}]
+        pytest.fail("unexpected request")
+    with pytest.raises(ValueError, match="history-github-order-invalid"):
+        p.collect_merged_pr_pages(get, repository=REPO,
+                                  task_head_sha=HEAD, updated_since=STAMP)
+    assert len(seen) == 2
+
+
+def test_collection_rejects_out_of_order_in_window():
+    def get(url):
+        return [{"updated_at": "2026-12-21T01:00:00Z", "merged_at": None},
+                {"updated_at": "2026-12-21T02:00:00Z", "merged_at": None}]
+    with pytest.raises(ValueError, match="history-github-order-invalid"):
+        p.collect_merged_pr_pages(get, repository=REPO,
+                                  task_head_sha=HEAD, updated_since=STAMP)
+
+
+def test_collection_rejects_129th_record_before_fetching_its_files():
+    calls = []
+    def get(url):
+        calls.append(url)
+        if "/files?" in url:
+            return [{"filename": PATH}]
+        page_no = int(url.rsplit("&page=", 1)[-1])
+        count = 50 if page_no < 3 else 29
+        return [{"number": (page_no - 1) * 50 + i + 1,
+                 "updated_at": STAMP, "merged_at": STAMP,
+                 "merge_commit_sha": "c" * 40} for i in range(count)]
+    with pytest.raises(ValueError, match="history-record-limit"):
+        p.collect_merged_pr_pages(get, repository=REPO,
+                                  task_head_sha=HEAD, updated_since=STAMP)
+    assert not any("/pulls/129/files?" in url for url in calls)
+
+
+def test_collection_reordered_paths_are_idempotent():
+    order = [PATH, "src/other.py"]
+    def get(url):
+        if "/files?" in url:
+            return [{"filename": path} for path in order]
+        return [{"number": 10, "updated_at": STAMP, "merged_at": STAMP,
+                 "merge_commit_sha": "c" * 40}]
+    first = p.collect_merged_pr_pages(get, repository=REPO,
+                                      task_head_sha=HEAD, updated_since=STAMP)
+    order.reverse()
+    second = p.collect_merged_pr_pages(get, repository=REPO,
+                                       task_head_sha=HEAD, updated_since=STAMP)
+    assert first == second

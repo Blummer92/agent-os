@@ -141,3 +141,66 @@ def test_phase3_adapter_none_stage_does_not_dereference_digest(monkeypatch):
     assert result["output"]["stage_digest"] is None
     assert result["output"]["authoritative"] is False
     assert result["output"]["leads"] == []
+
+
+def test_phase3_json_list_context_scores_with_real_collector():
+    """No mocked collector: JSON arrays must reach the actual FTS5 path."""
+    stamp = "2026-12-21T00:00:00Z"
+    requests = []
+    def get(url, headers, timeout):
+        requests.append(url)
+        if "/files?" in url:
+            return [{"filename": "src/a.py"}]
+        return [{"number": 10, "merged_at": stamp, "updated_at": stamp,
+                 "merge_commit_sha": "c" * 40}]
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(http_get=get)
+    result = adapter.execute(_task({
+        "action": "collect_pr_history", "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True, "task_head_sha": "a" * 40,
+        "updated_since": stamp, "changed_paths": ["src/a.py"],
+        "changed_symbols": [],
+    }))
+    assert result["status"] == "success"
+    assert result["output"]["state"] == "scored"
+    assert [lead["pr_number"] for lead in result["output"]["leads"]] == [10]
+    assert result["output"]["authoritative"] is False
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("field,value", [
+    ("task_head_sha", "bad"),
+    ("updated_since", "not-a-time"),
+    ("changed_paths", ["../invalid"]),
+    ("changed_paths", ["src/a.py"] * 9),
+    ("changed_symbols", ["bad name"]),
+])
+def test_phase3_bad_payload_fails_before_any_get(field, value):
+    def forbidden(*args):
+        pytest.fail("invalid payload contacted GitHub")
+    payload = {
+        "action": "collect_pr_history", "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True, "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ["src/a.py"],
+    }
+    payload[field] = value
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(http_get=forbidden)
+    result = adapter.execute(_task(payload))
+    assert result["status"] == "failure"
+
+
+def test_phase3_invalid_github_window_is_failure_status_not_exception():
+    def get(url, headers, timeout):
+        if "/files?" in url:
+            pytest.fail("unmerged PR should not read files")
+        return [{"updated_at": "2026-12-21T00:00:00Z",
+                 "merged_at": None}] * 50
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(http_get=get)
+    result = adapter.execute(_task({
+        "action": "collect_pr_history", "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True, "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ["src/a.py"],
+    }))
+    assert result["status"] == "failure"
+    assert "history-github-window-incomplete" in result["message"]

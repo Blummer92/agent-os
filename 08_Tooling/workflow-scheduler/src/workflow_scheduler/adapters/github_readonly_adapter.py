@@ -206,16 +206,49 @@ class GitHubReadOnlyAdapter(TaskAdapter):
                 "leads": [],
             }
         repository = self._require_repository_full_name(payload)
-        from agent_memory_context_manager.pr_history_phase3 import collect_and_discover
-        stage, probe = collect_and_discover(
-            self._get,
-            repository=repository,
-            task_head_sha=self._require(payload, "task_head_sha"),
-            updated_since=self._require(payload, "updated_since"),
-            changed_paths=self._require(payload, "changed_paths"),
-            changed_symbols=payload.get("changed_symbols", ()),
-            enabled=True,
+        from agent_memory_context_manager.pr_history_phase3 import (
+            MAX_DISCOVERY_PATHS, MAX_DISCOVERY_SYMBOLS, collect_and_discover,
         )
+        from agent_memory_context_manager.pr_history_index import (
+            _REPO, _TIME, _SHA, _path, _NAME,
+        )
+        import re
+
+        def context(field: str, value: Any, limit: int, validator: Callable[[str], bool]) -> tuple[str, ...]:
+            if type(value) not in (list, tuple) or len(value) > limit:
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            if any(type(item) is not str or not validator(item) for item in value):
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            if len(set(value)) != len(value):
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            return tuple(value)
+
+        # Reject invalid JSON input before performing any GitHub GET.
+        head = self._require(payload, "task_head_sha")
+        cutoff = self._require(payload, "updated_since")
+        if type(repository) is not str or _REPO.fullmatch(repository) is None:
+            raise GitHubReadOnlyAdapterError("history-repository-invalid")
+        if type(head) is not str or _SHA.fullmatch(head) is None:
+            raise GitHubReadOnlyAdapterError("task-head-invalid")
+        if type(cutoff) is not str or _TIME.fullmatch(cutoff) is None:
+            raise GitHubReadOnlyAdapterError("history-cutoff-invalid")
+        paths = context("changed-paths", self._require(payload, "changed_paths"),
+                        MAX_DISCOVERY_PATHS, _path)
+        symbols = context("changed-symbols", payload.get("changed_symbols", ()),
+                          MAX_DISCOVERY_SYMBOLS,
+                          lambda name: _NAME.fullmatch(name) is not None)
+        try:
+            stage, probe = collect_and_discover(
+                self._get,
+                repository=repository,
+                task_head_sha=head,
+                updated_since=cutoff,
+                changed_paths=paths,
+                changed_symbols=symbols,
+                enabled=True,
+            )
+        except (ValueError, TypeError) as exc:
+            raise GitHubReadOnlyAdapterError(f"history-collection-refused: {exc}") from exc
         return {
             "state": probe.state,
             "reason": probe.reason,
