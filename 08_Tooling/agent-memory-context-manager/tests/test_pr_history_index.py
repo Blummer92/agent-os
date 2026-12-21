@@ -456,7 +456,7 @@ def test_phase2_sql_schema_and_insert_trace_are_canonical_and_complete(monkeypat
     snapshot = history.build_synthetic_snapshot(
         [record(12), record(10)], task_head_sha=HEAD,
     )
-    assert snapshot[:16] == b"SQLite format 3\\x00"
+    assert snapshot[:16] == b"SQLite format 3\x00"
     # Verify all schema and insert statements, not only final query results.
     expected = [
         "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
