@@ -286,7 +286,11 @@ def _job(run_id, conclusion, status="completed"):
 
 
 def _status(status_id, state, context=ra.AGGREGATE_CONTEXT):
-    return {"id": status_id, "context": context, "state": state}
+    # Created by the source the identity contract binds in this phase.
+    from scripts.agent_os_aggregate_gate import AUTHORITATIVE_PUBLISHER as source
+
+    return {"id": status_id, "context": context, "state": state,
+            "creator": {"login": source.login, "id": source.user_id}}
 
 
 @pytest.mark.parametrize(

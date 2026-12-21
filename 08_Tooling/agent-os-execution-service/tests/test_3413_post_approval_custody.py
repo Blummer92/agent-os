@@ -109,13 +109,16 @@ class _OwnerTransport:
             repository=repository,
             issue_number=issue_number,
             owner_login=_OWNER,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=True,
             comments=(
                 ExecutionAuthorizationCommentSnapshot(
                     comment_id=4242,
                     author_login=_OWNER,
+                    author_account_id=32861845,
                     created_at="2026-10-08T00:07:00Z",
+                    updated_at="2026-10-08T00:07:00Z",
                     body=f"/agent-os approve-candidate {self._provenance_id}",
                 ),
             ),

@@ -1,0 +1,28 @@
+{
+ "blockers": 0,
+ "checks": [
+  "scope: only new files, nothing under .github, no dependency files, no credential patterns",
+  "checker 0/0 and pytest pass on its own run",
+  "LikeC4 validate and export, six views, LikeC4 is the only diagram notation",
+  "GitHub REST spot checks of run 49606969083, issue 4375, comment 7744389995, run 49606968928 and PR 4374 agree with the records"
+ ],
+ "findings_and_disposition": {
+  "F1 README said every element and edge carries a pinned link": "corrected to symbol-backed elements",
+  "F10 producer and timestamp labels": "producer relabelled, captured_utc aligned",
+  "F11 README listed 4380 as open": "corrected",
+  "F12 EV-CKR6-001 wording and missing card fields": "card decoded and fields recorded",
+  "F13 selector detail": "actor condition and trailing space documented",
+  "F2 README said Route B carries verified guidance as fact": "reworded as conditional on owner-installed bindings",
+  "F3 README said publication unreachable and each gap is MISSING": "reworded; execute_atomic_commit_from_blobs caller noted; CI trigger is PROPOSED",
+  "F4 missed prewrite run 49609853163 on PR 4376": "read back, added as EV-GH-008, edges E013 to E015 upgraded to VERIFIED_RUNTIME",
+  "F5 E012 next action read as a recommendation to build": "defers to the owner's disposition",
+  "F6 EV-GH-007 lacked the push run and check-run totals": "added",
+  "F7 production view and spec comment overstated source-reachable": "retitled and reworded",
+  "F8 two other issue-comment routes undocumented": "documented in README as unmodelled",
+  "F9 checker blind spots": "text_line restriction, call-site anchoring, supports binding, NOT_VERIFIED and receipt consistency, git-pin error, parse-error finding, alias and getattr detection; CI wiring and relabel review documented as limits"
+ },
+ "items_reverified": 82,
+ "mutants_caught": 20,
+ "mutants_that_should_be_caught": 20,
+ "verdict": "APPROVE WITH FINDINGS"
+}

@@ -68,6 +68,7 @@ def reacquire_human_approval_decision(
         snapshot.repository.casefold() != repository.casefold()
         or snapshot.issue_number != issue_number
         or snapshot.owner_type != "User"
+        or snapshot.owner_account_id is None
         or not snapshot.comments_complete
     ):
         raise HumanApprovalCustodyError("approval-source-not-complete")
@@ -80,6 +81,12 @@ def reacquire_human_approval_decision(
     ]
     if not matches:
         raise HumanApprovalCustodyError("human-approval-missing")
+    if any(
+        item.author_account_id != snapshot.owner_account_id
+        or item.updated_at != item.created_at
+        for item in matches
+    ):
+        raise HumanApprovalCustodyError("human-approval-provenance-unverified")
     comment_ids = [item.comment_id for item in matches]
     if len(comment_ids) != len(set(comment_ids)):
         raise HumanApprovalCustodyError("human-approval-source-ambiguous")
@@ -193,6 +200,9 @@ def produce_human_approval_custody(
             observed_at=observed_at,
         ),
         repository_observation=repository_observation,
+        # The content-addressed approval-ready packet is the original clock source.
+        # Retain it for planning; current repository and approval reads still refresh.
+        planning_created_at=packet.evaluated_at,
         candidate_context=provenance.candidate_context,
         approval_decision=decision.approval_decision,
         requested_phase=CandidatePacketPhase.EXECUTION_CANDIDATE,

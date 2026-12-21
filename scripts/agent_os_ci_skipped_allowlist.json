@@ -2,6 +2,9 @@
   "schema": "agent-os-ci-skipped-allowlist/1",
   "suites": {
     "08_Tooling/agent-os-execution-service": [
+      "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_one_grant_two_real_evaluations_and_no_rewind",
+      "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_revoked_sandbox_grant_stops_read_and_poll",
+      "08_Tooling.agent-os-execution-service.tests.test_ckr6_sandbox_local::test_superseded_worker_cannot_commit_cursor",
       "08_Tooling.agent-os-execution-service.tests.test_host_packaging::test_installed_agent_os_mcp_entry_point_exists",
       "08_Tooling.agent-os-execution-service.tests.test_host_packaging::test_installed_entrypoint_reaches_its_argv_boundary_without_dispatching",
       "08_Tooling.agent-os-execution-service.tests.test_host_packaging::test_isolated_installation_imports_the_mcp_server_closure",
@@ -15,7 +18,6 @@
       "tests.test_3689_pyan3_advisory::test_real_pyan_fixture_end_to_end",
       "tests.test_agent_os_ci_junit_diff::test_pytest9_subtests_raise_tests_attribute_without_extra_elements",
       "tests.test_agent_os_ci_test_completeness::test_configuration_narrowing_cannot_pass",
-      "tests.test_agent_os_ci_test_completeness::test_conftest_collect_ignore_is_a_documented_gap",
       "tests.test_agent_os_host_privilege_regressions::test_sudo_authorizes_exactly_the_one_rendered_invocation",
       "tests.test_agent_os_host_privilege_regressions::test_sudo_denies_every_syntactically_close_but_wrong_invocation",
       "tests.test_agent_os_host_privilege_regressions::test_sudo_denies_every_unrelated_privileged_command",

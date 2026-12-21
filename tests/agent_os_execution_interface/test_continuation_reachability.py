@@ -224,49 +224,70 @@ def _reachable_functions(
     return reachable
 
 
+def _production_consumers_of_each(
+    decisions: dict[str, Path],
+    *,
+    files: tuple[Path, ...] | None = None,
+) -> dict[str, tuple[Path, ...]]:
+    """Answer several decisions from ONE explicit analysis invocation.
+
+    Enumeration, parsing and the reachability graph do not depend on the
+    queried name, so they are built once from fresh reads at the start of this
+    call and held only in its locals. Nothing is shared with any other call:
+    two invocations always enumerate and parse independently.
+    """
+    production_files = (
+        _production_python_files() if files is None else files
+    )
+    trees = _parse_snapshot(production_files)
+    reachable = _reachable_functions(production_files, trees)
+    reachable_calls: list[tuple[Path, str, set[str]]] = []
+    for path, caller_name in reachable:
+        caller = _top_level_functions(trees[path]).get(caller_name)
+        if caller is not None:
+            reachable_calls.append(
+                (path, caller_name, _function_called_names(caller))
+            )
+    module_calls = [
+        (path, _module_called_names(trees[path])) for path in production_files
+    ]
+    answers: dict[str, tuple[Path, ...]] = {}
+    for function_name, owner in decisions.items():
+        consumers: set[Path] = set()
+        for path, caller_name, called in reachable_calls:
+            if path == owner and caller_name == function_name:
+                continue
+            if function_name in called:
+                consumers.add(path)
+        for path, called in module_calls:
+            if path != owner and function_name in called:
+                consumers.add(path)
+        answers[function_name] = tuple(
+            sorted(
+                path.relative_to(REPO_ROOT)
+                if path.is_relative_to(REPO_ROOT)
+                else path
+                for path in consumers
+            )
+        )
+    return answers
+
+
 def _production_consumers(
     function_name: str,
     owner: Path,
     *,
     files: tuple[Path, ...] | None = None,
 ) -> tuple[Path, ...]:
-    production_files = (
-        _production_python_files() if files is None else files
-    )
-    trees = _parse_snapshot(production_files)
-    reachable = _reachable_functions(production_files, trees)
-    consumers: set[Path] = set()
-    for path, caller_name in reachable:
-        if path == owner and caller_name == function_name:
-            continue
-        caller = _top_level_functions(trees[path]).get(caller_name)
-        if (
-            caller is not None
-            and function_name in _function_called_names(caller)
-        ):
-            consumers.add(path)
-    for path in production_files:
-        if (
-            path != owner
-            and function_name in _module_called_names(trees[path])
-        ):
-            consumers.add(path)
-    return tuple(
-        sorted(
-            path.relative_to(REPO_ROOT)
-            if path.is_relative_to(REPO_ROOT)
-            else path
-            for path in consumers
-        )
-    )
+    return _production_consumers_of_each(
+        {function_name: owner}, files=files
+    )[function_name]
 
 
 def test_governed_continuation_reachability_matches_current_runtime() -> None:
-    missing = {
-        name
-        for name, owner in GOVERNED_CONTINUATION_DECISIONS.items()
-        if not _production_consumers(name, owner)
-    }
+    consumers = _production_consumers_of_each(GOVERNED_CONTINUATION_DECISIONS)
+    assert set(consumers) == set(GOVERNED_CONTINUATION_DECISIONS)
+    missing = {name for name, found in consumers.items() if not found}
     assert missing == KNOWN_UNCONSUMED_DECISIONS
 
 
@@ -576,3 +597,48 @@ def test_only_the_exact_main_guard_form_is_a_runtime_root(
         files += [wrapper, guard]
     consumers = _production_consumers("governed", owner, files=tuple(files))
     assert _absolute(consumers) == (tmp_path / "wrapper_exact.py",)
+
+
+def test_one_batch_invocation_parses_once_and_matches_single_queries(
+    tmp_path: Path, monkeypatch
+) -> None:
+    owner = tmp_path / "owner.py"
+    other = tmp_path / "other.py"
+    wrapper = tmp_path / "wrapper.py"
+    entrypoint = tmp_path / "entrypoint.py"
+    owner.write_text("def governed():\n    return 'ok'\n", encoding="utf-8")
+    other.write_text("def fallback():\n    return 'ok'\n", encoding="utf-8")
+    wrapper.write_text(
+        "def live_wrapper():\n    return governed()\n", encoding="utf-8"
+    )
+    entrypoint.write_text(_LIVE_ENTRYPOINT, encoding="utf-8")
+    files = (owner, other, wrapper, entrypoint)
+    decisions = {"governed": owner, "fallback": other}
+    singles = {
+        name: _production_consumers(name, path, files=files)
+        for name, path in decisions.items()
+    }
+    parsed: list[str] = []
+    real_parse = ast.parse
+
+    def counting_parse(source, filename="<unknown>", *args, **kwargs):
+        parsed.append(str(filename))
+        return real_parse(source, filename, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", counting_parse)
+    batch = _production_consumers_of_each(decisions, files=files)
+    assert batch == singles
+    assert _absolute(batch["governed"]) == (wrapper,) and batch["fallback"] == ()
+    assert sorted(parsed) == sorted(str(path) for path in files)
+
+    # The next batch is a separate invocation: it re-reads an edited source,
+    # including a same-size edit with the original timestamps restored.
+    stamp = wrapper.stat()
+    wrapper.write_text(
+        "def live_wrapper():\n    return fallback()\n", encoding="utf-8"
+    )
+    os.utime(wrapper, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert wrapper.stat().st_size == stamp.st_size
+    edited = _production_consumers_of_each(decisions, files=files)
+    assert edited["governed"] == () and _absolute(edited["fallback"]) == (wrapper,)
+    assert len(parsed) == 2 * len(files)

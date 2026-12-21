@@ -5,12 +5,13 @@ import argparse
 import json
 import os
 import re
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from pathlib import Path
 from typing import Callable, Mapping
 
 from .pr_branch_refresh_actions import BranchRefreshActionsTrigger, classify_event_file
-from .pr_branch_refresh_authorization import resolve_branch_refresh_authorization
+from .pr_branch_refresh_authorization import RefreshAuthorizationState, resolve_branch_refresh_authorization
+from .pr_branch_refresh_authorization_renderer import render_refresh_authorization_comment
 from .pr_branch_refresh_authorization_source import (
     MAX_COMMENTS,
     RefreshAuthorizationCommentSnapshot,
@@ -20,7 +21,12 @@ from .pr_branch_refresh_authorization_source import (
     reacquire_refresh_authorization_source,
     serialize_refresh_authorization_receipt,
 )
-from .pr_branch_refresh_operator import build_branch_refresh_github_client, refresh_pr
+from .pr_branch_refresh_operator import (
+    _CANONICAL_REFRESH_VALIDATION_COMMAND_IDS,
+    build_branch_refresh_github_client,
+    refresh_pr,
+)
+from .pr_branch_refresh_provider import project_github_changed_paths
 
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 # Bounded terminal marker (#3463): one line in ordinary Actions job logs.
@@ -79,6 +85,7 @@ class BranchRefreshActionsExecutionResult:
     # Correlation evidence only; neither field grants authority.
     invocation_id: str | None = None
     trigger_comment_id: int | None = None
+    owner_approval_draft: str | None = None
     merge_authorized: bool = field(default=False, init=False)
     issue_closure_authorized: bool = field(default=False, init=False)
     workflow_authorized: bool = field(default=False, init=False)
@@ -108,6 +115,29 @@ def _sha40(value: object, field_name: str) -> str:
     return value
 
 
+def _proven_branch_write(
+    payload: Mapping[str, object], *, status: str, side_effects: bool,
+    mutation_count: int, authorization_id: str, head_sha: str, main_sha: str,
+) -> bool:
+    # A changed, independently read-back head can exist even when CI is red.
+    expected_validation = {"converged": "green", "validation-failing": "failing"}.get(status)
+    if expected_validation is None or not side_effects or mutation_count != 1:
+        return False
+    try:
+        new_head = _sha40(payload.get("new_head_sha"), "new_head_sha")
+    except ValueError:
+        return False
+    return (
+        new_head != head_sha
+        and payload.get("authorization_id") == authorization_id
+        and payload.get("old_head_sha") == head_sha
+        and payload.get("admitted_main_sha") == main_sha
+        and payload.get("final_current_proven") is True
+        and payload.get("validation_head_sha") == new_head
+        and payload.get("validation_status") == expected_validation
+    )
+
+
 def _strict_receipt_bool(payload: Mapping[str, object], field_name: str) -> bool:
     value = payload.get(field_name, False)
     if type(value) is not bool:
@@ -135,8 +165,53 @@ def _current_pr_evidence(github_client: object, repository: str, pr_number: int)
     pr = repo.get_pull(pr_number)
     head_sha = _sha40(pr.head.sha, "head_sha")
     main_sha = _sha40(repo.get_branch("main").commit.sha, "main_sha")
-    changed_paths = tuple(sorted({str(item.filename) for item in pr.get_files() if isinstance(getattr(item, "filename", None), str) and item.filename}))
+    # One shared projection with the provider: raw GitHub rows are counted
+    # for completeness, then rename sources are included so this scope is
+    # the exact ``git diff --no-renames`` path set the refresh compares.
+    changed_paths = project_github_changed_paths(
+        pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+    )
     return head_sha, main_sha, changed_paths
+
+
+def _draft_owner_approval(
+    github_client: object, trigger: BranchRefreshActionsTrigger,
+    head_sha: str, main_sha: str, changed_paths: tuple[str, ...],
+) -> str | None:
+    """Prepare text for owner review, never a trusted GitHub authorization."""
+    if trigger.trigger_comment_id is None or trigger.pr_number is None or not changed_paths:
+        return None
+    if any(not path.isprintable() for path in changed_paths):
+        return None
+    repo = github_client.get_repo(trigger.repository)
+    pr = repo.get_pull(trigger.pr_number)
+    try:
+        # Re-project the freshly read rows with the same shared projection:
+        # completeness is counted in raw rows (``changed_files``), so a
+        # rename PR's expanded path count is not mistaken for an incomplete
+        # list, and the draft is issued only for the stable projected scope.
+        projected = project_github_changed_paths(
+            pr.get_files(), expected_row_count=getattr(pr, "changed_files", None)
+        )
+    except (TypeError, ValueError):
+        return None
+    if (
+        projected != changed_paths
+        or pr.state != "open" or pr.base.ref != "main"
+        or pr.head.repo.full_name != trigger.repository
+        or pr.head.sha != head_sha
+        or repo.get_branch("main").commit.sha != main_sha
+    ):
+        return None
+    return render_refresh_authorization_comment(
+        repository=trigger.repository, pr_number=trigger.pr_number,
+        expected_head_sha=head_sha, expected_main_sha=main_sha,
+        allowed_changed_paths=changed_paths, forbidden_paths=(),
+        required_validation_command_ids=_CANONICAL_REFRESH_VALIDATION_COMMAND_IDS,
+        branch_refresh_authorized=True, label_write_authorized=False,
+        owner_decision_reference=f"owner-post-on-pr:refresh-request:{trigger.trigger_comment_id}",
+        state=RefreshAuthorizationState.AUTHORIZED,
+    )
 
 
 def _receipt_dict(receipt: object) -> dict[str, object]:
@@ -226,7 +301,14 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
             current_main_sha=main_sha,
         )
         if source.status is not RefreshAuthorizationSourceStatus.CURRENT:
-            return _blocked(trigger, *source.reason_codes, invocation_id=invocation_id)
+            blocked = _blocked(trigger, *source.reason_codes, invocation_id=invocation_id)
+            if source.reason_codes != ("authorization.absent",):
+                return blocked
+            try:
+                draft = _draft_owner_approval(github_client, trigger, head_sha, main_sha, changed_paths)
+            except Exception:
+                return blocked  # UX evidence never changes the blocked result
+            return replace(blocked, owner_approval_draft=draft)
         resolved = resolve_branch_refresh_authorization(source.records, repository=trigger.repository, pr_number=trigger.pr_number, current_head_sha=head_sha, current_main_sha=main_sha, current_changed_paths=changed_paths)
     except (TypeError, ValueError, RuntimeError):
         return _blocked(trigger, "actions.current-evidence-unavailable", invocation_id=invocation_id)
@@ -244,9 +326,31 @@ def run_branch_refresh_actions(*, trigger: BranchRefreshActionsTrigger, github_c
     published = False
 
     if authorization_consumed:
-        authorization_receipt = RefreshAuthorizationReceipt(schema_version="1.0", repository=trigger.repository, pr_number=trigger.pr_number, authorization_id=resolved.authorization_id, admitted_head_sha=head_sha, admitted_main_sha=main_sha, mutation_attempted=True, mutation_succeeded=(status == "converged" and mutation_count == 1 and isinstance(payload.get("new_head_sha"), str) and payload.get("new_head_sha") is not None), terminal_status=status, reason_codes=reason_codes)
+        authorization_receipt = RefreshAuthorizationReceipt(
+            schema_version="1.0", repository=trigger.repository, pr_number=trigger.pr_number,
+            authorization_id=resolved.authorization_id, admitted_head_sha=head_sha,
+            admitted_main_sha=main_sha, mutation_attempted=True,
+            mutation_succeeded=_proven_branch_write(
+                payload, status=status, side_effects=side_effects, mutation_count=mutation_count,
+                authorization_id=resolved.authorization_id, head_sha=head_sha, main_sha=main_sha,
+            ),
+            terminal_status=status, reason_codes=reason_codes,
+        )
         try:
-            github_client.get_repo(trigger.repository).get_issue(trigger.pr_number).create_comment(serialize_refresh_authorization_receipt(authorization_receipt))
+            issue = github_client.get_repo(trigger.repository).get_issue(trigger.pr_number)
+            body = serialize_refresh_authorization_receipt(authorization_receipt)
+            comment_id = issue.create_comment(body).id
+            if type(comment_id) is not int or comment_id < 1:
+                raise ValueError("receipt comment identity unavailable")
+            persisted = issue.get_comment(comment_id)
+            if (
+                type(persisted.id) is not int or persisted.id != comment_id or persisted.body != body
+                or persisted.issue_url != f"https://api.github.com/repos/{trigger.repository}/issues/{trigger.pr_number}"
+                or (persisted.user.id, persisted.user.login) != (41898282, "github-actions[bot]")
+                or (persisted.performed_via_github_app.id, persisted.performed_via_github_app.slug) != (15368, "github-actions")
+                or persisted.created_at is None or persisted.created_at != persisted.updated_at
+            ):
+                raise ValueError("receipt comment readback mismatch")
             published = True
         except Exception as error:
             http_status = _publication_status(error)
@@ -274,6 +378,24 @@ def _publish_result(path: str, result: BranchRefreshActionsExecutionResult) -> N
         _write_result(path, result)
     finally:
         emit_refresh_result(result)
+
+
+def _append_owner_approval_summary(path: str | None, result: BranchRefreshActionsExecutionResult) -> None:
+    draft = result.owner_approval_draft
+    if not path or not draft:
+        return
+    fence = "`" * max(3, 1 + max((len(m.group()) for m in re.finditer(r"`+", draft)), default=0))
+    with Path(path).open("a", encoding="utf-8") as summary:
+        summary.write(
+            "\n## Review a branch refresh approval\n\n"
+            "No branch changed. This is a draft, not a GitHub approval. "
+            "If you own the repository and approve the listed scope, copy only the two lines below "
+            f"into a comment on [PR #{result.pr_number}](https://github.com/"
+            f"{result.repository}/pull/{result.pr_number}). Then post "
+            f"`/agent-os refresh-pr {result.pr_number}` again on the original issue. "
+            "If either commit has moved, request a fresh draft.\n\n"
+            f"{fence}text\n{draft}\n{fence}\n"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -319,6 +441,10 @@ def main(argv: list[str] | None = None) -> int:
         result = run_branch_refresh_actions(trigger=trigger, github_client=client, repository_root=args.repository_root, invocation_id=args.invocation_id, environment=dict(os.environ))
     except Exception:
         result = BranchRefreshActionsExecutionResult(repository=trigger.repository, pr_number=trigger.pr_number, status="needs-decision", reason_codes=("actions.runtime-failure",), invocation_id=args.invocation_id, trigger_comment_id=trigger.trigger_comment_id)
+    try:
+        _append_owner_approval_summary(os.environ.get("GITHUB_STEP_SUMMARY"), result)
+    except OSError:
+        pass  # result.json still carries the draft and remains authoritative
     _publish_result(args.output, result)
     return 0 if result.status == "converged" else 1
 

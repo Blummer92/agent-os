@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from . import identity
 from .identity import canonical_json_bytes, domain_digest
 from .store import (
     CheckpointStoreCapacityExceeded,
@@ -45,7 +46,6 @@ MAX_INVOCATION_DESCRIPTOR_TEXT_BYTES = 4096
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,511}$", re.ASCII)
-_HANDOFF_ID_RE = re.compile(r"^executor-handoff:[0-9a-f]{64}$", re.ASCII)
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -106,9 +106,10 @@ def _source_sha(value: object) -> str:
 
 def _handoff_id(value: object) -> str:
     text = _bounded_text(value, "handoff_id", 96)
-    if not _HANDOFF_ID_RE.fullmatch(text):
-        raise ValueError("handoff_id must be a canonical executor-handoff identity")
-    return text
+    try:
+        return identity.canonical_handoff_id(text)
+    except ValueError:
+        raise ValueError("handoff_id must be a canonical executor-handoff identity") from None
 
 
 def _descriptor_payload(
@@ -344,11 +345,6 @@ def _invocation_directory(store_root: Path | str) -> Path:
     return Path(store_root) / "invocations"
 
 
-def _filename_for_handoff_id(handoff_id: str) -> str:
-    canonical = _handoff_id(handoff_id)
-    return f"{canonical.rsplit(':', 1)[-1]}.json"
-
-
 def append_invocation_descriptor(
     store_root: Path | str,
     descriptor: GovernedInvocationDescriptor,
@@ -359,7 +355,7 @@ def append_invocation_descriptor(
     directory = _invocation_directory(store_root)
     _reject_symlink(directory)
     _ensure_dir(directory)
-    filename = _filename_for_handoff_id(descriptor.handoff_id)
+    filename = identity.handoff_filename(_handoff_id(descriptor.handoff_id))
     payload = serialize_invocation_descriptor(descriptor)
     destination = directory / filename
     if not destination.exists():
@@ -388,7 +384,7 @@ def load_invocation_descriptor(
     canonical_handoff = _handoff_id(handoff_id)
     directory = _invocation_directory(store_root)
     _reject_symlink(directory)
-    path = directory / _filename_for_handoff_id(canonical_handoff)
+    path = directory / identity.handoff_filename(canonical_handoff)
     _reject_symlink(path)
     try:
         payload = path.read_bytes()
@@ -406,7 +402,7 @@ def load_invocation_descriptor(
         raise InvocationDescriptorIntegrityError(
             "persisted descriptor does not match requested handoff identity"
         )
-    if path.name != _filename_for_handoff_id(descriptor.handoff_id):
+    if path.name != identity.handoff_filename(descriptor.handoff_id):
         raise CheckpointStoreIntegrityConflict(
             "handoff-keyed descriptor filename does not match descriptor identity"
         )

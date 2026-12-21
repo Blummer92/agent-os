@@ -11,6 +11,8 @@ from agent_os_execution_service import lesson_learning_loop as loop
 from agent_os_execution_service.issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from agent_os_execution_service.lesson_learning_metrics import derive_lesson_metrics
 
+import receipt_fixtures as rf
+
 REVISION = "2026-10-08T12:00:00.000Z"
 TASK = "https://github.com/Blummer92/agent-os/issues/3418"
 
@@ -112,13 +114,13 @@ def test_omitted_materiality_is_reported_as_inferred_never_silent():
         capability_keywords=("ckr6",), execute_read=reader([]),
     )
     assert result["lesson_retrieval_status"] == "not-needed"
-    assert result["materiality_source"] == "inferred-not-material"
-    assert "coding-knowledge-materiality:inferred-not-material" in result["handoff_projection"]["known_facts"]
+    assert result["materiality_source"] == "independent-assessment-required"
+    assert "coding-knowledge-materiality:independent-assessment-required" in result["handoff_projection"]["known_facts"]
     asserted = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=3418, task_reference="issue:#3418",
         specialized_knowledge_required=False, execute_read=reader([]),
     )
-    assert asserted["materiality_source"] == "caller-asserted-not-material"
+    assert asserted["materiality_source"] == "independent-assessment-required"
 
 
 def test_bridge_result_carries_revision_provenance(monkeypatch):
@@ -169,7 +171,10 @@ def _learning_envelope(operation, key, detail):
 
 def _no_route(monkeypatch):
     monkeypatch.setattr(bridge, "resolve_lesson_read_route",
-                        lambda: (_ for _ in ()).throw(AssertionError("capture must not read")))
+                        lambda: type("NoRoute", (), {
+                            "execute_read": None,
+                            "reason_code": "connector-surface-unavailable",
+                        })())
 
 
 def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypatch):
@@ -179,7 +184,7 @@ def test_capture_runs_producer_ckr5_and_projection_through_the_ingress(monkeypat
         original = getattr(loop, name)
         monkeypatch.setattr(loop, name, lambda *a, _o=original, _n=name, **k: (calls.append(_n), _o(*a, **k))[1])
     envelope = _learning_envelope("lesson-candidate", "candidate", candidate())
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     result = bridge.execute_envelope(envelope, retrieval_required=False)
     assert calls == ["normalize_learning_outcome", "evaluate_coding_failure", "project_lesson_to_notion"]
     assert result["status"] == "reusable-new"
@@ -226,7 +231,8 @@ def test_candidate_envelope_is_strict():
 
 # ------------------------------------------------------------- refinement
 
-RECEIPT_REF = "https://github.com/Blummer92/agent-os/issues/3418#issuecomment-6100000001"
+# Names the fixture chain's receipt comment (receipt_fixtures.RECEIPT_ID).
+RECEIPT_REF = rf.receipt_html_ref()
 
 
 def refinement(**changes):
@@ -251,8 +257,21 @@ def _route(monkeypatch, rows):
     return read
 
 
+def _verified_receipt_route(monkeypatch, rows):
+    """Notion route plus the trusted GitHub comment read the barrier needs.
+
+    The fixture receipt/result chain is produced by the production
+    serializers for the default RECEIPT_REF chain (LL-999 @ REVISION), so
+    the happy path exercises the real barrier instead of bypassing it.
+    """
+    read = _route(monkeypatch, rows)
+    fetch = rf.fetch_from(rf.verified_chain())
+    monkeypatch.setattr(bridge, "_receipt_comment_fetch", lambda: fetch)
+    return read, fetch
+
+
 def test_refinement_reads_exact_lesson_and_runs_ckr7(monkeypatch):
-    read = _route(monkeypatch, [row()])
+    read, fetch = _verified_receipt_route(monkeypatch, [row()])
     calls = []
     original = loop.evaluate_lesson_enrichment
     monkeypatch.setattr(loop, "evaluate_lesson_enrichment",
@@ -261,6 +280,8 @@ def test_refinement_reads_exact_lesson_and_runs_ckr7(monkeypatch):
     assert bridge.classify_envelope(envelope)["retrieval_required"] is True
     result = bridge.execute_envelope(envelope, retrieval_required=True)
     assert calls == ["ckr7"]
+    # The barrier retrieved the exact cited comment through the trusted read.
+    assert rf.RECEIPT_ID in fetch.calls
     assert read.calls == [{"page_size": 5, "filter": {"or": [{"property": "Lesson ID", "unique_id": {"equals": 999}}]}}]
     assert result["status"] == "enrich-existing"
     proposal = result["revision_proposal"]
@@ -274,13 +295,13 @@ def test_refinement_reads_exact_lesson_and_runs_ckr7(monkeypatch):
 
 
 def test_refinement_refuses_stale_revision_and_unusable_lessons(monkeypatch):
-    _route(monkeypatch, [row(revision="2026-10-09T00:00:00.000Z")])
+    _verified_receipt_route(monkeypatch, [row(revision="2026-10-09T00:00:00.000Z")])
     stale = bridge.execute_envelope(_learning_envelope("lesson-refinement", "refinement", refinement()), retrieval_required=True)
     assert (stale["status"], stale["reason_codes"]) == ("rejected", ["stale-lesson-revision"])
-    _route(monkeypatch, [row(status=None)])
+    _verified_receipt_route(monkeypatch, [row(status=None)])
     skip = bridge.execute_envelope(_learning_envelope("lesson-refinement", "refinement", refinement()), retrieval_required=True)
     assert skip["reason_codes"] == ["lesson-not-normalizable:ambiguous-status-vocabulary"]
-    _route(monkeypatch, [])
+    _verified_receipt_route(monkeypatch, [])
     missing = bridge.execute_envelope(_learning_envelope("lesson-refinement", "refinement", refinement()), retrieval_required=True)
     assert missing["reason_codes"] == ["lesson-not-found"]
 
@@ -365,7 +386,14 @@ def test_metrics_empty_input_reports_version_without_snapshot():
 
 
 def _comment(comment_id, body):
-    return {"id": comment_id, "body": body}
+    # Real GitHub records always carry server-assigned authorship and timestamps; CKR v2 metrics
+    # trust only the CKR6 producer for results and the owner for receipts.
+    if body.startswith("<!-- agent-os-ckr6-result:v1 -->"):
+        user = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
+    else:
+        user = {"login": "Blummer92", "id": 32861845, "type": "User"}
+    stamp = "2026-11-25T12:00:00Z"
+    return {"id": comment_id, "body": body, "user": user, "created_at": stamp, "updated_at": stamp}
 
 
 def test_metrics_count_only_valid_deduplicated_receipts_and_expose_signals():
@@ -477,3 +505,603 @@ def test_malformed_candidate_detail_returns_bounded_rejection(monkeypatch, tmp_p
     result, _ = _main_result(monkeypatch, tmp_path, body, False)
     assert (result["status"], result["reason_codes"]) == ("rejected", ["envelope-rejected:" + code])
     assert result["lesson_proposal"] is None
+
+
+def test_4334_public_candidate_does_not_call_absent_trusted_reader():
+    """Mutmut capture_lesson_candidate #105: host-only reader is optional."""
+    result = loop.capture_lesson_candidate(candidate(), read_trusted_existing=None)
+    assert result["status"] == "reusable-new"
+    assert result["lesson_proposal"] is not None
+    assert result["lesson_proposal"]["publication_review"]["verdict"] == "insufficient-evidence"
+    assert result["lesson_proposal"]["publication_review"]["publication_authorized"] is False
+
+
+@pytest.mark.parametrize("not_list", [(), {}, "invalid", None])
+def test_4334_existing_row_parser_requires_exact_list_even_if_empty(not_list):
+    """Mutmut _parse_existing_rows #1: tuple and mapping cannot claim a catalogue."""
+    with pytest.raises(ValueError, match="bounded list"):
+        loop._parse_existing_rows(not_list, 25)
+    # A truly empty list is valid, but proves nothing about source completeness.
+    assert loop._parse_existing_rows([], 25) == ()
+
+
+def test_4334_existing_row_parser_accepts_exact_row_count_boundary():
+    """Keep the list contract distinct from the inclusive count boundary."""
+    assert loop._parse_existing_rows([], 0) == ()
+    with pytest.raises(ValueError, match="bounded list"):
+        loop._parse_existing_rows([{}], 0)
+
+
+def test_4334_existing_summary_parser_preserves_every_review_field():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+        "root_cause": "Forgot the independent comparison",
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4323"],
+        "archived": True,
+    }
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.lesson_id == entry["lesson_id"]
+    assert parsed.source_revision == entry["source_revision"]
+    assert parsed.title == entry["title"]
+    assert parsed.what_to_do_next_time == entry["what_to_do_next_time"]
+    assert parsed.guardrail == entry["guardrail"]
+    assert parsed.root_cause == entry["root_cause"]
+    assert parsed.canonical_github_refs == tuple(entry["canonical_github_refs"])
+    assert parsed.archived is True
+
+
+@pytest.mark.parametrize("invalid", [
+    {}, {"unexpected": "value"}, [], "string", 1, None,
+])
+def test_4334_existing_summary_parser_refuses_malformed_entries(invalid):
+    with pytest.raises((TypeError, ValueError), match="supported fields|existing lesson_id"):
+        loop._parse_existing_rows([invalid], 1)
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "false", [], {}])
+def test_4334_existing_summary_parser_rejects_nonstrict_archived_flag(value):
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+        "archived": value,
+    }
+    with pytest.raises(ValueError, match="archived must be bool"):
+        loop._parse_existing_rows([entry], 1)
+
+
+@pytest.mark.parametrize("field,limit", [
+    ("lesson_id", 16),
+    ("source_revision", 40),
+    ("title", 512),
+    ("what_to_do_next_time", 512),
+    ("guardrail", 512),
+])
+def test_4334_public_summary_fields_reject_over_limit_values(field, limit):
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "Historical lesson",
+        "what_to_do_next_time": "Do the careful thing",
+        "guardrail": "Require readback",
+    }
+    entry[field] = "X" * (limit + 1)
+    with pytest.raises(ValueError, match="bounded non-empty text"):
+        loop._parse_existing_rows([entry], 1)
+
+
+def test_4334_trusted_only_1024_boundary_and_root_cause_are_preserved():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": "2026-11-20T10:00:00.000Z",
+        "title": "T" * 1024,
+        "what_to_do_next_time": "N" * 1024,
+        "guardrail": "G" * 1024,
+        "root_cause": "R" * 1024,
+    }
+    parsed, = loop._parse_existing_rows([entry], 1, field_limit=1024)
+    assert (parsed.title,parsed.what_to_do_next_time,parsed.guardrail,parsed.root_cause) == (
+        "T" * 1024,"N" * 1024,"G" * 1024,"R" * 1024,
+    )
+    with pytest.raises(ValueError, match="bounded non-empty text"):
+        loop._parse_existing_rows([entry], 1)
+
+
+def test_4334_capture_preserves_reviewer_required_fields_and_never_grants_publication():
+    proposal = loop.capture_lesson_candidate(candidate())["lesson_proposal"]
+    assert isinstance(proposal["operation"], str) and proposal["operation"]
+    assert proposal["canonical_github_refs"] == candidate()["canonical_github_refs"]
+    assert proposal["evidence_refs"] == candidate()["evidence_refs"]
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+    assert proposal["activation_gaps"] == ["Area"]
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["publication_review"]["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
+
+
+def test_4334_capture_has_complete_non_authorizing_review_contract():
+    result = loop.capture_lesson_candidate(candidate())
+    assert set(result) == {"status", "reason_codes", "lesson_proposal"}
+    assert result["status"] == "reusable-new"
+    proposal = result["lesson_proposal"]
+    assert set(proposal) == {
+        "operation", "lesson_identity", "core_identity", "proposed_recurrence_count",
+        "severity", "canonical_github_refs", "evidence_refs",
+        "surface_before_work_recommendation", "proposed_applicability_hints",
+        "catalog_entry_draft", "catalog_ready", "activation_gaps",
+        "owner_activation_required", "catalog_fields_over_limit",
+        "publication_review", "authority_created", "notion_write_performed",
+        "publication_authorized",
+    }
+    assert proposal["catalog_entry_draft"]["target_lesson_id"] is None
+    draft = proposal["catalog_entry_draft"]["properties"]
+    assert set(draft) == {"Lesson Learned", "What Happened", "What To Do Next Time",
+                          "Guardrail", "Learning Type", "Source Link"}
+    assert draft["What Happened"] == candidate()["what_happened"]
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+    assert proposal["activation_gaps"] == ["Area"]
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["catalog_ready"] is True
+    assert proposal["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["publication_review"]["publication_authorized"] is False
+
+
+def test_4334_capture_uses_diagnosis_in_reviewable_what_happened():
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    result = loop.capture_lesson_candidate(detail)
+    draft = result["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    assert draft["What Happened"] == (
+        detail["what_happened"] + " Diagnosis: Missing independent readback"
+    )
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_4334_unspecified_existing_archived_defaults_to_false():
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Unarchived lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No implicit archive status"}
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is False
+
+
+@pytest.mark.parametrize("field,name", [
+    ("lesson_id", "existing lesson_id"),
+    ("source_revision", "existing source_revision"),
+    ("title", "existing title"),
+    ("what_to_do_next_time", "existing what_to_do_next_time"),
+    ("guardrail", "existing guardrail"),
+    ("root_cause", "existing root_cause"),
+])
+def test_4334_existing_parser_field_diagnostics_remain_specific(field, name):
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source"}
+    entry[field] = 1
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == name + " must be bounded non-empty text"
+
+
+def test_4334_existing_parser_refusal_diagnostics_remain_content_free():
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows((), 25)
+    assert str(exc.value) == "candidate existing_lessons must be a bounded list"
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([{"private": "sensitive"}], 25)
+    assert str(exc.value) == "candidate existing_lessons entries must use supported fields"
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source", "archived": "false"}
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == "candidate existing_lessons archived must be bool"
+
+
+def test_4334_existing_refs_have_distinct_bounded_list_failure():
+    entry = {"lesson_id": "LL-987", "source_revision": REVISION,
+             "title": "Known lesson", "what_to_do_next_time": "Review evidence",
+             "guardrail": "No unchecked source", "canonical_github_refs": ("bad",)}
+    with pytest.raises(ValueError) as exc:
+        loop._parse_existing_rows([entry], 1)
+    assert str(exc.value) == "existing canonical_github_refs must be a bounded list"
+
+
+def test_4334_invalid_optional_diagnosis_has_finite_field_diagnostic():
+    with pytest.raises(ValueError) as exc:
+        loop.capture_lesson_candidate(candidate(root_cause_or_diagnosis=1))
+    assert str(exc.value) == "root_cause_or_diagnosis must be bounded non-empty text"
+
+
+def test_4334_caller_existing_evidence_remains_advisory_but_is_not_dropped():
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    initial = loop.capture_lesson_candidate(detail)
+    draft = initial["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    known = {
+        "lesson_id": "LL-987", "source_revision": REVISION,
+        "title": draft["Lesson Learned"],
+        "what_to_do_next_time": draft["What To Do Next Time"],
+        "guardrail": draft["Guardrail"],
+        "root_cause": "Missing independent readback",
+        "canonical_github_refs": [draft["Source Link"]],
+    }
+    baseline = loop.capture_lesson_candidate(detail)["lesson_proposal"]["publication_review"]
+    assert baseline["verdict"] == "human-review"
+    with_known = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [known], "existing_set_complete": True,
+    })["lesson_proposal"]
+    review = with_known["publication_review"]
+    assert review["matched_lesson_id"] == "LL-987"
+    assert review["verdict"] in ("duplicate", "update-existing", "human-review")
+    assert review["reason_codes"] != ["existing-set-incomplete"]
+    assert with_known["publication_authorized"] is False
+
+
+def test_4334_non_candidate_producer_result_never_flows_to_projection(monkeypatch):
+    """A noncandidate disposition dominates even a synthetic retained observation."""
+    from dataclasses import replace
+    original = loop.normalize_learning_outcome
+    def noncandidate_with_observation(outcome):
+        result = original(outcome)
+        assert result.observation is not None
+        return replace(result, disposition=loop.ProducerDisposition.NOT_REUSABLE,
+                       reason_codes=("producer-rejected",))
+    monkeypatch.setattr(loop, "normalize_learning_outcome", noncandidate_with_observation)
+    result = loop.capture_lesson_candidate(candidate())
+    assert result == {"status": "non-reusable", "reason_codes": ["producer-rejected"],
+                      "lesson_proposal": None}
+
+
+def test_4334_skipped_projection_never_emits_catalogue_proposal(monkeypatch):
+    """Reject an explicitly SKIP projection even if a record is accidentally present."""
+    from dataclasses import replace
+    original = loop.project_lesson_to_notion
+    def skipped_with_record(learned, *, root_cause_or_diagnosis=None):
+        real = original(learned, root_cause_or_diagnosis=root_cause_or_diagnosis)
+        assert real.record is not None
+        return replace(real, disposition=loop.ProjectionDisposition.SKIP,
+                       reason_codes=("projection-rejected",))
+    monkeypatch.setattr(loop, "project_lesson_to_notion", skipped_with_record)
+    result = loop.capture_lesson_candidate(candidate())
+    assert result["status"] == "reusable-new"
+    assert result["reason_codes"][-1] == "projection-rejected"
+    assert result["lesson_proposal"] is None
+    assert set(result) == {"status", "reason_codes", "lesson_proposal"}
+
+
+def test_4334_exact_512_char_draft_is_not_reported_over_budget():
+    detail = candidate(what_happened="X" * 512)
+    proposal = loop.capture_lesson_candidate(detail)["lesson_proposal"]
+    assert proposal["catalog_entry_draft"]["properties"]["What Happened"] == "X" * 512
+    assert proposal["catalog_fields_over_limit"] == []
+    assert proposal["catalog_ready"] is True
+
+
+def test_4334_reference_union_over_budget_remains_manual_review():
+    """Do not silently normalize a bounded but collectively excessive hint set."""
+    detail = candidate(
+        future_use_hints=[f"future-use-{n}" for n in range(20)],
+        affected_paths=[f"src/module-{n}.py" for n in range(20)],
+    )
+    result = loop.capture_lesson_candidate(detail)
+    assert result == {
+        "status": "manual-review",
+        "reason_codes": ["ckr5-reference-budget-exceeded"],
+        "lesson_proposal": None,
+    }
+
+
+def test_4334_supplied_diagnosis_must_reach_projection_reason_contract():
+    detail = candidate(root_cause_or_diagnosis="Independent source readback was missing")
+    with_cause = loop.capture_lesson_candidate(detail)
+    without_cause = loop.capture_lesson_candidate(candidate())
+    assert with_cause["lesson_proposal"] is not None
+    assert without_cause["lesson_proposal"] is not None
+    assert "root-cause-or-diagnosis-not-supplied" not in with_cause["reason_codes"]
+    assert "root-cause-or-diagnosis-not-supplied" in without_cause["reason_codes"]
+    assert with_cause["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_stale_refinement_read_must_not_be_reported_as_no_notion_read(monkeypatch):
+    """The receipt gate passes, then the known-ID lesson read discovers a stale revision."""
+    _verified_receipt_route(monkeypatch, [row(revision="2026-10-09T00:00:00.000Z")])
+    result = bridge.execute_envelope(
+        _learning_envelope("lesson-refinement", "refinement", refinement()),
+        retrieval_required=True,
+    )
+    assert result["status"] == "rejected"
+    assert result["reason_codes"] == ["stale-lesson-revision"]
+    assert result["revision_proposal"] is None
+    assert result["notion_read_performed"] is True
+    assert result["substantial_hypothesis_admissible"] is False
+    assert result["mutation_admissible"] is False
+
+
+def test_negative_optional_archive_default_cannot_mark_unarchived_history_archived():
+    entry = {
+        "lesson_id": "LL-987",
+        "source_revision": REVISION,
+        "title": "Review historical lesson",
+        "what_to_do_next_time": "Verify provider evidence",
+        "guardrail": "Preserve exact provenance",
+    }
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is False
+
+
+def test_negative_diagnosis_loss_must_be_observable_in_review_reason_and_draft():
+    detail = candidate(root_cause_or_diagnosis="An unchecked Notion response caused confusion")
+    result = loop.capture_lesson_candidate(detail)
+    assert result["status"] == "reusable-new"
+    assert "root-cause-or-diagnosis-not-supplied" not in result["reason_codes"]
+    assert result["lesson_proposal"]["catalog_entry_draft"]["properties"]["What Happened"].endswith(
+        "Diagnosis: An unchecked Notion response caused confusion"
+    )
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_review_only_candidate_must_not_lose_canonical_proposal_fields():
+    result = loop.capture_lesson_candidate(candidate())
+    assert result["status"] == "reusable-new"
+    proposal = result["lesson_proposal"]
+    assert proposal is not None
+    assert set(proposal) == {
+        "operation", "lesson_identity", "core_identity", "proposed_recurrence_count",
+        "severity", "canonical_github_refs", "evidence_refs",
+        "surface_before_work_recommendation", "proposed_applicability_hints",
+        "catalog_entry_draft", "catalog_ready", "activation_gaps",
+        "owner_activation_required", "catalog_fields_over_limit",
+        "publication_review", "authority_created", "notion_write_performed",
+        "publication_authorized",
+    }
+    assert proposal["authority_created"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["publication_authorized"] is False
+    assert proposal["owner_activation_required"] == ["Status", "Surface Before Work?"]
+
+
+# Negative-only mutation selection: ensure a rejection-focused suite cannot
+# silently accept corrupted historical comparison fields or proposed metadata.
+def _negative_known_lesson(**changes):
+    entry = {
+        "lesson_id": "LL-987", "source_revision": REVISION,
+        "title": "Previously reviewed lesson",
+        "what_to_do_next_time": "Verify the existing evidence",
+        "guardrail": "Fail closed until the readback matches",
+        "root_cause": "The original call lacked a verified readback",
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/issues/3092"],
+        "archived": False,
+    }
+    entry.update(changes)
+    return entry
+
+
+@pytest.mark.parametrize(("field", "expected"), [
+    ("lesson_id", "existing lesson_id"),
+    ("source_revision", "existing source_revision"),
+    ("title", "existing title"),
+    ("what_to_do_next_time", "existing what_to_do_next_time"),
+    ("guardrail", "existing guardrail"),
+    ("root_cause", "existing root_cause"),
+])
+def test_negative_corrupt_existing_lesson_field_fails_with_exact_safe_reason(field, expected):
+    entry = _negative_known_lesson(**{field: 33})
+    with pytest.raises(ValueError) as caught:
+        loop._parse_existing_rows([entry], 1)
+    assert str(caught.value) == f"{expected} must be bounded non-empty text"
+
+
+@pytest.mark.parametrize("field", ["title", "what_to_do_next_time", "guardrail"])
+def test_negative_public_summary_cannot_elevate_513_char_guidance_to_trusted(field):
+    entry = _negative_known_lesson(**{field: "X" * 513})
+    with pytest.raises(ValueError, match=f"^existing {field} must be bounded non-empty text$"):
+        loop._parse_existing_rows([entry], 1)
+    trusted, = loop._parse_existing_rows([entry], 1, field_limit=1024)
+    assert getattr(trusted, field) == "X" * 513
+
+
+@pytest.mark.parametrize("invalid", [7, [], {"private": "opaque"}])
+def test_negative_corrupt_existing_root_cause_fails_without_returning_private_value(invalid):
+    with pytest.raises(ValueError) as caught:
+        loop._parse_existing_rows([_negative_known_lesson(root_cause=invalid)], 1)
+    assert str(caught.value) == "existing root_cause must be bounded non-empty text"
+
+
+def test_negative_existing_diagnosis_evidence_is_not_dropped_from_duplicate_review():
+    entry = _negative_known_lesson()
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.root_cause == entry["root_cause"]
+    assert parsed.canonical_github_refs == tuple(entry["canonical_github_refs"])
+    assert parsed.archived is False
+
+
+@pytest.mark.parametrize("value", ["X" * 1024, "X" * 1025])
+def test_negative_existing_diagnosis_limit_is_exact_and_bounded(value):
+    entry = _negative_known_lesson(root_cause=value)
+    if len(value) == 1024:
+        parsed, = loop._parse_existing_rows([entry], 1)
+        assert parsed.root_cause == value
+    else:
+        with pytest.raises(ValueError, match="^existing root_cause must be bounded non-empty text$"):
+            loop._parse_existing_rows([entry], 1)
+
+
+def test_negative_public_candidate_schema_and_values_remain_review_only():
+    result = loop.capture_lesson_candidate(candidate())
+    proposal = result["lesson_proposal"]
+    draft = proposal["catalog_entry_draft"]
+    assert set(draft) == {"target_lesson_id", "properties"}
+    assert draft["target_lesson_id"] is None
+    properties = draft["properties"]
+    assert set(properties) == {
+        "Lesson Learned", "What Happened", "What To Do Next Time",
+        "Guardrail", "Learning Type", "Source Link",
+    }
+    assert properties["Lesson Learned"]
+    assert properties["What To Do Next Time"] == candidate()["what_to_do_next_time"]
+    assert properties["Guardrail"] == candidate()["guardrail"]
+    assert properties["Learning Type"] == "Mistake"
+    assert properties["Source Link"] == "https://github.com/Blummer92/agent-os/issues/3092"
+    assert proposal["catalog_ready"] is True
+    assert proposal["publication_authorized"] is False
+    assert proposal["notion_write_performed"] is False
+    assert proposal["authority_created"] is False
+
+
+@pytest.mark.parametrize("missing", [
+    {"guardrail": None}, {"what_to_do_next_time": None}, {"evidence_refs": []},
+])
+def test_negative_insufficient_candidate_does_not_become_reusable(missing):
+    result = loop.capture_lesson_candidate(candidate(**missing))
+    assert result["status"] == "insufficient-evidence"
+    assert result["lesson_proposal"] is None
+
+
+def test_negative_complete_trusted_snapshot_uses_1024_char_review_not_public_limit():
+    existing = _negative_known_lesson(
+        title="T" * 700,
+        what_to_do_next_time="N" * 700,
+        guardrail="G" * 700,
+    )
+    read_calls = []
+    def protected_read():
+        read_calls.append(True)
+        return [existing], True
+    result = loop.capture_lesson_candidate(candidate(), read_trusted_existing=protected_read)
+    assert read_calls == [True]
+    review = result["lesson_proposal"]["publication_review"]
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_caller_catalogue_without_trusted_reader_remains_advisory():
+    known = _negative_known_lesson()
+    result = loop.capture_lesson_candidate(candidate(
+        existing_lessons=[known], existing_set_complete=True,
+    ))
+    proposal = result["lesson_proposal"]
+    assert proposal is not None
+    assert proposal["publication_review"]["publication_authorized"] is False
+    assert proposal["authority_created"] is False
+
+
+def test_negative_trusted_reader_cannot_invert_review_trust_argument():
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    no_trusted = loop.capture_lesson_candidate(detail)
+    trusted = loop.capture_lesson_candidate(
+        detail, read_trusted_existing=lambda: ([], True),
+    )
+    assert no_trusted["lesson_proposal"]["publication_review"]["verdict"] == "human-review"
+    assert "existing-set-incomplete" in no_trusted["lesson_proposal"]["publication_review"]["reason_codes"]
+    assert trusted["lesson_proposal"]["publication_review"]["verdict"] == "no-lexical-match"
+    assert "existing-set-incomplete" not in trusted["lesson_proposal"]["publication_review"]["reason_codes"]
+    assert trusted["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_archived_historical_evidence_cannot_be_downgraded_to_active():
+    entry = _negative_known_lesson(archived=True)
+    parsed, = loop._parse_existing_rows([entry], 1)
+    assert parsed.archived is True
+    assert parsed.lesson_id == "LL-987"
+
+
+def _negative_exact_caller_duplicate(detail):
+    draft = loop.capture_lesson_candidate(detail)["lesson_proposal"]["catalog_entry_draft"]["properties"]
+    return _negative_known_lesson(
+        title=draft["Lesson Learned"],
+        what_to_do_next_time=draft["What To Do Next Time"],
+        guardrail=draft["Guardrail"],
+        root_cause=detail["root_cause_or_diagnosis"],
+        canonical_github_refs=[draft["Source Link"]],
+    )
+
+
+def test_negative_no_trusted_reader_keeps_bounded_caller_duplicate_evidence():
+    """An absent trusted reader must not silently discard the caller's prior match."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    existing = _negative_exact_caller_duplicate(detail)
+    result = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [existing], "existing_set_complete": True,
+    })
+    review = result["lesson_proposal"]["publication_review"]
+    assert review["matched_lesson_id"] == "LL-987"
+    assert review["verdict"] in ("duplicate", "update-existing", "human-review")
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_trusted_reader_ignores_caller_supplied_duplicate_even_if_complete():
+    """Caller completeness cannot replace the host's canonical empty snapshot."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    existing = _negative_exact_caller_duplicate(detail)
+    called = []
+    def host_read():
+        called.append(True)
+        return [], True
+    result = loop.capture_lesson_candidate({
+        **detail, "existing_lessons": [existing], "existing_set_complete": True,
+    }, read_trusted_existing=host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert called == [True]
+    assert review["matched_lesson_id"] is None
+    assert review["verdict"] == "no-lexical-match"
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_trusted_catalogue_budget_cannot_fall_back_to_public_25_row_cap():
+    """The host's 2,000-row comparison scope is not the caller's 25-row scope."""
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    historical = [
+        _negative_known_lesson(
+            lesson_id=f"LL-{3000 + i}",
+            title=f"Unrelated historical lesson {i}",
+            what_to_do_next_time="Keep unrelated systems isolated from the review route.",
+            guardrail="Never bypass separate traffic admission and provenance checks.",
+            canonical_github_refs=[],
+        )
+        for i in range(26)
+    ]
+    called = []
+    def host_read():
+        called.append(True)
+        return historical, True
+    result = loop.capture_lesson_candidate(detail, read_trusted_existing=host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert called == [True]
+    assert "existing-lesson-budget-exceeded" not in review["reason_codes"]
+    assert "existing-set-incomplete" not in review["reason_codes"]
+    assert review["verdict"] == "no-lexical-match"
+    assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+def test_negative_incomplete_trusted_catalogue_overrides_caller_asserted_complete_match():
+    """Mutmut capture_lesson_candidate #7: untrusted evidence cannot certify
+    novelty or duplicate status after an incomplete protected read.
+    """
+    detail = candidate(root_cause_or_diagnosis="Missing independent readback")
+    caller_match = _negative_exact_caller_duplicate(detail)
+    calls = []
+    def incomplete_host_read():
+        calls.append(True)
+        return [], False
+    result = loop.capture_lesson_candidate({
+        **detail,
+        "existing_lessons": [caller_match],
+        "existing_set_complete": True,
+    }, read_trusted_existing=incomplete_host_read)
+    review = result["lesson_proposal"]["publication_review"]
+    assert calls == [True]
+    assert review["verdict"] == "human-review"
+    assert review["reason_codes"] == ["existing-set-incomplete"]
+    assert review["matched_lesson_id"] is None
+    assert review["publication_authorized"] is False
+    assert result["lesson_proposal"]["publication_authorized"] is False

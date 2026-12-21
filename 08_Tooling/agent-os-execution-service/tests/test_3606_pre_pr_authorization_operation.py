@@ -182,7 +182,9 @@ class _OwnerCommentTransport:
             ExecutionAuthorizationCommentSnapshot(
                 comment_id=index + 1,
                 author_login=OWNER,
+                author_account_id=32861845,
                 created_at=f"2026-08-11T12:0{6 + index}:00Z",
+                updated_at=f"2026-08-11T12:0{6 + index}:00Z",
                 body=body,
             )
             for index, body in enumerate(bodies)
@@ -195,6 +197,7 @@ class _OwnerCommentTransport:
             repository=self.repository,
             issue_number=self.issue_number,
             owner_login=OWNER,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=True,
             comments=self.comments,
@@ -642,8 +645,8 @@ def _producer_case(tmp_path, monkeypatch, *, records):
         producer, "_repository_observation", lambda **_kwargs: SimpleNamespace(base_sha=packet.base_sha)
     )
     monkeypatch.setattr(producer, "LiveIssueReader", lambda _transport: object())
-    monkeypatch.setattr(producer, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
-    monkeypatch.setattr(producer, "prepare_candidate_packet", lambda **_kwargs: object())
+    monkeypatch.setattr(publication, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
+    monkeypatch.setattr(publication, "prepare_candidate_packet", lambda **_kwargs: object())
     monkeypatch.setattr(
         producer, "_rebuild_approval", lambda *_args: (fixture.approval, object(), object(), object())
     )
@@ -738,8 +741,8 @@ def _caller_case(tmp_path, monkeypatch, *, records, request_record=None):
         caller, "_repository_observation", lambda **_kwargs: SimpleNamespace(base_sha=packet.base_sha)
     )
     monkeypatch.setattr(caller, "LiveIssueReader", lambda _github: object())
-    monkeypatch.setattr(caller, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
-    monkeypatch.setattr(caller, "prepare_candidate_packet", lambda **_kwargs: object())
+    monkeypatch.setattr(publication, "post_approval_dependency_identity_evidence", lambda **_kwargs: None)
+    monkeypatch.setattr(publication, "prepare_candidate_packet", lambda **_kwargs: object())
     monkeypatch.setattr(
         caller,
         "_rebuild_approval",
@@ -962,3 +965,82 @@ def test_reserved_probe_comment_is_not_an_execution_authorization(tmp_path, monk
     assert raised.value.args == ("execution-authorization-not-current",)
     assert case.spy.results[0].reason_codes == (ExecutionAuthorizationSourceReason.AUTHORIZATION_MISSING,)
     assert case.published == []
+
+
+# Deep QA: exercise the real shared preparation helper in each production caller.
+# Existing #3606 fixtures retain their authorized transport and durable handoff
+# contracts, while instrumenting the canonical candidate compiler rather than
+# replacing the new shared helper with a synthetic raising sentinel.
+
+@pytest.mark.parametrize("entrypoint", ("publication", "validation", "first-publication"))
+def test_current_authorized_caller_executes_shared_candidate_compiler_once(
+    tmp_path, monkeypatch, entrypoint,
+):
+    calls = []
+    compiled = object()
+
+    def compile_candidate(**kwargs):
+        calls.append(kwargs)
+        return compiled
+
+    if entrypoint == "publication":
+        case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        result = _publish(case)
+        assert type(result) is ExecutorHandoff
+        assert len(case.published) == 1
+        packet = case.fixture.packet
+    elif entrypoint == "validation":
+        case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        assert _run_caller(case) is case.returned
+        assert len(case.delegated) == 1
+        packet = case.fixture.packet
+    else:
+        case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", compile_candidate)
+        with pytest.raises(_ReachedPastAuthorization):
+            _activate(case)
+        assert len(case.spy.results) == 1
+        assert case.spy.results[0].status is ExecutionAuthorizationSourceStatus.CURRENT
+        packet = case.fixture.packet
+
+    assert len(calls) == 1
+    assert calls[0]["repository"] == packet.repository
+    assert calls[0]["issue_number"] == packet.issue_number
+    assert calls[0]["invocation_id"] == packet.invocation_id
+    assert calls[0]["observed_at"] == NOW
+    assert calls[0]["external_build_sha"] == packet.external_build_sha
+    assert calls[0]["evaluated_repository_sha"] == packet.base_sha
+
+
+@pytest.mark.parametrize("entrypoint", ("publication", "validation", "first-publication"))
+def test_candidate_compiler_rejection_blocks_authorization_and_downstream(
+    tmp_path, monkeypatch, entrypoint,
+):
+    calls = []
+
+    def reject_candidate(**kwargs):
+        calls.append(kwargs)
+        raise ValueError("stale candidate compiler evidence")
+
+    if entrypoint == "publication":
+        case = _publisher_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(ProductionHandoffPublicationError) as exc:
+            _publish(case)
+        assert case.published == []
+    elif entrypoint == "validation":
+        case = _caller_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(ProductionAuthorizedValidationCallerError) as exc:
+            _run_caller(case)
+        assert case.delegated == []
+    else:
+        case = _producer_case(tmp_path, monkeypatch, records=({},))
+        monkeypatch.setattr(publication, "prepare_candidate_packet", reject_candidate)
+        with pytest.raises(FirstPublicationHostObservationError) as exc:
+            _activate(case)
+    assert len(calls) == 1
+    assert isinstance(exc.value.__cause__, ValueError)
+    assert case.spy.bound == []

@@ -35,8 +35,10 @@ import pytest
 from agent_os_execution_service.gate2_production_controller import (
     Gate2ControllerError,
     _build_bound_bootstrap,
+    _find_completed_receipt,
     _persist_receipt_atomically,
     check_host_bindings,
+    _receipt_file_name,
     main,
     run_gate2_fixed_pilot_controller,
 )
@@ -1007,6 +1009,7 @@ def _bound_store(tmp_path: Path, monkeypatch, *, readiness_expires: str = "2030-
         operating_mode_decision_id_or_none="operating-mode:3333-probe",
         executable_lane_selection_id_or_none="lane-selection:3333-probe",
         validation_command_plan_id_or_none="command-plan:3333-probe",
+        invalidation_conditions=("repository-head-changed",),
         created_at="2026-10-14T11:00:00Z", expires_at="2026-10-14T13:00:00Z",
     )
     handoff = ExecutorHandoff(
@@ -1438,6 +1441,64 @@ def test_bound_bootstrap_fails_on_corrupted_readiness(tmp_path, monkeypatch) -> 
     assert excinfo.value.reason == "bound-evidence-unavailable"
 
 
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        pytest.param("truncated", id="truncated-request-file"),
+        pytest.param("tampered", id="tampered-request-file"),
+    ],
+)
+def test_bound_bootstrap_fails_closed_on_present_but_corrupt_runtime_request(
+    tmp_path, monkeypatch, corruption
+) -> None:
+    """A durable runtime request that EXISTS but is corrupt must fail closed.
+
+    The missing-request case is covered by the ``missing-handoff`` case of
+    ``test_bound_controller_fails_closed_before_dispatch``; this pins the
+    present-but-corrupt case at the controller boundary: no bootstrap is
+    returned, so no dispatch or receipt can follow.
+    """
+    bound = _bound_store(tmp_path, monkeypatch)
+    request_files = list((bound["store"] / "runtime-execution-requests").glob("*.json"))
+    assert len(request_files) == 1
+    request_file = request_files[0]
+    original = request_file.read_text()
+    if corruption == "truncated":
+        request_file.write_text(original[: len(original) // 2])
+    else:
+        # Alter one admitted identity inside an otherwise well-formed record.
+        assert _BOUND_SHA in original
+        request_file.write_text(original.replace(_BOUND_SHA, "d" * 40))
+        assert request_file.read_text() != original
+    with pytest.raises(Gate2ControllerError) as excinfo:
+        _build_bound_bootstrap(bound["envelope"], bound["configuration"])
+    assert excinfo.value.reason == "bound-evidence-unavailable"
+    receipts_dir = bound["store"] / "invocations" / "receipts"
+    assert not receipts_dir.exists() or list(receipts_dir.iterdir()) == []
+
+
+def test_descriptor_and_capsule_subject_binding_rejects_mismatch(tmp_path, monkeypatch) -> None:
+    """The factory's descriptor/capsule subject binding is asserted directly.
+
+    The factory tests monkeypatch ``_bind_descriptor_and_capsule`` away, so
+    its mismatch branch was never exercised. A different handoff identity
+    must be refused; the matching identity (control) must be accepted.
+    """
+    from agent_os_execution_service.production_governed_resume_factory import (
+        ProductionGovernedResumeFactoryError,
+        _bind_descriptor_and_capsule,
+    )
+
+    bound = _bound_store(tmp_path, monkeypatch)
+    descriptor = bound["request"].invocation_descriptor
+    capsule = bound["request"].restart_capsule
+    _bind_descriptor_and_capsule(descriptor, capsule, bound["handoff"].handoff_id)
+    with pytest.raises(
+        ProductionGovernedResumeFactoryError, match="do not bind the same subject"
+    ):
+        _bind_descriptor_and_capsule(descriptor, capsule, "executor-handoff:" + "9" * 64)
+
+
 def test_bound_reader_reports_expired_readiness_as_unavailable(tmp_path, monkeypatch) -> None:
     """Stale dependency readiness must not become RESOLVED_CLEAR evidence."""
     bound = _bound_store(tmp_path, monkeypatch, readiness_expires="2026-01-02T00:00:00Z")
@@ -1546,3 +1607,100 @@ def test_check_bindings_cli_wiring(host, monkeypatch, capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main([])
     assert excinfo.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Shared receipt scan is fail-closed regardless of filename prefix.
+# ---------------------------------------------------------------------------
+
+
+def _probe_envelope() -> dict:
+    return {
+        "codespace_implementation_handoff_id_or_none": f"executor-handoff:{HANDOFF}",
+        "codespace_implementation_sha_or_none": SHA,
+        "repository": "Blummer92/agent-os",
+        "issue_number": 3333,
+    }
+
+
+def _probe_receipt_file(receipts_dir: Path, envelope: dict) -> Path:
+    name = _receipt_file_name(envelope, "2026-08-17T11:00:00Z")
+    path = receipts_dir / name
+    path.write_text(json.dumps(_completed_receipt()))
+    return path
+
+
+@pytest.mark.parametrize("filename", [
+    f"governed-resume-completed-{'a' * 64}.json",
+    "governed-resume-claim-ignored.json",
+    ".tmp-receipt-leftover.json",
+])
+def test_scan_rejects_malformed_json_even_with_foreign_prefix(tmp_path: Path, filename: str) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    (receipts_dir / filename).write_text("{not json")
+    with pytest.raises(Gate2ControllerError) as excinfo:
+        _find_completed_receipt(receipts_dir, _probe_envelope(), "test-box")
+    assert excinfo.value.reason == "receipt-store-unreadable"
+
+
+def test_scan_with_unrelated_valid_json_returns_none(tmp_path: Path) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    (receipts_dir / f"governed-resume-completed-{'a' * 64}.json").write_text(
+        json.dumps({"status": "completed", "operation": "governed-resume"})
+    )
+    assert _find_completed_receipt(receipts_dir, _probe_envelope(), "test-box") is None
+
+
+@pytest.mark.parametrize("fake_field,fake_value", [
+    ("operation_id", "governed-resume"),
+    ("schema_version", "not-a-gate2-receipt"),
+])
+def test_scan_rejects_spoofed_governed_prefix_with_matching_probe_identity(
+    tmp_path: Path, fake_field: str, fake_value: str
+) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    spoofed = _completed_receipt()
+    spoofed[fake_field] = fake_value
+    (receipts_dir / f"governed-resume-completed-{'a' * 64}.json").write_text(
+        json.dumps(spoofed)
+    )
+    with pytest.raises(Gate2ControllerError) as excinfo:
+        _find_completed_receipt(receipts_dir, _probe_envelope(), "test-box")
+    assert excinfo.value.reason == "receipt-dispatch-evidence-mismatch"
+
+
+def test_scan_fails_closed_on_a_malformed_probe_receipt(tmp_path: Path) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    envelope = _probe_envelope()
+    name = _receipt_file_name(envelope, "2026-08-17T11:00:00Z")
+    (receipts_dir / name).write_text("{not json")
+    with pytest.raises(Gate2ControllerError) as excinfo:
+        _find_completed_receipt(receipts_dir, envelope, "test-box")
+    assert excinfo.value.reason == "receipt-store-unreadable"
+
+
+def test_scan_fails_closed_on_symlinked_foreign_receipt(tmp_path: Path) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    real = tmp_path / "real.json"
+    real.write_text("{not json")
+    foreign = receipts_dir / f"governed-resume-completed-{'a' * 64}.json"
+    foreign.symlink_to(real)
+    with pytest.raises(Gate2ControllerError) as excinfo:
+        _find_completed_receipt(receipts_dir, _probe_envelope(), "test-box")
+    assert excinfo.value.reason == "receipt-store-unreadable"
+
+
+def test_scan_keeps_valid_matching_probe_receipt(tmp_path: Path) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    envelope = _probe_envelope()
+    probe = _probe_receipt_file(receipts_dir, envelope)
+    found = _find_completed_receipt(receipts_dir, envelope, "test-box")
+    assert found is not None
+    assert found[0] == probe
+    assert found[1]["status"] == "completed"

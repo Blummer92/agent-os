@@ -25,10 +25,12 @@ termination.
 
 from __future__ import annotations
 
+import math
 import os
 import selectors
 import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
@@ -42,6 +44,16 @@ from workflow_scheduler.execution.single_issue_pilot import (
     ExecutorOutcome,
     PilotExecutionObservation,
     PilotExecutionRequest,
+)
+
+from ._posix_process_primitives import (
+    cgroup_delegation_available as _probe_cgroup_delegation,
+    proc_filesystem_usable as _proc_filesystem_usable,
+    read_proc_stat as _read_proc_stat,
+    live_group_members as _shared_live_group_members,
+    resolve_rlimit_key as _resolve_shared_rlimit_key,
+    rlimit_display_name as _shared_rlimit_display_name,
+    validate_rlimits as _validate_shared_rlimits,
 )
 
 POSIX_SUPPORTED = os.name == "posix"
@@ -112,54 +124,25 @@ class PosixProcessSurvivorError(RuntimeError):
 
 
 def _resolve_rlimit_key(key: object) -> int:
-    """Resolve an rlimit key to a ``resource.RLIMIT_*`` constant.
-
-    Accepts the constant itself or its exact name (``"RLIMIT_NPROC"``).
-    Anything else fails closed at launch time, never silently skipped.
-    """
-    if _resource is None:  # pragma: no cover - _require_posix already failed
-        raise PosixProcessAdapterError("the resource module is unavailable")
-    if isinstance(key, int) and not isinstance(key, bool):
-        return key
-    if isinstance(key, str):
-        resolved = getattr(_resource, key, None)
-        if isinstance(resolved, int) and not isinstance(resolved, bool):
-            return resolved
-    raise PosixProcessAdapterError(f"unknown rlimit key: {key!r}")
+    """Resolve an rlimit key with this adapter's exact pre-spawn error type."""
+    return _resolve_shared_rlimit_key(
+        key, resource_module=_resource, error_type=PosixProcessAdapterError
+    )
 
 
 def _validate_rlimits(
     rlimits: Mapping[object, tuple[int, int]] | None,
 ) -> dict[int, tuple[int, int]]:
-    """Validate the caller-supplied rlimit map before any process is spawned."""
-    if rlimits is None:
-        return {}
-    validated: dict[int, tuple[int, int]] = {}
-    for key, bounds in rlimits.items():
-        if (
-            not isinstance(bounds, (tuple, list))
-            or len(bounds) != 2
-            or not all(isinstance(v, int) and not isinstance(v, bool) for v in bounds)
-        ):
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} must map to a (soft, hard) int pair, got {bounds!r}"
-            )
-        soft, hard = int(bounds[0]), int(bounds[1])
-        if soft < -1 or hard < -1:
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} bounds must be >= -1 (RLIM_INFINITY), got {(soft, hard)}"
-            )
-        validated[_resolve_rlimit_key(key)] = (soft, hard)
-    return validated
+    """Validate all bounds before spawning, preserving the adapter's errors."""
+    return _validate_shared_rlimits(
+        rlimits, resolve_key=_resolve_rlimit_key, error_type=PosixProcessAdapterError
+    )
 
 
 def _rlimit_display_name(res: int) -> str:
-    """Best-effort ``RLIMIT_*`` name for a constant, for evidence records."""
+    """Preserve the adapter's original best-effort evidence labels."""
     assert _resource is not None
-    for name in dir(_resource):
-        if name.startswith("RLIMIT_") and getattr(_resource, name) == res:
-            return name
-    return str(res)
+    return _shared_rlimit_display_name(res, _resource)
 
 
 def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
@@ -174,31 +157,6 @@ def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
         _resource.setrlimit(res, (soft, hard))
 
 
-def _read_proc_stat(pid: int) -> tuple[int, str] | None:
-    """Return ``(pgrp, state)`` for a pid, or None if it vanished/unreadable.
-
-    A process in another uid's session can never share our fresh pgid, so
-    an unreadable entry is skipped rather than treated as a survivor; a
-    vanished pid is simply gone.
-    """
-    try:
-        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
-        return None
-    # comm may contain spaces/parens; the fields after the last ')' are stable.
-    tail = text.rsplit(")", 1)
-    if len(tail) != 2:
-        return None
-    fields = tail[1].split()
-    if len(fields) < 4:
-        return None
-    try:
-        return int(fields[2]), fields[0]
-    except ValueError:
-        return None
-
-
 def _pgid_live_survivors(pgid: int) -> list[int]:
     """Pids still alive in ``pgid``, excluding zombies.
 
@@ -208,24 +166,13 @@ def _pgid_live_survivors(pgid: int) -> list[int]:
     be listed: survivor state that cannot be established is itself a
     fail-closed condition.
     """
-    survivors: list[int] = []
     try:
         entries = os.listdir("/proc")
     except OSError as exc:
         raise PosixProcessSurvivorError(
-            f"survivor scan could not list /proc: {exc}"
-        ) from exc
-    for entry in entries:
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        stat = _read_proc_stat(pid)
-        if stat is None:
-            continue
-        pgrp, state = stat
-        if pgrp == pgid and state != "Z":
-            survivors.append(pid)
-    return sorted(survivors)
+            f"survivor scan could not list /proc (errno={exc.errno})"
+        ) from None
+    return _shared_live_group_members(entries, pgid, _read_proc_stat)
 
 
 def _assert_no_pgid_survivors(pgid: int, settle_seconds: float) -> None:
@@ -243,16 +190,17 @@ def _assert_no_pgid_survivors(pgid: int, settle_seconds: float) -> None:
     if survivors:
         raise PosixProcessSurvivorError(
             f"{len(survivors)} live process(es) survived SIGKILL in pgid {pgid}: "
-            f"{survivors}; route to manual review/quarantine"
+            f"{survivors[:16]}; route to manual review/quarantine"
         )
 
 
-def _silent_kill(process: "subprocess.Popen[bytes]") -> None:
+def _silent_kill(process: "subprocess.Popen[bytes]", *, send_signal: bool = True) -> None:
     """Best-effort kill+reap for a child that failed containment setup."""
-    try:
-        process.kill()
-    except OSError:
-        pass
+    if send_signal:
+        try:
+            process.kill()
+        except OSError:
+            pass
     try:
         process.wait(timeout=5)
     except (OSError, subprocess.TimeoutExpired):
@@ -263,28 +211,8 @@ CGROUP2_MOUNT_CANDIDATES = ("/sys/fs/cgroup", "/sys/fs/cgroup/unified")
 
 
 def _cgroup_delegation_available() -> bool:
-    """Actively probe for a writable cgroup v2 subtree.
-
-    Reports True only if a cgroup2 mount exists AND a probe directory can
-    be created and removed inside it. In container venues (read-only
-    ``/sys/fs/cgroup``) this reports False -- which the attestation
-    records honestly instead of treating as fatal.
-    """
-    for candidate in CGROUP2_MOUNT_CANDIDATES:
-        controllers = os.path.join(candidate, "cgroup.controllers")
-        if not os.path.isfile(controllers):
-            continue
-        probe = os.path.join(candidate, f".agentos-pg-preflight-{os.getpid()}")
-        try:
-            os.mkdir(probe)
-        except OSError:
-            continue
-        try:
-            os.rmdir(probe)
-        except OSError:
-            pass
-        return True
-    return False
+    """Probe the same bounded cgroup candidates for venue attestation."""
+    return _probe_cgroup_delegation(CGROUP2_MOUNT_CANDIDATES)
 
 
 def _setpgid_probe() -> tuple[bool, str]:
@@ -295,35 +223,24 @@ def _setpgid_probe() -> tuple[bool, str]:
     """
     try:
         proc = subprocess.Popen(
-            ["/bin/sleep", "30"],
+            [sys.executable, "-c", "import signal; signal.pause()"],
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
     except OSError as exc:
-        return False, f"cannot spawn a process-group leader: {exc}"
+        return False, f"cannot spawn a process-group leader (errno={exc.errno})"
     try:
         try:
             pgid = os.getpgid(proc.pid)
-        except (ProcessLookupError, PermissionError, OSError) as exc:
-            return False, f"cannot read the spawned child's pgid: {exc}"
+        except OSError as exc:
+            return False, f"cannot read the spawned child's pgid (errno={exc.errno})"
         if pgid != proc.pid:
             return False, f"child pgid {pgid} != child pid {proc.pid}"
         return True, ""
     finally:
         _silent_kill(proc)
-
-
-def _proc_filesystem_usable() -> tuple[bool, str]:
-    """/proc must be listable: the survivor scan has no pgrep fallback."""
-    try:
-        entries = os.listdir("/proc")
-    except OSError as exc:
-        return False, f"/proc is not listable: {exc}"
-    if not any(entry.isdigit() for entry in entries):
-        return False, "/proc contains no numeric pid entries"
-    return True, ""
 
 
 def _os_name() -> str:
@@ -469,15 +386,16 @@ class _BoundedBuffer:
         if not chunk:
             return
         self._total += len(chunk)
-        half = max(self._max_bytes // 2, 1)
-        if len(self._head) < half:
-            take = half - len(self._head)
+        head_bytes = self._max_bytes // 2
+        tail_bytes = self._max_bytes - head_bytes
+        if len(self._head) < head_bytes:
+            take = head_bytes - len(self._head)
             self._head.extend(chunk[:take])
             chunk = chunk[take:]
         if chunk:
             self._tail.extend(chunk)
-            if len(self._tail) > half:
-                del self._tail[: len(self._tail) - half]
+            if len(self._tail) > tail_bytes:
+                del self._tail[: len(self._tail) - tail_bytes]
         self.truncated = self._total > self._max_bytes
 
     def text(self) -> str:
@@ -671,7 +589,7 @@ def _signal_group(pgid: int, sig: signal.Signals) -> str | None:
     """
     try:
         os.killpg(pgid, sig)
-    except (ProcessLookupError, PermissionError):
+    except OSError:
         return None
     return sig.name
 
@@ -683,10 +601,11 @@ def _drain_until(
     deadline: float,
     cancelled: CancellationCheck | None,
     poll_interval: float,
+    failed_streams: set,
 ) -> tuple[bool, bool, bool]:
     """Drain ready pipes until both close, the deadline passes, or cancellation.
 
-    Returns ``(timeout_observed, cancellation_requested, exited)``.
+    Returns ``(timeout_observed, cancellation_requested, exited_and_drained)``.
     """
     while True:
         exited = process.poll() is not None
@@ -700,7 +619,10 @@ def _drain_until(
             return False, True, exited and not open_streams
         if not open_streams:
             # Process still running with both pipes closed; just wait for exit.
-            time.sleep(min(poll_interval, remaining))
+            try:
+                process.wait(timeout=min(poll_interval, remaining))
+            except subprocess.TimeoutExpired:
+                pass
             continue
         for key, _ in selector.select(timeout=min(poll_interval, remaining)):
             stream = key.fileobj
@@ -710,6 +632,7 @@ def _drain_until(
             except BlockingIOError:
                 continue
             except OSError:
+                failed_streams.add(stream)
                 chunk = b""
             if not chunk:
                 selector.unregister(stream)
@@ -747,100 +670,98 @@ def run_bounded_posix_process(
     """
     _require_posix()
     validated_argv = _validate_argv(argv)
-    if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
-        raise PosixProcessAdapterError("timeout_seconds must be a positive number")
-    if not isinstance(grace_period_seconds, (int, float)) or grace_period_seconds < 0:
-        raise PosixProcessAdapterError("grace_period_seconds must not be negative")
-    if not isinstance(max_output_bytes, int) or max_output_bytes <= 0:
+    for name, value, minimum in (
+        ("timeout_seconds", timeout_seconds, 0),
+        ("grace_period_seconds", grace_period_seconds, -1),
+        ("poll_interval_seconds", poll_interval_seconds, 0),
+    ):
+        if (type(value) not in (int, float) or abs(value) > 2**53
+                or not math.isfinite(value) or value < 0 or value == minimum):
+            raise PosixProcessAdapterError(f"{name} must be finite and within bounds")
+    if type(max_output_bytes) is not int or max_output_bytes <= 0:
         raise PosixProcessAdapterError("max_output_bytes must be a positive integer")
     validated_rlimits = _validate_rlimits(rlimits)
 
-    process: subprocess.Popen[bytes] = subprocess.Popen(  # noqa: S603 - argv validated above
-        list(validated_argv),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        shell=False,
-        cwd=cwd,
-        env=env,
-        start_new_session=True,
-        preexec_fn=(lambda: _apply_rlimits_in_child(validated_rlimits))
-        if validated_rlimits
-        else None,
-    )
+    try:
+        process = subprocess.Popen(  # noqa: S603 - argv validated above
+            list(validated_argv),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            cwd=cwd,
+            env=env,
+            start_new_session=True,
+            preexec_fn=(lambda: _apply_rlimits_in_child(validated_rlimits))
+            if validated_rlimits
+            else None,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise OSError("POSIX process spawn failed") from None
     # The pgid is the containment identity for this run: capture it now,
     # while the child is certainly still ours, and fail closed unless it
     # is a fresh group led by the child itself.
     try:
         pgid = os.getpgid(process.pid)
-    except OSError as exc:
+    except OSError:
         _silent_kill(process)
-        raise PosixProcessAdapterError(
-            f"spawned child has no readable pgid: {exc}"
-        ) from exc
+        raise RuntimeError("spawned child has no readable pgid") from None
     if pgid != process.pid:
         _silent_kill(process)
-        raise PosixProcessAdapterError(
-            f"child pgid {pgid} != child pid {process.pid}: not a fresh process group"
-        )
+        raise RuntimeError("spawned child does not lead a fresh process group")
     started = True
 
     stdout_buf = _BoundedBuffer(max_output_bytes)
     stderr_buf = _BoundedBuffer(max_output_bytes)
 
     assert process.stdout is not None and process.stderr is not None
-    os.set_blocking(process.stdout.fileno(), False)
-    os.set_blocking(process.stderr.fileno(), False)
-
-    selector = selectors.DefaultSelector()
-    selector.register(process.stdout, selectors.EVENT_READ, stdout_buf)
-    selector.register(process.stderr, selectors.EVENT_READ, stderr_buf)
     open_streams = {process.stdout, process.stderr}
+    failed_streams: set = set()
+    try:
+        with selectors.DefaultSelector() as selector:
+            for stream, buffer in ((process.stdout, stdout_buf), (process.stderr, stderr_buf)):
+                os.set_blocking(stream.fileno(), False)
+                selector.register(stream, selectors.EVENT_READ, buffer)
+
+            def drain(seconds: float, check: CancellationCheck | None = None):
+                return _drain_until(
+                    process, selector, open_streams, time.monotonic() + seconds,
+                    check, poll_interval_seconds, failed_streams,
+                )
+
+            timeout_observed, cancellation_requested, exit_and_drain = drain(timeout_seconds, cancelled)
+            signal_dispatched = None
+            escalation_dispatched = False
+            survivor_scan_performed = False
+            if not exit_and_drain and (timeout_observed or cancellation_requested):
+                signal_dispatched = _signal_group(pgid, signal.SIGTERM)
+                _, _, exit_and_drain = drain(grace_period_seconds)
+                if not exit_and_drain:
+                    escalation_dispatched = _signal_group(pgid, signal.SIGKILL) is not None
+                    survivor_scan_performed = True
+                    # Final bounded pipe drain, including when TERM grace is zero.
+                    drain(max(grace_period_seconds, 0.1))
+    except BaseException as exc:
+        # An exceptional drain/setup must not abandon the child. This is
+        # teardown of the original invocation, not a new attempt.
+        _signal_group(pgid, signal.SIGKILL)
+        _silent_kill(process, send_signal=False)
+        if isinstance(exc, Exception):
+            raise RuntimeError("POSIX process supervision failed") from None
+        raise
+    finally:
+        process.stdout.close()
+        process.stderr.close()
 
     try:
-        deadline = time.monotonic() + timeout_seconds
-        timeout_observed, cancellation_requested, exited = _drain_until(
-            process, selector, open_streams, deadline, cancelled, poll_interval_seconds
-        )
-
-        signal_dispatched: str | None = None
-        escalation_dispatched = False
-        child_exit_observed = exited
-        survivor_scan_performed = False
-
-        if not exited and (timeout_observed or cancellation_requested):
-            signal_dispatched = _signal_group(pgid, signal.SIGTERM)
-            grace_deadline = time.monotonic() + grace_period_seconds
-            _, _, exited_after_term = _drain_until(
-                process, selector, open_streams, grace_deadline, None, poll_interval_seconds
-            )
-            child_exit_observed = exited_after_term
-
-            if not exited_after_term:
-                escalation_dispatched = _signal_group(pgid, signal.SIGKILL) is not None
-                kill_deadline = time.monotonic() + grace_period_seconds
-                _, _, exited_after_kill = _drain_until(
-                    process, selector, open_streams, kill_deadline, None, poll_interval_seconds
-                )
-                child_exit_observed = exited_after_kill
-                # Prove zero live processes remain in the invocation pgid.
-                # Fail closed: survivors (or an unlistable /proc) raise.
-                survivor_scan_performed = True
-                _assert_no_pgid_survivors(pgid, max(grace_period_seconds, 1.0))
-    finally:
-        selector.close()
-
-    communication_completed = False
-    return_code = process.poll()
-    if child_exit_observed or return_code is not None:
-        try:
-            return_code = process.wait(timeout=max(grace_period_seconds, 0.1))
-            communication_completed = True
-        except subprocess.TimeoutExpired:
-            communication_completed = False
-    termination_confirmed = bool(
-        child_exit_observed and communication_completed and return_code is not None
-    )
+        return_code = process.wait(timeout=max(grace_period_seconds, 0.1))
+    except (OSError, subprocess.TimeoutExpired):
+        return_code = None
+    child_exit_observed = return_code is not None
+    communication_completed = not open_streams and not failed_streams and child_exit_observed
+    termination_confirmed = child_exit_observed and communication_completed
+    if survivor_scan_performed:
+        _assert_no_pgid_survivors(pgid, max(grace_period_seconds, 1.0))
     possible_partial_effects = not termination_confirmed
 
     reason = _bounded_reason(
@@ -933,7 +854,7 @@ def _outcome_for(result: PosixProcessExecutionResult) -> ExecutorOutcome:
         return "cancelled"
     if result.timeout_observed:
         return "timed-out"
-    if result.return_code == 0:
+    if result.return_code == 0 and result.termination_confirmed:
         return "succeeded"
     return "failed"
 

@@ -27,7 +27,26 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _restore_process_import_state():
+    """Keep this module's deliberate cold imports from leaking into later tests.
+
+    The cold-import proofs below evict every ``workflow_scheduler`` and
+    ``scripts`` module from ``sys.modules`` and re-import them, which replaces
+    class objects that other test modules already hold. Restoring the exact
+    prior ``sys.modules`` mapping afterwards keeps each proof unchanged while
+    making later tests independent of whether this module ran first.
+    """
+    saved = dict(sys.modules)
+    yield
+    for name in [name for name in sys.modules if name not in saved]:
+        del sys.modules[name]
+    sys.modules.update(saved)
 CANONICAL_PACKAGE_ROOT = (
     ROOT / "08_Tooling" / "workflow-scheduler" / "src" / "workflow_scheduler"
 ).resolve()
@@ -317,7 +336,37 @@ def _loader_aliases(tree: ast.Module) -> set[str]:
     return aliases
 
 
-_ALLOWED_IMPORTERS = (ALLOWED_IMPORTER, ALLOWED_IMPORTER_2)
+# Temporary #3995 S8 diagnostic exception: exact one importer and three symbols.
+# This entry is removed with the six-file probe teardown; all other scripts
+# remain prohibited from importing workflow_scheduler.
+S8_PROBE_IMPORTER = SCRIPTS_ROOT / "agent_os_ckr11_stage1_probe" / "probe.py"
+S8_PROBE_ALLOWED_IMPORTS = frozenset({
+    ("workflow_scheduler.adapters.notion_readonly_adapter", "NOTION_API_BASE"),
+    ("workflow_scheduler.adapters.notion_readonly_adapter", "NotionReadOnlyAdapter"),
+    ("workflow_scheduler.adapters.notion_readonly_adapter", "_default_http_post_read"),
+    ("workflow_scheduler.models", "Task"),
+})
+
+# Stage 2A's two non-executing adapters are explicitly reviewed exceptions.
+# Keep the allowed *files and symbols* closed: a new Scheduler dependency in
+# either adapter requires its own architectural review, not a blanket exemption.
+STAGE2A_ALLOWED_IMPORTS = {
+    SCRIPTS_ROOT / "agent_os_actions_stage2a_binding.py": frozenset({
+        ("workflow_scheduler.models", "TaskMode"),
+        ("workflow_scheduler.models", "TaskStatus"),
+        ("workflow_scheduler.repository", "SQLiteRepository"),
+    }),
+    SCRIPTS_ROOT / "agent_os_actions_stage2a_protected_claim.py": frozenset({
+        ("workflow_scheduler.models", "TaskMode"),
+        ("workflow_scheduler.models", "TaskStatus"),
+        ("workflow_scheduler.repository", "SQLiteRepository"),
+    }),
+}
+
+_ALLOWED_IMPORTERS = (
+    ALLOWED_IMPORTER, ALLOWED_IMPORTER_2, S8_PROBE_IMPORTER,
+    *STAGE2A_ALLOWED_IMPORTS,
+)
 
 
 def test_only_the_allowlisted_scripts_module_imports_workflow_scheduler() -> None:
@@ -328,11 +377,42 @@ def test_only_the_allowlisted_scripts_module_imports_workflow_scheduler() -> Non
     ]
     assert offending == []
 
+    # The temporary S8 probe must import ONLY the exact reviewed symbols.
+    # Do not grant an open-ended importer exemption or allow unrelated paths.
+    assert S8_PROBE_IMPORTER.is_file()
+    assert set(_workflow_scheduler_imports(S8_PROBE_IMPORTER)) == S8_PROBE_ALLOWED_IMPORTS
+
     # Each allowlist entry exists only to serve its governed call (#752 WSC3,
     # #754 packet preparation). If that call is ever removed, the exception
     # must be removed with it.
     assert _workflow_scheduler_imports(ALLOWED_IMPORTER)
     assert _workflow_scheduler_imports(ALLOWED_IMPORTER_2)
+
+
+def test_s8_temporary_import_allowlist_is_exact_and_non_expandable() -> None:
+    """Only the five-file probe's fixed dependency set is temporarily permitted."""
+    assert S8_PROBE_IMPORTER.relative_to(ROOT).as_posix() == (
+        "scripts/agent_os_ckr11_stage1_probe/probe.py"
+    )
+    assert len(S8_PROBE_ALLOWED_IMPORTS) == 4
+    assert set(_workflow_scheduler_imports(S8_PROBE_IMPORTER)) == S8_PROBE_ALLOWED_IMPORTS
+    assert S8_PROBE_IMPORTER in _ALLOWED_IMPORTERS
+    assert len(_ALLOWED_IMPORTERS) == 5
+
+
+def test_stage2a_import_exceptions_are_exact_and_non_expandable() -> None:
+    """Permit only the canonical Scheduler symbols used by Stage 2A."""
+    assert {path.relative_to(ROOT).as_posix() for path in STAGE2A_ALLOWED_IMPORTS} == {
+        "scripts/agent_os_actions_stage2a_binding.py",
+        "scripts/agent_os_actions_stage2a_protected_claim.py",
+    }
+    assert len(STAGE2A_ALLOWED_IMPORTS) == 2
+    for path, expected in STAGE2A_ALLOWED_IMPORTS.items():
+        assert path.is_file()
+        actual = _workflow_scheduler_imports(path)
+        assert len(actual) == len(expected), "duplicate or unexpected Scheduler import"
+        assert set(actual) == expected, "Stage 2A must not acquire new Scheduler imports"
+        assert path in _ALLOWED_IMPORTERS
 
 
 def test_allowlisted_importer_uses_only_the_permitted_module_and_symbols() -> None:

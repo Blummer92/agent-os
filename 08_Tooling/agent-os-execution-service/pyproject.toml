@@ -52,6 +52,9 @@ agent-os-host-freeze-pre-validation-evidence = "agent_os_execution_service.host_
 agent-os-host-record-dependency-readiness = "agent_os_execution_service.host_ingress:main_record_dependency_readiness"
 agent-os-host-originate-authorized-validation-request = "agent_os_execution_service.host_ingress:main_originate_authorized_validation_request"
 agent-os-host-run-authorized-validation = "agent_os_execution_service.host_ingress:main_run_authorized_validation"
+# Guarded CKR6 startup caller for a protected host to invoke at task start;
+# installing grants no deployment, credential, or dispatch authority.
+agent-os-ckr6-startup = "agent_os_execution_service.ckr6_startup_caller:main"
 
 # The ``scripts.*`` packages below stay canonical where they are and are
 # imported only by this distribution's runtime (``agent_os_candidate_packet``
@@ -67,6 +70,8 @@ agent-os-host-run-authorized-validation = "agent_os_execution_service.host_ingre
 [tool.setuptools]
 packages = [
   "agent_os_execution_service",
+  "agent_os_execution_service.ckr6_model_gateway",
+  "agent_os_execution_service.ckr6_production",
   "scripts.agent_os_candidate_packet",
   "scripts.agent_os_candidate_packet_live_input",
 ]
