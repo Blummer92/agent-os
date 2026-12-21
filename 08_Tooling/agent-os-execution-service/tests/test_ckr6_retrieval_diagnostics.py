@@ -921,3 +921,15 @@ def test_phase1_provider_read_observations_are_atomic_and_strict(tmp_path):
     ):
         assert bridge.write_retrieval_diagnostics_artifact(bad, target) is False
         assert target.read_bytes() == saved
+
+
+def test_phase1_no_candidate_still_reports_the_completed_provider_read(monkeypatch):
+    reader = _counting({"results": [], "has_more": False})
+    result, sink = _run(monkeypatch, reader)
+    assert result["status"] == "insufficient"
+    assert result["notion_read_performed"] is False
+    assert len(reader.calls) == 1
+    assert sink[0]["read_count"] == 1
+    assert sink[0]["provider_read_count"] == 1
+    assert sink[0]["provider_read_attempted"] is True
+    assert result["selected_lesson_ids"] == []
