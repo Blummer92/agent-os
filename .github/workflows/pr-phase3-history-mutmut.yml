@@ -63,6 +63,7 @@ jobs:
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          mkdir -p "$scratch/src"
           cp -a "$scratch/$MANAGER/src/agent_memory_context_manager" "$scratch/src/"
           mkdir -p "$scratch/src/workflow_scheduler/adapters"
           cp -a "$scratch/08_Tooling/workflow-scheduler/src/workflow_scheduler/." "$scratch/src/workflow_scheduler/"
