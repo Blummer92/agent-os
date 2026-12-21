@@ -694,7 +694,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STATUS_SHA: ${{ steps.authority.outputs.head_sha }}
-          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           set -euo pipefail
           pending_id="$(
@@ -1415,6 +1415,8 @@ jobs:
             echo "ckr6_result=not-applicable" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish terminal authoritative aggregate status
+        # TARGET_URL names this exact run attempt, as the pending step's does:
+        # consumers that need certification read it with certified_attempt (#4417, F-4417-06).
         env:
           GH_TOKEN: ${{ github.token }}
           AUTHORITATIVE: ${{ steps.terminal_authority.outputs.authoritative }}
@@ -1428,7 +1430,7 @@ jobs:
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
-          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
           CKR6_RESULT: ${{ steps.ckr6.outputs.ckr6_result }}
         run: |

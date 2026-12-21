@@ -28,6 +28,10 @@ Commands
                                     never from an argument or task payload
   qa-sweep                          find the pinned QA run for each active verified
                                     head and seal it exactly as qa-attest does
+  qa-publish-status --pr N [--dry-run]
+                                    project the signed QA verdict onto the exact
+                                    head as agent-os/independent-qa-v2 status;
+                                    report-only, never gates merging
   publish-result                    put the settled coding output on its PR branch
                                     under the owner's separate publication grant;
                                     never launches a worker
@@ -50,6 +54,9 @@ Environment (trusted host / trusted runner only)
                                     qa-attest only, distinct from every other key
   AGENT_OS_QA_WORKFLOW_ID            pinned QA workflow id (decimal)
   AGENT_OS_QA_JOB_NAME               pinned QA job name
+  AGENT_OS_QA_STATUS_TOKEN           dedicated QA App installation token
+                                    (statuses:write only; qa-publish-status,
+                                    host only, distinct from other tokens)
   AGENT_OS_CKR6_RESULT_PUBLISH=enabled  publish-result only; any other value exits 3
   AGENT_OS_CKR6_PUBLISH_TOKEN        contents:write credential; publish-result only,
                                     and reconcile refuses to start while it is set
@@ -77,6 +84,7 @@ from .owner_authorization import (
     OwnerAuthorizedIntake, owner_authorization_comment, strict_owner_read_json,
 )
 from .protected_state import ProtectedApprovalState
+from .qa_attestation import AuthenticatedQAOutcomeReader
 from .qa_producer import (
     ASSESSMENT_ARTIFACT_MEMBER, ASSESSMENT_ARTIFACT_NAME, MAX_ASSESSMENT_BYTES,
     ProtectedQARecordStore, attest_independent_qa, parse_assessment_artifact,
@@ -309,6 +317,17 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
     store = _qa_store(env)
     transport = _read_transport(env)
     task_id = service.assignment(GITHUB_REPOSITORY, pr).task_id
+    from .qa_dispatch_provenance import qualified_dispatch_run
+
+    def read_proven_qa_run(requested_run_id: int) -> dict:
+        # Before the existing signer sees GitHub's true run object, verify
+        # that the PR-ref workflow definition is byte-for-byte identical to
+        # the protected main definition. A run ID/job success alone does not
+        # prove the PR branch executed independent QA code.
+        return qualified_dispatch_run(
+            transport, run_id=requested_run_id, workflow_id=workflow_id,
+            pr_number=pr, expected_head=head,
+        )
 
     def read_job(job: int) -> object:
         rows = [row for row in transport.list_run_jobs(str(run_id)) if row.get("id") == job]
@@ -332,7 +351,7 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
         store=store, task_id=task_id, repository=GITHUB_REPOSITORY, pr_number=pr,
         head_sha=head, qa_run_id=run_id, qa_run_attempt=run_attempt, qa_job_id=job_id,
         trusted_workflow_id=workflow_id, trusted_job_name=job_name,
-        read_run=lambda run: transport.read_workflow_run(str(run)),
+        read_run=read_proven_qa_run,
         read_job=read_job,
         read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
         read_assessment=read_assessment,
@@ -345,9 +364,19 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
 
 
 def independent_qa_reader(service: Ckr6AutonomyService,
-                          env: Mapping[str, str] | None = None) -> Callable[[str], object]:
-    """The completion's QA port: the signed store, re-checked against live GitHub evidence."""
+                          env: Mapping[str, str] | None = None,
+                          ) -> AuthenticatedQAOutcomeReader:
+    """The completion's QA port: the signed store, re-checked against live GitHub evidence.
+
+    Returns the exact ``AuthenticatedQAOutcomeReader`` (no wrapper): dispatch
+    provenance is re-qualified inside the reader through its required
+    veto-only port, wired here only to ``qualified_dispatch_run`` with the
+    transport and workflow ID pinned at construction. Signature verification
+    alone does not prove the PR-selected workflow file was trusted, so the
+    reader re-proves it at read time, even for a previously signed record.
+    """
     from ..ckr6_mutation_gate import _pr_parent_issue
+    from .qa_dispatch_provenance import qualified_dispatch_run
 
     env = os.environ if env is None else env
     workflow_id, job_name = _qa_identity(env)
@@ -358,13 +387,23 @@ def independent_qa_reader(service: Ckr6AutonomyService,
                  if head is not None and head["assignment_id"] == task]
         return bound[0] if len(bound) == 1 else None
 
+    def read_qualified_dispatch_run(*, run_id: int, pr_number: int,
+                                    head_sha: str) -> dict:
+        # Only a closed *merged* PR may still be read back; signing new
+        # records (see _qa_attest) keeps requiring a currently open PR.
+        return qualified_dispatch_run(
+            transport, run_id=run_id, workflow_id=workflow_id,
+            pr_number=pr_number, expected_head=head_sha,
+            allow_merged_pr=True)
+
     return qa_outcome_reader(
         _qa_store(env), qa_key=_qa_key(env), trusted_workflow_id=workflow_id,
         trusted_job_name=job_name, expected_repository=GITHUB_REPOSITORY,
         read_run=lambda run: transport.read_workflow_run(str(run)), read_job=transport.read_job,
         read_current_head=lambda number: transport.read_pull(number)["head"]["sha"],
         read_authorized_task=read_authorized_task,
-        read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number))
+        read_live_linked_issue=lambda number: _pr_parent_issue(transport.read_pull(number), number),
+        read_qualified_dispatch_run=read_qualified_dispatch_run)
 
 
 def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
@@ -408,6 +447,60 @@ def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
     return code
 
 
+def _qa_publish_status(env: Mapping[str, str], service: Ckr6AutonomyService, *,
+                       pr: int, dry_run: bool) -> int:
+    """Project the signed QA verdict to the report-only QA status context.
+
+    F-01 slice 1: the context is not ruleset-required, so this changes no
+    merge behavior. The posting credential is the dedicated QA App's
+    installation token (host-injected, statuses:write only); it must differ
+    from the read and CKR6 status credentials. Dry-run needs no credential
+    and posts nothing.
+    """
+    from .qa_status_publisher import IndependentQAStatusPublisher
+
+    read = _read_transport(env)
+    if dry_run:
+        def post_status(*_args: object) -> None:
+            raise ConfigError("agent_os_qa_status_token-unavailable-dry-run")
+    else:
+        token = env.get("AGENT_OS_QA_STATUS_TOKEN", "").strip()
+        if not token:
+            raise ConfigError("agent_os_qa_status_token-unavailable")
+        if token in (env.get("GITHUB_TOKEN", "").strip(),
+                     env.get("AGENT_OS_CKR6_STATUS_TOKEN", "").strip()):
+            raise ConfigError("agent_os_qa_status_token-shared")
+        status = GitHubRestTransport(
+            UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024),
+            repository=GITHUB_REPOSITORY,
+            token_source=env_token_source({"GITHUB_TOKEN": token}))
+
+        def post_status(head: str, state: str, context: str, description: str) -> None:
+            status.create_commit_status(
+                head, state=state, context=context, description=description)
+
+    def resolve_assignment(number: int) -> str | None:
+        try:
+            return service.assignment(GITHUB_REPOSITORY, number).task_id
+        except Exception:
+            return None  # no host assignment: explicit pending, never silence
+
+    publisher = IndependentQAStatusPublisher(
+        resolve_assignment=resolve_assignment,
+        read_outcome=independent_qa_reader(service, env),
+        read_live_head=lambda number: read.read_pull(number)["head"]["sha"],
+        post_status=post_status,
+        list_statuses=read.list_commit_statuses)
+    result = publisher.publish(pr, dry_run=dry_run)
+    _emit({"state": result.state, "reason": result.reason,
+           "pr_number": result.pr_number, "head_sha": result.head_sha,
+           "posted": result.posted, "dry_run": result.dry_run,
+           "report_only": True, "merge_authorized": False})
+    return 0 if result.reason not in (
+        "post-outcome-unknown", "head-moved", "live-head-unavailable",
+        "live-head-malformed", "pr-invalid") else _EXIT_BLOCKED
+
+
 def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
     from ..ckr6_actions_protected_host import _load_protected_host
 
@@ -427,9 +520,46 @@ def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int
         raise ConfigError("agent_os_ckr6_result_publish-unavailable") from None
     if type(publication) is not ResultPublication:
         raise ConfigError("agent_os_ckr6_result_publish-bindings-invalid")
+    publisher_options = {}
+    if publication.read_verified_failed_attempt is not None and not callable(
+            publication.read_verified_failed_attempt):
+        raise ConfigError("agent_os_ckr6_repair_publish-reader-invalid")
+    from ..coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
+    worker_request = getattr(publication.connection, "_request", None)
+    if (type(worker_request) is CodingWorkerRequest
+            and worker_request.operation is CodingWorkerOperation.REPAIR):
+        # Publishing runs in a separate process. Reuse the canonical CI
+        # failure source but reconstruct its evidence from live GitHub + the
+        # protected owner assignment instead of the coder process's memory.
+        from .ci_failure_source import TrustedCIFailureSource
+        try:
+            source = TrustedCIFailureSource(service._transport)
+            current = source.bind_publisher_reader(
+                service, pr_number=publication.connection._claim["pr_number"],
+                task_metadata=publication.connection._metadata)
+        except Exception:
+            raise ConfigError("agent_os_ckr6_repair_publish-reader-unavailable") from None
+        owner_read = publication.read_verified_failed_attempt
+        if owner_read is None:
+            publisher_options["read_verified_failed_attempt"] = current
+        else:
+            # An optional host-owned registered reader may narrow admission,
+            # never replace GitHub/owner verification or broaden it.
+            def verify_both(attempt_id: str):
+                canonical = current(attempt_id)
+                if canonical is None:
+                    return None
+                try:
+                    return canonical if owner_read(attempt_id) == canonical else None
+                except Exception:
+                    return None
+            publisher_options["read_verified_failed_attempt"] = verify_both
+    elif publication.read_verified_failed_attempt is not None:
+        publisher_options["read_verified_failed_attempt"] = publication.read_verified_failed_attempt
     state = publication.connection.publish(
         service, current_publish_grant=publication.current_publish_grant,
-        read_transport=_read_transport(env), git_transport=git_objects(token))
+        read_transport=_read_transport(env), git_transport=git_objects(token),
+        **publisher_options)
     _emit({"state": state, "merge_authorized": False})
     return _EXIT_BLOCKED if state == "result-publication-unconfirmed" else 0
 
@@ -476,6 +606,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     attest.add_argument("--run-attempt", type=int, required=True)
     attest.add_argument("--job-id", type=int, required=True)
     sub.add_parser("qa-sweep", help="Seal the pinned QA run of every active verified head")
+    qa_status = sub.add_parser(
+        "qa-publish-status",
+        help="Project signed QA verdict to report-only status (trusted host only)")
+    qa_status.add_argument("--pr", type=int, required=True)
+    qa_status.add_argument("--dry-run", action="store_true")
     sub.add_parser("publish-result", help="Publish one settled coding output (separate process)")
     args = parser.parse_args(argv)
 
@@ -507,7 +642,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             # This process launches the worker, so it may not hold the write credential.
             raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
         verify_only = args.command in {
-            "verify-completed", "trusted-admission", "qa-attest", "qa-sweep", "publish-result"}
+            "verify-completed", "trusted-admission", "qa-attest", "qa-sweep",
+            "qa-publish-status", "publish-result"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -531,6 +667,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                               run_attempt=args.run_attempt, job_id=args.job_id)
         if args.command == "qa-sweep":
             return _qa_sweep(env, service)
+        if args.command == "qa-publish-status":
+            return _qa_publish_status(env, service, pr=args.pr, dry_run=args.dry_run)
         if args.command == "publish-result":
             return _publish_result(env, service)
         if args.command == "verify-completed":

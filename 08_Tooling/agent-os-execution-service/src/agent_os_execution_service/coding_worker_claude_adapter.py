@@ -171,10 +171,42 @@ def _diagnostic_id(invocation_id: str, terminal_status: ClaudeCodeTerminalStatus
     return f"claude-code-diagnostic:{hashlib.sha256(material).hexdigest()}"
 
 
-def _provider_response_contract() -> dict[str, object]:
-    # Bound identity values are not repeated here: coding_worker_request in the
-    # same packet already carries them for the coder to copy exactly, and the
-    # prompt argv budget (see _RESULT_FIELD_TYPES) cannot afford duplicates.
+def _provider_response_contract(*, repair: bool = False) -> dict[str, object]:
+    # One canonical field set for both routes. The REPAIR mode keeps all 27
+    # exact keys and type constraints but removes repeated prose: the bounded
+    # POSIX runner refuses any one argv argument over 4096 bytes.
+    if repair:
+        fields = {}
+        for name in _RESULT_FIELD_NAMES:
+            if name in _RESULT_BOOLEAN_FIELDS:
+                kind = "false"
+            elif name in _RESULT_NULLABLE_STRING_FIELDS:
+                kind = "string|null"
+            elif name in {"commands_run", "tests_run"}:
+                kind = "[]"
+            elif name in _RESULT_LIST_FIELDS:
+                kind = "string[]; [] if none"
+            elif name in {"request_id", "task_id", "repository", "base_sha",
+                          "workspace_identity"}:
+                kind = "string; copy exactly from coding_worker_request"
+            elif name in {"schema_version", "status", "result_id"}:
+                kind = _RESULT_FIELD_TYPES[name]
+            else:
+                kind = "string"
+            fields[name] = kind
+        return {
+            "output_rule": (
+                "Exactly one bare JSON object; no prose, fences, extra or missing keys. "
+                "Copy bound IDs from coding_worker_request."
+            ),
+            "required_field_count": len(_RESULT_FIELD_NAMES),
+            "required_fields": fields,
+            "scope_rule": (
+                "Use only allowed_paths, never forbidden_paths. "
+                "Outside scope: status=scope-violation; list paths."
+            ),
+        }
+    # Normal implementation retains the full existing instructional contract.
     return {
         "output_rule": (
             "Final message: exactly one bare JSON object and nothing else - no prose, "
@@ -213,7 +245,8 @@ def _provider_payload(
     payload: dict[str, object] = {
         "implementation_packet": dict(implementation_packet),
         "coding_worker_request": request.to_dict(),
-        "provider_response_contract": _provider_response_contract(),
+        "provider_response_contract": _provider_response_contract(
+            repair=request.operation is CodingWorkerOperation.REPAIR),
     }
     if advisory_context is not None:
         # Untrusted advisory lessons ride in the single launch prompt, so the recorded launch context digest covers them.

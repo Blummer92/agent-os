@@ -117,6 +117,7 @@ def build_metadata(
     linked_issue_numbers: Sequence[int],
     task_reference: str,
     hints: Mapping[str, Sequence[str]] | None = None,
+    pr_number: int | None = None, head_sha: str | None = None,
 ) -> TrustedTaskMetadata:
     """Build task metadata from explicit host inputs, failing closed.
 
@@ -132,7 +133,7 @@ def build_metadata(
         task_id=task_id,
         repository=bridge.GITHUB_REPOSITORY,
         linked_issue_numbers=issues,
-        task_reference=task_reference,
+        task_reference=task_reference, pr_number=pr_number, head_sha=head_sha,
         hints={name: tuple(values) for name, values in (hints or {}).items()},
     )
     # validate() raises ValueError with a reason code on any bad shape.
@@ -228,6 +229,7 @@ def run_startup(
         "task_id": metadata.task_id,
         "issue": metadata.linked_issue_numbers[0],
         "task_start": None,
+        "preflight": "BLOCKED",
         "request_comment_id": None,
         "status": None,
         "selected": [],
@@ -252,6 +254,14 @@ def run_startup(
     result = observation.result
     status = result.get("status") if type(result) is dict else None
     report["status"] = status
+    verdict = host.preflight_verdict(metadata.task_id)
+    if verdict == "pending":
+        report["preflight"] = "PENDING"
+        return StartupOutcome(False, "task-preflight-pending", None, report)
+    if status in ("sufficient", "not-needed"):
+        if verdict != "green":
+            return StartupOutcome(False, "task-preflight-not-admitted", None, report)
+        report["preflight"] = "GREEN"
     if status == "not-needed":
         # Verified: no lesson is needed for this task. That is a clean
         # outcome, not a failure -- and no worker is spawned.
@@ -290,6 +300,8 @@ def run_startup(
     if proc is not None:
         report["dispatched"] = True
     if failure is not None:
+        if proc is None:
+            report["preflight"] = "BLOCKED"
         report["worker"] = failure
         return StartupOutcome(False, failure["reason"], None, report)
 
@@ -343,6 +355,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--task-id", default="")
     parser.add_argument("--issue", type=int)
     parser.add_argument("--confirm-issue", type=int)
+    parser.add_argument("--pr-number", type=int)
+    parser.add_argument("--head-sha")
     parser.add_argument("--task-reference", default="")
     parser.add_argument("--task-prompt", default="")
     parser.add_argument("--hint", action="append", default=[])
@@ -365,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         metadata = build_metadata(
             task_id=args.task_id,
             linked_issue_numbers=(args.issue,),
-            task_reference=args.task_reference,
+            task_reference=args.task_reference, pr_number=args.pr_number, head_sha=args.head_sha,
             hints=parse_hints(args.hint),
         )
     except ValueError as exc:

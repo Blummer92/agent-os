@@ -8,17 +8,29 @@ The execution service exposes `activate_agent_os_issue_start_lessons_tool` as th
 
 The tool does not create a second selector or Notion reader. It builds the existing `CodingKnowledgeRequest`, delegates bounded retrieval to `orchestrate_lesson_retrieval(...)`, and returns the existing CKR6 selection/handoff projection.
 
+## ChatGPT using the connected GitHub route
+
+Use the [GitHub connector procedure](docs/CKR6_GITHUB_MCP_ONLY.md) by default.
+The [Actions bridge](CKR6_GITHUB_BRIDGE.md) handles the owner request.
+The in-process tool remains optional.
+
 ## Admission signal
 
-`substantial_hypothesis_admissible=true` only when the CKR6 result is one of:
+`substantial_hypothesis_admissible=true` is possible only for a **consumer-
+verified** `sufficient` result (nonempty applicable lesson selection with
+retrieval and Notion-read evidence) or a **complete-assessment**
+`not-needed` result (no applicable selection, with required retrieval,
+Notion-read and complete-assessment evidence). Merely naming a status
+is not admission: verify the canonical result and the current PR head.
 
-- `not-needed`;
-- `sufficient`;
-- `unavailable-safe-fallback`.
-
-`insufficient` and `manual-review` keep the first substantial hypothesis blocked. `not-needed` performs zero Notion reads.
+`insufficient`, `manual-review`, `unavailable-safe-fallback`,
+missing/ambiguous/untrusted results and incomplete `not-needed` remain
+**STOP**. A completed `not-needed` is **not** a zero-read shortcut.
 
 This signal controls execution order only. It grants no repository write, execution, merge, issue-closure, workflow/protected-setting, credential, production, or external-write authority.
+
+A verified no-match enters the [post-QA learning handoff](docs/CKR6_GITHUB_MCP_ONLY.md#no-applicable-lesson).
+Only the existing protected publisher may publish a qualified lesson.
 
 ## Lessons Learned route status (#2331)
 
@@ -43,10 +55,12 @@ This initial gate does not replace failed-repair re-entry. After a failed repair
 
 ## Host integration requirement
 
-A ChatGPT/runtime host that claims Agent OS issue-start conformance must call the issue-start tool before crossing the first-substantial-hypothesis boundary and must honor `substantial_hypothesis_admissible=false`. Repository conformance cannot force an external host to invoke the tool; host-side enforcement remains an integration requirement.
+Use the qualified GitHub route or the existing in-process issue-start tool
+before a substantial hypothesis. Stop on `substantial_hypothesis_admissible=false`.
+The post-change landing gate is independent.
 
-### Installed stdio launch target (#2528)
+### Optional installed stdio launch target (#2528)
 
-The `agent-os-execution-service` distribution installs `agent-os-mcp`, which launches the existing bounded `agent_os_execution_service.mcp_server` over MCP stdio transport. This gives an authorized MCP-capable host a stable executable target to attach without importing repository internals or inventing a second server/tool registry.
-
-The launch target does **not** register additional tools, select a host, edit ChatGPT/plugin configuration, deploy a service, expose a network listener, or grant credentials, workflow/protected-setting, production, repository-write, merge, closure, or external-write authority. Host attachment and product/connector exposure remain separately governed. A live ChatGPT surface that does not attach this executable can therefore remain non-conformant even when repository packaging tests pass.
+`agent-os-execution-service` installs `agent-os-mcp` for hosts that explicitly
+choose the [optional façade](docs/CHATGPT_MCP_FACADE.md). Installation
+does not attach a host, register tools, or grant authority.

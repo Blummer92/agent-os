@@ -1,5 +1,8 @@
 # Agent OS ChatGPT MCP Facade — #1966
 
+> This façade is optional. ChatGPT uses the [existing GitHub connector and Actions preflight](CKR6_GITHUB_MCP_ONLY.md)
+> by default. That route requires deliberate verification before coding and no separate MCP installation.
+
 ## Purpose
 
 This is the explicit ChatGPT-facing Agent OS app surface selected as the bounded successor to #1237. It does not replace ChatGPT's hidden/global router. The v1 contract applies when the Agent OS app is explicitly selected or invoked.

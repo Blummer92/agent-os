@@ -1,7 +1,10 @@
 # PR #4281: Protected GitHub Actions coding host
 
 **Status: source-connected, deployment not authorized or qualified.**
-This is not a substitute for the CKR6 landing gate.
+This is not a substitute for the CKR6 landing gate. This Actions-to-Scheduler
+route is the deployed-path candidate; `TrustedCoderHost` is not involved in
+it, and the separate host route is undeployed source that never claims or
+dispatches a Scheduler task.
 
 ## Minimum production trust chain
 

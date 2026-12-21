@@ -3,11 +3,15 @@
 This is a host-side verification adapter, not a QA executor, authorization
 grant, publisher, or deployment. An independent QA service (not a coding
 worker) must own the signing secret, persist the original signed record, and
-expose a separate protected GitHub run/job readback port.
+expose a separate protected GitHub run/job readback port. The reader also
+re-qualifies workflow-dispatch provenance at read time through a required
+veto-only port, so a previously signed record cannot outlive its trusted
+workflow source.
 """
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 import hashlib
 import hmac
 import json
@@ -93,6 +97,31 @@ def _original_issue_binding(
     )
 
 
+def _qualified_dispatch_run_matches(
+    result: object, *, run_id: int, workflow_id: int, attempt: int,
+    head_sha: str,
+) -> bool:
+    """Bind the veto-only provenance port's answer to the signed payload.
+
+    The port (production: ``qualified_dispatch_run``) returns the real run
+    dict or raises. Anything else -- ``None``, ``True``, or a run bound to a
+    different workflow/attempt/head/event -- vetoes the outcome. The port
+    supplies no verdict, candidate, or outcome of its own.
+    """
+    return (
+        type(result) is dict
+        and type(result.get("id")) is int and result["id"] == run_id
+        and type(result.get("workflow_id")) is int
+        and result["workflow_id"] == workflow_id
+        and type(result.get("run_attempt")) is int
+        and result["run_attempt"] == attempt
+        and result.get("head_sha") == head_sha
+        and result.get("event") == "workflow_dispatch"
+        and result.get("status") == "completed"
+        and result.get("conclusion") == "success"
+    )
+
+
 class AuthenticatedQAOutcomeReader:
     """A trusted-host read port verifying independent QA evidence at the live PR head.
 
@@ -100,6 +129,10 @@ class AuthenticatedQAOutcomeReader:
     the PR checkout by the protected host. None may come from a task payload,
     coding-worker result, or GitHub comment. HMAC authenticates the separate QA
     issuer, while run/job readbacks establish its exact successful workflow.
+    Signature verification alone does not prove the PR-selected workflow file
+    was trusted, so the required ``read_qualified_dispatch_run`` port
+    re-qualifies dispatch provenance twice per read, bound to identifiers
+    from the MAC-verified payload; it can only veto, never mint an outcome.
     """
 
     def __init__(
@@ -110,6 +143,7 @@ class AuthenticatedQAOutcomeReader:
         read_current_head: Callable[[int], str],
         read_authorized_task: Callable[[str], object],
         read_live_linked_issue: Callable[[int], object],
+        read_qualified_dispatch_run: Callable[..., object],
         qa_key: bytes,
         trusted_workflow_id: int,
         trusted_job_name: str,
@@ -117,7 +151,8 @@ class AuthenticatedQAOutcomeReader:
     ) -> None:
         if (not all(callable(x) for x in
                     (read_signed_record, read_run, read_job, read_current_head,
-                     read_authorized_task, read_live_linked_issue))
+                     read_authorized_task, read_live_linked_issue,
+                     read_qualified_dispatch_run))
                 or type(qa_key) is not bytes or len(qa_key) < 32
                 or not _positive(trusted_workflow_id)
                 or not _text(trusted_job_name)
@@ -129,6 +164,7 @@ class AuthenticatedQAOutcomeReader:
         self._head = read_current_head
         self._authorized = read_authorized_task
         self._linked_issue = read_live_linked_issue
+        self._qualified_run = read_qualified_dispatch_run
         self._key = qa_key
         self._workflow_id = trusted_workflow_id
         self._job_name = trusted_job_name
@@ -177,6 +213,11 @@ class AuthenticatedQAOutcomeReader:
             if (type(payload["candidate"].get("evidence_refs")) is not list
                     or ref not in payload["candidate"]["evidence_refs"]):
                 return None
+            # Detach the MAC-verified record before further external reads:
+            # a cached/aliased record mutated during provenance checks must
+            # be caught by the final recheck, never silently adopted.
+            verified = deepcopy(signed)
+            payload = verified["payload"]
             if self._head(payload["pr_number"]) != payload["head_sha"]:
                 return None
             if not _original_issue_binding(
@@ -184,6 +225,8 @@ class AuthenticatedQAOutcomeReader:
                 payload["pr_number"], payload["head_sha"],
                 self._authorized, self._linked_issue,
             ):
+                return None
+            if not self._dispatch_provenance_matches(payload):
                 return None
             run = self._run(payload["qa_run_id"])
             job = self._job(payload["qa_job_id"])
@@ -197,6 +240,8 @@ class AuthenticatedQAOutcomeReader:
                     job_name=self._job_name,
             ):
                 return None
+            if not self._dispatch_provenance_matches(payload):
+                return None
             # Recheck currentness and immutable record before returning evidence
             # to the intake, which re-reads it again before durable staging.
             if (self._head(payload["pr_number"]) != payload["head_sha"]
@@ -205,13 +250,13 @@ class AuthenticatedQAOutcomeReader:
                         payload["pr_number"], payload["head_sha"],
                         self._authorized, self._linked_issue,
                     )
-                    or self._record(task_id) != signed):
+                    or self._record(task_id) != verified):
                 return None
             return VerifiedEngineeringOutcome(
                 assignment_id=task_id, repository=self._repository,
                 issue_number=payload["issue_number"], pr_number=payload["pr_number"],
                 head_sha=payload["head_sha"], event_id=payload["event_id"],
-                candidate=payload["candidate"],
+                candidate=deepcopy(payload["candidate"]),
                 qa_verdict=payload["verdict"],
                 qa_evidence_id=(f"qa-run:{payload['qa_run_id']}."
                                 f"{payload['qa_run_attempt']}:{payload['qa_job_id']}"),
@@ -221,6 +266,15 @@ class AuthenticatedQAOutcomeReader:
             # worker-controlled detail is allowed across the learning seam.
             return None
 
+    def _dispatch_provenance_matches(self, payload: dict) -> bool:
+        """Veto-only provenance re-qualification bound to the signed payload."""
+        result = self._qualified_run(
+            run_id=payload["qa_run_id"], pr_number=payload["pr_number"],
+            head_sha=payload["head_sha"])
+        return _qualified_dispatch_run_matches(
+            result, run_id=payload["qa_run_id"],
+            workflow_id=self._workflow_id, attempt=payload["qa_run_attempt"],
+            head_sha=payload["head_sha"])
 
 
 def sign_independent_qa_result(

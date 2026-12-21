@@ -106,9 +106,17 @@ def attest(store, world, *, pr=PR):
 
 
 def reader(store, world, *, key=KEY):
+    def read_qualified_dispatch_run(*, run_id, pr_number, head_sha):
+        if (run_id, pr_number, head_sha) != (
+                world["run"]["id"], world["authorized"]["pr_number"],
+                world["run"]["head_sha"]):
+            return None
+        return {**deepcopy(world["run"]), "event": "workflow_dispatch"}
+
     return qa_outcome_reader(
         store, qa_key=key, trusted_workflow_id=WORKFLOW,
         trusted_job_name=JOB_NAME, expected_repository=REPO,
+        read_qualified_dispatch_run=read_qualified_dispatch_run,
         **ports(world),
     )
 
@@ -183,6 +191,9 @@ outcome = qa_outcome_reader(
     read_current_head=lambda _: world_data["head"],
     read_authorized_task=lambda _: world_data["authorized"],
     read_live_linked_issue=lambda _: world_data["issue"],
+    read_qualified_dispatch_run=lambda *, run_id, pr_number, head_sha: (
+        {**world_data["run"], "event": "workflow_dispatch"}
+        if (run_id, pr_number, head_sha) == (9001, 4192, "a" * 40) else None),
 )("owner-approved-qa-fixture")
 assert outcome is not None and outcome.qa_verdict == "pass"
 print("independent-process-qa-v2-authenticated")

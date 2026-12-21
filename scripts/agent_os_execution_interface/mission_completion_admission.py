@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from scripts.agent_os_issue_acceptance.satisfaction_snapshot import validate_satisfaction_snapshot
 from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
 from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
+from .repository_identity import validate_repository_issue as _validate_identity
 
 _DRAFT_ONLY = re.compile(r"(?im)^assignment_goal:[ \t]*draft-pr-delivery[ \t]*$")
 _QA_OPTIONAL = re.compile(r"(?im)^independent_qa:[ \t]*not-required[ \t]*$")
@@ -531,15 +532,6 @@ def evaluate_parallel_mission_completion_admission(
         next_actions=tuple(next_actions),
     )
 
-
-def _validate_identity(repository: str, issue_number: int) -> None:
-    if (
-        type(repository) is not str or repository.count("/") != 1
-        or not all(repository.split("/")) or any(ch.isspace() for ch in repository)
-    ):
-        raise ValueError("repository must be non-empty owner/name text")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive built-in integer")
 
 def _sha(value: object, length: int) -> bool:
     return (
