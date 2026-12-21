@@ -1073,3 +1073,96 @@ def test_phase2_selected_history_lead_exposes_exact_digest_and_canonical_url(tmp
         matched_paths=(PATH,), matched_symbols=(SYMBOL,),
         source_digest=source.source_digest, authoritative=False,
     ),)
+
+
+def test_phase2_unqualified_first_hit_must_not_stop_next_verified_match(
+    monkeypatch, tmp_path,
+):
+    """Mutant 196: never replace continue with break on an unqualified lead.
+
+    Force an earlier *lexical* hit whose path does not match, followed by an
+    exact-match hit. The selector's path/symbol filter must inspect both.
+    """
+    rows = [
+        record(10, path="src/other/selector.py", symbol="other_function"),
+        record(20, path=PATH, symbol=SYMBOL),
+    ]
+    snapshot, digest = write(tmp_path, rows)
+    real_connect = sqlite3.connect
+
+    class Cursor:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+        def execute(self, query, params=()):
+            if query.lstrip().startswith("SELECT h.id, h.pr_number"):
+                # The lexical search is already bounded by CKR2's hints.
+                # Force the result iterator's nonqualifying-first ordering,
+                # independent of SQLite's BM25 implementation/version.
+                results = self.connection.execute(
+                    """SELECT id, pr_number, canonical_url, outcome,
+                              finding_disposition, source_digest, 0.0
+                       FROM history ORDER BY pr_number"""
+                ).fetchall()
+                assert [row[1] for row in results] == [10, 20]
+                return Cursor(results)
+            return self.connection.execute(query, params)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *a, **kw: Connection(real_connect(*a, **kw)))
+    result = probe(snapshot, digest)
+    assert result.state == "scored"
+    assert result.reason == "unqualified-pr-history-only"
+    assert [lead.pr_number for lead in result.leads] == [20]
+    assert result.leads[0].matched_paths == (PATH,)
+    assert result.leads[0].matched_symbols == (SYMBOL,)
+
+
+def test_phase2_boolean_pr_number_cannot_be_accepted_with_string_url(
+    monkeypatch, tmp_path,
+):
+    """Mutant 202: number and URL type checks must reject independently."""
+    snapshot, digest = write(tmp_path, [record()])
+    real_connect = sqlite3.connect
+
+    class Cursor:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+        def execute(self, query, params=()):
+            cursor = self.connection.execute(query, params)
+            if query.lstrip().startswith("SELECT h.id, h.pr_number"):
+                rows = cursor.fetchall()
+                assert len(rows) == 1
+                item = list(rows[0])
+                item[1] = True   # bool is an int subclass, not an exact int.
+                item[2] = f"https://github.com/{REPO}/pull/True"
+                return Cursor([tuple(item)])
+            return cursor
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *a, **kw: Connection(real_connect(*a, **kw)))
+    result = probe(snapshot, digest)
+    assert (result.state, result.reason, result.leads) == (
+        "unavailable", "history-row-invalid", (),
+    )
