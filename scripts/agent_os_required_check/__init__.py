@@ -57,6 +57,21 @@ CANDIDATE_STATUS_CONTEXT = "agent-os/authoritative-aggregate-candidate"
 # Contexts the App publisher posts, in this phase.
 APP_PUBLISHED_CONTEXTS: tuple[str, ...] = (CANDIDATE_STATUS_CONTEXT,)
 
+# Independent-QA verdict context (F-01 correction, slice 1 report-only).
+# The protected host projects the signed QA-v2 verdict onto the exact PR
+# head under this context. It is NOT a required context yet: the ruleset
+# must not require it until the dedicated App publisher below is filled in,
+# canary-proven hosted, and bound by integration id in a separate owner
+# ruleset action. Until then these statuses are advisory evidence only and
+# a same-named status from any other source proves nothing.
+INDEPENDENT_QA_STATUS_CONTEXT = "agent-os/independent-qa-v2"
+
+# OWNER FILL-IN (before the QA context may be required): the dedicated
+# independent-QA GitHub App as GitHub reports it. Blank means "not
+# configured", which trusts nothing. Distinct from STATUS_APP_PUBLISHER:
+# one writer per context is the trust property.
+QA_APP_PUBLISHER = StatusPublisher(login="", user_id=0, app_slug="", integration_id=0)
+
 
 def publisher_is_configured(publisher: StatusPublisher) -> bool:
     """A publisher whose four GitHub names are present and agree."""
@@ -75,6 +90,8 @@ def trusted_publisher_for(context: str) -> StatusPublisher | None:
         publisher = AUTHORITATIVE_PUBLISHER
     elif context == CANDIDATE_STATUS_CONTEXT:
         publisher = STATUS_APP_PUBLISHER
+    elif context == INDEPENDENT_QA_STATUS_CONTEXT:
+        publisher = QA_APP_PUBLISHER
     else:
         return None
     return publisher if publisher_is_configured(publisher) else None
