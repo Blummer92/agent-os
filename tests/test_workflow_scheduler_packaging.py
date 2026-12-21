@@ -93,6 +93,12 @@ ALLOWED_SYMBOLS_2 = frozenset(
     }
 )
 
+# The #3939 dependency-readiness addition: the pure command-identity binding
+# check only, never the executable preparation machinery it validates.
+ALLOWED_IMPORTER_3 = CANDIDATE_PACKET_ROOT / "validation_stage.py"
+ALLOWED_MODULE_3 = "workflow_scheduler.governance.dev_validation_profiles"
+ALLOWED_SYMBOLS_3 = frozenset({"validation_command_identities_bind"})
+
 # Loader and import-machinery entry points that would let candidate-packet code
 # reach Workflow Scheduler around the declared package boundary.
 PROHIBITED_LOADER_CALLS = frozenset(
@@ -364,7 +370,8 @@ STAGE2A_ALLOWED_IMPORTS = {
 }
 
 _ALLOWED_IMPORTERS = (
-    ALLOWED_IMPORTER, ALLOWED_IMPORTER_2, S8_PROBE_IMPORTER,
+    ALLOWED_IMPORTER, ALLOWED_IMPORTER_2, ALLOWED_IMPORTER_3,
+    S8_PROBE_IMPORTER,
     *STAGE2A_ALLOWED_IMPORTS,
 )
 
@@ -387,6 +394,7 @@ def test_only_the_allowlisted_scripts_module_imports_workflow_scheduler() -> Non
     # must be removed with it.
     assert _workflow_scheduler_imports(ALLOWED_IMPORTER)
     assert _workflow_scheduler_imports(ALLOWED_IMPORTER_2)
+    assert _workflow_scheduler_imports(ALLOWED_IMPORTER_3)
 
 
 def test_s8_temporary_import_allowlist_is_exact_and_non_expandable() -> None:
@@ -397,7 +405,7 @@ def test_s8_temporary_import_allowlist_is_exact_and_non_expandable() -> None:
     assert len(S8_PROBE_ALLOWED_IMPORTS) == 4
     assert set(_workflow_scheduler_imports(S8_PROBE_IMPORTER)) == S8_PROBE_ALLOWED_IMPORTS
     assert S8_PROBE_IMPORTER in _ALLOWED_IMPORTERS
-    assert len(_ALLOWED_IMPORTERS) == 5
+    assert len(_ALLOWED_IMPORTERS) == 6
 
 
 def test_stage2a_import_exceptions_are_exact_and_non_expandable() -> None:
@@ -419,6 +427,7 @@ def test_allowlisted_importer_uses_only_the_permitted_module_and_symbols() -> No
     for importer, module, allowed_symbols in (
         (ALLOWED_IMPORTER, ALLOWED_MODULE, ALLOWED_SYMBOLS),
         (ALLOWED_IMPORTER_2, ALLOWED_MODULE_2, ALLOWED_SYMBOLS_2),
+        (ALLOWED_IMPORTER_3, ALLOWED_MODULE_3, ALLOWED_SYMBOLS_3),
     ):
         imports = _workflow_scheduler_imports(importer)
 
