@@ -192,10 +192,54 @@ class GitHubReadOnlyAdapter(TaskAdapter):
         author = author or {}
         return {"sha": data.get("sha"), "message": commit.get("message"), "author": author.get("name"), "date": author.get("date")}
 
+    def _action_collect_pr_history(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Explicit, default-disabled read-only Phase 3 history discovery.
+
+        The memory manager owns all validation and ranking. This adapter
+        reuses its existing GET-only requester, never stores or selects lessons.
+        """
+        if payload.get("history_discovery_enabled") is not True:
+            return {
+                "state": "unscorable",
+                "reason": "history-discovery-disabled",
+                "authoritative": False,
+                "leads": [],
+            }
+        repository = self._require_repository_full_name(payload)
+        from agent_memory_context_manager.pr_history_phase3 import collect_and_discover
+        stage, probe = collect_and_discover(
+            self._get,
+            repository=repository,
+            task_head_sha=self._require(payload, "task_head_sha"),
+            updated_since=self._require(payload, "updated_since"),
+            changed_paths=self._require(payload, "changed_paths"),
+            changed_symbols=payload.get("changed_symbols", ()),
+            enabled=True,
+        )
+        return {
+            "state": probe.state,
+            "reason": probe.reason,
+            "authoritative": False,
+            "stage_digest": stage.corpus_sha256 if stage is not None else None,
+            "leads": [
+                {
+                    "pr_number": lead.pr_number,
+                    "canonical_url": lead.canonical_url,
+                    "outcome": lead.outcome,
+                    "finding_disposition": lead.finding_disposition,
+                    "matched_paths": list(lead.matched_paths),
+                    "matched_symbols": list(lead.matched_symbols),
+                    "authoritative": False,
+                }
+                for lead in probe.leads
+            ],
+        }
+
     ACTIONS: Dict[str, Callable[["GitHubReadOnlyAdapter", Dict[str, Any]], Dict[str, Any]]] = {
         "get_repo": _action_get_repo,
         "get_pr_info": _action_get_pr_info,
         "list_pr_changed_filenames": _action_list_pr_changed_filenames,
         "list_recent_prs": _action_list_recent_prs,
         "get_commit": _action_get_commit,
+        "collect_pr_history": _action_collect_pr_history,
     }
