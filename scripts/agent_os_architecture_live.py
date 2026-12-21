@@ -384,15 +384,37 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
             edge["url"] = nodes[edge["to"]]["url"]
     if any(type(r) is not int or r <= 0 for r in watch_runs) or len(watch_runs) > 20:
         raise ValueError("invalid-run-watch-list")
+    # Reuse the exact committed-source reader and existing graph. The storage
+    # overlay is a source-validated decision map, NOT runtime call telemetry.
+    from scripts import agent_os_architecture_storage_choices as storage_choices
+    storage_profile = storage_choices.build(
+        head=head, repo=repo,
+        read_committed=lambda path: committed_source(root, head, path),
+    )
+    from scripts import agent_os_architecture_scheduler_internals as internals
+    try:
+        internal_profile = internals.build(
+            head=head, repo=repo,
+            read_committed=lambda path: committed_source(root, head, path),
+        )
+    except ValueError as exc:
+        # Emit only stable, known internal error codes, never source text.
+        reason = str(exc)
+        supported = {
+            "internals-anchor-kind-invalid", "internals-source-invalid",
+            "internals-identity-invalid", "unsafe-source-path",
+        }
+        raise ValueError(reason if reason in supported else "internals-build-unclassified") from None
     return {
         "schema": SCHEMA, "repository": repo, "head_sha": head,
         "scope": "pyan3 CKR6-focused symbols plus one-hop static dependencies and declared workflows",
         "evidence_classes": {
             SOURCE_DEFINED: "The relationship exists in committed code or workflow YAML at head_sha.",
             WORKFLOW_OBSERVED: "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges).",
-            RUNTIME_VERIFIED: "Trusted execution evidence proves an operation happened (not connected; none emitted).",
+            RUNTIME_VERIFIED: ("An owner CKR6 request proven answered by the canonical producer run (only in "
+                               "query/runtime-receipts.json and path runtime_evidence, never on graph edges)."),
         },
-        "runtime_receipts": {"status": "not-connected", "count": 0},
+        "runtime_receipts": {"status": "not-in-graph", "file": "query/runtime-receipts.json"},
         "limitations": [
             "Pyan3 uses-edges are approximate static relationships, not observed function calls.",
             "A static-use line is the first line in the caller naming the target; it is a name match, not a resolved call.",
@@ -406,6 +428,8 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
                               "selected_nodes": len(nodes), "selected_edges": len(edges)},
         "nodes": [nodes[n] for n in sorted(nodes)], "edges": edges,
         "watch_run_ids": sorted(set(watch_runs)),
+        "scheduler_storage_decision": storage_profile,
+        "scheduler_internals": internal_profile,
     }
 
 
@@ -438,7 +462,12 @@ def generate_likec4(model: dict) -> str:
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
         "// Source SHA: " + model["head_sha"],
         f"// Projection: {len(keep)} / {len(candidates)} eligible nodes (truncated={len(candidates)>len(keep)}).",
-        "specification {", "  element code", "  element workflow", "  element job", "  element configuration", "}",
+        "specification {", "  element code", "  element workflow", "  element job", "  element configuration",
+        "  element option", "  element object", "  element method",
+        "  element state", "  element scenario", "  element transaction", "  element checkpoint",
+        "  tag source_defined { color green }",
+        "  tag candidate { color indigo }",
+        "  tag illustrative { color amber }", "}",
         "model {",
     ]
     kinds = {"workflow": "workflow", "job": "job", "configuration-variable": "configuration"}
@@ -449,7 +478,31 @@ def generate_likec4(model: dict) -> str:
     for e in model["edges"]:
         if e["from"] in keys and e["to"] in keys:
             lines.append(f'  {keys[e["from"]]} -> {keys[e["to"]]} {_dsl_string(e["type"])}')
-    lines.extend(["}", "views {", "  view index {", "    include *", "  }", "}", ""])
+    # A second *view* of this same generated LikeC4 project. Keep options
+    # visibly marked as candidates and original call graph edges untouched.
+    profile = model.get("scheduler_storage_decision")
+    shown = []
+    if type(profile) is dict:
+        from scripts import agent_os_architecture_storage_choices as storage_choices
+        option_elements, shown = storage_choices.render_elements(profile)
+        lines.extend(option_elements)
+    # Detailed method/state diagrams use the same source SHA and never
+    # manufacture runtime invocations. Keep each view readable and bounded.
+    detail_views = []
+    detail = model.get("scheduler_internals")
+    if type(detail) is dict:
+        from scripts import agent_os_architecture_scheduler_internals as internals
+        try:
+            detail_elements, detail_views = internals.render(detail)
+        except ValueError:
+            raise ValueError("internals-render-invalid") from None
+        lines.extend(detail_elements)
+    lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
+    if shown:
+        lines.extend(storage_choices.render_view(profile, shown))
+    for view in detail_views:
+        lines.extend(view)
+    lines.extend(["}", ""])
     return "\n".join(lines)
 
 
@@ -502,7 +555,10 @@ def main(argv: list[str] | None = None) -> int:
                    "workflow-jobs-not-found", "workflow-triggers-not-found",
                    "unsafe-source-path", "graph-head-invalid",
                    "too-many-workflow-jobs", "invalid-run-watch-list",
-                   "invalid-or-unsupported-repository"}
+                   "invalid-or-unsupported-repository",
+                   "internals-build-invalid", "internals-render-invalid",
+                   "internals-anchor-kind-invalid", "internals-source-invalid",
+                   "internals-identity-invalid", "internals-build-unclassified"}
         code = reason if reason in allowed else type(exc).__name__
         print(f"architecture-generation-blocked:{code}", file=sys.stderr)
         return 1

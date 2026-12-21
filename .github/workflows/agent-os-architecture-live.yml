@@ -5,6 +5,8 @@ name: Agent OS Linked Architecture (read-only)
 # through the ordinary GitHub API:
 #   main channel     -> branch architecture-snapshot          (push to main, schedule, dispatch on main)
 #   preview channel  -> branch architecture-snapshot-preview  (same-repository pull requests)
+# Runtime receipts are read-only: an owner CKR6 request is receipted only when the
+# existing producer verifier proves the canonical CKR6 run posted its result.
 # No production setting, ruleset or protected branch is touched. The publishing
 # job runs no repository code: it checks the sealed bundle with git, jq and
 # sha256sum and makes one non-forced fast-forward commit, so a failed run never
@@ -18,15 +20,19 @@ on:
     paths:
       - 'scripts/agent_os_architecture_live.py'
       - 'scripts/agent_os_architecture_snapshot.py'
+      - 'scripts/agent_os_architecture_receipts.py'
       - 'scripts/agent_os_architecture_viewer.html'
       - 'tests/test_agent_os_architecture_live.py'
       - 'tests/test_agent_os_architecture_snapshot.py'
+      - 'tests/test_agent_os_architecture_receipts.py'
       - '.github/workflows/agent-os-architecture-live.yml'
   push:
     # Every main commit, so the published snapshot can match main exactly.
     branches: [main]
   schedule:
-    - cron: '23 6 * * *'
+    # Every 6 hours, so a CKR6 result is receipted inside the producer
+    # verifier's 24-hour window even on days with no push to main.
+    - cron: '23 */6 * * *'
 
 permissions:
   contents: read
@@ -47,7 +53,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # Read-only: CKR6 comments, producer runs, jobs and attestation artifacts.
       actions: read
+      issues: read
+      pull-requests: read
     steps:
       - name: Checkout trusted current branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,15 +65,24 @@ jobs:
           ref: ${{ env.SOURCE_COMMIT }}
           persist-credentials: false
       - name: Prepare pinned Python analysis
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Prepare pinned Node for the LikeC4 compiler
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - name: Install existing pinned analyzer
         run: python -m pip install 'pyan3==2.9.0' 'PyYAML>=6,<7'
+      - name: Install existing Agent OS runtime for receipt verification
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src \
+            -e . \
+            -e 08_Tooling/agent-os-execution-service
       - name: Produce canonical Pyan3 graph
         run: |
           set -euo pipefail
@@ -83,7 +101,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/likec4-check"
           cp "$RUNNER_TEMP/linked-architecture/architecture.c4" "$RUNNER_TEMP/likec4-check/"
           npx --yes "likec4@${LIKEC4_VERSION}" validate "$RUNNER_TEMP/likec4-check"
-      - name: Seal snapshot with manifest and workflow observations
+      - name: Collect verified CKR6 run receipts (read-only, never blocks)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m scripts.agent_os_architecture_receipts --output "$RUNNER_TEMP/runtime-receipts.json"
+      - name: Seal snapshot with manifest, workflow observations and receipts
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SOURCE_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
@@ -95,7 +119,8 @@ jobs:
             --bundle "$RUNNER_TEMP/linked-architecture" \
             --source-ref "$SOURCE_REF" --channel "$CHANNEL" \
             ${PR_NUMBER:+--pull-request "$PR_NUMBER"} \
-            --likec4-version "$LIKEC4_VERSION" --observe
+            --likec4-version "$LIKEC4_VERSION" --observe \
+            --receipts "$RUNNER_TEMP/runtime-receipts.json"
           python -m scripts.agent_os_architecture_snapshot verify \
             --bundle "$RUNNER_TEMP/linked-architecture" \
             --expected-commit "$SOURCE_COMMIT" --require-likec4
@@ -104,7 +129,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s tests -p 'test_agent_os_architecture_*.py' -v
       - name: Upload independently inspectable source-linked bundle
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-os-linked-architecture-${{ env.SOURCE_COMMIT }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/linked-architecture/
@@ -219,7 +244,7 @@ jobs:
           ref: ${{ env.SOURCE_COMMIT }}
           persist-credentials: false
       - name: Prepare pinned Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Retrieve, digest-check and freshness-check the published snapshot

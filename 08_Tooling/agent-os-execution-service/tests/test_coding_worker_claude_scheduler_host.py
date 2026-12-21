@@ -202,7 +202,7 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
     from workflow_scheduler.execution import Executor
     from workflow_scheduler.models import ApprovalDecision, ApprovalRequest, TaskStatus
     from workflow_scheduler.repository import SQLiteRepository
-    from _scheduler_coding_worker_fixtures import task_for
+    from _scheduler_coding_worker_fixtures import authorize_launch, running_parent, task_for
 
     request = worker_request()
     receipts = {}
@@ -244,12 +244,16 @@ def test_host_receipt_reconciles_after_sqlite_restart_without_second_launch(
     first = SQLiteRepository(db)
     try:
         first.create_task(task_for(request, status=TaskStatus.DRAFT, lease_lock=None))
+        running_parent(first)
         first.create_approval_request(ApprovalRequest(
             id="host-restart-approved", task_id=request.task_id,
             requested_by="system", decision=ApprovalDecision.APPROVED,
         ))
         original = host._invoke
         def receipt_then_lost_ack(bound):
+            # Protected dispatch authorizes immediately before provider I/O;
+            # settlement requires that committed decision (QA #4437 Q-01).
+            authorize_launch(first, bound)
             original(bound)
             raise RuntimeError("lost Scheduler acknowledgment after receipt")
         host.adapter._invoke = receipt_then_lost_ack

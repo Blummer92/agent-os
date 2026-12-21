@@ -162,7 +162,7 @@ class EngineeringLearningIntake:
             if trusted_no_match is not None:
                 if (
                     type(trusted_no_match) is not TaskStartObservation
-                    or not trusted_no_match.completed_no_match
+                    or not trusted_no_match.verified_no_match
                     or (observation is not None and observation != trusted_no_match)
                 ):
                     return "learning-preflight-binding-invalid"
@@ -182,9 +182,13 @@ class EngineeringLearningIntake:
                     or result.get("request_comment_id") != observation.request_comment_id
                 ):
                     return "learning-preflight-binding-invalid"
-                if observation.completed_no_match:
-                    # Never use no-match as a coding/Notion authorization.
-                    if result.get("substantial_hypothesis_admissible") is True:
+                if observation.completed_no_match or observation.assessed_no_match:
+                    # Never use no-match as a coding/Notion authorization. The
+                    # blocked form may never claim admission; the complete-
+                    # assessment form is admitted only by the canonical
+                    # consumer and still grants nothing beyond that admission.
+                    if (observation.completed_no_match
+                            and result.get("substantial_hypothesis_admissible") is True):
                         return "learning-preflight-binding-invalid"
                     knowledge_gap = {
                         "selection_basis": "no-relevant-signal",

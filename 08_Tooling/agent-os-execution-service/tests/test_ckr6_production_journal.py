@@ -418,3 +418,86 @@ def test_learning_discovery_after_process_exits_before_dispatch(tmp_path):
     recovery = FileTaskRequestJournal(directory, task_id="publisher")
     assert recovery.staged_learning_keys() == (key,)
     assert recovery.read_staged_learning(key) == {"publication_authorized": False, "activation_authorized": False}
+
+
+def test_startup_worker_release_only_exact_own_reservation(tmp_path):
+    j = journal(tmp_path)
+    assert j.release_startup_worker(77) is False  # nothing reserved
+    assert j.reserve_startup_worker(77) is True
+    assert j.reserve_startup_worker(77) is False  # already claimed
+    other = journal(tmp_path, "task-2")
+    assert other.release_startup_worker(77) is False  # not its reservation
+    assert j.reserve_startup_worker(77) is False  # still burned
+    assert j.release_startup_worker(77) is True
+    assert j.release_startup_worker(77) is False  # already released
+    assert j.reserve_startup_worker(77) is True  # reusable exactly once
+    assert j.reserve_startup_worker(77) is False
+
+
+def test_unreleased_startup_worker_survives_restart(tmp_path):
+    # Crash after reserve, before any release: never resurrectable.
+    assert journal(tmp_path).reserve_startup_worker(78) is True
+    restarted = journal(tmp_path)
+    assert restarted.reserve_startup_worker(78) is False
+    assert journal(tmp_path, "task-2").release_startup_worker(78) is False
+    assert restarted.reserve_startup_worker(78) is False
+
+
+
+@pytest.mark.parametrize("raw", [
+    b'{ "task": "task-1" }',                       # non-canonical spacing
+    b'{"task":"task-1"}\n',                        # trailing newline
+    b'{"task":"task-2","task":"task-1"}',          # duplicate keys
+])
+def test_startup_worker_release_refuses_noncanonical_own_entry(tmp_path, raw):
+    # Each payload parses to this task's exact reservation, but none is the
+    # canonical byte form the journal writes: release must refuse (corrupt)
+    # and leave the slot burned rather than unlinking on a lenient parse.
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(79) is True
+    slot = tmp_path / "j" / "startup-79.json"
+    slot.write_bytes(raw)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_startup_worker(79)
+    assert slot.read_bytes() == raw
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.reserve_startup_worker(79)
+    assert slot.read_bytes() == raw
+
+
+def test_startup_worker_conflicting_task_reserve_is_a_conflict_not_a_release(
+        tmp_path):
+    # Another task's reservation for the same request is ambiguous state:
+    # reserve must conflict (never silently adopt or clear it), and the
+    # original owner's slot stays exactly as burned.
+    owner = journal(tmp_path)
+    assert owner.reserve_startup_worker(80) is True
+    with pytest.raises(JournalUnavailable,
+                       match="^startup-worker-conflict$"):
+        journal(tmp_path, "task-2").reserve_startup_worker(80)
+    assert owner.reserve_startup_worker(80) is False
+    assert owner.release_startup_worker(80) is True
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"extra":1,"task":"task-1"}',   # canonical JSON, wrong entry shape
+    b'{"task":"task-1","task_id":"task-1"}',
+    b'{"task":1}',
+])
+def test_startup_worker_release_refuses_wrong_shape_entry(tmp_path, raw):
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(81) is True
+    slot = tmp_path / "j" / "startup-81.json"
+    slot.write_bytes(raw)
+    assert j.release_startup_worker(81) is False
+    assert slot.read_bytes() == raw
+
+
+def test_startup_worker_release_refuses_non_object_entry(tmp_path):
+    j = journal(tmp_path)
+    assert j.reserve_startup_worker(82) is True
+    slot = tmp_path / "j" / "startup-82.json"
+    slot.write_bytes(b'["task-1"]')
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_startup_worker(82)
+    assert slot.read_bytes() == b'["task-1"]' 

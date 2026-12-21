@@ -36,6 +36,24 @@ def runs(number=3966, sha=SHA, branch="agent/test"):
     }]}
 
 
+
+JOBS_PATH = "/actions/runs/88/jobs?filter=latest&per_page=100"
+
+
+def gate_jobs(run_id=88, conclusion="failure", extra=()):
+    """Latest-attempt job population of the exact-head gate run."""
+    jobs = [
+        {"id": 880, "run_id": run_id, "name": r.GATE_JOB_NAME,
+         "status": "completed", "conclusion": conclusion},
+        {"id": 881, "run_id": run_id, "name": "CKR6 exact-ID full-suite baseline comparison",
+         "status": "completed", "conclusion": "success"},
+        {"id": 882, "run_id": run_id, "name": "CKR6 focused independent QA (exact head)",
+         "status": "completed", "conclusion": "success"},
+        *extra,
+    ]
+    return {"total_count": len(jobs), "jobs": jobs}
+
+
 def test_trusted_owner_and_producer_trigger():
     assert r.triggered(EVENT)
     bot = {**EVENT, "comment": {"id": 101, "user": {"id": r.BOT_ID},
@@ -138,12 +156,14 @@ def test_revalidate_reruns_only_verified_existing_run(monkeypatch):
             return pr()
         if path.startswith("/actions/workflows/"):
             return runs()
-        if path == "/actions/runs/88/rerun" and method == "POST":
+        if (method, path) == ("GET", JOBS_PATH):
+            return gate_jobs()
+        if path == "/actions/jobs/880/rerun" and method == "POST":
             return None
         raise AssertionError((method, path))
     monkeypatch.setattr(r, "api", fake)
     assert r.revalidate(EVENT, "token") == [88]
-    assert [method for method, _ in calls] == ["GET", "GET", "POST"]
+    assert [method for method, _ in calls] == ["GET", "GET", "GET", "POST"]
 
 
 def test_untrusted_trigger_never_fetches_or_writes(monkeypatch):
@@ -284,7 +304,7 @@ def test_real_api_permission_denial_does_not_log_body(monkeypatch):
         raise HTTPError("https://api.github.com/", 403, "private-token-is-not-a-reason", {}, None)
     monkeypatch.setattr(r.urllib.request, "urlopen", forbidden)
     with pytest.raises(r.RevalidationBlocked, match="rerun-permission-denied"):
-        r.api("POST", "/actions/runs/88/rerun", "secret-must-not-be-shown")
+        r.api("POST", "/actions/jobs/880/rerun", "secret-must-not-be-shown")
 
 
 def test_edited_owner_record_fails_closed_even_if_head_is_exact(monkeypatch):
@@ -346,7 +366,9 @@ def test_postback_complete_requires_single_correlated_bot_result(monkeypatch):
             return runs()
         if path == "/actions/runs/88":
             return {"id": 88, "status": "completed", "run_attempt": 1}
-        if path == "/actions/runs/88/rerun" and method == "POST":
+        if (method, path) == ("GET", JOBS_PATH):
+            return gate_jobs()
+        if path == "/actions/jobs/880/rerun" and method == "POST":
             return None
         raise AssertionError(path)
     monkeypatch.setattr(r, "api", fake)
@@ -416,7 +438,7 @@ def test_postback_waits_for_existing_gate_to_complete_then_reruns_once(monkeypat
     assert count["n"] == 3
     assert sleeps == [r.GATE_POLL_INTERVAL_SECONDS] * 2
     assert [x for x in calls if x[0] == "POST"] == [
-        ("POST", "/actions/runs/88/rerun")
+        ("POST", "/actions/jobs/880/rerun")
     ]
 
 
@@ -445,7 +467,7 @@ def test_long_gate_finishes_after_old_sixty_second_window_and_reruns(monkeypatch
     assert all(seconds == r.GATE_POLL_INTERVAL_SECONDS for seconds in sleeps)
     assert sum(sleeps) > 60
     assert [entry for entry in calls if entry[0] == "POST"] == [
-        ("POST", "/actions/runs/88/rerun")
+        ("POST", "/actions/jobs/880/rerun")
     ]
 
 
@@ -714,7 +736,9 @@ def _postback_fixture(monkeypatch, run_payload, receipt=None):
             return [event["comment"]]
         if path == "/issues/3824/comments?per_page=100&page=1" and method == "GET":
             return []
-        if path == "/actions/runs/88/rerun" and method == "POST":
+        if (method, path) == ("GET", JOBS_PATH):
+            return gate_jobs()
+        if path == "/actions/jobs/880/rerun" and method == "POST":
             return None
         raise AssertionError(path)
     monkeypatch.setattr(r, "api", fake)
@@ -766,7 +790,7 @@ def test_new_request_for_another_pr_does_not_supersede_target(monkeypatch):
     monkeypatch.setattr(r, "api", fake)
     assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
     assert [entry for entry in calls if entry[0] == "POST"] == [
-        ("POST", "/actions/runs/88/rerun")
+        ("POST", "/actions/jobs/880/rerun")
     ]
 
 
@@ -823,7 +847,7 @@ def test_pr_thread_event_competes_with_linked_issue_request(monkeypatch):
     })
     assert r.evaluate(pr_event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
     assert [entry for entry in calls if entry[0] == "POST"] == [
-        ("POST", "/actions/runs/88/rerun")
+        ("POST", "/actions/jobs/880/rerun")
     ]
 
 
@@ -896,7 +920,7 @@ def test_second_request_same_head_reruns_attempt_two_finished_before_receipt(mon
         "updated_at": "2026-11-14T15:50:30Z"})
     result = r.evaluate(event, "unused", postback_complete=True)
     assert result["disposition"] == "rerun-requested"
-    assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+    assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/jobs/880/rerun")]
 
 
 def test_straddling_attempt_started_before_receipt_finished_after_is_rerun(monkeypatch):
@@ -904,7 +928,7 @@ def test_straddling_attempt_started_before_receipt_finished_after_is_rerun(monke
         "id": 88, "status": "completed", "conclusion": "failure", "run_attempt": 2,
         "run_started_at": "2026-11-14T15:56:00Z", "updated_at": "2026-11-14T15:56:40Z"})
     assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
-    assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+    assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/jobs/880/rerun")]
 
 
 def test_gate_attempt_started_after_receipt_is_not_rerun_again(monkeypatch):
@@ -1270,7 +1294,7 @@ def test_negative_untrusted_newer_comment_cannot_supersede_valid_owner(monkeypat
         return original_api(method, path, token)
     monkeypatch.setattr(r, "api", fake)
     assert r.evaluate(event, "unused", postback_complete=True)["disposition"] == "rerun-requested"
-    assert [call for call in calls if call[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+    assert [call for call in calls if call[0] == "POST"] == [("POST", "/actions/jobs/880/rerun")]
 
 
 def test_negative_duplicate_result_receipts_fail_closed(monkeypatch):
@@ -1409,7 +1433,9 @@ def test_negative_explicit_run_query_preserves_all_filters_and_authentication(mo
             data = runs(number=3824)
             data["total_count"] = 1
             return data
-        assert (method, path) == ("POST", "/actions/runs/88/rerun")
+        if (method, path) == ("GET", JOBS_PATH):
+            return gate_jobs()
+        assert (method, path) == ("POST", "/actions/jobs/880/rerun")
         return None
     monkeypatch.setattr(r, "api", fake)
     assert r.evaluate(event, "trusted-unique-token") == {
@@ -1417,7 +1443,7 @@ def test_negative_explicit_run_query_preserves_all_filters_and_authentication(mo
         "reason_code": "exact-head-run-verified",
         "run_ids": [88],
     }
-    assert [m for m, _ in calls] == ["GET", "GET", "POST"]
+    assert [m for m, _ in calls] == ["GET", "GET", "GET", "POST"]
 
 
 def test_negative_run_with_mismatched_pr_association_does_not_shadow_exact_run():
@@ -1916,14 +1942,16 @@ def test_negative_pr_thread_event_does_not_require_issue_body_link(monkeypatch):
             return pr(3824, body="Unrelated PR, no issue linkage")
         if path.startswith("/actions/workflows/"):
             return runs(number=3824)
-        if (method, path) == ("POST", "/actions/runs/88/rerun"):
+        if (method, path) == ("GET", JOBS_PATH):
+            return gate_jobs()
+        if (method, path) == ("POST", "/actions/jobs/880/rerun"):
             return None
         raise AssertionError(path)
     monkeypatch.setattr(r, "api", fake)
     assert r.evaluate(event, "token") == {
         "disposition": "rerun-requested", "reason_code": "exact-head-run-verified", "run_ids": [88],
     }
-    assert [x for x in calls if x[0] == "POST"] == [("POST", "/actions/runs/88/rerun")]
+    assert [x for x in calls if x[0] == "POST"] == [("POST", "/actions/jobs/880/rerun")]
 
 
 # #4344 final material-survivor discriminators: head/linkage reason codes
@@ -1968,3 +1996,97 @@ def test_negative_poll_run_id_mismatch_must_not_rerun_even_with_int_id(monkeypat
     with pytest.raises(r.RevalidationBlocked, match="^gate-run-invalid$"):
         r.evaluate(event, "unused", postback_complete=True)
     assert not any(method == "POST" for method, _ in calls)
+
+
+# --- #3690: re-evaluate only the boundary verdict, keep same-run QA evidence ---
+
+
+def _gate_only_fake(calls, listing):
+    def fake(method, path, token):
+        calls.append((method, path))
+        if path == "/pulls/3966":
+            return pr()
+        if path.startswith("/actions/workflows/"):
+            return runs()
+        if (method, path) == ("GET", JOBS_PATH):
+            return listing
+        if (method, path) == ("POST", "/actions/jobs/880/rerun"):
+            return None
+        raise AssertionError((method, path))
+    return fake
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "success"])
+def test_3690_reruns_only_the_gate_job_never_the_whole_run(monkeypatch, conclusion):
+    # A green gate is re-evaluated too, so a newer blocked request still revokes.
+    calls = []
+    monkeypatch.setattr(r, "api", _gate_only_fake(calls, gate_jobs(conclusion=conclusion)))
+    assert r.evaluate(EVENT, "token")["run_ids"] == [88]
+    posts = [c for c in calls if c[0] == "POST"]
+    assert posts == [("POST", "/actions/jobs/880/rerun")]
+    assert not any("/actions/runs/88/rerun" in path for _, path in calls)
+
+
+def test_3690_failed_same_run_qa_is_not_rerun_or_hidden_by_this_lane(monkeypatch):
+    # Only the comment-reading verdict is re-evaluated; a red suite stays red.
+    listing = gate_jobs()
+    listing["jobs"][1]["conclusion"] = "failure"
+    calls = []
+    monkeypatch.setattr(r, "api", _gate_only_fake(calls, listing))
+    r.evaluate(EVENT, "token")
+    assert [c for c in calls if c[0] == "POST"] == [("POST", "/actions/jobs/880/rerun")]
+
+
+def test_3690_gate_job_name_matches_the_workflow():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[3]
+    workflow = (root / ".github/workflows" / r.WORKFLOW).read_text(encoding="utf-8")
+    assert f"name: {r.GATE_JOB_NAME}\n" in workflow
+    assert workflow.count(f"name: {r.GATE_JOB_NAME}\n") == 1
+
+
+def _job(**changes):
+    job = {"id": 880, "run_id": 88, "name": r.GATE_JOB_NAME,
+           "status": "completed", "conclusion": "failure"}
+    job.update(changes)
+    return job
+
+
+def test_3690_select_gate_job_positive():
+    assert r.select_gate_job(88, gate_jobs()) == 880
+
+
+@pytest.mark.parametrize(
+    "listing, code",
+    [
+        (None, "gate-run-invalid"),
+        ({"jobs": "x", "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [], "total_count": 0}, "gate-run-invalid"),  # no gate job
+        ({"jobs": [_job(), _job(id=889)], "total_count": 2}, "gate-run-invalid"),  # two
+        ({"jobs": [_job(run_id=87)], "total_count": 1}, "gate-run-invalid"),  # other run
+        ({"jobs": [_job(status="in_progress", conclusion=None)], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(status="in_progress")], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(status="queued", conclusion="success")], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(conclusion="cancelled")], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(conclusion="skipped")], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(id=True)], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(id=0)], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job(id="880")], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": ["x"], "total_count": 1}, "gate-run-invalid"),
+        ({"jobs": [_job()], "total_count": 2}, "gate-run-population-incomplete"),
+        ({"jobs": [_job()]}, "gate-run-population-incomplete"),
+        ({"jobs": [_job(id=1000 + i, name=f"j{i}") for i in range(100)], "total_count": 100},
+         "gate-run-population-incomplete"),
+    ],
+)
+def test_3690_select_gate_job_fails_closed(listing, code):
+    with pytest.raises(r.RevalidationBlocked, match=code):
+        r.select_gate_job(88, listing)
+
+
+def test_3690_unreadable_job_listing_posts_nothing(monkeypatch):
+    calls = []
+    monkeypatch.setattr(r, "api", _gate_only_fake(calls, {"jobs": [], "total_count": 0}))
+    with pytest.raises(r.RevalidationBlocked, match="gate-run-invalid"):
+        r.evaluate(EVENT, "token")
+    assert [c for c in calls if c[0] == "POST"] == []

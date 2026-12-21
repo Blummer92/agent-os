@@ -8,9 +8,12 @@ admission an advisory, non-authorizing reuse brief.
 
 Evidence classes are kept apart everywhere:
 ``source-defined`` (committed code or workflow YAML), ``workflow-observed``
-(GitHub reported that a run or job executed) and ``runtime-verified`` (trusted
-execution evidence; not connected, so never emitted). A green check is never
-represented as proof that Coder ran, received a lesson or reached ModelGateway.
+(GitHub reported that a run or job executed) and ``runtime-verified`` (an
+owner CKR6 request proven answered by the canonical producer run, collected by
+``scripts.agent_os_architecture_receipts``; only in ``query/runtime-receipts.json``
+and each traced path's ``runtime_evidence``, never on a graph edge). A green
+check is never represented as proof that Coder ran, received a lesson or reached
+ModelGateway, and no receipt proves any stage it does not name.
 """
 from __future__ import annotations
 
@@ -44,6 +47,21 @@ MAX_PATH_DEPTH = 8
 MAX_FETCH_BYTES = 8_000_000
 MAX_CONTEXT_MODULES = 12
 MAX_CONTEXT_SYMBOLS = 40
+RECEIPTS_FILE = "query/runtime-receipts.json"
+MAX_RECEIPTS = 50
+# Stages a verified CKR6 issue-start receipt proves, per traced path. The
+# canonical producer run's successful execute job needs the classify job and
+# runs the bridge; the attestation binds request, run and posted result. The
+# lesson source stage counts only when that verified result reports the read.
+RECEIPT_STAGES: dict[str, tuple[str, ...]] = {
+    "issue-to-coding-task": ("CKR6 request comment", "classify job", "CKR6 bridge", "execute job",
+                             "producer attestation"),
+    "ckr6-lesson-retrieval-and-delivery": ("CKR6 bridge",),
+}
+LESSON_SOURCE_STAGE = ("ckr6-lesson-retrieval-and-delivery", "lesson catalogue")
+TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+REFUSAL_CODE = re.compile(r"[a-z0-9][a-z0-9-]{0,79}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 VARIABLE_KINDS = ("parameter", "field")
 WORKFLOW_KINDS = ("workflow", "workflow-trigger", "job", "configuration-variable")
@@ -211,6 +229,51 @@ def build_query(model: dict) -> dict[str, object]:
     for name, spec in PATHS.items():
         out[f"query/paths/{name}.json"] = trace_path(model, name, spec, nodes, outgoing)
         path_index.append({"name": name, "question": spec["question"], "file": f"query/paths/{name}.json"})
+    # This is a vetted decision overlay from the same pinned Git commit.
+    # It never adds proposed connections to the static Pyan3 call graph.
+    storage = model.get("scheduler_storage_decision")
+    if type(storage) is dict:
+        if (storage.get("commit") != head
+                or storage.get("repository") != model["repository"]
+                or storage.get("runtime_verified") is not False
+                or storage.get("execution_authorized") is not False):
+            raise SnapshotInvalid("storage-options-evidence-invalid")
+        out["query/paths/scheduler-state-options.json"] = storage
+        path_index.append({
+            "name": "scheduler-state-options",
+            "question": storage["question"],
+            "file": "query/paths/scheduler-state-options.json",
+            "kind": "source-linked-design-comparison",
+        })
+    internals = model.get("scheduler_internals")
+    if type(internals) is dict:
+        if (internals.get("commit") != head
+                or internals.get("repository") != model["repository"]
+                or internals.get("runtime_verified") is not False
+                or internals.get("execution_authorized") is not False
+                or internals.get("cross_runner_claim_verified") is not False):
+            raise SnapshotInvalid("scheduler-internals-evidence-invalid")
+        # Each published transaction row must remain a non-authorizing
+        # source observation; the map cannot silently assert real execution.
+        transactions = internals.get("transaction_boundaries")
+        sequence = internals.get("transaction_sequence_edges")
+        if (type(transactions) is not list or type(sequence) is not list
+                or any(type(t) is not dict
+                       or t.get("runtime_verified") is not False
+                       or t.get("execution_authorized") is not False
+                       for t in transactions)
+                or any(type(e) is not dict
+                       or e.get("runtime_verified") is not False
+                       or e.get("type") != "illustrative-conditional-sequence"
+                       for e in sequence)):
+            raise SnapshotInvalid("scheduler-transactions-evidence-invalid")
+        out["query/paths/scheduler-internals.json"] = internals
+        path_index.append({
+            "name": "scheduler-internals",
+            "question": "Which Scheduler objects, state fields, atomic transaction guards and recovery paths exist in source?",
+            "file": "query/paths/scheduler-internals.json",
+            "kind": "source-linked-scheduler-internals-and-transaction-ownership",
+        })
     out["query/index.json"] = {
         "schema": QUERY_SCHEMA, "repository": model["repository"], "commit": head,
         "evidence_classes": model.get("evidence_classes", {}),
@@ -340,6 +403,128 @@ def write_query(model: dict, output: Path) -> None:
         target.write_text(_json(value), encoding="utf-8")
 
 
+# -------------------------------------------------------------- runtime receipts
+
+def _receipt_row(raw: object, repository: str) -> dict | None:
+    """One receipt rebuilt from checked identifiers; links are constructed, never copied."""
+    if type(raw) is not dict or raw.get("evidence_class") != live.RUNTIME_VERIFIED:
+        return None
+    ints = ("thread", "request_comment_id", "result_comment_id", "producer_run_id",
+            "producer_run_attempt", "selected_lesson_count")
+    times = ("request_created_at", "result_created_at", "verified_at")
+    if (any(type(raw.get(k)) is not int or raw[k] < (0 if k == "selected_lesson_count" else 1) for k in ints)
+            or any(not TIMESTAMP.fullmatch(str(raw.get(k))) for k in times)
+            or raw.get("thread_kind") not in ("issue", "pr")
+            or raw.get("operation") != "issue-start"
+            or type(raw.get("lesson_source_read")) is not bool
+            or not DIGEST.fullmatch(str(raw.get("result_sha256")))
+            or not raw["request_created_at"] <= raw["result_created_at"] <= raw["verified_at"]
+            or raw["selected_lesson_count"] > 100):
+        return None
+    thread_path = "pull" if raw["thread_kind"] == "pr" else "issues"
+    proves = {path: list(stages) for path, stages in RECEIPT_STAGES.items()}
+    if raw["lesson_source_read"]:
+        proves[LESSON_SOURCE_STAGE[0]].append(LESSON_SOURCE_STAGE[1])
+    row = {k: raw[k] for k in ints + times + ("thread_kind", "operation", "lesson_source_read", "result_sha256")}
+    row.update({
+        "evidence_class": live.RUNTIME_VERIFIED,
+        "request_url": f"https://github.com/{repository}/{thread_path}/{raw['thread']}#issuecomment-{raw['request_comment_id']}",
+        "result_url": f"https://github.com/{repository}/{thread_path}/{raw['thread']}#issuecomment-{raw['result_comment_id']}",
+        "producer_run_url": f"https://github.com/{repository}/actions/runs/{raw['producer_run_id']}",
+        "proves": proves,
+    })
+    return row
+
+
+def receipts_projection(raw: object, *, repository: str, head: str) -> dict:
+    """``query/runtime-receipts.json``: verified receipts only, newest first, bounded."""
+    collected = raw if type(raw) is dict else {}
+    rows, seen, dropped = [], set(), 0
+    for item in collected.get("receipts") or []:
+        row = _receipt_row(item, repository)
+        if row is None:
+            dropped += 1
+        elif row["result_comment_id"] not in seen:
+            seen.add(row["result_comment_id"])
+            rows.append(row)
+    rows.sort(key=lambda r: (r["result_created_at"], r["result_comment_id"]), reverse=True)
+    status = str(collected.get("status")) if type(raw) is dict else "not-collected"
+    refused = collected.get("refused") if type(collected.get("refused")) is dict else {}
+    collection = {
+        "status": status if status in ("collected", "unavailable") else "not-collected",
+        "collected_at": collected.get("collected_at") if TIMESTAMP.fullmatch(str(collected.get("collected_at"))) else None,
+        "refused": {k: v for k, v in sorted(refused.items())
+                    if REFUSAL_CODE.fullmatch(str(k)) and type(v) is int and 0 < v <= 1000},
+        "malformed_dropped": dropped,
+    }
+    if collection["status"] == "unavailable" and REFUSAL_CODE.fullmatch(str(collected.get("reason", "")).lower()):
+        collection["reason"] = str(collected["reason"]).lower()
+    return {
+        "schema": QUERY_SCHEMA, "repository": repository, "commit": head,
+        "evidence_class": live.RUNTIME_VERIFIED,
+        "status": "connected" if rows else ("unavailable" if collection["status"] == "unavailable"
+                                            else "no-receipts" if collection["status"] == "collected"
+                                            else "not-collected"),
+        "meaning": ("Each receipt is one owner CKR6 issue-start request whose result was proven posted by the "
+                    "canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result "
+                    "bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, "
+                    "that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected "
+                    "within 24 hours of the result and carried forward from the published main snapshot."),
+        "collection": collection,
+        "receipts": rows[:MAX_RECEIPTS],
+    }
+
+
+def receipts_summary(projection: dict) -> dict:
+    rows = projection["receipts"]
+    proven: dict[str, list[str]] = {}
+    for row in rows:
+        for path, stages in row["proves"].items():
+            proven.setdefault(path, [])
+            proven[path] += [s for s in stages if s not in proven[path]]
+    return {"status": projection["status"], "count": len(rows), "file": RECEIPTS_FILE,
+            "latest_verified_at": max((r["verified_at"] for r in rows), default=None),
+            "proven_stages": {k: v for k, v in sorted(proven.items())}}
+
+
+def _path_runtime_evidence(name: str, stage_order: list[str], rows: list[dict]) -> dict:
+    proving = [r for r in rows if r["proves"].get(name)]
+    if not proving:
+        return {"status": "not-connected",
+                "meaning": ("No runtime receipt covers this path. Nothing here proves that Coder executed, received "
+                            "a lesson or contacted ModelGateway. See query/workflow-observations.json for what "
+                            "GitHub reported running.")}
+    proven = {s for r in proving for s in r["proves"][name]}
+    latest = proving[0]
+    return {"status": "partial", "evidence_class": live.RUNTIME_VERIFIED, "receipts": len(proving),
+            "proven_stages": [s for s in stage_order if s in proven],
+            "not_proven_stages": [s for s in stage_order if s not in proven],
+            "latest_receipt": {k: latest[k] for k in ("request_url", "result_url", "producer_run_url",
+                                                      "verified_at")},
+            "details": RECEIPTS_FILE,
+            "meaning": ("Receipts prove only the stages listed as proven. Every other stage, including Coder "
+                        "execution, lesson delivery to a model and ModelGateway, is unproven here.")}
+
+
+def apply_receipts(bundle: Path, projection: dict) -> dict:
+    """Write the receipts file and point the index and traced paths at it."""
+    (bundle / RECEIPTS_FILE).write_text(_json(projection), encoding="utf-8")
+    summary = receipts_summary(projection)
+    index_path = bundle / "query/index.json"
+    if index_path.exists():
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        index["runtime_receipts"] = summary
+        index_path.write_text(_json(index), encoding="utf-8")
+    for name, spec in PATHS.items():
+        target = bundle / f"query/paths/{name}.json"
+        if target.exists():
+            traced = json.loads(target.read_text(encoding="utf-8"))
+            traced["runtime_evidence"] = _path_runtime_evidence(
+                name, [label for label, _ in spec["stages"]], projection["receipts"])
+            target.write_text(_json(traced), encoding="utf-8")
+    return summary
+
+
 # ----------------------------------------------------------------- observations
 
 def _api_get(path: str, *, token: str | None = None, accept: str = "application/vnd.github+json",
@@ -450,6 +635,9 @@ Generated, read-only data. Do not edit by hand; the workflow
    - Traced paths (admission, issue to task, lesson delivery, CI to PR, publishing):
      `query/paths/*.json`. A hop marked `unknown` has no static path; never fill it in.
    - What GitHub reported running: `query/workflow-observations.json`.
+   - Verified run receipts (CKR6 requests proven answered by the canonical producer run):
+     `query/runtime-receipts.json`. Each traced path's `runtime_evidence` names only
+     the stages a receipt proves.
 5. Every relationship names its source, target, type, evidence class, commit and a
    permalink. Follow the permalink before relying on it.
 
@@ -457,9 +645,12 @@ Generated, read-only data. Do not edit by hand; the workflow
 
 - `source-defined`: present in committed code or workflow YAML. Pyan3 call edges are approximate.
 - `workflow-observed`: GitHub reported that a run or job executed or was skipped.
-- `runtime-verified`: trusted execution evidence. Not connected yet; nothing is labeled this way.
+- `runtime-verified`: an owner CKR6 request proven answered by the canonical producer run.
+  Only in `query/runtime-receipts.json` and each path's `runtime_evidence`; never on a graph edge.
+  Receipts: {manifest['runtime_receipts']['status']} ({manifest['runtime_receipts']['count']}).
 
-A green check is never proof that Coder executed, received a lesson or contacted ModelGateway.
+A green check is never proof that Coder executed, received a lesson or contacted ModelGateway,
+and no receipt proves a stage it does not name.
 
 Raw base URL: {base}/
 """
@@ -467,8 +658,12 @@ Raw base URL: {base}/
 
 def finalize(bundle: Path, *, source_ref: str, channel: str, pull_request: int | None = None,
              likec4_version: str | None = None, observations: dict | None = None,
-             run: dict | None = None, now: datetime | None = None) -> dict:
-    """Write README and manifest last; the manifest seals every other file."""
+             run: dict | None = None, now: datetime | None = None, receipts: dict | None = None) -> dict:
+    """Write README and manifest last; the manifest seals every other file.
+
+    ``receipts`` is the collector's output, treated as data: only checked
+    identifiers survive, and links are rebuilt from them.
+    """
     graph = json.loads((bundle / "graph.json").read_text(encoding="utf-8"))
     head = graph.get("head_sha", "")
     if not SHA.fullmatch(head):
@@ -482,6 +677,7 @@ def finalize(bundle: Path, *, source_ref: str, channel: str, pull_request: int |
             "schema": QUERY_SCHEMA, "repository": graph["repository"], "commit": head,
             "evidence_class": live.WORKFLOW_OBSERVED, "status": "not-collected", "workflows": []}),
             encoding="utf-8")
+    summary = apply_receipts(bundle, receipts_projection(receipts, repository=graph["repository"], head=head))
     manifest = {
         "schema": SNAPSHOT_SCHEMA, "repository": graph["repository"],
         "source_commit": head, "source_ref": source_ref, "source_pull_request": pull_request,
@@ -491,7 +687,7 @@ def finalize(bundle: Path, *, source_ref: str, channel: str, pull_request: int |
         "graph_schema": graph.get("schema"), "complete": True,
         "likec4": {"validated": bool(likec4_version), "compiler": f"likec4@{likec4_version}" if likec4_version else None},
         "evidence_classes": graph.get("evidence_classes", {}),
-        "runtime_receipts": graph.get("runtime_receipts", {"status": "not-connected"}),
+        "runtime_receipts": summary,
         "freshness": {"current_when": "source_commit equals the current commit of refs/heads/main",
                       "check": f"GET {API}/repos/{graph['repository']}/commits/main",
                       "max_age_hours": MAX_AGE_HOURS},
@@ -527,7 +723,8 @@ def verify(bundle: Path, *, expected_commit: str | None = None, require_likec4: 
     listed = set(manifest["files"])
     present = set(_bundle_files(bundle))
     required = {"graph.json", "architecture.c4", "index.html", "README.md", "query/index.json",
-                "query/symbols.json", "query/workflows.json", "query/workflow-observations.json"}
+                "query/symbols.json", "query/workflows.json", "query/workflow-observations.json",
+                RECEIPTS_FILE}
     if not required <= listed or listed != present:
         raise SnapshotInvalid("snapshot-files-incomplete")
     for rel, meta in manifest["files"].items():
@@ -543,6 +740,12 @@ def verify(bundle: Path, *, expected_commit: str | None = None, require_likec4: 
             committed = value.get("head_sha", value.get("commit")) if type(value) is dict else None
             if committed != head:
                 raise SnapshotInvalid("snapshot-file-commit-mismatch")
+    receipts = json.loads((bundle / RECEIPTS_FILE).read_text(encoding="utf-8"))
+    if (type(receipts) is not dict or receipts.get("evidence_class") != live.RUNTIME_VERIFIED
+            or type(receipts.get("receipts")) is not list
+            or [_receipt_row(r, REPO) for r in receipts["receipts"]] != receipts["receipts"]
+            or manifest.get("runtime_receipts", {}).get("count") != len(receipts["receipts"])):
+        raise SnapshotInvalid("runtime-receipts-invalid")
     graph = json.loads((bundle / "graph.json").read_text(encoding="utf-8"))
     if graph.get("schema") != live.SCHEMA or any(
             e.get("evidence_class") != live.SOURCE_DEFINED for e in graph.get("edges", [])):
@@ -635,7 +838,8 @@ def readback(branch: str, *, expected_commit: str | None, token: str | None,
     index = snap.read("query/index.json")
     first = index["files"][0]["shard"] if index.get("files") else None
     checked = ["manifest.json", "query/index.json"]
-    for rel in ("query/symbols.json", "query/workflows.json", "query/paths/ckr6-admission.json") + ((first,) if first else ()):
+    for rel in ("query/symbols.json", "query/workflows.json", "query/paths/ckr6-admission.json",
+                RECEIPTS_FILE) + ((first,) if first else ()):
         value = snap.read(rel)
         if value.get("commit") != snap.manifest["source_commit"]:
             raise SnapshotInvalid("published-file-commit-mismatch")
@@ -758,6 +962,7 @@ def main(argv: list[str] | None = None) -> int:
     fin.add_argument("--pull-request", type=int)
     fin.add_argument("--likec4-version")
     fin.add_argument("--observe", action="store_true")
+    fin.add_argument("--receipts", type=Path, help="collector output from scripts.agent_os_architecture_receipts")
     ver = sub.add_parser("verify")
     ver.add_argument("--bundle", type=Path, required=True)
     ver.add_argument("--expected-commit")
@@ -778,9 +983,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "finalize":
             graph = json.loads((args.bundle / "graph.json").read_text(encoding="utf-8"))
             observations = observe_workflows(graph, token=token) if args.observe else None
+            receipts = None
+            if args.receipts is not None:
+                try:
+                    receipts = json.loads(args.receipts.read_text(encoding="utf-8")[:2_000_000])
+                except (OSError, ValueError):
+                    receipts = {"status": "unavailable", "reason": "receipts-unreadable"}
             result = finalize(args.bundle, source_ref=args.source_ref, channel=args.channel,
                               pull_request=args.pull_request, likec4_version=args.likec4_version,
-                              observations=observations, run=_run_from_env())
+                              observations=observations, run=_run_from_env(), receipts=receipts)
             out = {"status": "ok", "source_commit": result["source_commit"], "files": len(result["files"])}
         elif args.command == "verify":
             result = verify(args.bundle, expected_commit=args.expected_commit, require_likec4=args.require_likec4)

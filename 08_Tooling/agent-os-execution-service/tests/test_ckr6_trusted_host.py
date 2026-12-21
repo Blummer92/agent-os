@@ -26,7 +26,7 @@ TASK_REF = "Fix flaky pytest fixture teardown in the scheduler tests"
 
 def meta(task_id="task-1", issues=(4026,), **kw):
     return TrustedTaskMetadata(task_id=task_id, repository="Blummer92/agent-os", linked_issue_numbers=issues,
-                               task_reference=TASK_REF,
+                               task_reference=kw.pop("task_reference", TASK_REF),
                                hints=kw.pop("hints", {"ecosystem_hints": ("python",), "capability_keywords": ("testing",),
                                                       "known_knowledge_refs": ("LL-1",)}), **kw)
 
@@ -41,6 +41,8 @@ def build(tmp_path, *, ceiling="observe", mode="observe", sim=None, clock=None, 
     service = build_production_ckr6_service(
         env, github_http=SimHttpClient(sim), notion_adapter=notion_adapter(pager), clock=clock, sleep=clock.sleep,
         monotonic=lambda: (clock() - epoch).total_seconds(), wait=clock.sleep)
+    if service.transport is not None:
+        sim.install_actions_reads(service.transport)
     return service, sim, clock
 
 
@@ -1144,3 +1146,1301 @@ def test_independent_qa_handoff_refuses_cross_reader_divergence(tmp_path):
     assert host.after_verified_qa(meta(), expected_outcome=separately_read) == "learning-event-already-staged"
     assert len(list(Path(service.config.journal_dir).glob("learning-*.json"))) == 1
     assert sim.posts == 0
+
+
+# ---------------------------------------------------------------------------
+# PR #4441: startup GREEN/BLOCKED enforcement and verified no-match learning wake.
+
+_ROUTINE_HINTS = {"ecosystem_hints": ("python",), "capability_keywords": ("testing",)}
+
+
+def test_enforce_startup_is_green_only_for_an_admitted_result(tmp_path):
+    written = []
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: written.append(p))
+    session = host.start_task(meta(task_id="green"))
+    assert session.observation.result["status"] == "sufficient"
+    assert host.preflight_verdict("green") == "green"
+    host.edit("green", str(tmp_path / "f"), b"x")
+    assert written == [str(tmp_path / "f")] and sim.posts == 1
+
+
+@pytest.mark.parametrize("fault", ["timeout", "blocked-no-match", "issue-link-missing"])
+def test_enforce_startup_is_blocked_and_blocks_every_edit(tmp_path, fault):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"),
+                        spawn_worker=lambda *a, **k: pytest.fail("worker spawned"))
+    if fault == "timeout":
+        sim.producer_enabled = False
+        task = meta(task_id="red")
+    elif fault == "blocked-no-match":
+        sim.notion.rows.clear()  # a required known lesson cannot be satisfied
+        task = meta(task_id="red")
+    else:
+        task = meta(task_id="red", issues=())
+    host.start_task(task)
+    assert host.preflight_verdict("red") == "blocked"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("red", str(tmp_path / "f"), b"x")
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.run(task, lambda *_: pytest.fail("work ran"))
+    assert ("edit", "red") not in host.events
+
+
+def test_observe_and_off_report_their_advisory_verdict(tmp_path):
+    (tmp_path / "observe").mkdir()
+    (tmp_path / "off").mkdir()
+    service, _, _ = build(tmp_path / "observe")
+    host = service.host(write_file=lambda p, d: None)
+    host.start_task(meta(task_id="obs"))
+    assert host.preflight_verdict("obs") == "observe-only"
+    off, sim, _ = build(tmp_path / "off", mode="off", ceiling="off")
+    host = off.host(write_file=lambda p, d: None)
+    host.start_task(meta(task_id="off"))
+    assert host.preflight_verdict("off") == "disabled" and sim.posts == 0
+    assert host.preflight_verdict("never-started") == "blocked"
+
+
+def test_admitted_complete_assessment_no_match_wakes_the_existing_protected_writer(tmp_path):
+    """The producer's real no-match (not-needed, complete snapshot) reaches CKR5 staging."""
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    sim.notion.rows.clear()
+    host = service.host(write_file=lambda p, d: None,
+                        read_verified_learning_outcome=lambda _: _learning_outcome(),
+                        read_existing_lessons=lambda: ([], True))
+    task = meta(hints=_ROUTINE_HINTS)
+    session = host.run(task, lambda _host, session: session)
+    observation = session.observation
+    assert observation.result["status"] == "not-needed"
+    assert observation.result["reason_codes"] == ["no-applicable-lesson-after-complete-snapshot"]
+    assert observation.assessed_no_match and observation.verified_no_match
+    assert not observation.completed_no_match
+    assert host.preflight_verdict(task.task_id) == "green"
+    assert publishable(service) == []
+
+    assert host.after_verified_qa(task) == "learning-proposal-staged"
+    ((key, record),) = staged_records(service).items()
+    assert record["knowledge_gap"] == {
+        "selection_basis": "no-relevant-signal",
+        "request_comment_id": observation.request_comment_id,
+    }
+    assert publishable(service) == [key]
+    assert record["publication_authorized"] is record["activation_authorized"] is False
+    assert sim.posts == 1
+
+
+@pytest.mark.parametrize("fault", ["unadmitted", "partial-read", "legacy-reason", "selected", "wrong-request"])
+def test_tampered_complete_assessment_no_match_never_becomes_a_knowledge_gap(tmp_path, fault):
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    base = _assessed_no_match_observation()
+    assert base.assessed_no_match
+    result = dict(base.result)
+    if fault == "unadmitted":
+        result["substantial_hypothesis_admissible"] = False
+    elif fault == "partial-read":
+        result["notion_read_performed"] = False
+    elif fault == "legacy-reason":
+        result["reason_codes"] = ["knowledge-not-needed"]
+    elif fault == "selected":
+        result["selected_lesson_ids"] = ["LL-1"]
+    else:
+        result["request_comment_id"] = base.request_comment_id + 1
+    forged = TaskStartObservation(base.reason, base.request_comment_id, result)
+    assert not forged.assessed_no_match and not forged.verified_no_match
+    service, sim, _ = build(tmp_path)
+    finding = replace(_learning_outcome(), issue_start_observation=None)
+    host = service.host(read_verified_learning_outcome=lambda _: finding)
+    assert host.after_verified_qa(meta(), trusted_no_match=forged) == "learning-preflight-binding-invalid"
+    assert not list(Path(service.config.journal_dir).glob("learning-*.json"))
+    assert sim.posts == 0
+
+
+def _assessed_no_match_observation():
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    request_id = 337
+    return TaskStartObservation("result-consumed", request_id, {
+        "operation": "issue-start", "repository": "Blummer92/agent-os", "issue_number": 4026,
+        "request_comment_id": request_id, "status": "not-needed",
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"],
+        "selected_lesson_ids": [], "selected_lessons": [], "canonical_github_refs": [],
+        "retrieval_required": True, "notion_read_performed": True,
+        "materiality_source": "independent-assessment-required",
+        "substantial_hypothesis_admissible": True, "mutation_admissible": False,
+        "handoff_projection": {"known_facts": [
+            "coding-knowledge-sufficiency:not-needed",
+            "coding-knowledge-materiality:independent-assessment-required",
+            "coding-knowledge-selection-basis:no-relevant-signal",
+        ], "allowed_inspect_first": [], "prior_decisions": [], "stop_conditions": []},
+        "execution_authorized": False, "github_writes_authorized": False, "merge_authorized": False,
+        "closure_authorized": False, "side_effects_performed": False,
+    })
+
+
+@pytest.mark.parametrize("fault", [
+    "reason", "request-id-missing", "request-id-zero", "not-mapping", "wrong-request", "wrong-repository",
+    "wrong-issue", "wrong-operation", "blocked-status", "boundary-refused",
+])
+def test_enforce_gate_rejects_any_observation_that_is_not_the_correlated_admission(tmp_path, fault):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
+    task = meta(task_id="tamper", hints=_ROUTINE_HINTS)
+    sim.notion.rows.clear()
+    good = host.start_task(task)
+    obs = good.observation
+    reads = len(sim.requests)
+    assert host.preflight_verdict("tamper") == "green"
+    result = dict(obs.result)
+    if fault == "reason":
+        obs = replace(obs, reason="result-pending")
+    elif fault == "request-id-missing":
+        obs = replace(obs, request_comment_id=None)
+    elif fault == "request-id-zero":
+        obs = replace(obs, request_comment_id=0)
+        result["request_comment_id"] = 0
+    elif fault == "not-mapping":
+        result = None
+    elif fault == "wrong-request":
+        result["request_comment_id"] = obs.request_comment_id + 1
+    elif fault == "wrong-repository":
+        result["repository"] = "another/repo"
+    elif fault == "wrong-issue":
+        result["issue_number"] = 4027
+    elif fault == "wrong-operation":
+        result.update(operation="failed-repair", mutation_admissible=True,
+                      materiality_source="independent-assessment-complete",
+                      retry_reentry_outcome="not-material", lesson_disposition="not-material")
+    elif fault == "blocked-status":
+        result["status"] = "manual-review"
+    else:
+        result["notion_read_performed"] = False
+    if fault != "reason" and fault != "request-id-missing":
+        obs = replace(obs, result=result)
+    host._sessions["tamper"] = replace(good, observation=obs)
+    reads = len(sim.requests)
+    assert host.preflight_verdict("tamper") == ("pending" if fault == "reason" else "blocked")
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("tamper", str(tmp_path / "f"), b"x")
+    assert len(sim.requests) == reads  # reject invalid local evidence before any remote lookup
+    assert sim.posts == 1
+
+
+def test_request_comment_id_one_is_a_valid_admission(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    sim.next_id = 0
+    host = service.host()
+    assert host.start_task(meta(task_id="one")).observation.request_comment_id == 1
+    assert host.preflight_verdict("one") == "green"
+
+
+def test_strict_preflight_refuses_observe_mode_with_its_own_code(tmp_path):
+    from dataclasses import replace as dc_replace
+
+    service, sim, _ = build(tmp_path)
+    service.config = dc_replace(service.config, require_verified_task_preflight=True)
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
+    host.start_task(meta(task_id="strict"))
+    assert host.preflight_verdict("strict") == "blocked"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-enforcing$"):
+        host.edit("strict", str(tmp_path / "f"), b"x")
+
+
+def test_pending_during_start_never_releases_a_write(tmp_path, monkeypatch):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda *args: writes.append(args))
+    entered, release = threading.Event(), threading.Event()
+    read = service.transport.read_comment
+
+    def pause_request(comment_id):
+        entered.set()
+        assert release.wait(5)
+        return read(comment_id)
+
+    monkeypatch.setattr(service.transport, "read_comment", pause_request)
+    with ThreadPoolExecutor(1) as pool:
+        start = pool.submit(host.start_task, meta())
+        try:
+            assert entered.wait(5)
+            assert host.preflight_verdict("task-1") == "pending"
+            with pytest.raises(TaskNotStarted):
+                host.edit("task-1", "x", b"")
+            assert writes == []
+        finally:
+            release.set()
+        start.result(timeout=5)
+        assert host.preflight_verdict("task-1") == "green"
+        entered.clear()
+        release.clear()
+        # Producer provenance is cached after the green verdict; pause on a
+        # freshness read, which must still run before the edit.
+        first = pool.submit(host.edit, "task-1", "x", b"")
+        try:
+            assert entered.wait(5)
+            sim.comments[0]["updated_at"] = sim.comments[1]["created_at"]
+        finally:
+            release.set()
+        with pytest.raises(TaskNotStarted):
+            first.result(timeout=5)
+    assert not writes and sim.posts == 1
+
+
+def test_resume_pending_does_not_repost(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    sim.fail_next["get_comment"] = 503
+    assert service.host().start_task(meta()).observation.reason == "request-readback-unavailable"
+    host = service.host()
+    assert host.start_task(meta()).observation.reason == "result-pending"
+    assert host.preflight_verdict("task-1") == "pending"
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", str(tmp_path / "pending"), b"")
+    clock.advance(60)
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green" and sim.posts == 1
+
+
+@pytest.mark.parametrize("fault", [
+    "owner", "edited", "bot", "duplicate", "stale", "closed",
+    "head", "fork", "link", "changed-task", "mode", "newer-request", "missing-journal", "lesson-revision",
+    "unobserved-head", "wrong-issue", "pr-as-issue", "wrong-login", "wrong-id", "edited-request", "bad-selection",
+])
+def test_current_pr_admission_is_rechecked_before_any_effect(tmp_path, fault):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    effects = []
+    host = service.host(write_file=lambda *a: effects.append("write"),
+                        spawn_worker=lambda *a, **kw: pytest.fail("worker reached"))
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A, task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    obs = host.start_task(task).observation
+    assert host.preflight_verdict(task.task_id) == "green"
+    request, result = sim.comments
+    if fault == "owner":
+        request["user"]["id"] += 1
+    elif fault == "edited":
+        result["updated_at"] = iso(clock())
+    elif fault == "bot":
+        result["user"]["id"] += 1
+    elif fault == "duplicate":
+        sim.add_comment(4026, result["body"], login=result["user"]["login"], uid=result["user"]["id"])
+    elif fault == "stale":
+        clock.advance(86401)
+    elif fault == "closed":
+        sim.issues[4026]["state"] = "closed"
+    elif fault == "head":
+        publish_pr_head(sim, clock, HEAD_B)
+    elif fault == "fork":
+        sim.pulls[PR]["head"]["repo"] = {"full_name": "fork/agent-os"}
+    elif fault == "link":
+        sim.pulls[PR]["body"] = "Part of #4027"
+    elif fault == "changed-task":
+        request["body"] = request["body"].replace(TASK_REF, "other task")
+    elif fault == "mode":
+        Path(service.config.mode_file).write_text("off")
+    elif fault == "newer-request":
+        sim.add_comment(4026, request["body"])
+    elif fault == "unobserved-head":
+        sim.workflow_runs.clear()
+    elif fault in ("wrong-issue", "pr-as-issue"):
+        record = service.transport.read_issue(4026)
+        record.update({"number": 4027} if fault == "wrong-issue" else {"pull_request": {}})
+        service.transport.read_issue = lambda _: record
+    elif fault in ("wrong-login", "wrong-id", "edited-request"):
+        # The single-comment read disagrees with the otherwise authentic thread.
+        record = service.transport.read_comment(request["id"])
+        if fault == "edited-request":
+            record["updated_at"] = iso(clock())
+        else:
+            record["user"].update({"login": "other"} if fault == "wrong-login" else {"id": 42})
+        service.transport.read_comment = lambda _: record
+    elif fault == "bad-selection":
+        obs.result["selected_lessons"].clear()
+    elif fault == "missing-journal":
+        for path in Path(service.config.journal_dir).glob("*.json"):
+            path.unlink()
+    else:
+        obs.result["selected_lessons"][0]["source_revision"] = "2026-12-01T00:00:00Z"
+    reads = len(sim.requests)
+    assert host.preflight_verdict(task.task_id) == "blocked"
+    if fault == "bad-selection":
+        assert len(sim.requests) == reads
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-(admitted|enforcing)$"):
+        host.edit(task.task_id, "x", b"")
+    with pytest.raises(TaskNotStarted):
+        host.run(task, lambda *_: effects.append("work"))
+    with pytest.raises((TaskNotStarted, WorkerRefused)):
+        host.spawn_worker(task.task_id, ["worker"], prompt_binding="bound")
+    assert not effects and sim.posts == 1 and service.gateway.stats.backend_calls == 0
+
+
+def test_admission_cannot_transfer_or_launch_twice_after_restart(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(spawn_worker=lambda *a, **kw: object())
+    host.start_task(meta())
+    host.start_task(meta(task_id="other"))
+    assert host.preflight_verdict("other") == "blocked"
+    host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    restarted = service.host(spawn_worker=lambda *a, **kw: pytest.fail("replayed worker"))
+    restarted.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        restarted.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert sim.posts == 1
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_attestation_lag_uses_existing_poll_budget(tmp_path, complete):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    original = service.transport.list_workflow_runs
+    calls = []
+
+    def runs(*args):
+        calls.append(1)
+        if complete and len(calls) > 1:
+            return original(*args)
+        return {"total_count": 0, "workflow_runs": []}
+
+    service.transport.list_workflow_runs = runs
+    host = service.host(write_file=lambda *a: pytest.fail("unexpected write"))
+    session = host.start_task(meta())
+    assert 1 < len(calls) <= service.config.max_polls and sim.posts == 1
+    assert host.preflight_verdict("task-1") == ("green" if complete else "blocked")
+    if not complete:
+        assert session.observation.reason == "result-timeout"
+        with pytest.raises(TaskNotStarted):
+            host.edit("task-1", "x", b"")
+
+
+def test_restart_cannot_renew_a_timed_out_request(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    sim.producer_delay_s = 500
+    assert service.host().start_task(meta()).observation.reason == "result-timeout"
+    clock.advance(500)
+    host = service.host()
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "blocked" and sim.posts == 1
+
+
+@pytest.mark.parametrize("pr,sha", [(None, None), (PR, None), (PR, HEAD_B), (PR + 1, HEAD_A)])
+def test_pr_context_must_be_explicit_and_exact_before_post(tmp_path, pr, sha):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    task = replace(meta(), task_reference=f"PR #{PR} {HEAD_A}", pr_number=pr, head_sha=sha)
+    host = service.host()
+    host.start_task(task)
+    assert host.preflight_verdict(task.task_id) == "blocked" and sim.posts == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"admitted": False}, {"operation": "failed-repair"}, {"request_comment_id": 99}, {"status": "not-needed"},
+    "request", "head", "mode", "newer-request",
+])
+def test_first_edit_rejects_each_change_during_the_last_gate(tmp_path, monkeypatch, change):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda *_: pytest.fail("write escaped"))
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A, task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    host.start_task(task)
+    assert host.preflight_verdict(task.task_id) == "green"
+
+    checked = []
+
+    def changed_gate(**kwargs):
+        fresh = ckr6_mutation_gate.run_gate(**kwargs)
+        checked.append((kwargs.get("pr_number"), fresh.admitted))
+        if change == "request":
+            sim.comments[0]["body"] += " "
+        elif change == "head":
+            publish_pr_head(sim, clock, HEAD_B)
+        elif change == "mode":
+            Path(service.config.mode_file).write_text("observe")
+        elif change == "newer-request":
+            # Posted after the gate snapshot: only the final recheck sees it.
+            sim.add_comment(4026, sim.comments[0]["body"])
+        else:
+            return replace(fresh, **change)
+        return fresh
+
+    monkeypatch.setattr(runtime, "run_gate", changed_gate)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert checked == [(PR, True)]
+    assert ("edit", task.task_id) not in host.events
+
+
+def _provenance_counter(service):
+    counts = {"runs": 0, "jobs": 0, "artifacts": 0}
+    transport = service.transport
+    originals = {name: getattr(transport, name) for name in
+                 ("list_workflow_runs", "list_run_jobs", "download_run_artifact")}
+
+    def wrap(name, key):
+        def counted(*args, **kwargs):
+            counts[key] += 1
+            return originals[name](*args, **kwargs)
+        return counted
+
+    transport.list_workflow_runs = wrap("list_workflow_runs", "runs")
+    transport.list_run_jobs = wrap("list_run_jobs", "jobs")
+    transport.download_run_artifact = wrap("download_run_artifact", "artifacts")
+    return counts
+
+
+def test_producer_provenance_cached_but_freshness_reread_every_edit(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"  # seeded at task start
+    counts = _provenance_counter(service)
+    sim.requests.clear()
+    for name in ("a.py", "b.py", "c.py"):
+        host.edit("task-1", name, b"x")
+    # Immutable provenance is not re-downloaded...
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    # ...but every freshness population is re-read on every edit:
+    # producer thread + gate thread + final recheck thread, request
+    # pre/post reads, and the issue record.
+    paths = [path for _method, path in sim.requests]
+    assert paths.count("/repos/Blummer92/agent-os/issues/4026/comments") == 9
+    assert paths.count("/repos/Blummer92/agent-os/issues/4026") == 3
+    assert sum("/issues/comments/" in path for path in paths) == 6
+    # A restarted host has an empty cache: its task start re-proves
+    # provenance from GitHub, then its first verdict is warm.
+    restarted = service.host(write_file=lambda p, d: None)
+    counts.update(runs=0, jobs=0, artifacts=0)
+    restarted.start_task(meta())
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
+    counts.update(runs=0, jobs=0, artifacts=0)
+    assert restarted.preflight_verdict("task-1") == "green"
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+
+
+def test_producer_cache_is_exact_keyed_and_never_revives_revocation(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("write escaped"))
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    # A different task/request does not reuse the first task's receipt:
+    # its own task start pays the full producer proof.
+    other = meta(task_id="task-2", task_reference="A different task entirely")
+    counts = _provenance_counter(service)
+    host.start_task(other)
+    # Cold proof over both candidate producer runs in the window.
+    assert counts == {"runs": 1, "jobs": 2, "artifacts": 4}
+    counts.update(runs=0, jobs=0, artifacts=0)
+    assert host.preflight_verdict("task-2") == "green"
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    # Revocation after the cache is warm still blocks the next edit.
+    sim.add_comment(4026, sim.comments[0]["body"])
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-2", "x", b"")
+    Path(service.config.mode_file).write_text("off")
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-2", "x", b"")
+
+
+def test_proof_unavailable_at_task_start_caches_nothing_then_retries(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    download = service.transport.download_run_artifact
+
+    def unavailable(*args, **kwargs):
+        raise OSError("artifact unavailable")
+
+    service.transport.download_run_artifact = unavailable
+    session = host.start_task(meta())
+    assert session.observation.reason != "result-consumed"
+    assert host.preflight_verdict("task-1") == "blocked"
+    assert host._proven_producer == {}  # failed proof seeds nothing
+    # A restarted host retries the journaled request, proves provenance
+    # at task start, and seeds the receipt for its first edit.
+    service.transport.download_run_artifact = download
+    restarted = service.host(write_file=lambda p, d: None)
+    assert restarted.start_task(meta()).observation.reason == "result-consumed"
+    assert len(restarted._proven_producer) == 1
+    assert restarted.preflight_verdict("task-1") == "green"
+    # Artifact expiry after a completed proof is availability, not a truth
+    # change; a duplicate result in the fresh population still revokes.
+    sim.artifacts.clear()
+    restarted.edit("task-1", "x", b"")
+    result = sim.comments[1]
+    sim.add_comment(4026, result["body"], login=result["user"]["login"],
+                    uid=result["user"]["id"])
+    with pytest.raises(TaskNotStarted):
+        restarted.edit("task-1", "y", b"")
+
+
+def test_first_edit_after_start_task_reuses_task_start_producer_proof(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    counts = _provenance_counter(service)
+    host.start_task(meta())
+    # Task start pays the full immutable-producer proof exactly once and
+    # seeds the exact-keyed receipt instead of discarding it.
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
+    assert len(host._proven_producer) == 1
+    counts.update(runs=0, jobs=0, artifacts=0)
+    sim.requests.clear()
+    host.edit("task-1", "a.py", b"x")  # first edit is warm, not cold
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    # Every mutable/freshness population is still re-read on that edit:
+    # producer thread + gate thread + final recheck thread, issue record.
+    paths = [path for _method, path in sim.requests]
+    assert paths.count("/repos/Blummer92/agent-os/issues/4026/comments") == 3
+    assert "/repos/Blummer92/agent-os/issues/4026" in paths
+
+
+def test_first_pr_edit_after_start_task_reuses_task_start_producer_proof(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A,
+                   task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    counts = _provenance_counter(service)
+    host.start_task(task)
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
+    assert len(host._proven_producer) == 1
+    counts.update(runs=0, jobs=0, artifacts=0)
+    sim.requests.clear()
+    host.edit(task.task_id, "a.py", b"x")  # first PR edit is warm, not cold
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    # PR/head binding is still re-read fresh on that edit.
+    paths = [path for _method, path in sim.requests]
+    assert any("/pulls/" in path for path in paths)
+
+
+def test_seeded_producer_receipt_wrong_key_reproves_on_first_edit(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: None)
+    counts = _provenance_counter(service)
+    host.start_task(meta())
+    (key, proven), = host._proven_producer.items()
+    # A receipt under any other exact key (here: request created_at) must
+    # miss and re-prove provenance from GitHub, never match loosely.
+    wrong_key = key[:4] + ("2026-01-01T00:00:00Z",) + key[5:]
+    host._proven_producer = {wrong_key: proven}
+    counts.update(runs=0, jobs=0, artifacts=0)
+    host.edit("task-1", "a.py", b"x")
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
+    assert host._proven_producer[wrong_key] == proven
+    assert host._proven_producer[key] == proven  # correct key re-seeded
+
+
+def test_seeded_producer_receipt_never_revives_duplicated_result(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("write escaped"))
+    host.start_task(meta())
+    assert len(host._proven_producer) == 1
+    # Fresh population check still runs: an identical re-posted result
+    # after task start revokes admission despite the seeded receipt.
+    result = sim.comments[1]
+    sim.add_comment(4026, result["body"], login=result["user"]["login"],
+                    uid=result["user"]["id"])
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", "x", b"")
+    assert host._proven_producer == {}  # evicted on fresh-check failure
+
+
+def test_seeded_producer_receipt_expires_with_24h_freshness_bound(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda p, d: pytest.fail("write escaped"))
+    host.start_task(meta())
+    assert len(host._proven_producer) == 1
+    # Freshness is never cached: past the 24h bound the seeded receipt
+    # does not admit, and the stale receipt is evicted.
+    clock.advance(25 * 3600)
+    with pytest.raises(TaskNotStarted):
+        host.edit("task-1", "x", b"")
+    assert host._proven_producer == {}
+
+
+def test_observe_start_seeds_no_producer_receipt_until_enforce_proof(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="observe")
+    host = service.host(write_file=lambda p, d: None)
+    counts = _provenance_counter(service)
+    host.start_task(meta())
+    # No producer proof ran in observe mode, so nothing may be seeded.
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+    assert host._proven_producer == {}
+    Path(service.config.mode_file).write_text("enforce")
+    host.start_task(meta())  # mode raise re-proves under enforce, then seeds
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
+    assert len(host._proven_producer) == 1
+    counts.update(runs=0, jobs=0, artifacts=0)
+    host.edit("task-1", "a.py", b"x")
+    assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}
+
+
+def test_mode_flip_after_reserve_releases_slot_for_one_later_launch(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    spawns = []
+    host = service.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host.start_task(meta())
+    reserve = FileTaskRequestJournal.reserve_startup_worker
+
+    def reserve_then_downgrade(self, comment_id):
+        reserved = reserve(self, comment_id)
+        if reserved:
+            Path(service.config.mode_file).write_text("observe")
+        return reserved
+
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker",
+                        reserve_then_downgrade)
+    with pytest.raises(WorkerRefused, match="^ckr6-not-enforcing$"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == []
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker", reserve)
+    Path(service.config.mode_file).write_text("enforce")
+    host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == [1]
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    restarted = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    restarted.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        restarted.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == [1]
+
+
+def test_spawn_exception_and_concurrent_spawn_stay_exactly_once(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("spawn uncertain")
+
+    host = service.host(spawn_worker=explode)
+    host.start_task(meta())
+    with pytest.raises(RuntimeError, match="spawn uncertain"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    # Launch was attempted: the slot stays burned.
+    retry = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    retry.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        retry.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+
+    (tmp_path / "second").mkdir()
+    service2, _sim2, _ = build(tmp_path / "second", ceiling="enforce", mode="enforce")
+    spawns = []
+    host2 = service2.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host2.start_task(meta())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(
+            lambda _: _spawn_outcome(host2), range(2)))
+    assert sorted(outcomes) == ["already-claimed", "spawned"]
+    assert spawns == [1]
+
+
+def _spawn_outcome(host):
+    try:
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    except WorkerRefused as exc:
+        assert str(exc) == "startup-worker-already-claimed"
+        return "already-claimed"
+    return "spawned"
+
+
+def test_composer_validation_applies_in_recovery_and_journal_state(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    from agent_os_execution_service.ckr6_request_composer import compose_request_comment
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    service, sim, _ = build(tmp_path)  # observe: validation must still apply
+    host = service.host()
+    invalid = replace(meta(), pr_number=PR, head_sha=None,
+                      task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    journal = FileTaskRequestJournal(service.config.journal_dir, task_id="task-1")
+    assert host._journal_state(journal, invalid) == "absent"
+    pending = TaskStartObservation("request-state-unconfirmed")
+    reads = len(sim.requests)
+    assert host._recover(invalid, journal, pending, lambda: pytest.fail("resumed")) is pending
+    assert len(sim.requests) == reads  # refused before any comment listing
+    valid = replace(meta(), pr_number=PR, head_sha=HEAD_A,
+                    task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    # Validated composition is byte-identical to the bare composer.
+    assert valid.request_body() == compose_request_comment(valid.issue_start_request())
+
+
+
+def _started_pr_host(tmp_path):
+    service, sim, clock = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    publish_pr_head(sim, clock, HEAD_A)
+    clock.advance(1)
+    task = replace(meta(), pr_number=PR, head_sha=HEAD_A,
+                   task_reference=f"PR #{PR} {HEAD_A} {TASK_REF}")
+    session = host.start_task(task)
+    assert host.preflight_verdict(task.task_id) == "green"
+    return service, sim, clock, host, task, session, writes
+
+
+def _assert_recheck_call(captured, session):
+    assert len(captured) == 1
+    reader, kwargs = captured[0]
+    assert callable(reader.read_issue_comments)
+    assert kwargs["repository"] == "Blummer92/agent-os"
+    assert kwargs["issue_number"] == 4026
+    assert kwargs["pr_number"] == PR
+    assert kwargs["head_sha"] == HEAD_A
+    expected = kwargs["expected"]
+    assert expected.admitted is True
+    assert expected.operation == "issue-start"
+    assert expected.status == session.observation.result["status"]
+    assert expected.request_comment_id == session.observation.request_comment_id
+
+
+def test_verify_current_recheck_binds_pr_thread_and_exact_head(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock, host, task, session, writes = _started_pr_host(tmp_path)
+    sim.issues[PR] = {"state": "open", "updated_at": iso(clock())}
+    captured = []
+    original = runtime.recheck_mutation_boundary
+
+    def inject_pr_request_then_recheck(reader, **kwargs):
+        captured.append((reader, kwargs))
+        # A newer owner request on the PR conversation (not the issue
+        # thread) lands after the gate snapshot: only a recheck bound to
+        # this PR number can see it supersede the admission.
+        body = COMMAND_PREFIX + json.dumps({
+            "issue_number": PR, "operation": "issue-start",
+            "repository": "Blummer92/agent-os",
+            "task_reference": f"PR #{PR} {HEAD_A}",
+        }, sort_keys=True, separators=(",", ":"))
+        sim.add_comment(PR, body)
+        return original(reader, **kwargs)
+
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        inject_pr_request_then_recheck)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert writes == []
+    _assert_recheck_call(captured, session)
+
+
+def test_verify_current_recheck_head_binding_blocks_renamed_head(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, clock, host, task, session, writes = _started_pr_host(tmp_path)
+    captured = []
+    original = runtime.recheck_mutation_boundary
+
+    def rename_head_then_recheck(reader, **kwargs):
+        captured.append((reader, kwargs))
+        # The newest request now names a different head than the gated one;
+        # only a recheck bound to the exact head_sha refuses it.
+        sim.comments[0]["body"] = sim.comments[0]["body"].replace(HEAD_A, HEAD_B)
+        return original(reader, **kwargs)
+
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        rename_head_then_recheck)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit(task.task_id, "x", b"")
+    assert writes == []
+    _assert_recheck_call(captured, session)
+
+
+def test_verify_current_gate_tuple_single_field_mismatch_blocks(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    session = host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    obs = session.observation
+    assert obs.result["status"] == "sufficient"
+    base = {"admitted": True, "reason_code": ckr6_mutation_gate.ADMITTED,
+            "operation": "issue-start", "status": obs.result["status"],
+            "request_comment_id": obs.request_comment_id}
+    # Neutralize the final recheck so the gate-tuple check itself is the
+    # only thing that can block each single-field mismatch.
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lambda *args, **kwargs: True)
+    for change in ({"admitted": False}, {"operation": "failed-repair"},
+                   {"status": "not-needed"},
+                   {"request_comment_id": obs.request_comment_id + 1}):
+        fresh = ckr6_mutation_gate.GateDecision(**{**base, **change})
+        monkeypatch.setattr(runtime, "run_gate", lambda **kwargs: fresh)
+        with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+            host.edit("task-1", "x", b"")
+    assert writes == []
+    monkeypatch.setattr(runtime, "run_gate",
+                        lambda **kwargs: ckr6_mutation_gate.GateDecision(**base))
+    host.edit("task-1", "x", b"")
+    assert writes == ["x"]
+
+
+def _verify_current_unit(directory, monkeypatch, result):
+    """White-box _verify_current harness: real journal ownership, stubbed
+    producer/gate/recheck, so cache-key construction is directly observable."""
+    from datetime import datetime, timezone
+
+    from agent_os_execution_service.ckr6_production import host as runtime
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal,
+    )
+    from agent_os_execution_service.ckr6_task_start import TaskStartObservation
+
+    task = meta()
+    body = task.request_body()
+    journal_dir = directory / "journal"
+    journal = FileTaskRequestJournal(str(journal_dir), task_id=task.task_id)
+    assert journal.claim(4026, body) == 0
+    journal.record(4026, body, 700)
+    request = {"id": 700, "body": body,
+               "user": {"id": 32861845, "login": "Blummer92"},
+               "created_at": "2026-12-20T12:00:00Z",
+               "updated_at": "2026-12-20T12:00:00Z"}
+    transport = SimpleNamespace(
+        read_comment=lambda comment_id: dict(request),
+        read_issue=lambda issue: {"number": issue, "state": "open"},
+        gate_reader=lambda: object(),
+    )
+    service = SimpleNamespace(
+        config=SimpleNamespace(journal_dir=str(journal_dir)),
+        transport=transport,
+        mode=SimpleNamespace(enforcing=lambda: True),
+        clock=lambda: datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+    )
+    host = TrustedCoderHost(service, write_file=lambda p, d: None)
+    calls = {"producer": [], "gate": [], "recheck": []}
+    state = {"fail": False}
+
+    def verify_producer(*args, **kwargs):
+        calls["producer"].append(kwargs)
+        if state["fail"]:
+            raise RuntimeError("producer-down")
+        return 900
+
+    monkeypatch.setattr(runtime, "verify_producer", verify_producer)
+    monkeypatch.setattr(runtime, "run_gate", lambda **kwargs: (
+        calls["gate"].append(kwargs) or ckr6_mutation_gate.GateDecision(
+            True, ckr6_mutation_gate.ADMITTED, operation="issue-start",
+            status=result["status"], request_comment_id=700)))
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lambda reader, **kwargs: calls["recheck"].append(kwargs) or True)
+    session = runtime.TaskSession(
+        metadata=task, mode=runtime.Ckr6Mode.ENFORCE,
+        observation=TaskStartObservation(
+            "result-consumed", request_comment_id=700, result=result),
+        polls=1, journal_state="recorded")
+    return host, session, task, body, request, calls, state
+
+
+def test_verify_current_proven_producer_cache_key_contract(tmp_path, monkeypatch):
+    """Key-contract test: the exact cache-key tuple, including kind, body
+    digest and canonical result digest (sorted keys, compact separators,
+    unescaped non-ASCII), is the producer-receipt identity."""
+    import hashlib
+
+    result = {"status": "not-needed", "operation": "issue-start",
+              "note": "café ☃", "nested": {"z": 1, "a": 2},
+              "issue_number": 4026, "repository": "Blummer92/agent-os",
+              "request_comment_id": 700}
+    host, session, task, body, request, calls, _state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    host._verify_current(session)
+    expected_key = (
+        task.task_id, 4026, "issue", 700, request["created_at"],
+        hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        hashlib.sha256(json.dumps(
+            result, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest(),
+    )
+    assert host._proven_producer == {expected_key: 900}
+    assert calls["producer"][0]["proven_result_comment_id"] is None
+    host._verify_current(session)
+    assert calls["producer"][1]["proven_result_comment_id"] == 900
+    assert host._proven_producer == {expected_key: 900}
+
+
+def test_verify_current_cache_evicted_on_producer_failure(tmp_path, monkeypatch):
+    result = {"status": "not-needed", "operation": "issue-start",
+              "issue_number": 4026, "repository": "Blummer92/agent-os",
+              "request_comment_id": 700}
+    host, session, _task, _body, _request, calls, state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    # Failure before any proof: the original error propagates (not masked)
+    # and nothing is cached, so the next verify re-proves from scratch.
+    state["fail"] = True
+    with pytest.raises(RuntimeError, match="^producer-down$"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    state["fail"] = False
+    host._verify_current(session)
+    assert [c["proven_result_comment_id"] for c in calls["producer"]] == [None, None]
+    assert len(host._proven_producer) == 1
+    # Failure after a warm proof evicts the receipt: the next verify must
+    # re-prove provenance instead of reusing the stale receipt.
+    host._verify_current(session)
+    assert calls["producer"][-1]["proven_result_comment_id"] == 900
+    state["fail"] = True
+    with pytest.raises(RuntimeError, match="^producer-down$"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    state["fail"] = False
+    host._verify_current(session)
+    assert calls["producer"][-1]["proven_result_comment_id"] is None
+    assert len(host._proven_producer) == 1
+
+
+def test_verify_current_cache_key_refuses_nonfinite_result(tmp_path, monkeypatch):
+    result = {"status": "not-needed", "operation": "issue-start",
+              "score": float("nan"), "issue_number": 4026,
+              "repository": "Blummer92/agent-os", "request_comment_id": 700}
+    host, session, _task, _body, _request, calls, _state = _verify_current_unit(
+        tmp_path, monkeypatch, result)
+    with pytest.raises(ValueError, match="Out of range float"):
+        host._verify_current(session)
+    assert host._proven_producer == {}
+    assert calls["producer"] == []
+
+
+# ---------------------------------------------------------------------------
+# Lane C: mode transitions, late kill-switch, one-shot recovery, exact
+# PR/head binding and typed _verify_current reason codes.
+
+@pytest.mark.parametrize("reference,kw", [
+    (f"PR #{PR} fix the thing", {}),                    # PR only, unbound
+    (f"exact head {HEAD_A} fix the thing", {}),         # head only, unbound
+    (f"PR #{PR} {HEAD_A} fix the thing", {}),           # both, still unbound
+    (f"PR #{PR} {HEAD_A} fix the thing",
+     {"pr_number": PR, "head_sha": HEAD_B}),            # bound to wrong head
+    (f"PR #{PR} {HEAD_A} fix the thing",
+     {"pr_number": PR + 1, "head_sha": HEAD_A}),        # bound to wrong PR
+])
+def test_observe_start_never_posts_unbound_pr_or_head_reference(
+        tmp_path, reference, kw):
+    # Observe is advisory for gating, not for posting: an unbound PR/head
+    # reference must not reach GitHub in any mode, or a later mode raise
+    # could inherit a request that was never exact-head bound.
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="observe")
+    host = service.host()
+    task = replace(meta(), task_reference=reference, **kw)
+    session = host.start_task(task)
+    assert session.observation.reason == "request-invalid"
+    assert sim.posts == 0
+
+
+def test_mode_raise_observe_session_must_restart_before_enforcing(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="observe")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    session = host.start_task(meta())
+    assert session.observation.reason == "result-consumed"
+    # Ceiling is enforce, so observe is a lowered kill-switch: blocked.
+    assert host.preflight_verdict("task-1") == "blocked"
+    Path(service.config.mode_file).write_text("enforce")
+    # The observe snapshot alone never authorizes an edit, even now that
+    # the switch reads enforce.
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("task-1", "x", b"")
+    assert writes == []
+    # Re-starting under enforce re-proves the same journaled request
+    # (producer provenance included) instead of reusing the observe
+    # session forever; it must not post a second request.
+    upgraded = host.start_task(meta())
+    assert upgraded is not session
+    assert upgraded.mode.value == "enforce"
+    assert upgraded.observation.reason == "result-consumed"
+    assert upgraded.observation.request_comment_id == \
+        session.observation.request_comment_id
+    assert sim.posts == 1
+    assert host.preflight_verdict("task-1") == "green"
+    host.edit("task-1", "x", b"")
+    assert writes == ["x"]
+
+
+def test_mode_raise_off_session_must_restart_before_work(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="off")
+    host = service.host(write_file=lambda p, d: None)
+    session = host.start_task(meta())
+    assert session.observation.reason == "disabled" and sim.posts == 0
+    Path(service.config.mode_file).write_text("enforce")
+    upgraded = host.start_task(meta())
+    assert upgraded is not session
+    assert upgraded.mode.value == "enforce"
+    assert upgraded.observation.reason == "result-consumed"
+    assert sim.posts == 1
+    assert host.preflight_verdict("task-1") == "green"
+
+
+def test_mode_raise_off_to_observe_restarts_and_posts_once(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="observe", mode="off")
+    host = service.host()
+    assert host.start_task(meta()).observation.reason == "disabled"
+    Path(service.config.mode_file).write_text("observe")
+    session = host.start_task(meta())
+    assert session.mode.value == "observe"
+    assert session.observation.reason == "result-consumed"
+    assert sim.posts == 1
+    # Same-mode reuse is still one observation, one post.
+    assert host.start_task(meta()) is session and sim.posts == 1
+
+
+def test_mode_lower_then_raise_between_ops_keeps_enforce_session(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes, spawns = [], []
+    host = service.host(write_file=lambda p, d: writes.append(p),
+                        spawn_worker=lambda *a, **k: spawns.append(1))
+    session = host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    Path(service.config.mode_file).write_text("observe")
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-enforcing$"):
+        host.edit("task-1", "x", b"")
+    with pytest.raises(WorkerRefused, match="^ckr6-not-enforcing$"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    # Lowering never downgrades/replaces the enforce session.
+    assert host.start_task(meta()) is session
+    assert writes == [] and spawns == []
+    Path(service.config.mode_file).write_text("enforce")
+    host.edit("task-1", "x", b"")
+    assert writes == ["x"] and sim.posts == 1
+
+
+def test_transient_lower_and_raise_inside_one_verify_linearizes_at_final_check(
+        tmp_path, monkeypatch):
+    # Pinned semantics: admission linearizes at the final enforcing()
+    # read in _verify_current. A lower+raise completed before that read
+    # does not latch; a lower still in effect at that read refuses
+    # (next test). Changing this requires a deliberate latching decision.
+    from agent_os_execution_service.ckr6_production import host as runtime
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    writes = []
+    host = service.host(write_file=lambda p, d: writes.append(p))
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    original = runtime.run_gate
+
+    def flip_down_and_up(**kwargs):
+        Path(service.config.mode_file).write_text("observe")
+        fresh = original(**kwargs)
+        Path(service.config.mode_file).write_text("enforce")
+        return fresh
+
+    monkeypatch.setattr(runtime, "run_gate", flip_down_and_up)
+    host.edit("task-1", "x", b"")
+    assert writes == ["x"]
+
+
+def test_lower_during_final_recheck_refuses_edit(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(write_file=lambda *_: pytest.fail("write escaped"))
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    original = runtime.recheck_mutation_boundary
+
+    def lower_then_recheck(reader, **kwargs):
+        Path(service.config.mode_file).write_text("observe")
+        return original(reader, **kwargs)
+
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lower_then_recheck)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("task-1", "x", b"")
+
+
+def test_late_kill_switch_during_spawn_preflight_burns_nothing(
+        tmp_path, monkeypatch):
+    # Kill-switch lowered after spawn_worker's entry check, during the
+    # preflight verify, before any reservation: refuse, spawn nothing,
+    # and leave the one-shot slot usable after enforce is restored.
+    from agent_os_execution_service.ckr6_production import host as runtime
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    spawns = []
+    host = service.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host.start_task(meta())
+    assert host.preflight_verdict("task-1") == "green"
+    original = runtime.run_gate
+
+    def lower_during_gate(**kwargs):
+        fresh = original(**kwargs)
+        Path(service.config.mode_file).write_text("observe")
+        return fresh
+
+    monkeypatch.setattr(runtime, "run_gate", lower_during_gate)
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == []
+    monkeypatch.setattr(runtime, "run_gate", original)
+    Path(service.config.mode_file).write_text("enforce")
+    host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == [1]
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+
+
+def test_release_failure_after_reserve_stays_burned(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal, JournalUnavailable)
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    spawns = []
+    host = service.host(spawn_worker=lambda *a, **k: spawns.append(1) or object())
+    host.start_task(meta())
+    reserve = FileTaskRequestJournal.reserve_startup_worker
+
+    def reserve_then_downgrade(self, comment_id):
+        reserved = reserve(self, comment_id)
+        if reserved:
+            Path(service.config.mode_file).write_text("observe")
+        return reserved
+
+    def release_fails(self, comment_id):
+        raise JournalUnavailable("journal-entry-corrupt")
+
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker",
+                        reserve_then_downgrade)
+    monkeypatch.setattr(FileTaskRequestJournal, "release_startup_worker",
+                        release_fails)
+    with pytest.raises(WorkerRefused, match="^ckr6-not-enforcing$"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == []
+    monkeypatch.setattr(FileTaskRequestJournal, "reserve_startup_worker",
+                        reserve)
+    Path(service.config.mode_file).write_text("enforce")
+    # Release was not proven, so the slot stays burned: no resurrection.
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert spawns == []
+
+
+def test_crash_after_reserve_before_spawn_refuses_at_host(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import (
+        FileTaskRequestJournal)
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    host = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    session = host.start_task(meta())
+    # A prior process reserved the slot and died before spawn/release.
+    journal = FileTaskRequestJournal(service.config.journal_dir,
+                                     task_id="task-1")
+    assert journal.reserve_startup_worker(
+        session.observation.request_comment_id) is True
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+
+
+def test_ambiguous_spawn_that_launched_then_raised_stays_burned(tmp_path):
+    service, sim, _ = build(tmp_path, ceiling="enforce", mode="enforce")
+    launched = []
+
+    def launch_then_raise(*args, **kwargs):
+        launched.append(1)          # the worker may be running
+        raise RuntimeError("spawn outcome unknown")
+
+    host = service.host(spawn_worker=launch_then_raise)
+    host.start_task(meta())
+    with pytest.raises(RuntimeError, match="spawn outcome unknown"):
+        host.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+    assert launched == [1]
+    retry = service.host(spawn_worker=lambda *a, **k: pytest.fail("replayed"))
+    retry.start_task(meta())
+    with pytest.raises(WorkerRefused, match="startup-worker-already-claimed"):
+        retry.spawn_worker("task-1", ["worker"], prompt_binding="bound")
+
+
+def _live_pull():
+    side = {"repo": {"full_name": "Blummer92/agent-os"}}
+    return {"number": PR, "state": "open", "body": "Part of #4026",
+            "base": {**side, "ref": "main", "sha": "c" * 40},
+            "head": {**side, "ref": "topic", "sha": HEAD_A}}
+
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda p: p.update(state="closed"), "pr-identity-invalid"),
+    (lambda p: p.update(number=PR + 1), "pr-identity-invalid"),
+    (lambda p: p.update(number=True), "pr-identity-invalid"),
+    (lambda p: p["head"].update(repo={"full_name": "fork/agent-os"}),
+     "pr-identity-invalid"),
+    (lambda p: p["base"].update(repo={"full_name": "fork/agent-os"}),
+     "pr-identity-invalid"),
+    (lambda p: p["head"].update(ref=""), "pr-identity-invalid"),
+    (lambda p: p["head"].update(ref=" topic"), "pr-identity-invalid"),
+    (lambda p: p["base"].update(ref="main "), "pr-identity-invalid"),
+    (lambda p: p["base"].update(sha="not-hex"), "pr-identity-invalid"),
+    (lambda p: p["base"].update(sha="c" * 39), "pr-identity-invalid"),
+    (lambda p: p["head"].update(sha=HEAD_B), "pr-head-not-current"),
+    (lambda p: p.update(body="Part of #4027"), "pr-issue-mismatch"),
+    (lambda p: p.update(body=f"Part of #{PR}"), "pr-issue-mismatch"),
+])
+def test_bind_live_pull_request_single_field_refusal(change, reason):
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        bind_live_pull_request)
+    pull = _live_pull()
+    change(pull)
+    with pytest.raises(ValueError, match=f"^{reason}$"):
+        bind_live_pull_request(pull, repository="Blummer92/agent-os",
+                               pr_number=PR, head_sha=HEAD_A,
+                               issue_number=4026)
+
+
+def test_bind_live_pull_request_canonical_binding():
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        bind_live_pull_request)
+    binding = bind_live_pull_request(
+        _live_pull(), repository="Blummer92/agent-os", pr_number=PR,
+        head_sha=HEAD_A, issue_number=4026)
+    assert (binding.head_ref, binding.base_ref, binding.base_sha) == \
+        ("topic", "main", "c" * 40)
+
+
+def _not_needed_result():
+    return {"status": "not-needed", "operation": "issue-start",
+            "issue_number": 4026, "repository": "Blummer92/agent-os",
+            "request_comment_id": 700}
+
+
+def test_verify_current_reason_code_journal_not_owned(tmp_path, monkeypatch):
+    host, session, *_ = _verify_current_unit(
+        tmp_path, monkeypatch, _not_needed_result())
+    foreign = replace(session, observation=replace(
+        session.observation, request_comment_id=701))
+    with pytest.raises(ValueError, match="^ckr6-verify-journal-not-owned$"):
+        host._verify_current(foreign)
+
+
+def test_verify_current_reason_code_request_changed(tmp_path, monkeypatch):
+    host, session, _task, _body, request, _calls, _state = \
+        _verify_current_unit(tmp_path, monkeypatch, _not_needed_result())
+    host._service.transport.read_comment = lambda _id: {
+        **request, "body": request["body"] + " "}
+    with pytest.raises(ValueError, match="^ckr6-verify-request-changed$"):
+        host._verify_current(session)
+
+
+def test_verify_current_reason_code_gate_tuple_changed(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+    host, session, *_ = _verify_current_unit(
+        tmp_path, monkeypatch, _not_needed_result())
+    monkeypatch.setattr(runtime, "run_gate", lambda **kwargs: (
+        ckr6_mutation_gate.GateDecision(
+            True, ckr6_mutation_gate.ADMITTED, operation="issue-start",
+            status="sufficient", request_comment_id=700)))
+    with pytest.raises(ValueError, match="^ckr6-verify-gate-changed$"):
+        host._verify_current(session)
+
+
+def test_verify_current_reason_code_newer_request_supersedes(
+        tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import host as runtime
+    host, session, *_ = _verify_current_unit(
+        tmp_path, monkeypatch, _not_needed_result())
+    monkeypatch.setattr(runtime, "recheck_mutation_boundary",
+                        lambda reader, **kwargs: False)
+    with pytest.raises(ValueError, match="^ckr6-verify-superseded$"):
+        host._verify_current(session)
+
+
+def test_verify_current_reason_code_mode_not_enforcing(tmp_path, monkeypatch):
+    host, session, *_ = _verify_current_unit(
+        tmp_path, monkeypatch, _not_needed_result())
+    host._service.mode = SimpleNamespace(enforcing=lambda: False)
+    with pytest.raises(ValueError, match="^ckr6-verify-not-enforcing$"):
+        host._verify_current(session)
