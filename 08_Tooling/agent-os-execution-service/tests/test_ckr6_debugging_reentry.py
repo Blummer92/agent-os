@@ -51,7 +51,9 @@ def test_verified_debugging_reentry_delivers_reused_guidance_to_provider(tmp_pat
             "task-1", attempt_id=event.attempt_id,
             prompt_binding="Reproduce the red test, then diagnose the fixture ordering bug.",
         )
-        assert again.replayed and len(provider.prompts) == 1 and sim.posts == 2
+        # Replay still re-admits first: one fresh issue-start supersedes
+        # the failed-repair request; no second failed-repair post.
+        assert again.replayed and len(provider.prompts) == 1 and sim.posts == 3
 
 
 @pytest.mark.parametrize("replacement", [
@@ -282,3 +284,19 @@ def test_debugging_record_refuses_invalid_boundaries_with_exact_reason(changes, 
 
 def test_debugging_record_accepts_valid_boundary_lengths():
     failure(task_id="x" * 128, pr_number=1).validate()
+
+
+def test_journal_supersede_releases_only_exact_recorded_request(tmp_path):
+    from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+    journal = FileTaskRequestJournal(str(tmp_path / "journal"), task_id="task-1")
+    assert journal.claim(4026, "body") == 0
+    # A pending/uncertain claim is never released for re-admission.
+    assert journal.supersede_recorded(4026, "body", 123) is False
+    journal.record(4026, "body", 123)
+    assert journal.supersede_recorded(4026, "body", 124) is False
+    assert journal.supersede_recorded(4027, "body", 123) is False
+    assert journal.supersede_recorded(4026, "other", 123) is False
+    other = FileTaskRequestJournal(str(tmp_path / "journal"), task_id="task-2")
+    assert other.supersede_recorded(4026, "body", 123) is False
+    assert journal.supersede_recorded(4026, "body", 123) is True
+    assert journal.claim(4026, "body") == 0  # fresh claim for the new post

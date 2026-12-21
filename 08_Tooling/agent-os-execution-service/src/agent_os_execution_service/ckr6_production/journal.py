@@ -391,6 +391,29 @@ class FileTaskRequestJournal:
                 return int(entry["comment_id"])
             return None  # pending: in flight or uncertain; never expires into a new write
 
+    def supersede_recorded(self, issue: int, body: str, comment_id: int) -> bool:
+        """Release only this task's exact recorded request for re-admission.
+
+        The caller then posts a fresh identical request that supersedes the
+        old one on the thread; a pending/uncertain claim is never released.
+        """
+        if type(issue) is not int or issue < 1 or type(body) is not str or not body:
+            return False
+        if type(comment_id) is not int or comment_id < 1:
+            return False
+        key = self._key(issue, body)
+        with self._locked():
+            entry = self._read(key)
+            if (entry is None or entry["state"] != "recorded"
+                    or entry.get("task_id") != self._task_id
+                    or entry.get("comment_id") != comment_id
+                    or entry.get("issue") != issue
+                    or entry.get("body_sha256") != _body_sha256(body)):
+                return False
+            os.unlink(self._path(key))
+            self._sync_directory()
+            return True
+
     def owns_request(self, issue: int, body: str, comment_id: int) -> bool:
         """A shared lookup does not transfer coding admission to another task."""
         with self._locked():

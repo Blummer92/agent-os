@@ -469,6 +469,42 @@ class TrustedCoderHost:
             raise TaskNotStarted("task-preflight-not-admitted") from None
         return True
 
+    def _readmit_session(self, session: TaskSession) -> TaskSession:
+        """Re-admit per wake when startup admission is no longer current.
+
+        A failed-repair request supersedes the issue-start request on the
+        thread, and a timed-out/insufficient startup result never admitted
+        the session at all. Either way the wake does not proceed on stale
+        startup currency and is not exempted from it: post a fresh identical
+        issue-start request, consume its producer-verified result, and
+        require the full preflight on the new session. When startup
+        admission is still current this posts nothing.
+        """
+        try:
+            self._require_preflight(session)
+            return session
+        except TaskNotStarted:
+            if self._service.mode.current() is not Ckr6Mode.ENFORCE:
+                raise
+        meta = session.metadata
+        try:
+            issue = _task_issue(meta)
+            body = meta.request_body()
+        except Exception:
+            raise TaskNotStarted("task-preflight-not-admitted") from None
+        journal = FileTaskRequestJournal(
+            self._service.config.journal_dir, task_id=meta.task_id,
+            clock=self._service.clock)
+        request_id = session.observation.request_comment_id
+        if type(request_id) is int and request_id >= 1:
+            journal.supersede_recorded(issue, body, request_id)
+        fresh = replace(self._run_task_start(meta), workers=session.workers)
+        with self._lock:
+            self._sessions[meta.task_id] = fresh
+            self.events.append(("task-readmitted", meta.task_id))
+        self._require_preflight(fresh)
+        return fresh
+
     @staticmethod
     def _producer_cache_key(task_id: str, issue: int, comment_id: int, created_at: str,
                             body: str, result: Mapping[str, object]) -> tuple[object, ...]:
@@ -621,6 +657,7 @@ class TrustedCoderHost:
 
     def _debug_failed_repair(
         self, task_id: str, *, attempt_id: str, prompt_binding: str,
+        _readmitted: bool = False,
     ):
         """Trusted QA/CI failure -> CKR6 retry retrieval -> verified model guidance.
 
@@ -630,7 +667,13 @@ class TrustedCoderHost:
         output is advisory, never a repository mutation or retry permission.
         """
         session = self._session(task_id)
-        self._require_preflight(session)
+        if not _readmitted:
+            try:
+                session = self._readmit_session(session)
+            except TaskNotStarted:
+                return InvocationOutcome(
+                    admitted=False, reason="task-preflight-not-admitted",
+                    output="", trace=())
         service = self._service
         if service.gateway is None or service.mode.current() is not Ckr6Mode.ENFORCE:
             raise WorkerRefused("ckr6-not-enforcing")
@@ -737,7 +780,7 @@ class TrustedCoderHost:
             raise WorkerRefused("ci-evidence-source-not-installed")
         if self._trusted_repair_runner is None:
             raise WorkerRefused("trusted-repair-runner-not-installed")
-        self._require_preflight(session)
+        session = self._readmit_session(session)
         try:
             failure = service.ci_failure_source.register(
                 session.metadata, pr_number=pr_number, run_id=run_id,
@@ -753,6 +796,7 @@ class TrustedCoderHost:
             # (coding_worker_claude_scheduler_host.guided_launcher): the
             # worker has no Git, shell or test runner. The next CI run on
             # the published head is the retest.
+            _readmitted=True,
             prompt_binding=(
                 "Investigate this current CI failure. First apply the "
                 "verified lesson guidance supplied above, then diagnose the "

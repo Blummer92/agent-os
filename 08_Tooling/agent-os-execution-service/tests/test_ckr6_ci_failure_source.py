@@ -12,7 +12,10 @@ from test_ckr6_trusted_host import HEAD_A, HEAD_B, PR, TASK_REF, meta
 
 
 class RunTransport:
-    def __init__(self):
+    def __init__(self, fallback=None):
+        # Only run 9001 is the CI failure; producer-proof reads for other
+        # runs must reach the real transport, not the CI fixture jobs.
+        self.fallback = fallback
         self.sha = HEAD_A
         self.job_result = "failure"
         self.workflow_result = "failure"
@@ -28,6 +31,8 @@ class RunTransport:
         )
 
     def read_workflow_run(self, run_id):
+        if str(run_id) != "9001" and self.fallback is not None:
+            return self.fallback[0](run_id)
         self.reads.append("run")
         return dict(
             id=int(run_id), path=".github/workflows/agent-os-validation.yml",
@@ -37,6 +42,11 @@ class RunTransport:
         )
 
     def list_run_jobs(self, run_id, *, attempt=None):
+        if str(run_id) != "9001" and self.fallback is not None:
+            try:
+                return self.fallback[1](run_id, attempt=attempt)
+            except TypeError:
+                return self.fallback[1](run_id)
         self.reads.append("jobs")
         return [
             {"name": "Run validation plan", "conclusion": self.job_result},
@@ -144,7 +154,7 @@ def test_verified_ci_wake_reaches_existing_gateway_and_guided_provider(tmp_path,
         host = service.host(trusted_repair_runner=repair)
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        read = RunTransport()
+        read = RunTransport(fallback=(service.transport.read_workflow_run, service.transport.list_run_jobs))
         monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
         monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
         outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
@@ -191,6 +201,10 @@ def test_restarted_host_replays_executed_repair_without_a_second_ckr6_request(tm
             return "pass"
         read = RunTransport()
         def wire(svc):
+            # A restarted process gets the same Actions read seam the
+            # production fixture installs on the first service.
+            sim.install_actions_reads(svc.transport)
+            read.fallback = (svc.transport.read_workflow_run, svc.transport.list_run_jobs)
             monkeypatch.setattr(svc.transport, "read_workflow_run", read.read_workflow_run)
             monkeypatch.setattr(svc.transport, "list_run_jobs", read.list_run_jobs)
             host = svc.host(trusted_repair_runner=repair)
@@ -211,7 +225,7 @@ def test_restarted_host_replays_executed_repair_without_a_second_ckr6_request(tm
         second = host2.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
         assert second.admitted is True and second.replayed is True
         assert second.reason == "repair-stage-executed" and second.output == "pass"
-        assert sim.posts == before, "no second failed-repair CKR6 request"
+        assert sim.posts == before + 1, "one re-admission issue-start, no second failed-repair request"
         assert stages == ["ci-9001-attempt-1"]
         assert ("debug-guidance-replayed", "task-1") in host2.events
         assert before >= posts
@@ -233,7 +247,7 @@ def test_host_refuses_a_mismatched_or_unreadable_executed_record_before_ckr6(tmp
         host = service.host(trusted_repair_runner=lambda *a: stages.append(a) or "pass")
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        read = RunTransport()
+        read = RunTransport(fallback=(service.transport.read_workflow_run, service.transport.list_run_jobs))
         monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
         monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
         if saved == "other-prompt":
@@ -264,7 +278,7 @@ def test_repair_that_ran_is_still_reported_when_its_record_cannot_be_saved(tmp_p
         host = service.host(trusted_repair_runner=lambda *a: "pass")
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        read = RunTransport()
+        read = RunTransport(fallback=(service.transport.read_workflow_run, service.transport.list_run_jobs))
         monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
         monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
         def unwritable(self, attempt_id, payload):
@@ -286,7 +300,7 @@ def test_unexecuted_repair_outcome_is_not_recorded_as_executed(tmp_path, monkeyp
         host = service.host(trusted_repair_runner=lambda *a: "blocked")
         host.start_task(meta())
         publish_pr_head(sim, clock, HEAD_A)
-        read = RunTransport()
+        read = RunTransport(fallback=(service.transport.read_workflow_run, service.transport.list_run_jobs))
         monkeypatch.setattr(service.transport, "read_workflow_run", read.read_workflow_run)
         monkeypatch.setattr(service.transport, "list_run_jobs", read.list_run_jobs)
         outcome = host.on_ci_run_completed("task-1", pr_number=PR, run_id="9001")
