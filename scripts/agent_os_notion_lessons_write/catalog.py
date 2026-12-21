@@ -1345,6 +1345,15 @@ LESSONS = MappingProxyType({
             "Source Link": "https://github.com/Blummer92/agent-os/pull/4189",
         }),
     }),
+    # Dec 18 evidence intake (Test 6): LL-39 is Applied + Surface YES with
+    # empty Supporting Cases, so it selects through the legacy generic
+    # keyword fallback. These cases make applicability authoritative.
+    "ckr6-ll39-supporting-cases-20261218": MappingProxyType({
+        "target_lesson_id": "LL-39",
+        "properties": MappingProxyType({
+            "Supporting Cases": "Apply when retrieval returns no qualified lesson or fails and replacement guidance must not be invented; Do not apply when a verified record is present and only ranking order is disputed",
+        }),
+    }),
 })
 
 
