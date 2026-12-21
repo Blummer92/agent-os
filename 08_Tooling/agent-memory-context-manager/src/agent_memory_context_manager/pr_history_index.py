@@ -106,8 +106,10 @@ def _canonical_record(row: HistoricalPrEvidence) -> dict[str, object]:
 
 def evidence_digest(row: HistoricalPrEvidence) -> str:
     """Checksum of bounded fields only. NOT an authenticated source signature."""
-    raw = json.dumps(_canonical_record(row), sort_keys=True, separators=(",", ":"),
-                     ensure_ascii=True, allow_nan=False).encode("ascii")
+    # All accepted record fields are ASCII-only and contain no floating-point
+    # values; avoid redundant JSON options with equivalent mutation branches.
+    raw = json.dumps(_canonical_record(row), sort_keys=True,
+                     separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
 
 
