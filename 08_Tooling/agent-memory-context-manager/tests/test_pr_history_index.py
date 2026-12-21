@@ -1025,8 +1025,11 @@ def test_phase2_integrity_failure_is_explicit_even_with_valid_file_digest(tmp_pa
 def test_phase2_query_token_limit_uses_exact_maximum(tmp_path, term_count, expected):
     path, digest = write(tmp_path, [record()])
     segments = [f"ab{i:03}" for i in range(term_count)]
-    paths = tuple("/".join(segments[offset:offset + 8])
-                  for offset in range(0, term_count, 8))
+    # Hold the independent request's 8-path limit constant while varying
+    # the lexical term budget. Otherwise 65 terms creates a ninth path
+    # and exercises request-invalid instead of the 64-token guard.
+    paths = tuple("/".join(segments[i * 8:(i + 1) * 8])
+                  for i in range(7)) + ("/".join(segments[56:]),)
     result = probe(path, digest, paths=paths, symbols=())
     assert result.state == expected
     assert result.reason == (
