@@ -478,3 +478,58 @@ def test_phase1_issue_start_context_never_uses_truncated_compare():
         )
         assert enriched == envelope
         assert findings == ()
+
+
+def test_phase1_cli_only_injects_verified_context_when_enabled(monkeypatch, tmp_path):
+    import json
+    import sys
+    from agent_memory_context_manager.coding_knowledge_selection import StructuralFinding
+
+    event, ref, _ = _live_subject_inputs()
+    event.update(repository={"full_name": REPO}, action="created")
+    event["comment"].update(user={"login": "Blummer92"}, body=bridge.COMMAND_PREFIX + json.dumps({
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 4308, "task_reference": ref.task_reference,
+    }))
+    input_file = tmp_path / "event.json"
+    input_file.write_text(json.dumps(event))
+    output_file = tmp_path / "result.json"
+    finding = StructuralFinding(
+        source_path=PATH, kind="function_definition", name="safe_function",
+        line_start=8, line_end=16, column_start=0, column_end=8,
+        blob_sha1="c" * 40, head_sha="a" * 40, base_sha="b" * 40,
+    )
+    from agent_os_execution_service import ckr6_card_evidence as evidence_module
+    monkeypatch.setattr(evidence_module, "github_reader", lambda *_: object())
+    called = []
+    monkeypatch.setattr(
+        bridge, "_verified_issue_start_pr_context",
+        lambda event, envelope, github: (
+            bridge.Ckr6Envelope(**{
+                field: getattr(envelope, field)
+                for field in bridge.Ckr6Envelope.__dataclass_fields__
+                if field != "target_path_hints"
+            }, target_path_hints=(PATH,)), (finding,),
+        ),
+    )
+
+    def execute(envelope, **kwargs):
+        called.append((envelope, kwargs))
+        return {"operation": "issue-start"}
+
+    monkeypatch.setattr(bridge, "execute_envelope", execute)
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic")
+    monkeypatch.setattr(sys, "argv", [
+        "ckr6", "--event", str(input_file), "--repository", REPO,
+        "--phase", "execute", "--retrieval-required", "true",
+        "--output", str(output_file),
+    ])
+    monkeypatch.delenv("AGENT_OS_CKR6_ISSUE_START_PR_CONTEXT", raising=False)
+    assert bridge.main() == 0
+    assert called[-1][0].target_path_hints == ()
+    assert "structural_findings" not in called[-1][1]
+
+    monkeypatch.setenv("AGENT_OS_CKR6_ISSUE_START_PR_CONTEXT", "enabled")
+    assert bridge.main() == 0
+    assert called[-1][0].target_path_hints == (PATH,)
+    assert called[-1][1]["structural_findings"] == (finding,)
