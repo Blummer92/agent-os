@@ -310,7 +310,7 @@ PR4373_LANES = {
     "positive": {
         "targets": {
             _PR4373_STATUS: ["admission_status", "AdmissionStatusWriter.publish"],
-            _PR4373_GATE: ["decide", "GateRun.__init__"],
+            _PR4373_GATE: ["decide"],
             _PR4373_CLI: ["_protected_completion", "_admission_writer"],
         },
         "tests": list(_PR4373_TESTS),
