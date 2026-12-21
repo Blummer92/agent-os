@@ -390,3 +390,91 @@ def test_execute_cli_passes_path_b_hints_to_failed_repair_without_a_card(tmp_pat
     monkeypatch.setattr(bridge, "execute_envelope", execute)
     assert bridge.main() == 0
     assert json.loads(output.read_text()) == {"operation": "failed-repair"}
+
+
+def test_phase1_issue_start_context_is_exact_head_and_task_scoped(monkeypatch):
+    from agent_memory_context_manager.coding_knowledge_selection import StructuralFinding
+
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO, "issue_number": 4308,
+        "task_reference": ref.task_reference, "target_path_hints": [],
+    })
+    finding = StructuralFinding(
+        source_path=PATH, kind="function_definition", name="safe_function",
+        line_start=8, line_end=16, column_start=0, column_end=8,
+        blob_sha1="c" * 40, head_sha="a" * 40, base_sha="b" * 40,
+    )
+    from agent_os_execution_service import ckr6_card_evidence as evidence_module
+
+    monkeypatch.setattr(
+        evidence_module, "_changed_definitions",
+        lambda *args: ((finding,), {PATH: frozenset({12})}),
+    )
+    reads = []
+    github = SimpleNamespace(
+        read_pull=lambda _: (reads.append("pull"), deepcopy(pull))[1],
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {
+            "truncated": False, "files": [
+                {"filename": PATH, "status": "modified", "sha": "c" * 40}
+            ],
+        },
+    )
+    enriched, findings = bridge._verified_issue_start_pr_context(event, envelope, github)
+    assert enriched.target_path_hints == (PATH,)
+    assert findings == (finding,)
+    assert envelope.target_path_hints == ()
+    assert reads == ["pull", "pull"], "must revalidate PR head after discovery"
+
+
+def test_phase1_issue_start_context_refuses_stale_head_after_comparison():
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO, "issue_number": 4308,
+        "task_reference": ref.task_reference,
+    })
+    calls = []
+
+    def read_pull(number):
+        calls.append(number)
+        changed = deepcopy(pull)
+        if len(calls) > 1:
+            changed["head"]["sha"] = "d" * 40
+        return changed
+
+    github = SimpleNamespace(
+        read_pull=read_pull,
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {
+            "truncated": False, "files": [
+                {"filename": PATH, "status": "modified", "sha": "c" * 40}
+            ],
+        },
+    )
+    with pytest.raises(ValueError, match="pr-head-not-current|stale"):
+        bridge._verified_issue_start_pr_context(event, envelope, github)
+
+
+def test_phase1_issue_start_context_never_uses_truncated_compare():
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO, "issue_number": 4308,
+        "task_reference": ref.task_reference,
+    })
+    for changed_files in (
+        {"truncated": True, "files": [{"filename": PATH, "status": "modified"}]},
+        {"truncated": False, "files": [
+            {"filename": PATH, "status": "modified"} for _ in range(300)
+        ]},
+    ):
+        github = SimpleNamespace(
+            read_pull=lambda _: deepcopy(pull),
+            read_issue=lambda _: _issue(),
+            read_base_comparison=lambda *_: changed_files,
+        )
+        enriched, findings = bridge._verified_issue_start_pr_context(
+            event, envelope, github,
+        )
+        assert enriched == envelope
+        assert findings == ()
