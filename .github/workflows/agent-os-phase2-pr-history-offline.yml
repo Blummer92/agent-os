@@ -1,0 +1,66 @@
+# Phase 2 synthetic-only development QA. No private snapshots, network reads,
+# durable index, lesson selection, execution, secrets, or production activation.
+name: Agent OS Phase 2 offline PR-history QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/pr_history_index.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_pr_history_index.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_fts5_shadow.py'
+      - 'docs/ckr-pr-history-eval/**'
+      - '.github/workflows/agent-os-phase2-pr-history-offline.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-os-phase2-pr-history-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic:
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.draft }}
+    name: Phase 2 synthetic offline and existing FTS5 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Verify exact source identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+      - name: Setup Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing package and pytest only
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Run synthetic fault, ordering and canonical FTS5 tests
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs \
+            08_Tooling/agent-memory-context-manager/tests/test_pr_history_index.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_fts5_shadow.py \
+            --junitxml="$RUNNER_TEMP/pr-history-phase2-tests.xml"
+      - name: Upload synthetic test evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: phase2-pr-history-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr-history-phase2-tests.xml
+          if-no-files-found: warn
+          retention-days: 14
