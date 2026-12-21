@@ -1166,3 +1166,74 @@ def test_phase2_boolean_pr_number_cannot_be_accepted_with_string_url(
     assert (result.state, result.reason, result.leads) == (
         "unavailable", "history-row-invalid", (),
     )
+
+
+def test_phase2_lexical_false_positive_does_not_prevent_later_exact_path_match(
+    tmp_path, monkeypatch,
+):
+    """A high-ranked lexical-only PR cannot hide a subsequent verified hit.
+
+    We preserve real SQLite rows and deliberately test a valid FTS ordering in
+    which the path-near-match precedes the exact-path match.  The discovery
+    loop must skip the former rather than terminate the scan.
+    """
+    first = record(20, path="src/other/selector.py", symbol="other_function")
+    second = record(21, path=PATH, symbol="another_function")
+    path, digest = write(tmp_path, [first, second])
+    connect = history.sqlite3.connect
+
+    class OrderedHits:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class RankedConnection:
+        def __init__(self, con):
+            self.con = con
+
+        def __getattr__(self, attr):
+            return getattr(self.con, attr)
+
+        def execute(self, statement, *params):
+            cursor = self.con.execute(statement, *params)
+            if "bm25(history_fts)" in statement:
+                rows = cursor.fetchall()
+                assert {row[1] for row in rows} == {20, 21}
+                # Both rows truly match FTS; only the second overlaps the
+                # current exact repository-relative path.
+                return OrderedHits(sorted(rows, key=lambda row: row[1]))
+            return cursor
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *args, **kwargs: RankedConnection(connect(*args, **kwargs)))
+    result = probe(path, digest, paths=(PATH,), symbols=())
+    assert result.state == "scored"
+    assert [lead.pr_number for lead in result.leads] == [21]
+    assert result.leads[0].matched_paths == (PATH,)
+    assert result.leads[0].authoritative is False
+
+
+def test_phase2_sqlite_text_pr_number_cannot_bypass_type_validation(tmp_path):
+    """SQLite's integer-affinity column can still hold nonnumeric TEXT.
+
+    A matching synthetic URL is not a substitute for typed PR identity.
+    """
+    path, _digest = write(tmp_path, [record()])
+    con = sqlite3.connect(":memory:")
+    try:
+        con.deserialize(path.read_bytes())
+        con.execute(
+            "UPDATE history SET pr_number = ?, canonical_url = ? WHERE id = 1",
+            ("unparseable", "https://github.com/demo/repo/pull/unparseable"),
+        )
+        con.commit()
+        corrupt = con.serialize()
+    finally:
+        con.close()
+    path.write_bytes(corrupt)
+    result = probe(path, hashlib.sha256(corrupt).hexdigest())
+    assert result.state == "unavailable"
+    assert result.reason == "history-row-invalid"
+    assert result.leads == ()
