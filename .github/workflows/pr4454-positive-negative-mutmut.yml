@@ -51,7 +51,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           test -z "$(git status --porcelain)"
           python -m pip install --disable-pip-version-check \
-            'pytest>=8,<10' 'mutmut==3.10.0' -e "$MANAGER"
+            'pytest>=8,<10' 'mutmut==3.10.0'
+          # Never editable-install the manager in a mutmut environment:
+          # a .pth path would shadow mutants/src and invalidate results.
           python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
           mutmut --version
       - name: Create isolated exact-head worktree and canonical baselines
@@ -71,6 +73,7 @@ jobs:
             --campaign "$CAMPAIGN" --lane "$LANE" \
             --scratch "$scratch" --evidence "$evidence"
           mapfile -t tests < "$evidence/tests.txt"
+          export PYTHONPATH="$GITHUB_WORKSPACE/$MANAGER/src:$GITHUB_WORKSPACE"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" \
             "${tests[@]}" > "$evidence/canonical.log" 2>&1 || {
               echo "Canonical baseline failed"; tail -n 90 "$evidence/canonical.log"; exit 1;
