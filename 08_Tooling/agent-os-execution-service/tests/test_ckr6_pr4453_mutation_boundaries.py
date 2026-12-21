@@ -181,7 +181,7 @@ def pr_context(monkeypatch):
         "pr": 4308, "issue": 4190, "head": HEAD, "base": BASE,
         "issue_scope": {"required_files": [PATH], "body_sha256": "f" * 64},
     }
-    finding = SimpleNamespace(source_path=PATH, line_start=10, line_end=12)
+    finding = SimpleNamespace(source_path=PATH, line_start=10, line_end=12, head_sha=HEAD, blob_sha1=BLOB)
     state = {
         "subject": subject,
         "subsequent": subject,
