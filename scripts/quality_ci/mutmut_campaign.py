@@ -315,6 +315,7 @@ CAMPAIGNS = {
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 SERVICE + "/tests/test_ckr6_selection_basis.py",
             ],
@@ -329,6 +330,7 @@ CAMPAIGNS = {
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
                 SERVICE + "/tests/test_ckr6_issue_scope_context.py",
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 SERVICE + "/tests/test_issue_start_structural_findings.py",
