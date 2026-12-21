@@ -297,6 +297,64 @@ def _pr4379_campaign(scope):
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
     "pilot": LANES,
+    # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
+    # the new observational read/verified PR-context implementation seams.
+    # Do not add diagnostic (non-gating) mutants: every generated scoped
+    # survivor must remain a blocking QA finding.
+    "ckr6-pr4453": {
+        "positive": {
+            # The source-layout workflow test expects no temporary `mutants/`
+            # directory. It runs in both canonical and isolated baselines;
+            # only the disposable survivor-replay baseline excludes it.
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
+            # Unlike the historical survivor-only replay, audit EVERY claimed
+            # kill through independent pytest XML, including infra/error checks.
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "retrieval_diagnostics_projection",
+                    "_record_diagnostics",
+                    "_execute_with_read_route",
+                    "write_retrieval_diagnostics_summary",
+                    "write_retrieval_diagnostics_artifact",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
+            ],
+            "intent": "successful, insufficient and failed CKR6 reads report actual executor attempts only in bounded observational diagnostics",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "_exportable_retrieval_diagnostics",
+                    "_verified_issue_start_pr_context",
+                    "main",
+                ],
+                PACKAGE + ".ckr6_card_evidence": [
+                    "build_issue_scope_projection",
+                    "_changed_review_targets",
+                    "_changed_definitions",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
+            ],
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
+            "verify_killed": True,
+            "intent": "malformed diagnostics, stale heads, incomplete compare evidence and mismatched PR scope fail closed",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
@@ -988,6 +1046,9 @@ def report(directory: Path) -> None:
         "reported_target_results": sum(counts.values()),
         "states": counts,
         "findings": findings,
+        # Do not advertise the replay-baseline layout exclusion as no exclusions.
+        "replay_pytest_args": config.get("replay_pytest_args", []),
+        "kill_replay_required": config.get("verify_killed", False),
     }
     if diagnostic:
         result.update({
@@ -1053,11 +1114,35 @@ def pytest_sessionstart(session):
 '''
 
 
+def _classify_direct_pytest(returncode: int, log: str, junit: Path) -> str:
+    """Only a pytest test FAILURE is an independently confirmed kill.
+
+    Exit 1 alone is not proof: internal errors, collection/import errors and
+    infrastructure crashes can also yield a nonzero mutmut outcome. Always
+    inspect machine-readable JUnit; fail closed on missing/invalid XML.
+    """
+    if returncode == 0:
+        return "DIRECT_SURVIVED"
+    if any(word in log for word in ("INTERNALERROR", "UsageError", "ImportError")):
+        return "REPLAY_INFRA_FAILURE"
+    try:
+        cases = inventory(junit)
+    except (OSError, ET.ParseError, ValueError):
+        return "REPLAY_INFRA_FAILURE"
+    states = Counter(status for _, _, status in cases)
+    if returncode == 1 and states["fail"] > 0 and states["error"] == 0:
+        return "DIRECT_TEST_FAILURE"
+    if states["error"] or not cases:
+        return "REPLAY_INFRA_FAILURE"
+    return "DIRECT_NON_ASSERTION_FAILURE"
+
+
 def replay(directory: Path, scratch: Path) -> None:
     """Replay survivors independently in a scratch checkout; never patch GITHUB_WORKSPACE.
 
     A clean baseline is mandatory. Mutmut's tool-reported result is retained
-    separately; a non-assertion pytest error is not an assertion kill.
+    separately; PR #4453 independently replays every claimed kill and blocks
+    on internal errors, non-assertion outcomes and incomplete replay.
 
     Only focused survivors gate: any focused result (or unverified
     focused replay) raises exactly as before. Diagnostic survivors are
@@ -1105,10 +1190,30 @@ def replay(directory: Path, scratch: Path) -> None:
     scoped_findings = [("focused", name) for name in summary["findings"]]
     scoped_findings += [("diagnostic", name)
                         for name in summary.get("diagnostic_findings", [])]
+    if config.get("verify_killed"):
+        # Read the complete raw inventory, not the summary count or mutmut's
+        # 'killed' predicate alone; each focused kill is independently replayed.
+        lines = (directory / "results.txt").read_text(encoding="utf-8").splitlines()
+        counts, _ = classify_results(lines, patterns(config))
+        if counts != summary["states"]:
+            raise ValueError("Tool-reported kill inventory disagrees with summary")
+        killed = []
+        for line in lines:
+            name, sep, status = line.strip().partition(": ")
+            if (sep and status == "killed"
+                    and any(fnmatchcase(name, pattern) for pattern in patterns(config))):
+                killed.append(("kill", name))
+        if len(killed) != counts.get("killed", 0):
+            raise ValueError("Kill inventory count mismatch")
+        scoped_findings += killed
     for scope, mutant in scoped_findings:
         # The scope field is additive only for diagnostic lanes; a lane
         # without diagnostic targets keeps its historical row shape.
-        row_scope = {"scope": scope} if diagnostic else {}
+        # A confirmed kill is audited separately and must never be
+        # interpreted as a scoped survivor by the final replay gate.
+        row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}
+        if scope == "kill":
+            row_scope["classification"] = "kill"
         try:
             applied = subprocess.run(["mutmut", "apply", mutant], cwd=scratch,
                                      capture_output=True, text=True, timeout=20, check=False)
@@ -1120,18 +1225,14 @@ def replay(directory: Path, scratch: Path) -> None:
                 continue
             for name in changed:
                 service_files[name].write_bytes(module_files[name].read_bytes())
-            run = subprocess.run(command, cwd=scratch, env={
+            junit = directory / "direct-replay-current.xml"
+            junit.unlink(missing_ok=True)
+            run = subprocess.run([*command, "--junitxml=" + str(junit)],
+                                 cwd=scratch, env={
                 **env, "MUTANT_UNDER_TEST": mutant,
             }, capture_output=True, text=True, timeout=180, check=False)
             log = run.stdout + run.stderr
-            if run.returncode == 0:
-                status = "DIRECT_SURVIVED"
-            elif "INTERNALERROR" in log or "UsageError" in log or "ImportError" in log:
-                status = "REPLAY_INFRA_FAILURE"
-            elif "AssertionError" in log or "FAILED " in log:
-                status = "DIRECT_TEST_FAILURE"
-            else:
-                status = "DIRECT_NON_ASSERTION_FAILURE"
+            status = _classify_direct_pytest(run.returncode, log, junit)
             results.append({"name": mutant, "status": status,
                             "exit_code": run.returncode, "output_tail": log[-1200:],
                             **row_scope})
@@ -1139,6 +1240,7 @@ def replay(directory: Path, scratch: Path) -> None:
             results.append({"name": mutant, "status": "DIRECT_TIMEOUT",
                             **row_scope})
         finally:
+            (directory / "direct-replay-current.xml").unlink(missing_ok=True)
             for name, content in originals.items():
                 module_files[name].write_bytes(content)
             for name, content in service_originals.items():
@@ -1153,8 +1255,19 @@ def replay(directory: Path, scratch: Path) -> None:
         replay_record["classification"] = DIAGNOSTIC_CLASSIFICATION_NOTE
     (directory / "direct-survivor-replay.json").write_text(
         json.dumps(replay_record, indent=2, sort_keys=True), encoding="utf-8")
+    if config.get("verify_killed"):
+        audited_kills = [row for row in results if row.get("classification") == "kill"]
+        confirmed = sum(row["status"] == "DIRECT_TEST_FAILURE" for row in audited_kills)
+        summary["independently_verified_assertion_kills"] = confirmed
+        summary["independent_kill_replay_total"] = len(audited_kills)
+        (directory / "summary.json").write_text(
+            json.dumps(summary, sort_keys=True, indent=2), encoding="utf-8")
+        if (len(audited_kills) != summary["states"].get("killed", 0)
+                or confirmed != len(audited_kills)):
+            raise ValueError("Claimed mutation kills include unverified or infrastructure outcomes")
     focused_results = [row for row in results
-                       if row.get("scope", "focused") == "focused"]
+                       if row.get("scope", "focused") == "focused"
+                       and row.get("classification") != "kill"]
     if any(row["status"] in {"REPLAY_INFRA_FAILURE", "DIRECT_TIMEOUT",
                               "APPLY_NOT_VERIFIED", "DIRECT_NON_ASSERTION_FAILURE"}
            for row in focused_results):
