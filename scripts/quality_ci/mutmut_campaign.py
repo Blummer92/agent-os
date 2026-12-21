@@ -17,6 +17,7 @@ SERVICE = "08_Tooling/agent-os-execution-service"
 PACKAGE = "agent_os_execution_service"
 # Explicit alternate package allowed only for the synthetic PR-history campaign.
 PR_HISTORY_MODULE = "agent_memory_context_manager.pr_history_index"
+PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_ablations"
 PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
 LANES = {
     "positive": {
@@ -360,6 +361,29 @@ CAMPAIGNS = {
     },
     # Exhaustive partition of all ten top-level functions in PR #4454's new
     # offline-only index. Every mutant is gating; none is diagnostic-only.
+    # PR #4458: phase-2 synthetic-only C-history ablations. All three new
+    # top-level functions are mutated exactly once across the two gating
+    # lanes. No diagnostic / non-gating targets or skips.
+    "pr-history-4458": {
+        "positive": {
+            "targets": {PR_HISTORY_ABLATION_MODULE: [
+                "_one_arm", "evaluate_synthetic_history_ablations",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_ablations_mutation.py",
+            ],
+            "intent": "C-path, C-symbol and C-full discovery-only results, determinism, digest receipts, bounded lead counts and ten shuffle parity",
+        },
+        "negative": {
+            "targets": {PR_HISTORY_ABLATION_MODULE: [
+                "_validate_case",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_ablations_mutation.py",
+            ],
+            "intent": "stale heads, malformed or duplicate cases, unauthorized selection, hard-negative discovery without authority and unavailable index aborts",
+        },
+    },
     "pr-history-4454": {
         "positive": {
             "targets": {PR_HISTORY_MODULE: [
@@ -741,7 +765,8 @@ CAMPAIGNS["ckr6-pr4441"] = {
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
         isinstance(module, str) and (
-            module.startswith(PACKAGE + ".") or module == PR_HISTORY_MODULE
+            module.startswith(PACKAGE + ".")
+            or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -988,7 +1013,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign == "pr-history-4454":
+    if campaign in {"pr-history-4454", "pr-history-4458"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1202,7 +1227,7 @@ def replay(directory: Path, scratch: Path) -> None:
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
         name: scratch / (
-            PR_HISTORY_SERVICE if name == PR_HISTORY_MODULE else SERVICE
+            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.") else SERVICE
         ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
@@ -1216,6 +1241,7 @@ def replay(directory: Path, scratch: Path) -> None:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["QA_REPLAY_ROOTS"] = os.pathsep.join((
         str(scratch / "src"), str(scratch / SERVICE / "src"),
+        str(scratch / PR_HISTORY_SERVICE / "src"),
     ))
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
