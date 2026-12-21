@@ -419,3 +419,138 @@ def test_phase2_corrupt_schema_is_unavailable_not_clean_no_match(tmp_path):
     assert result.state == "unavailable"
     assert result.reason == "snapshot-schema-invalid"
     assert result.leads == ()
+
+
+def test_phase2_sql_schema_and_insert_trace_are_canonical_and_complete(monkeypatch):
+    """Freeze statement text because snapshot schema identity is a replay receipt.
+
+    Valid SQLite case-folding is *not* semantic failure; canonical spelling
+    matters here solely to make serialized snapshots and provenance reproducible.
+    """
+    real_connect = sqlite3.connect
+    statements = []
+    inserts = []
+
+    class Spy:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def execute(self, sql, parameters=()):
+            statements.append(sql)
+            if sql.startswith("INSERT INTO history VALUES"):
+                inserts.append(tuple(parameters))
+            return self.inner.execute(sql, parameters)
+
+        def executemany(self, sql, rows):
+            statements.append(sql)
+            return self.inner.executemany(sql, tuple(rows))
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    def connect(database, *args, **kwargs):
+        assert database == ":memory:", "SQLite must remain ephemeral"
+        return Spy(real_connect(database, *args, **kwargs))
+
+    monkeypatch.setattr(history.sqlite3, "connect", connect)
+    snapshot = history.build_synthetic_snapshot(
+        [record(12), record(10)], task_head_sha=HEAD,
+    )
+    assert snapshot[:16] == b"SQLite format 3\\x00"
+    # Verify all schema and insert statements, not only final query results.
+    expected = [
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        "INSERT INTO meta VALUES ('schema', ?)",
+        "INSERT INTO meta VALUES ('task_head_sha', ?)",
+        "CREATE TABLE history (",
+        "CREATE TABLE paths (history_id INTEGER NOT NULL, path TEXT NOT NULL, UNIQUE(history_id, path))",
+        "CREATE TABLE symbols (history_id INTEGER NOT NULL, symbol TEXT NOT NULL, UNIQUE(history_id, symbol))",
+        "CREATE INDEX paths_by_name ON paths(path)",
+        "CREATE INDEX symbols_by_name ON symbols(symbol)",
+        "CREATE VIRTUAL TABLE history_fts USING fts5(path_terms, symbol_terms, tokenize='unicode61')",
+        "INSERT INTO history VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO paths VALUES (?, ?)",
+        "INSERT INTO symbols VALUES (?, ?)",
+        "INSERT INTO history_fts(rowid, path_terms, symbol_terms) VALUES (?, ?, ?)",
+    ]
+    assert len(statements) == len(expected) - 4 + 4 * 2
+    assert [q if not q.startswith("CREATE TABLE history (") else "CREATE TABLE history ("
+            for q in statements[:9]] == expected[:9]
+    assert statements[9:] == expected[9:] * 2
+    assert [x[0] for x in inserts] == [1, 2]
+    assert [x[2] for x in inserts] == [10, 12]
+
+
+def test_phase2_indexed_fts_text_uses_exact_whitespace_not_extra_tokens(tmp_path):
+    a = record(10, path="src/app/alpha.py", symbol="alpha_function")
+    b = replace(a, matched_paths=("src/app/alpha.py", "src/app/beta.py"),
+                matched_symbols=("alpha_function", "beta_function"))
+    b = replace(b, source_digest=history.evidence_digest(b))
+    payload = history.build_synthetic_snapshot([b], task_head_sha=HEAD)
+    con = sqlite3.connect(":memory:")
+    try:
+        con.deserialize(payload)
+        assert con.execute("SELECT id FROM history").fetchall() == [(1,)]
+        assert con.execute("SELECT path_terms, symbol_terms FROM history_fts").fetchone() == (
+            "src/app/alpha.py src/app/beta.py",
+            "alpha_function beta_function",
+        )
+        assert con.execute("SELECT path FROM paths ORDER BY path").fetchall() == [
+            ("src/app/alpha.py",), ("src/app/beta.py",),
+        ]
+        assert con.execute("SELECT symbol FROM symbols ORDER BY symbol").fetchall() == [
+            ("alpha_function",), ("beta_function",),
+        ]
+    finally:
+        con.close()
+
+
+def test_phase2_serialized_snapshot_limit_accepts_equal_rejects_over(monkeypatch):
+    rows = [record()]
+    payload = history.build_synthetic_snapshot(rows, task_head_sha=HEAD)
+    monkeypatch.setattr(history, "_MAX_BYTES", len(payload))
+    assert history.build_synthetic_snapshot(rows, task_head_sha=HEAD) == payload
+    monkeypatch.setattr(history, "_MAX_BYTES", len(payload) - 1)
+    with pytest.raises(ValueError, match="^snapshot-too-large$"):
+        history.build_synthetic_snapshot(rows, task_head_sha=HEAD)
+
+
+def test_phase2_missing_sqlite_serialization_is_refused_with_exact_reason(monkeypatch):
+    real_connect = sqlite3.connect
+
+    class NoSerialize:
+        def __init__(self, con):
+            self.con = con
+
+        def __getattr__(self, name):
+            if name == "serialize":
+                raise AttributeError(name)
+            return getattr(self.con, name)
+
+    monkeypatch.setattr(history.sqlite3, "connect",
+                        lambda *args, **kw: NoSerialize(real_connect(*args, **kw)))
+    with pytest.raises(ValueError, match="^sqlite-serialization-unavailable$"):
+        history.build_synthetic_snapshot([record()], task_head_sha=HEAD)
+
+
+def test_phase2_conflicting_duplicate_identity_has_stable_reason():
+    with pytest.raises(ValueError, match="^conflicting-pr-identity$"):
+        history.build_synthetic_snapshot(
+            [record(), record(disposition="dismissed")], task_head_sha=HEAD,
+        )
+
+
+def test_phase2_index_rows_start_at_one_and_retain_stable_order():
+    rows = [record(30), record(10), record(20)]
+    payload = history.build_synthetic_snapshot(rows, task_head_sha=HEAD)
+    con = sqlite3.connect(":memory:")
+    try:
+        con.deserialize(payload)
+        assert con.execute("SELECT id, pr_number FROM history ORDER BY id").fetchall() == [
+            (1, 10), (2, 20), (3, 30),
+        ]
+        assert con.execute("SELECT rowid FROM history_fts ORDER BY rowid").fetchall() == [
+            (1,), (2,), (3,),
+        ]
+    finally:
+        con.close()
