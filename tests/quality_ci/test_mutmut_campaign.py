@@ -667,7 +667,7 @@ def test_phase2_pr4454_history_campaign_exhaustively_mutates_every_function():
         assert c.campaign_targets(config) == {module: config["targets"][module]}
         assert c.diagnostic_targets(config) == {}
         assert config["tests"] == [
-            c.PR_HISTORY_SERVICE + "/tests/test_pr_history_index.py",
+            "tests/quality_ci/test_pr_history_index_mutation.py",
         ]
         assert (Path(__file__).resolve().parents[2] / config["tests"][0]).is_file()
         functions = config["targets"][module]
