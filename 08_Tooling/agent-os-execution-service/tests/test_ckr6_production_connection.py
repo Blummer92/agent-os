@@ -15,6 +15,7 @@ a deployed host.
 """
 from __future__ import annotations
 
+import base64
 from copy import deepcopy
 import hashlib
 import io
@@ -104,6 +105,20 @@ class GitHubWithQA(FakeGitHub):
         state = self.qa_state
         root = f"https://api.github.com/repos/{REPO}/actions"
         if state is not None and method == "GET":
+            content_path = (f"https://api.github.com/repos/{REPO}/contents/"
+                            ".github/workflows/agent-os-independent-qa.yml?ref=")
+            if url.startswith(content_path):
+                ref = url.removeprefix(content_path)
+                assert ref in (MAIN, B), "protected source uses immutable commits"
+                data = b"trusted independently reviewed workflow definition"
+                if ref == B and state.get("workflow_tampered"):
+                    data += b"\\npermissions: write-all\\n"
+                return self._json(200, {
+                    "type": "file",
+                    "path": ".github/workflows/agent-os-independent-qa.yml",
+                    "encoding": "base64", "size": len(data),
+                    "content": base64.b64encode(data).decode(),
+                })
             if url.startswith(f"{root}/workflows/{qa.WORKFLOW}/runs"):
                 rows = [deepcopy(state["run"])] if f"head_sha={state['run']['head_sha']}" in url else []
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
@@ -196,6 +211,8 @@ class Connected(replay.Assignment):
         self.existing, self.finding, self.monkeypatch = existing, finding, monkeypatch
         self.qa = qa.world(verdict)
         self.observe_qa_at(B)
+        self.qa["run"]["event"] = "workflow_dispatch"
+        self.qa["run"]["head_branch"] = "ckr6-work"
         world.gh.__class__ = GitHubWithQA
         self.git = GitObjects(world.gh)
         self.granted = True
@@ -517,6 +534,116 @@ def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch
         SimpleNamespace(active_pull_requests=lambda: tuple(heads), authorized_head=heads.get), {})
     assert ports["read_authorized_task"]("task-2") == heads[2]
     assert ports["read_authorized_task"]("task-3") is None
+    assert callable(ports["read_qualified_dispatch_run"])
+
+
+def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "_qa_identity", lambda env: seen.append(env) or (1, "job"))
+    monkeypatch.setattr(cli, "_read_transport",
+                        lambda env: seen.append(env) or SimpleNamespace(read_job=None))
+    for name in ("_qa_store", "_qa_key"):
+        monkeypatch.setattr(cli, name, lambda env: seen.append(env))
+    monkeypatch.setattr(cli, "qa_outcome_reader", lambda store, **kwargs: None)
+    cli.independent_qa_reader(SimpleNamespace(active_pull_requests=tuple, authorized_head=None))
+    assert seen and all(env is cli.os.environ for env in seen)
+
+
+def _qa_reader_with(monkeypatch, *, pull=None):
+    """Capture the ports independent_qa_reader installs, at the factory edge.
+
+    The factory stub returns a sentinel, never a callable outcome reader:
+    no arbitrary callable may stand in for the authenticated exact type.
+    """
+    ports = {}
+    transport = SimpleNamespace(read_job=None, read_pull=pull)
+    monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
+    monkeypatch.setattr(cli, "_read_transport", lambda _env: transport)
+    for name in ("_qa_store", "_qa_key"):
+        monkeypatch.setattr(cli, name, lambda _env: None)
+
+    def reader(store, **kwargs):
+        ports.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(cli, "qa_outcome_reader", reader)
+    read = cli.independent_qa_reader(
+        SimpleNamespace(active_pull_requests=tuple, authorized_head=None), {})
+    return read, ports, transport
+
+
+def test_the_live_linked_issue_refuses_a_pull_request_that_names_itself(monkeypatch):
+    bodies = {7: "Part of #7", 8: "Part of #7"}
+    _, ports, _transport = _qa_reader_with(
+        monkeypatch, pull=lambda number: {"body": bodies[number]})
+    assert ports["read_live_linked_issue"](8) == 7
+    with pytest.raises(ValueError):
+        ports["read_live_linked_issue"](7)
+
+
+def test_the_qualified_dispatch_port_is_pinned_and_allows_merged_prs(monkeypatch):
+    # The run ID now comes from the MAC-verified payload inside the reader;
+    # production wiring only pins transport + workflow and allows merged PRs.
+    from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
+
+    seen = {}
+    monkeypatch.setattr(
+        qa_dispatch_provenance, "qualified_dispatch_run",
+        lambda transport, **kwargs: seen.update(transport=transport, **kwargs)
+        or {"id": kwargs["run_id"]})
+    _read, ports, transport = _qa_reader_with(monkeypatch)
+    result = ports["read_qualified_dispatch_run"](
+        run_id=111, pr_number=2, head_sha="a" * 40)
+    assert result == {"id": 111}
+    assert seen == {"transport": transport, "run_id": 111, "workflow_id": 1,
+                    "pr_number": 2, "expected_head": "a" * 40,
+                    "allow_merged_pr": True}
+
+
+def _qa_attest_ports(monkeypatch, transport):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Attested:
+        verdict: str = "pass"
+
+    seen, ports = [], {}
+    monkeypatch.setattr(cli, "_qa_identity", lambda env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_key", lambda env: b"k" * 32)
+    monkeypatch.setattr(cli, "_qa_store", lambda env: None)
+    monkeypatch.setattr(cli, "_read_transport", lambda env: seen.append(env) or transport)
+    monkeypatch.setattr(cli, "attest_independent_qa", lambda **kw: ports.update(kw) or Attested())
+    monkeypatch.setattr(cli, "_emit", lambda record: None)
+    env = {"AGENT_OS_QA_WORKFLOW_ID": "1"}
+    service = SimpleNamespace(assignment=lambda repo, pr: SimpleNamespace(task_id="task-1"))
+    assert cli._qa_attest(env, service, pr=7, head="a" * 40, run_id=5, run_attempt=1,
+                          job_id=9) == 0
+    return seen, ports, env
+
+
+def test_qa_attest_reads_github_with_its_own_environment(monkeypatch):
+    seen, _, env = _qa_attest_ports(monkeypatch, SimpleNamespace())
+    assert len(seen) == 1 and seen[0] is env
+
+
+@pytest.mark.parametrize("rows, found", [
+    ([{"id": 9}, {"id": 10}], {"id": 9}),
+    ([{"id": 9}, {"id": 9}], None),
+    ([{"id": 10}], None),
+])
+def test_qa_attest_reads_exactly_one_matching_job(monkeypatch, rows, found):
+    jobs = SimpleNamespace(list_run_jobs=lambda run: rows if run == "5" else [])
+    _, ports, _ = _qa_attest_ports(monkeypatch, jobs)
+    assert ports["read_job"](9) == found
+
+
+def test_qa_attest_refuses_a_pull_request_that_names_itself(monkeypatch):
+    bodies = {7: "Part of #7", 8: "Part of #7"}
+    pulls = SimpleNamespace(read_pull=lambda number: {"body": bodies[number]})
+    _, ports, _ = _qa_attest_ports(monkeypatch, pulls)
+    assert ports["read_live_linked_issue"](8) == 7
+    with pytest.raises(ValueError):
+        ports["read_live_linked_issue"](7)
 
 
 def test_an_upload_stored_under_another_identity_stops_before_the_tree(connected):
@@ -914,6 +1041,65 @@ def test_the_git_client_never_retries_a_write_by_itself():
     with pytest.raises(ConnectionInvalid):
         git_objects("")
 
+
+
+def test_qa_dispatch_with_pr_modified_workflow_file_never_reaches_signer(connected):
+    run = connected()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    run.qa["workflow_tampered"] = True
+    assert run.deliver_signed_qa()[0] == 1
+    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    assert run.staged() == {}
+
+
+
+def test_a_previously_signed_qa_record_is_refused_if_pr_workflow_later_changes(connected):
+    """The CKR5 reader must recheck workflow provenance, not just stored HMAC.
+
+    A valid signed record is accepted while the live workflow matches the
+    protected main copy. After PR source drift, the exact same record cannot
+    be reused as an independently verified lesson finding.
+    """
+    run = connected()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    # The real completion path re-installs its independently authenticated
+    # reader after the signer has durably recorded this exact QA event.
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
+    # QA is bound to the original owner-approved assignment, not the
+    # Scheduler child claim used to launch a coding worker.
+    task_id = run.world.host.assignment(REPO, PR).task_id
+    before = run.read_qa(task_id)
+    assert before is not None and before.qa_verdict == "pass"
+
+    # No record, grant or HMAC changes; only the PR-selected workflow differs.
+    run.qa["workflow_tampered"] = True
+    assert run.read_qa(task_id) is None
+    assert run.reconcile() == ("qa-pending", "learning-qa-evidence-unavailable")
+    # A later untrusted source does not mutate the already-staged event.
+    assert len(run.staged()) == 1
+
+
+def test_a_previously_signed_qa_record_is_refused_without_proven_dispatch(connected):
+    """A signed record from a different event topology is not reusable."""
+    run = connected()
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    # The real completion path re-installs its independently authenticated
+    # reader after the signer has durably recorded this exact QA event.
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
+    # QA is bound to the original owner-approved assignment, not the
+    # Scheduler child claim used to launch a coding worker.
+    task_id = run.world.host.assignment(REPO, PR).task_id
+    assert run.read_qa(task_id) is not None
+
+    run.qa["run"]["event"] = "pull_request_target"
+    assert run.read_qa(task_id) is None
+    # A later untrusted source does not mutate the already-staged event.
+    assert len(run.staged()) == 1
 
 
 def _install_connection_subject(operation, *, worker=None):
