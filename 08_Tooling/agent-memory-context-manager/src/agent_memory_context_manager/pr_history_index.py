@@ -76,8 +76,9 @@ class HistoryProbe:
 def _path(value: object) -> bool:
     return (
         type(value) is str and 1 <= len(value) <= 192
-        and not value.startswith(("/", "./"))
-        and "\\" not in value and "\x00" not in value
+        # Split validation rejects absolute, empty and dot segments; the
+        # character allowlist independently excludes backslash and NUL.
+        # Repeating those checks created semantically equivalent guards.
         and all(part not in ("", ".", "..") for part in value.split("/"))
         and re.fullmatch(r"[A-Za-z0-9_./-]+", value) is not None
     )
