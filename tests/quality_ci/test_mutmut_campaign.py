@@ -677,3 +677,38 @@ def test_pr4453_both_mutmut_lanes_cover_verified_retrieval_seams_without_gaps():
                 c.patterns(config)[0].replace("*", "1") + ": killed",
                 c.patterns(config)[0].replace("*", "2") + ": skipped",
             ], c.patterns(config))
+
+
+@pytest.mark.parametrize("code,log,xml,expected", [
+    (0, "", '<testsuite><testcase name="ok"/></testsuite>', "DIRECT_SURVIVED"),
+    (1, "FAILED test_case", '<testsuite><testcase name="x"><failure/></testcase></testsuite>', "DIRECT_TEST_FAILURE"),
+    (1, "INTERNALERROR", '<testsuite><testcase name="x"><failure/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (2, "collection failed", '<testsuite><testcase name="x"><error/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (1, "FAILED test_case", '<testsuite><testcase name="x"><error/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (1, "failure without junit", None, "REPLAY_INFRA_FAILURE"),
+])
+def test_4453_direct_kill_proof_requires_junit_failure(tmp_path, code, log, xml, expected):
+    path = tmp_path / "mutation.xml"
+    if xml is not None:
+        path.write_text(xml)
+    assert c._classify_direct_pytest(code, log, path) == expected
+
+
+def test_4453_mutation_scope_includes_read_count_cli_and_ast_provenance():
+    campaign = c.CAMPAIGNS["ckr6-pr4453"]
+    positive = campaign["positive"]
+    negative = campaign["negative"]
+    bridge = "agent_os_execution_service.ckr6_github_bridge"
+    card = "agent_os_execution_service.ckr6_card_evidence"
+    assert {"_execute_with_read_route", "write_retrieval_diagnostics_summary",
+            "write_retrieval_diagnostics_artifact"} <= set(positive["targets"][bridge])
+    assert "main" in negative["targets"][bridge]
+    assert {"build_issue_scope_projection", "_changed_review_targets",
+            "_changed_definitions"} <= set(negative["targets"][card])
+    assert positive["verify_killed"] is True
+    assert negative["verify_killed"] is True
+    assert set(positive["tests"]) and set(negative["tests"])
+    for lane in campaign.values():
+        assert lane.get("replay_pytest_args") == [
+            "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"
+        ]
