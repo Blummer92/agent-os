@@ -20,7 +20,8 @@ from typing import Literal, Sequence
 _SCHEMA = "agent-os-pr-history-synthetic/v1"
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_REPO = re.compile(r"[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}\Z")
+_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,62}[A-Za-z0-9])?/"
+                   r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98}[A-Za-z0-9])?\Z")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
 _TIME = re.compile(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 _WORD = re.compile(r"[A-Za-z0-9_]{2,64}")
@@ -217,15 +218,21 @@ def _regular_bytes(path: Path) -> bytes:
         fd = os.open(path, flags)
     except (OSError, ValueError) as exc:
         raise ValueError("snapshot-unavailable") from exc
-    with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(stream.fileno())
+    # Validate descriptor identity before creating a buffered stream:
+    # fdopen raises IsADirectoryError otherwise, bypassing the refusal code.
+    try:
+        info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= _MAX_BYTES:
             raise ValueError("snapshot-not-regular-or-bounded")
-        data = stream.read(_MAX_BYTES + 1)
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1  # Buffered stream closes its descriptor.
+            data = stream.read(_MAX_BYTES + 1)
+    finally:
+        if fd != -1:
+            os.close(fd)
     if not 0 < len(data) <= _MAX_BYTES:
         raise ValueError("snapshot-size-invalid")
     return data
-
 
 def probe_synthetic_snapshot(
     path: Path,
