@@ -317,7 +317,8 @@ CAMPAIGNS = {
                 "_stage_digest", "stage_history_pages", "_merged_record",
                 "collect_merged_pr_pages", "discover_history",
             ]},
-            "tests": ["tests/quality_ci/test_pr_history_phase3_mutation.py"],
+            "tests": ["tests/quality_ci/test_pr_history_phase3_mutation.py",
+                      "tests/quality_ci/test_pr_history_phase3_survivor_contract.py"],
             "intent": "bounded completed GitHub pages, idempotent incremental stages, exact path discovery and content-free advisory results",
         },
         "negative": {
@@ -330,6 +331,7 @@ CAMPAIGNS = {
             "tests": [
                 "tests/quality_ci/test_pr_history_phase3_mutation.py",
                 "tests/quality_ci/test_pr_history_phase3_adapter_mutation.py",
+                "tests/quality_ci/test_pr_history_phase3_survivor_contract.py",
             ],
             "intent": "stale, malformed, incomplete, conflicting or tampered evidence and default-off adapter must never authorize or ingest",
         },
