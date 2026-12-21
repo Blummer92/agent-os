@@ -1,9 +1,9 @@
 {
- "commit": "917281f3aa7782afa36468af601fd1388e87da8b",
+ "commit": "1d3a2b3dcaf88232e3ddfa3b7bc1d91b08be03e2",
  "counts": {
-  "edges": 6346,
-  "nodes": 4298,
-  "source_files": 106
+  "edges": 6402,
+  "nodes": 4339,
+  "source_files": 107
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -169,7 +169,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
-   "symbols": 27
+   "symbols": 30
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py",
@@ -275,6 +275,11 @@
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_producer.py.json",
    "symbols": 17
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_status_publisher.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_status_publisher.py.json",
+   "symbols": 10
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/sandbox_local.py",
