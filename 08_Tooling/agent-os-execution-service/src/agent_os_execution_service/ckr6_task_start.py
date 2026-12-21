@@ -75,13 +75,52 @@ class TaskStartObservation:
             or result.get("selected_lessons") != []
         ):
             return False
-        handoff = result.get("handoff_projection")
-        facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
-        if type(facts) is not list or any(type(fact) is not str for fact in facts):
-            return False
-        return [
-            fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
-        ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
+        return _no_relevant_signal(result)
+
+    @property
+    def assessed_no_match(self) -> bool:
+        """Recognize the consumer-admitted complete-assessment no-match.
+
+        This is the ``not-needed`` result the producer emits only after a
+        complete current lesson snapshot found no applicable lesson. It must
+        already be admitted by the canonical boundary predicate, so a partial
+        lookup, fallback, or forged flag never qualifies. It is evidence of a
+        knowledge gap only: it grants no Notion, GitHub, or coding authority
+        beyond the admission the consumer already decided.
+        """
+        return _assessed_no_match(self.reason, self.request_comment_id, self.result)
+
+    @property
+    def verified_no_match(self) -> bool:
+        """Either canonical correlated no-match form; never an authorization."""
+        return self.completed_no_match or self.assessed_no_match
+
+
+def _assessed_no_match(reason: str, request_comment_id: int | None, result: Record | None) -> bool:
+    # The canonical boundary predicate already requires the complete-snapshot
+    # reason, an empty selection, retrieval and Notion-read proof and the
+    # admission flag for ``not-needed``; reuse it rather than restate it.
+    if (
+        reason != "result-consumed"
+        or result is None
+        or type(request_comment_id) is not int
+        or result.get("request_comment_id") != request_comment_id
+        or result.get("operation") != "issue-start"
+        or result.get("status") != "not-needed"
+        or not bridge.ckr6_result_admits_boundary(result)
+    ):
+        return False
+    return _no_relevant_signal(result)
+
+
+def _no_relevant_signal(result: Record) -> bool:
+    handoff = result.get("handoff_projection")
+    facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
+    if type(facts) is not list or any(type(fact) is not str for fact in facts):
+        return False
+    return [
+        fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
+    ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
 
 
 def observe_task_start(
@@ -94,6 +133,7 @@ def observe_task_start(
     read_comment: Callable[[int], Record],
     read_comment_page: Callable[[int, int], list[Record]],
     resume_request_comment_id: int | None = None,
+    producer_ready: Callable[[int, str, str, Record], bool] | None = None,
     request_journal: TaskRequestJournal | None = None,
     release_unposted: Callable[[int, str], bool] | None = None,
     now: Callable[[], float] = monotonic,
@@ -282,7 +322,18 @@ def observe_task_start(
                 if str(exc) != _NO_RESULT:
                     return outcome("result-refused")
             else:
-                return outcome("result-consumed", result)
+                # A result comment can precede the completed Actions run and
+                # its attestation. Use the same polling budget, never repost.
+                if producer_ready is None or not bridge.ckr6_result_admits_boundary(result):
+                    return outcome("result-consumed", result)
+                try:
+                    ready = producer_ready(comment_id, trusted[0].created_at, body, result)
+                except Exception:
+                    return outcome("result-refused")
+                if clock() >= deadline:
+                    break
+                if ready is True:
+                    return outcome("result-consumed", result)
             if resuming:
                 return outcome("result-pending")
             if attempt + 1 < polls and clock() + poll_spacing_seconds < deadline:

@@ -126,12 +126,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--input", default="-", help="JSON file or '-' for stdin")
     parser.add_argument("--pr-number", type=int, default=None)
     parser.add_argument("--head-sha", default=None)
+    parser.add_argument(
+        "--linked-issue-number", type=int, default=None,
+        help="with --pr-number: the PR's verified linked issue the request targets",
+    )
     args = parser.parse_args(argv)
     try:
         body = compose_request_comment(
             _load_payload(args.input),
             pr_number=args.pr_number,
             head_sha=args.head_sha,
+            linked_issue_number=args.linked_issue_number,
         )
     except ComposeBlocked as exc:
         print(f"CKR6 request blocked: {exc}", file=sys.stderr)
