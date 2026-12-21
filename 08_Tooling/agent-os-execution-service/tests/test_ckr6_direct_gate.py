@@ -367,27 +367,32 @@ def test_gate_run_still_in_progress_is_retried_until_it_can_be_rerun(world):
 def test_dispatch_intent_is_durable_before_the_provider_call(world, monkeypatch):
     registered(world)
 
-    def lost_acknowledgement(*_args, **_kwargs):
+    calls = []
+
+    def lost_acknowledgement(*args, **kwargs):
+        calls.append((args, kwargs))
         raise SystemExit("killed after the provider accepted the dispatch")
-    monkeypatch.setattr(world.host._transport, "dispatch_workflow", lost_acknowledgement)
-    with pytest.raises(SystemExit):
-        world.host.reconcile()
-    monkeypatch.undo()
-    world.tick()
-    assert world.host.reconcile()[0].state == "idle" and world.gh.dispatches == []
-    world.tick(1800)  # the dispatch lease expired: ask once more
-    assert world.host.reconcile()[0].state == "producer-dispatched"
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.host._transport, "dispatch_workflow", lost_acknowledgement)
+        with pytest.raises(SystemExit):
+            world.host.reconcile()
+        world.tick()
+        assert world.host.reconcile()[0].state == "idle"
+        world.tick(1800)
+        out = world.host.reconcile()[0]
+        assert (out.state, out.reason) == ("blocked", "ckr6-dispatch-unclaimed-reconcile-required")
+    assert len(calls) == 1
 
 
 def test_producer_runs_that_never_claim_do_not_redispatch_forever(world):
     registered(world)
-    for _ in range(world.host._max_attempts):
-        assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    for _ in range(2):
         world.tick(1801)
-    out = world.host.reconcile()
-    assert (out[0].state, out[0].reason) == ("blocked", "ckr6-dispatch-attempt-limit")
-    assert len(world.gh.dispatches) == world.host._max_attempts
-    assert world.host.reconcile()[0].state == "idle"
+        out = world.host.reconcile()[0]
+        assert (out.state, out.reason) == ("blocked", "ckr6-dispatch-unclaimed-reconcile-required")
+    assert len(world.gh.dispatches) == 1
 
 
 # ---------------------------------------------------------- workflow wiring
@@ -401,7 +406,8 @@ def test_producer_run_name_is_the_title_the_gate_selects():
 def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_permissions():
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    step = workflow["jobs"]["mutation-gate"]["steps"][-1]
+    (step,) = [item for item in workflow["jobs"]["mutation-gate"]["steps"]
+               if item["name"] == "Evaluate CKR6 mutation boundary"]
     assert step["env"]["AGENT_OS_CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
 
 

@@ -135,9 +135,13 @@ def test_readback_id_mismatch_is_refused():
 
 def test_listing_paginates_completely_and_rejects_duplicate_ids():
     page = [{"id": i} for i in range(1, 101)]
-    http, t = scripted_transport(HttpResponse(200, {}, json.dumps(page).encode()),
-                                 HttpResponse(200, {}, json.dumps([{"id": 101}]).encode()))
-    assert len(t.list_issue_comments(REPO, 7)) == 101 and len(http.calls) == 2
+    http, t = scripted_transport(
+        HttpResponse(200, {}, json.dumps(page).encode()),
+        HttpResponse(200, {}, json.dumps([{"id": 101}]).encode()),
+        HttpResponse(200, {}, json.dumps(page).encode()),
+        HttpResponse(200, {}, json.dumps([{"id": 101}]).encode()),
+    )
+    assert len(t.list_issue_comments(REPO, 7)) == 101 and len(http.calls) == 4
     http, t = scripted_transport(HttpResponse(200, {}, json.dumps(page).encode()),
                                  HttpResponse(200, {}, json.dumps([{"id": 5}]).encode()))
     with pytest.raises(GitHubTransportError, match="github-comment-population-incomplete"):

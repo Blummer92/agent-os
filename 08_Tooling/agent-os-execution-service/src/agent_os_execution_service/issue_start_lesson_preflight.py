@@ -57,8 +57,13 @@ def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: 
 
 def selected_lesson_provenance(
     result: Any, *, include_guidance_digest: bool = False,
+    match_request: CodingKnowledgeRequest | None = None,
 ) -> list[dict[str, object]]:
-    """Project the exact selected snapshot without a second lesson read."""
+    """Project the exact selected snapshot without a second lesson read.
+
+    A match request opts into public-safe trace fields for presentation only.
+    The caller moves these into the optional projection before writing the receipt.
+    """
     selection = getattr(result, "selection", None)
     if selection is None:
         return []
@@ -80,6 +85,10 @@ def selected_lesson_provenance(
             record["guidance_sha256"] = guidance_digest(
                 candidate.knowledge_id, candidate.source_revision, *candidate.use_when
             )
+        if match_request is not None and getattr(item, "applicability_trace", ()):
+            from .ckr6_card_evidence import selection_match_provenance
+
+            record.update(selection_match_provenance(match_request, item))
         selected.append(record)
     return selected
 
@@ -184,6 +193,8 @@ def activate_issue_start_lesson_preflight(
     structural_findings: tuple[StructuralFinding, ...] = (),
     execute_read: ReadExecutor | None = None,
     include_guidance_digest: bool = False,
+    match_evidence_sink: dict[str, dict] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
 
@@ -243,6 +254,14 @@ def activate_issue_start_lesson_preflight(
     if result.retrieval_diagnostics.get("incomplete_reason_code") is None:
         rejected.extend(item for item in skipped if item["lesson_id"] not in excluded_ids)
     rejected = rejected[:MAX_LESSON_RECORDS]
+    if (card_match_sink is not None and result.selection is not None
+            and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT):
+        selected_ids = set(result.selected_lesson_ids)
+        card_match_sink.update(
+            (item.candidate.knowledge_id, item.matched_task_cases)
+            for item in result.selection.selected
+            if item.candidate.knowledge_id in selected_ids and item.matched_task_cases
+        )
     admissible = result.lesson_retrieval_status in _ADMISSIBLE
     # PR-1 (observational): HOW the lessons were chosen, never whether they are
     # relevant or verified. Only a value from the closed vocabulary is ever
@@ -258,14 +277,22 @@ def activate_issue_start_lesson_preflight(
         "coding-knowledge-materiality:" + materiality_source,
         "coding-knowledge-selection-basis:" + basis,
     ]
+    selected = selected_lesson_provenance(
+        result, include_guidance_digest=include_guidance_digest,
+        match_request=request if match_evidence_sink is not None else None,
+    )
+    if match_evidence_sink is not None:
+        for record in selected:
+            if "matched_cases" in record:
+                match_evidence_sink[record["lesson_id"]] = {
+                    field: record.pop(field) for field in ("matched_cases", "matched_terms")
+                }
     return {
         "repository": repository,
         "issue_number": issue_number,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
-        "selected_lessons": selected_lesson_provenance(
-            result, include_guidance_digest=include_guidance_digest,
-        ),
+        "selected_lessons": selected,
         "rejected_candidate_provenance": rejected,
         "materiality_source": materiality_source,
         "selection_reason_codes": list(result.selection_reason_codes),

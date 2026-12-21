@@ -125,13 +125,18 @@ def seal_intake_approval(approval: ScopedTaskApproval, *, key: bytes) -> bytes:
     return canonical_json_bytes({"approval": payload, "mac": _tag(canonical_json_bytes(payload), key)})
 
 
-def approval_from_payload(payload: object) -> ScopedTaskApproval:
-    """Parse the JSON form of an approval. Parsing confers no authority."""
+def _require_approval_payload(payload: object) -> None:
+    """The JSON shape of an approval: exactly its fields, paths as a list."""
     _require(
         type(payload) is dict and set(payload) == {f.name for f in fields(ScopedTaskApproval)}
         and type(payload["allowed_paths"]) is list,
         "ckr6-task-approval-invalid",
     )
+
+
+def approval_from_payload(payload: object) -> ScopedTaskApproval:
+    """Parse the JSON form of an approval. Parsing confers no authority."""
+    _require_approval_payload(payload)
     try:
         return ScopedTaskApproval(**{**payload, "allowed_paths": tuple(payload["allowed_paths"])})
     except TaskApprovalBlocked:
@@ -150,7 +155,8 @@ def task_approval_identity(approval: ScopedTaskApproval) -> str:
 
 def _open_record(record: bytes | None, key: bytes) -> ScopedTaskApproval:
     _require(record is not None, "ckr6-task-approval-missing")
-    _require(type(record) is bytes and 0 < len(record) <= _MAX_RECORD, "ckr6-task-approval-invalid")
+    # An empty record is refused by the JSON parse below, with the same reason.
+    _require(type(record) is bytes and len(record) <= _MAX_RECORD, "ckr6-task-approval-invalid")
     try:
         wrapped = json.loads(record)
         _require(
@@ -161,11 +167,8 @@ def _open_record(record: bytes | None, key: bytes) -> ScopedTaskApproval:
             "ckr6-task-approval-invalid",
         )
         payload = wrapped["approval"]
-        _require(
-            type(payload) is dict and set(payload) == {f.name for f in fields(ScopedTaskApproval)}
-            and type(payload["allowed_paths"]) is list,
-            "ckr6-task-approval-invalid",
-        )
+        # Shape first, so a malformed payload never reaches the MAC check.
+        _require_approval_payload(payload)
         _require(
             hmac.compare_digest(_tag(canonical_json_bytes(payload), key), wrapped["mac"]),
             "ckr6-task-approval-unauthenticated",

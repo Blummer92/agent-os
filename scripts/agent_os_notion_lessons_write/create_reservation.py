@@ -48,7 +48,14 @@ def reserve_once(request_id: str, *, token: str | None = None,
     Other network/permission failures also refuse the Notion mutation.
     Never query-then-create the ref: that would reintroduce a race.
     """
-    ref = reservation_ref(request_id)
+    return reserve_title_once(lesson_for(request_id)["Lesson Learned"], token=token,
+                              commit_sha=commit_sha, opener=opener)
+
+
+def reserve_title_once(title: str, *, token: str | None = None,
+                       commit_sha: str | None = None, opener=None) -> None:
+    """Reserve one already-verified draft under the SAME immutable title namespace."""
+    ref = title_reservation_ref(title)
     token = os.environ.get("GITHUB_TOKEN", "") if token is None else token
     commit_sha = os.environ.get("GITHUB_SHA", "") if commit_sha is None else commit_sha
     if type(token) is not str or not token.strip():

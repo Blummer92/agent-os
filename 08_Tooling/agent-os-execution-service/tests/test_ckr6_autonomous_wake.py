@@ -6,11 +6,12 @@ import json
 import pytest
 
 from agent_os_execution_service.ckr6_production.autonomous_wake import (
-    WakeBlocked, TrustedPrAssignment,
+    WakeBlocked,
     receive_pr_webhook, reconcile_known_assignments,
 )
+from agent_os_execution_service.ckr6_production.autonomous_service import AssignmentMetadata
 from test_ckr6_autonomous_cycle import (
-    env, A, B, C, PR, ISSUE, REPO, Meta,
+    env, A, B, C, PR, ISSUE, REPO, Meta, reserve_producer,
 )
 
 SECRET = b"w" * 32
@@ -22,6 +23,13 @@ def webhook(*, sha=C, action="synchronize", repo=REPO, number=PR):
         "repository": {"full_name": repo},
         "pull_request": {"number": number, "head": {"sha": sha}},
     }, sort_keys=True).encode()
+
+
+def assignment_record(issue=ISSUE):
+    """The record the service itself reads back from the approval store."""
+    return AssignmentMetadata(
+        task_id="task:1", repository=REPO, pr_number=PR,
+        linked_issue_numbers=(issue,), task_reference="original assignment")
 
 
 def sign(blob):
@@ -41,6 +49,7 @@ def deliver(env, blob=None, secret=SECRET, signature=None, assignment=None):
 def test_authentic_webhook_uses_live_sha_not_event_claim(env):
     queue, _, _ = env
     assert deliver(env, webhook(sha=C)).head_sha == A
+    reserve_producer(queue, A)
     assert queue.claim(repository=REPO, pr_number=PR, now=100).head_sha == A
 
 
@@ -55,6 +64,7 @@ def test_duplicate_webhook_cannot_duplicate_attempt(env):
     queue, _, _ = env
     deliver(env)
     deliver(env)
+    reserve_producer(queue, A)
     assert queue.claim(repository=REPO, pr_number=PR, now=100) is not None
     assert queue.claim(repository=REPO, pr_number=PR, now=100) is None
 
@@ -86,11 +96,12 @@ def test_reconcile_recovers_missed_b_head_event(env):
     queue, _, transport = env
     deliver(env)
     transport.head = B
-    assignments = lambda: [TrustedPrAssignment(REPO, PR, (ISSUE,))]
+    assignments = lambda: [assignment_record()]
     found = reconcile_known_assignments(
         original_assignments=assignments, dispatcher=queue,
         transport=transport, now=101)
     assert len(found) == 1 and found[0].head_sha == B
+    reserve_producer(queue, B, now=101)
     assert queue.claim(repository=REPO, pr_number=PR, now=101).head_sha == B
 
 
@@ -98,7 +109,7 @@ def test_reconcile_blocks_oversized_original_registry(env):
     queue, _, transport = env
     with pytest.raises(WakeBlocked, match="oversized"):
         reconcile_known_assignments(
-            original_assignments=lambda: [TrustedPrAssignment(REPO, PR, (ISSUE,))] * 101,
+            original_assignments=lambda: [assignment_record()] * 101,
             dispatcher=queue, transport=transport, now=100)
 
 
@@ -106,5 +117,5 @@ def test_reconcile_invalid_registry_entry_fails_closed(env):
     queue, _, transport = env
     with pytest.raises(WakeBlocked, match="reconcile-blocked"):
         reconcile_known_assignments(
-            original_assignments=lambda: [TrustedPrAssignment(REPO, PR, (0,))],
+            original_assignments=lambda: [assignment_record(issue=0)],
             dispatcher=queue, transport=transport, now=100)

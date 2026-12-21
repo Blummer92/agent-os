@@ -58,6 +58,9 @@ def _init_test_checkout(root, *, source):
     for file in ("ci-local.sh", "agent_os_ci_branch_coverage.py",
                  "ci-coverage-suites.tsv", "agent_os_aggregate_gate.py", "agent_os_ci_black.py"):
         shutil.copy(ROOT / "scripts" / file, scripts)
+    # The aggregate gate imports the required-check publisher contract (#4316).
+    shutil.copytree(ROOT / "scripts/agent_os_required_check", scripts / "agent_os_required_check",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     _write_manifest(source, source / "manifest.tsv")
     (scripts / "validate-all.sh").write_text(
         'cp "$STAGED_REPORTS"/*.json "$CI_COVERAGE_DIR/"\n'

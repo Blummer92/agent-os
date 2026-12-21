@@ -49,7 +49,7 @@ def success(**updates):
         operation="definitions",
         head_sha=HEAD,
         base_sha=None,
-        engine={"name": "ast-grep-py", "version": "0.51.3"},
+        engine={"name": "ast-grep-py", "version": "0.51.4"},
         files=[{"path": PATH}],
     )
     value.update(updates)

@@ -25,17 +25,22 @@ Nothing here creates merge, closure, workflow, or branch-protection authority.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ..ckr6_gate_revalidate import WORKFLOW as GATE_WORKFLOW_FILE, select_run
+from ..ckr6_gate_revalidate import (
+    WORKFLOW as GATE_WORKFLOW_FILE,
+    is_runnable_gate_outcome,
+    select_run,
+)
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
 from .autonomous_aggregate import _CONTEXT, AggregateReceipt
 from .autonomous_dispatch import DispatchBlocked, DurableHeadDispatcher
 from .autonomous_run_evidence import require_run_on_main, verify_producer_run_artifact
-from .autonomous_runner import CycleOutcome, run_once, verify_completed_head
+from .autonomous_runner import CycleOutcome, GateRunNotRunnable, run_once, verify_completed_head
 from .autonomous_wake import WakeBlocked, receive_pr_webhook, reconcile_known_assignments
 from .owner_authorization import OwnerAuthorizedIntake
 from .protected_state import ProtectedApprovalState, ProtectedStateBlocked
@@ -49,6 +54,8 @@ RECEIPT_ARTIFACT_NAME = "ckr6-direct-receipt"
 RECEIPT_ARTIFACT_MEMBER = "receipt.json"
 _MAX_RECEIPT = 70000
 _STATUS_PREFIX = "ckr6 receipt sha256:"
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 VALIDATION_WORKFLOW_FILE = "agent-os-validation.yml"
 _AGGREGATE_GATE_JOB = "Agent OS aggregate gate"
 # Only the owner's own decision withdraws a published result. An unreadable or
@@ -95,6 +102,15 @@ class ReconcileOutcome:
     reason: str | None = None
 
 
+class ReconcileInventoryIncomplete(Exception):
+    """A failed sweep with the outcomes already observed before the read failed."""
+
+    def __init__(self, outcomes: tuple[ReconcileOutcome, ...], reason: str) -> None:
+        super().__init__(reason)
+        self.outcomes = outcomes
+        self.reason = reason
+
+
 class Ckr6AutonomyService:
     def __init__(
         self, *, transport: Any, status_transport: Any,
@@ -103,6 +119,8 @@ class Ckr6AutonomyService:
         clock: Callable[[], datetime], status_writer_login: str,
         status_writer_id: int | None = None, produce_lease_seconds: int = 1800, publish_lease_seconds: int = 300,
         max_attempts: int = 10,
+        on_verified_head: Callable[[AggregateReceipt], bool] | None = None,
+        scheduler_claim_ready: Callable[[AggregateReceipt], bool] | None = None,
     ) -> None:
         if transport is status_transport:
             # The status writer credential must not be the read/verify path.
@@ -129,6 +147,43 @@ class Ckr6AutonomyService:
         self._produce_lease = produce_lease_seconds
         self._publish_lease = publish_lease_seconds
         self._max_attempts = max_attempts
+        # Host-installed, no PR/event-controlled callback. A recurring host
+        # reconcile retries it against the SAME already-completed head; the
+        # Scheduler's durable one-use claim prevents a second provider launch.
+        if on_verified_head is not None and not callable(on_verified_head):
+            raise TypeError("ckr6-autonomy-coding-continuation-invalid")
+        if scheduler_claim_ready is not None and not callable(scheduler_claim_ready):
+            raise TypeError("ckr6-autonomy-scheduler-claim-guard-invalid")
+        # A verified CKR6 receipt is not itself a Scheduler child claim.
+        # Without a protected host-supplied exact claim guard, no callback
+        # may launch (or reconcile) coding on this head.
+        self._scheduler_claim_ready = scheduler_claim_ready
+        self._on_verified_head = on_verified_head
+        self._completion: Any | None = None
+
+    def install_continuation(self, *, on_verified_head: Callable[[AggregateReceipt], bool],
+                             scheduler_claim_ready: Callable[[AggregateReceipt], bool],
+                             completion: Any | None = None) -> None:
+        """Install the host's protected continuation ports exactly once.
+
+        The callbacks need this service instance (``verify_coding_head``), so
+        a trusted host binds them after construction. Installation confers no
+        authority: every callback re-verifies the owner grant, exact head and
+        the existing Scheduler claim before acting.
+        """
+        if (self._on_verified_head is not None or self._scheduler_claim_ready is not None
+                or self._completion is not None):
+            raise ValueError("ckr6-autonomy-continuation-already-installed")
+        if not callable(on_verified_head):
+            raise TypeError("ckr6-autonomy-coding-continuation-invalid")
+        if not callable(scheduler_claim_ready):
+            raise TypeError("ckr6-autonomy-scheduler-claim-guard-invalid")
+        if completion is None or not all(
+                callable(getattr(completion, name, None)) for name in ("after_coding", "terminal")):
+            raise TypeError("ckr6-autonomy-completion-invalid")
+        self._scheduler_claim_ready = scheduler_claim_ready
+        self._on_verified_head = on_verified_head
+        self._completion = completion
 
     # ------------------------------------------------------- original grant
     def register(self, proposal: ScopedTaskApproval) -> VerifiedTaskHead:
@@ -146,6 +201,26 @@ class Ckr6AutonomyService:
         )
         self._store.publish_active(approval.repository, approval.pr_number, record)
         return binding
+
+    def reconcile_owner_intake(self, proposal: ScopedTaskApproval) -> str:
+        """Adopt a host-scoped task only after the existing owner source approves it.
+
+        The proposal comes from the trusted host registry, never issue text.
+        New tasks use register(), which re-verifies the owner before storing.
+        Existing tasks use snapshot(), which independently rechecks owner
+        currentness and must match the exact original sealed approval.
+        No comment, worker or new authority is created. reconcile() owns
+        the subsequent durable per-head progression.
+        """
+        if type(proposal) is not ScopedTaskApproval:
+            raise TaskApprovalBlocked("ckr6-task-approval-invalid")
+        existing = self._store.snapshot(proposal.repository, proposal.pr_number)
+        if existing is None:
+            self.register(proposal)
+            return "registered"
+        if _open_record(existing.record, self._approval_key) != proposal:
+            raise TaskApprovalBlocked("ckr6-autonomy-intake-conflict")
+        return "already-registered"
 
     def _approval(self, repository: str, pr_number: int) -> ScopedTaskApproval:
         snapshot = self._store.snapshot(repository, pr_number)
@@ -175,7 +250,10 @@ class Ckr6AutonomyService:
         )
         if outcome.state == "queued":
             pr = _event_pr(body)
-            self.advance(pr, now=now)
+            advanced = self.advance(pr, now=now)
+            if advanced.state not in ("idle", "producer-dispatched"):
+                return CycleOutcome(advanced.state, advanced.head_sha or outcome.head_sha,
+                                    reason=advanced.reason)
         return outcome
 
     def reconcile(self) -> tuple[ReconcileOutcome, ...]:
@@ -186,19 +264,100 @@ class Ckr6AutonomyService:
         """
         now = self._now()
         results = []
-        for repository, pr in self._store.active_targets():
-            try:
-                metadata = self.assignment(repository, pr)
-                reconcile_known_assignments(
-                    original_assignments=lambda m=metadata: [m],
-                    dispatcher=self._dispatcher, transport=self._transport, now=now)
-            except (WakeBlocked, ProtectedStateBlocked, TaskApprovalBlocked,
-                    DispatchBlocked, ValueError) as exc:
-                results.append(self._withdraw_if_revoked(repository, pr)
-                               or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
-                continue
-            results.append(self.advance(pr, now=now))
+        seen: set[tuple[str, int]] = set()
+        # Enumerate approvals first, then durable queue orphans. Inventory
+        # never substitutes for the per-target approval and dispatch fences.
+        inventories = (
+            (self._store.active_targets_page, "ckr6-approval-inventory-unavailable"),
+            (self._dispatcher.active_targets_page, "ckr6-dispatch-inventory-unavailable"),
+        )
+        for read_page, reason in inventories:
+            cursor = None
+            while True:
+                try:
+                    page, cursor = read_page(after=cursor)
+                except (ProtectedStateBlocked, DispatchBlocked):
+                    if not results:
+                        raise
+                    raise ReconcileInventoryIncomplete(tuple(results), reason) from None
+                for repository, pr in page:
+                    if (repository, pr) not in seen:
+                        seen.add((repository, pr))
+                        results.append(self._reconcile_target(repository, pr, now))
+                if cursor is None:
+                    break
         return tuple(results)
+
+    def reconcile_registered_pr(self, pr_number: int) -> ReconcileOutcome:
+        """Advance only this newly registered, owner-authorized PR head.
+
+        Registration is a protected-store decision, not a webhook. The
+        original scoped assignment is reread by _reconcile_target, and the
+        existing durable dispatcher does all idempotency, supersession and
+        uncertain-dispatch fencing. Other PRs are not touched here.
+        """
+        if type(pr_number) is not int or pr_number < 1:
+            raise ValueError("ckr6-autonomy-pr-invalid")
+        return self._reconcile_target(GITHUB_REPOSITORY, pr_number, self._now())
+
+    def _reconcile_target(self, repository: str, pr: int, now: int) -> ReconcileOutcome:
+        """Each PR is isolated: one broken assignment never blocks another."""
+        try:
+            metadata = self.assignment(repository, pr)
+            if self._completion is not None:
+                terminal = self._terminal_step(metadata, pr)
+                if terminal is not None:
+                    return terminal
+            reconcile_known_assignments(
+                original_assignments=lambda m=metadata: [m],
+                dispatcher=self._dispatcher, transport=self._transport, now=now)
+        except (WakeBlocked, ProtectedStateBlocked, TaskApprovalBlocked,
+                DispatchBlocked, ValueError) as exc:
+            return (self._withdraw_if_revoked(repository, pr)
+                    or ReconcileOutcome(pr, "blocked", None, _reason(exc)))
+        except Exception:
+            return ReconcileOutcome(pr, "retry-pending", None, "ckr6-autonomy-reconcile-unavailable")
+        return self.advance(pr, now=now)
+
+    def _terminal_step(self, metadata: AssignmentMetadata, pr: int) -> ReconcileOutcome | None:
+        """Closed PR: derive the terminal state; retire only a terminal record."""
+        pull = self._transport.read_pull(pr)
+        if pull.get("state") == "open":
+            return None
+        step = self._completion.terminal(metadata, pull)
+        if step is None:
+            return None
+        if step.terminal is not None:
+            # Audit first (at-least-once, same terminal_id), then exactly-once
+            # retirement. A crash between them is re-derived next tick.
+            self._store.retire(GITHUB_REPOSITORY, pr,
+                               merge_commit=step.terminal["merge_commit"],
+                               terminal_id=step.terminal["terminal_id"])
+        return ReconcileOutcome(pr, step.state, step.head_sha, step.reason)
+
+    def _completed_coding(self, pr_number: int, proof: AggregateReceipt) -> ReconcileOutcome | None:
+        """A settled coding stage continues to QA, never back into coding."""
+        if self._completion is None:
+            return None
+        step = self._completion.after_coding(self.assignment(GITHUB_REPOSITORY, pr_number), proof)
+        if step is None:
+            return None
+        return ReconcileOutcome(pr_number, step.state, step.head_sha, step.reason)
+
+    def _current_binding(self, pr_number: int, head: str) -> VerifiedTaskHead:
+        """Recheck the protected approval and exact-current issue, PR and scope."""
+        return self._store.bind_current_head(
+            self._transport, repository=GITHUB_REPOSITORY, pr_number=pr_number,
+            event_head=head, key=self._approval_key, clock=self._clock,
+        )
+
+    def _continue_coding(self, proof: AggregateReceipt) -> None:
+        """Require a current protected Scheduler claim before any host callback."""
+        if (self._scheduler_claim_ready is None
+                or self._scheduler_claim_ready(proof) is not True):
+            raise DispatchBlocked("ckr6-autonomy-scheduler-claim-unconfirmed")
+        if self._on_verified_head is None or self._on_verified_head(proof) is not True:
+            raise RuntimeError("coding-continuation-not-acknowledged")
 
     def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome:
         """Route the due stage: produce -> producer workflow, publish -> here."""
@@ -206,17 +365,51 @@ class Ckr6AutonomyService:
             due = self._dispatcher.due_stage(
                 repository=GITHUB_REPOSITORY, pr_number=pr_number, now=now)
             if due is None:
-                return ReconcileOutcome(pr_number, "idle")
+                # A host restart can occur after CKR6 completion but before
+                # downstream coding starts. Re-verify the live current head and
+                # wake the EXISTING owner-approved Scheduler claim. The
+                # callback must be idempotent and must not create approvals.
+                if self._on_verified_head is None:
+                    return ReconcileOutcome(pr_number, "idle")
+                try:
+                    current = self._transport.read_pull(pr_number)["head"]["sha"]
+                    proof = self.verify_coding_head(pr_number, current)[0]
+                except Exception:
+                    return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                            or ReconcileOutcome(pr_number, "idle"))
+                try:
+                    completed = self._completed_coding(pr_number, proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "completion-pending", current,
+                        "ckr6-autonomy-completion-unconfirmed")
+                if completed is not None:
+                    return completed
+                try:
+                    self._continue_coding(proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", current,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                return ReconcileOutcome(pr_number, "coding-continuation-reconciled", current)
             head, stage = due
             self._require_status_identity()
             if stage == "produce":
-                self._dispatcher.record_dispatch(
+                before = self._current_binding(pr_number, head)
+                reservation = self._dispatcher.record_dispatch(
                     repository=GITHUB_REPOSITORY, pr_number=pr_number, head_sha=head,
                     now=now, until=now + self._produce_lease, max_dispatches=self._max_attempts)
-                # Visible to the Validation Gate as "not yet accepted" for this head.
-                self._status.create_commit_status(
-                    head, state="pending", context=_CONTEXT,
-                    description="ckr6 evaluation required")
+                try:
+                    self._status.create_commit_status(
+                        head, state="pending", context=_CONTEXT,
+                        description="ckr6 evaluation required")
+                    if self._current_binding(pr_number, head) != before:
+                        raise DispatchBlocked("ckr6-autonomy-dispatch-binding-changed")
+                except Exception:
+                    # We did not invoke dispatch. Release only this original
+                    # still-current reservation, never an ambiguous invocation.
+                    self._dispatcher._release_undispatched(reservation, now=now)
+                    raise
                 self._transport.dispatch_workflow(
                     PRODUCER_WORKFLOW_FILE, ref="main", inputs={"pr_number": str(pr_number)})
                 return ReconcileOutcome(pr_number, "producer-dispatched", head)
@@ -224,11 +417,40 @@ class Ckr6AutonomyService:
                 **self._cycle_args(pr_number, now), stage="publish",
                 trusted_run_id="0", lease_seconds=self._publish_lease,
                 after_publish=lambda accepted: self._refresh_checks(pr_number, accepted))
-            return ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
+            if (outcome.state == "verified-current-head"
+                    and self._on_verified_head is not None):
+                try:
+                    proof = self.verify_coding_head(pr_number, outcome.head_sha)[0]
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", outcome.head_sha,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                try:
+                    completed = self._completed_coding(pr_number, proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "completion-pending", outcome.head_sha,
+                        "ckr6-autonomy-completion-unconfirmed")
+                if completed is not None:
+                    return completed
+                try:
+                    self._continue_coding(proof)
+                except Exception:
+                    return ReconcileOutcome(
+                        pr_number, "coding-continuation-pending", outcome.head_sha,
+                        "ckr6-autonomy-coding-continuation-unconfirmed")
+            result = ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
+            if outcome.state in ("blocked", "retry-pending"):
+                return self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number) or result
+            return result
+        except (ProtectedStateBlocked, TaskApprovalBlocked) as exc:
+            return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                    or ReconcileOutcome(pr_number, "blocked", None, _reason(exc)))
         except DispatchBlocked as exc:
             if str(exc) == "ckr6-dispatch-already-dispatched":
                 return ReconcileOutcome(pr_number, "idle")
-            return ReconcileOutcome(pr_number, "blocked", None, str(exc))
+            return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
+                    or ReconcileOutcome(pr_number, "blocked", None, str(exc)))
         except Exception:
             return ReconcileOutcome(pr_number, "retry-pending", None, "ckr6-autonomy-advance-unavailable")
 
@@ -244,19 +466,31 @@ class Ckr6AutonomyService:
                           and r.get("path") == f".github/workflows/{workflow}"), default=None)
         return None if run_id is None else self._transport.read_workflow_run(str(run_id))
 
-    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool) -> None:
+    def _refresh_gate(self, pull: Mapping[str, object], *, admitted: bool,
+                      recheck: Callable[[], None] | None = None) -> None:
         """Re-run the existing mutation gate when its verdict is out of date."""
         run = self._latest_run(pull, GATE_WORKFLOW_FILE)
         if run is None or run.get("status") != "completed":
             raise RuntimeError("ckr6-autonomy-gate-run-not-ready")
         if (run.get("conclusion") == "success") != admitted:
+            if not is_runnable_gate_outcome(run):
+                raise GateRunNotRunnable
+            if recheck is not None:
+                recheck()
             self._transport.rerun_workflow_run(str(run["id"]))
 
     def _refresh_checks(self, pr_number: int, head: str) -> None:
         pull = self._transport.read_pull(pr_number)
         if pull["head"]["sha"] != head:
             return  # superseded; the newer head has its own work item
-        self._refresh_gate(pull, admitted=True)
+        binding = self._current_binding(pr_number, head)
+
+        def recheck():
+            if self._current_binding(pr_number, head) != binding:
+                raise DispatchBlocked("ckr6-autonomy-refresh-binding-changed")
+
+        self._refresh_gate(pull, admitted=True, recheck=recheck)
+        recheck()
         # The Validation Gate is re-run only when CKR6 was the sole reason it
         # stayed closed: its aggregate job passed and only the final gate failed.
         run = self._latest_run(pull, VALIDATION_WORKFLOW_FILE)
@@ -271,6 +505,7 @@ class Ckr6AutonomyService:
         aggregated = any(j.get("name") == "Run aggregate validation"
                          and j.get("conclusion") == "success" for j in jobs)
         if aggregated and failed == {_AGGREGATE_GATE_JOB}:
+            recheck()
             self._transport.rerun_workflow_run(str(run["id"]), failed_jobs_only=True)
 
     def _withdraw_if_revoked(self, repository: str, pr_number: int) -> ReconcileOutcome | None:
@@ -333,6 +568,69 @@ class Ckr6AutonomyService:
             approval_key=self._approval_key, receipt_key=self._receipt_key,
             clock=self._clock, read_trusted_run=self.read_trusted_run, read_status=self.read_status)
 
+    def verify_coding_head(self, pr_number: int, head_sha: str
+                           ) -> tuple[AggregateReceipt, ScopedTaskApproval]:
+        """Protected current-head coding input, never an execution grant.
+
+        A completed producer receipt alone is insufficient: the original owner
+        authorization must still be current, and the live scoped PR/criteria
+        binding must agree after that independent read. The coding host must
+        call this both before acquiring a Scheduler claim and before provider
+        invocation. It cannot mint a new task or owner approval.
+        """
+        from .task_approval import task_approval_identity
+
+        proof = self.verify_completed(pr_number, head_sha)
+        approval = self._approval(GITHUB_REPOSITORY, pr_number)
+        try:
+            self._intake.require_current(approval)
+            binding = self._store.bind_current_head(
+                self._transport, repository=GITHUB_REPOSITORY,
+                pr_number=pr_number, event_head=head_sha,
+                key=self._approval_key, clock=self._clock,
+            )
+            if (binding.approval != approval
+                    or binding.task_approval_id != task_approval_identity(approval)
+                    or binding.task_approval_id != proof.task_approval_id
+                    or binding.issue_number != proof.issue_number
+                    or binding.head_sha != proof.head_sha
+                    or self.verify_completed(pr_number, head_sha) != proof):
+                raise ValueError("current binding changed")
+        except Exception:
+            raise DispatchBlocked("ckr6-coding-authorization-not-current") from None
+        return proof, approval
+
+    def authorized_head(self, pr_number: int) -> dict[str, object] | None:
+        """The owner-approved assignment bound to the PR's live head, for QA evidence.
+
+        An open PR needs full coding-head verification. A merged one can no
+        longer pass it (the PR and then the issue are closed), so its head must
+        be the one this service already accepted, and the owner's grant must
+        still be current. Closed without merging, or anything else: ``None``.
+        """
+        pull = self._transport.read_pull(pr_number)
+        head = pull["head"]["sha"]
+        if pull.get("state") == "open":
+            approval = self.verify_coding_head(pr_number, head)[1]
+        else:
+            snapshot = self._store.snapshot(GITHUB_REPOSITORY, pr_number)
+            if (pull.get("merged") is not True or snapshot is None
+                    or snapshot.latest_accepted_head != head):
+                return None
+            approval = _open_record(snapshot.record, self._approval_key)
+        return {"assignment_id": approval.task_id, "repository": approval.repository,
+                "issue_number": approval.issue_number, "pr_number": approval.pr_number,
+                "head_sha": head}
+
+    def active_pull_requests(self) -> tuple[int, ...]:
+        """Every assignment still in the sweep. Being listed authorizes nothing."""
+        pulls, cursor = [], None
+        while True:
+            page, cursor = self._store.active_targets_page(after=cursor)
+            pulls.extend(pr for _, pr in page)
+            if cursor is None:
+                return tuple(pulls)
+
     def read_trusted_run(self, run_id: str) -> Mapping[str, object]:
         return verify_producer_run_artifact(
             run_id=run_id, receipt_key=self._receipt_key,
@@ -347,16 +645,28 @@ class Ckr6AutonomyService:
         if self._writer_id is None:
             raise DispatchBlocked("ckr6-autonomy-status-writer-identity-unavailable")
 
+    @staticmethod
+    def _valid_status_binding(head: str, context: str, state: str, digest: str) -> bool:
+        return (type(head) is str and _SHA.fullmatch(head) is not None
+                and type(context) is str and context == _CONTEXT
+                and type(state) is str and state in ("pending", "success")
+                and type(digest) is str and _DIGEST.fullmatch(digest) is not None)
+
     def publish_status(self, head: str, context: str, state: str, digest: str) -> None:
         self._require_status_identity()
+        if not self._valid_status_binding(head, context, state, digest):
+            raise DispatchBlocked("ckr6-autonomy-status-binding-invalid")
         self._status.create_commit_status(
             head, state=state, context=context, description=_STATUS_PREFIX + digest)
 
     def read_status(self, head: str, context: str, state: str, digest: str) -> bool:
         """Fresh read (read credential) of the newest status for head/context."""
-        if self._writer_id is None:
+        if self._writer_id is None or not self._valid_status_binding(head, context, state, digest):
             return False
-        rows = [r for r in self._transport.list_commit_statuses(head) if r.get("context") == context]
+        received = self._transport.list_commit_statuses(head)
+        if type(received) not in (tuple, list) or any(not isinstance(r, Mapping) for r in received):
+            return False
+        rows = [r for r in received if r.get("context") == context]
         ids = [row.get("id") for row in rows]
         if (not rows or any(type(value) is not int or value <= 0 for value in ids)
                 or len(set(ids)) != len(ids)):
@@ -381,7 +691,7 @@ def _reason(exc: Exception) -> str:
 
 
 __all__ = [
-    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome",
+    "AssignmentMetadata", "Ckr6AutonomyService", "ReconcileOutcome", "ReconcileInventoryIncomplete",
     "PRODUCER_WORKFLOW_FILE", "RECEIPT_ARTIFACT_NAME", "RECEIPT_ARTIFACT_MEMBER",
     "producer_run_title",
 ]

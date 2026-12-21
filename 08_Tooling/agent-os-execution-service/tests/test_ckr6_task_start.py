@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
-from agent_os_execution_service.ckr6_task_start import observe_task_start
+from agent_os_execution_service.ckr6_task_start import TaskStartObservation, observe_task_start
 
 REPO = "Blummer92/agent-os"
 ISSUE = 4190
@@ -482,17 +482,18 @@ def test_comment_snapshot_requires_stable_canonical_count(counts, expected):
 def test_complete_multipage_snapshot_preserves_ambiguity():
     connector = FakeConnector()
     connector.issue["comments"] = 101
-    first = [{"id": i} for i in range(100, 199)] + [result_comment()]
+    first = [{"id": i} for i in range(100, 199)] + [result_comment(comment_id=199)]
     seen = []
 
     def read_page(_issue, page):
         seen.append(page)
-        return first if page == 1 else [result_comment(comment_id=53, selected_lesson_ids=["LL-9"])]
+        return first if page == 1 else [result_comment(comment_id=200, selected_lesson_ids=["LL-9"])]
 
     observation = connector.start(read_comment_page=read_page)
     assert observation.reason == "result-refused"
     assert observation.result is None
-    assert seen == [1, 2]
+    # The canonical multi-page reader verifies the population on a second scan.
+    assert seen == [1, 2, 1, 2]
 
 
 def test_unknown_github_comment_count_prevents_request():
@@ -604,3 +605,82 @@ def test_changed_issue_revision_at_same_count_refuses_snapshot():
     observation = connector.start(read_comment_page=read_page)
     assert observation.reason == "result-snapshot-incomplete"
     assert observation.result is None
+
+
+_ASSESSED = dict(
+    status="not-needed", reason_codes=["no-applicable-lesson-after-complete-snapshot"],
+    selected_lesson_ids=[], selected_lessons=[], retrieval_required=True, notion_read_performed=True,
+    materiality_source="independent-assessment-required", substantial_hypothesis_admissible=True,
+    handoff_projection={"known_facts": ["coding-knowledge-selection-basis:no-relevant-signal"]},
+)
+
+
+@pytest.mark.parametrize(
+    ("updates", "expected"),
+    [
+        ({}, True),
+        ({"retrieval_required": False}, False),
+        ({"notion_read_performed": False}, False),
+        ({"reason_codes": ["knowledge-not-needed"]}, False),
+        ({"selected_lesson_ids": ["LL-111"]}, False),
+        ({"handoff_projection": {"known_facts": []}}, False),
+        ({"handoff_projection": {"known_facts": [
+            "coding-knowledge-selection-basis:no-relevant-signal",
+            "coding-knowledge-selection-basis:not-evaluated"]}}, False),
+    ],
+    ids=["canonical", "no-retrieval", "no-read", "legacy-reason", "selected", "missing-basis",
+         "conflicting-basis"],
+)
+def test_assessed_no_match_requires_the_consumer_admitted_complete_assessment(updates, expected):
+    connector = FakeConnector()
+    connector.comments = [result_comment(**{**_ASSESSED, **updates})]
+    observation = connector.start()
+    if observation.reason != "result-consumed":
+        # The canonical consumer itself refuses the tampered shape: never a gap.
+        assert expected is False and observation.result is None
+    assert observation.assessed_no_match is expected
+    assert observation.verified_no_match is expected
+    assert observation.completed_no_match is False
+
+
+def test_assessed_no_match_is_not_recognized_without_a_consumed_result():
+    connector = FakeConnector()
+    connector.comments = [result_comment(**_ASSESSED)]
+    observation = connector.start()
+    assert observation.assessed_no_match
+    for reason in ("result-timeout", "result-refused", "result-pending"):
+        stale = TaskStartObservation(reason, observation.request_comment_id, observation.result)
+        assert not stale.assessed_no_match and not stale.verified_no_match
+    moved = TaskStartObservation(observation.reason, observation.request_comment_id + 1, observation.result)
+    assert not moved.assessed_no_match
+
+
+def test_assessed_no_match_rejects_other_admitted_shapes():
+    connector = FakeConnector()
+    connector.comments = [result_comment(**_ASSESSED)]
+    base = connector.start()
+    assert base.assessed_no_match
+    rid = base.request_comment_id
+    for result in (
+        {**base.result, "status": "sufficient", "selected_lesson_ids": ["LL-111"]},
+        {**base.result, "operation": "failed-repair", "mutation_admissible": True},
+        {**base.result, "substantial_hypothesis_admissible": False},
+        {**base.result, "materiality_source": "caller-asserted-material"},
+        {**base.result, "selected_lessons": [{"lesson_id": "LL-111"}]},
+    ):
+        assert not TaskStartObservation("result-consumed", rid, result).assessed_no_match
+    assert not TaskStartObservation("result-consumed", None, {**base.result, "request_comment_id": None}).assessed_no_match
+    assert not TaskStartObservation("result-consumed", rid, None).assessed_no_match
+
+
+@pytest.mark.parametrize("handoff", [
+    None, ["coding-knowledge-selection-basis:no-relevant-signal"], {"known_facts": None},
+    {"known_facts": "coding-knowledge-selection-basis:no-relevant-signal"},
+    {"known_facts": [7, "coding-knowledge-selection-basis:no-relevant-signal"]},
+])
+def test_no_match_basis_requires_a_well_formed_fact_list(handoff):
+    from agent_os_execution_service.ckr6_task_start import _no_relevant_signal
+
+    assert _no_relevant_signal({"handoff_projection": handoff}) is False
+    assert _no_relevant_signal({"handoff_projection": {"known_facts": [
+        "coding-knowledge-selection-basis:no-relevant-signal"]}}) is True

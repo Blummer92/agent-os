@@ -26,6 +26,8 @@ from .lifecycle_mutation_authorization import (
 )
 from .lifecycle_mutation_guard import LifecycleStateSnapshot
 from .merge_authorization import (
+    MAX_CLOSING_CHANNEL_COMMITS,
+    MAX_LINKED_CLOSING_ISSUES,
     MergeAuthorizationRecord,
     MERGE_AUTHORIZATION_CURRENT_SCHEMA_VERSION,
     MergeCheckEvidence,
@@ -42,6 +44,36 @@ from .merge_authorization_source import (
     github_comment_snapshot,
     reacquire_merge_authorization_source,
 )
+
+def _bound_merge_message(pr_number: int, head_sha: str) -> dict[str, str]:
+    """Non-closing text bound to the reviewed merge invocation."""
+    return {
+        "commit_title": f"Agent OS governed merge PR {pr_number}",
+        "commit_message": f"Approved source head: {head_sha}",
+    }
+
+
+def require_bound_merge_message(
+    receipt: object, *, commit_title: object, commit_message: object,
+) -> None:
+    """Enforce the admitted text at the native merge executor's call boundary.
+
+    The caller still needs separate, fresh human approval for the full binding.
+    A passing content receipt alone never authorizes a merge.
+    """
+    if (type(receipt) is not dict
+            or receipt.get("status") != "awaiting-human-attestation"
+            or receipt.get("dispatch_checks_passed") is not True):
+        raise ValueError("merge-message-admission-unverified")
+    auth = receipt.get("human_origin_attestation")
+    bound = auth.get("binding") if type(auth) is dict else None
+    expected = bound.get("merge_message") if type(bound) is dict else None
+    if (type(expected) is not dict
+            or type(commit_title) is not str or type(commit_message) is not str
+            or commit_title != expected.get("commit_title")
+            or commit_message != expected.get("commit_message")):
+        raise ValueError("merge-message-not-admitted")
+
 
 _BASE_SUCCESS_REASON = "approval-and-applicability-evidence-not-wired"
 _MAX_FILES = 5000
@@ -177,7 +209,35 @@ def _receipt(*, repository: str, pr_number: int | None, logical_trigger_id: str 
     return payload
 
 
-_GITHUB_ACTIONS_BOT_ID = 41898282
+from scripts.agent_os_required_check import (  # noqa: E402
+    AUTHORITATIVE_STATUS_CONTEXT as _AUTHORITATIVE_CONTEXT,
+    CANDIDATE_STATUS_CONTEXT as _CANDIDATE_CONTEXT,
+    GITHUB_ACTIONS_PUBLISHER as _ACTIONS,
+    STATUS_APP_PUBLISHER as _STATUS_APP,
+    VALIDATION_WORKFLOW_PATH as _VALIDATION_WORKFLOW_PATH,
+    certification_is_current as _certification_is_current,
+    certified_attempt as _certified_attempt,
+    consumer_identity as _consumer_identity,
+    newest_validation_run as _newest_validation_run,
+    publisher_is_configured as _publisher_is_configured,
+    select_trusted_status as _select_trusted_status,
+    trusted_publisher_for as _trusted_publisher_for,
+)
+
+
+def _status_record(status: Any) -> dict[str, Any]:
+    """Plain mapping of a commit status, as the identity contract reads it."""
+    creator = getattr(status, "creator", None)
+    return {
+        "id": getattr(status, "id", None),
+        "context": getattr(status, "context", None),
+        "state": getattr(status, "state", None),
+        "target_url": getattr(status, "target_url", None),
+        "creator": None if creator is None else {
+            "login": getattr(creator, "login", None),
+            "id": getattr(creator, "id", None),
+        },
+    }
 
 
 def _status_identity(status: Any) -> str | None:
@@ -187,8 +247,12 @@ def _status_identity(status: Any) -> str | None:
         return None
     login = getattr(creator, "login", None)
     user_id = getattr(creator, "id", None)
-    if login == "github-actions[bot]" and user_id == _GITHUB_ACTIONS_BOT_ID:
-        return "github-actions"
+    for publisher in (_ACTIONS, _STATUS_APP):
+        if (_publisher_is_configured(publisher) and login == publisher.login
+                and type(user_id) is int and user_id == publisher.user_id):
+            return _consumer_identity(publisher)
+    if login in (_ACTIONS.login, _STATUS_APP.login):
+        return None  # a contract login with the wrong account id
     if not isinstance(login, str) or not login:
         return None
     if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
@@ -204,9 +268,53 @@ def _check_run_identity(run: Any) -> str | None:
         return None
     if not isinstance(app_id, int) or isinstance(app_id, bool) or app_id <= 0:
         return None
-    if slug == "github-actions" and app_id != 15368:
-        return None
+    for publisher in (_ACTIONS, _STATUS_APP):
+        if _publisher_is_configured(publisher) and slug == publisher.app_slug:
+            # A contract App's check runs and commit statuses are one identity.
+            if app_id != publisher.integration_id:
+                return None
+            return _consumer_identity(publisher)
     return slug
+
+
+_SOURCE_BOUND_CONTEXTS = frozenset({_AUTHORITATIVE_CONTEXT, _CANDIDATE_CONTEXT})
+
+
+def _requires_certification(context: str) -> bool:
+    """True for a required context whose trusted source is the status App."""
+    return _trusted_publisher_for(context) == _STATUS_APP
+
+
+def _certification_current(repo: Any, head: str, context: str) -> bool:
+    """Fail closed unless an App-certified success names the newest attempt.
+
+    Applies to contexts whose trusted source is the dedicated App: its status
+    must name a validation run attempt, and that attempt must still be the
+    newest Validation Gate attempt on this exact head and have succeeded.
+    """
+    statuses = [_status_record(status) for status in repo.get_commit(head).get_statuses()]
+    trusted = _select_trusted_status(statuses, context)
+    if trusted is None or trusted.get("state") != "success":
+        return False
+    certified = _certified_attempt(trusted, repo.full_name)
+    workflow = repo.get_workflow(_VALIDATION_WORKFLOW_PATH.rsplit("/", 1)[1])
+    runs = [
+        {
+            "id": run.id, "run_attempt": run.run_attempt, "head_sha": run.head_sha,
+            "event": run.event, "path": run.path,
+            "created_at": run.created_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if hasattr(run.created_at, "strftime") else run.created_at,
+            "status": run.status, "conclusion": run.conclusion,
+        }
+        for run in workflow.get_runs(head_sha=head, event="pull_request")
+    ]
+    newest = _newest_validation_run(runs, head)
+    if newest is None:
+        return False
+    return _certification_is_current(
+        certified, (newest["id"], newest["run_attempt"]),
+        newest["conclusion"] if newest["status"] == "completed" else None,
+    )
 
 
 def _latest_evidence(commit: Any) -> dict[str, tuple[str, str | None, bool]]:
@@ -242,6 +350,13 @@ def _latest_evidence(commit: Any) -> dict[str, tuple[str, str | None, bool]]:
         context = getattr(status, "context", None)
         if not isinstance(context, str) or not context:
             raise ValueError("commit-status context unavailable")
+        if context in _SOURCE_BOUND_CONTEXTS and _select_trusted_status(
+            [_status_record(status)], context,
+        ) is None:
+            # Required-check contexts: filter by the contract's trusted source
+            # BEFORE newest selection, exactly as the aggregate gate does, so
+            # another source's later status can neither mask nor replace it.
+            continue
         raw_id = getattr(status, "id", None)
         status_id = raw_id if type(raw_id) is int and raw_id > 0 else None
         state = _COMMIT_STATUS_STATES.get(getattr(status, "state", None), "unknown")
@@ -292,6 +407,77 @@ query ($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   }
 }
 """
+
+
+_CLOSING_ISSUES_QUERY = """
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 50) {
+        totalCount
+        nodes { number repository { nameWithOwner } }
+      }
+    }
+  }
+}
+"""
+
+
+def _closing_channels(
+    github_client: Any, repository: str, pr: Any,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Collect GitHub's non-title/body issue-closing channels for one PR.
+
+    Closing keywords in commit messages close issues once the commits reach
+    the default branch, and manually linked issues close at merge. A partial
+    or unbounded read is never evidence that a channel is empty.
+    """
+    # GitHub's PR-commit listing stops at 250 commits, so its own count
+    # cannot reveal a larger PR. Bind the listing to the PR's true commit
+    # count and to the evaluated head before trusting it as complete.
+    true_count = getattr(pr, "commits", None)
+    head = getattr(getattr(pr, "head", None), "sha", None)
+    if (type(true_count) is not int or not 0 < true_count <= MAX_CLOSING_CHANNEL_COMMITS
+            or type(head) is not str):
+        raise ValueError("commit closing channel unbounded")
+    commits = pr.get_commits()
+    total = getattr(commits, "totalCount", None)
+    if type(total) is not int or total != true_count:
+        raise ValueError("commit closing channel unbounded")
+    messages = []
+    last_sha = None
+    for item in commits:
+        message = getattr(getattr(item, "commit", None), "message", None)
+        if type(message) is not str:
+            raise ValueError("commit message unavailable")
+        messages.append(message)
+        last_sha = getattr(item, "sha", None)
+        if len(messages) > true_count:
+            raise ValueError("commit closing channel incomplete")
+    if len(messages) != true_count or last_sha != head:
+        raise ValueError("commit closing channel incomplete")
+    owner, name = repository.split("/", 1)
+    _, response = github_client.requester.graphql_query(
+        _CLOSING_ISSUES_QUERY, {"owner": owner, "name": name, "number": pr.number},
+    )
+    if not isinstance(response, dict) or response.get("errors"):
+        raise ValueError("linked closing issues unavailable")
+    item = response.get("data", {}).get("repository", {}).get("pullRequest", {})
+    page = item.get("closingIssuesReferences") if isinstance(item, dict) else None
+    if (not isinstance(page, dict) or not isinstance(page.get("nodes"), list)
+            or type(page.get("totalCount")) is not int
+            or page["totalCount"] != len(page["nodes"])
+            or page["totalCount"] > MAX_LINKED_CLOSING_ISSUES):
+        raise ValueError("linked closing issues incomplete")
+    linked = []
+    for node in page["nodes"]:
+        repo = node.get("repository") if isinstance(node, dict) else None
+        number = node.get("number") if isinstance(node, dict) else None
+        owner_repo = repo.get("nameWithOwner") if isinstance(repo, dict) else None
+        if type(number) is not int or number < 1 or type(owner_repo) is not str:
+            raise ValueError("linked closing issue malformed")
+        linked.append(f"{owner_repo}#{number}")
+    return tuple(messages), tuple(linked)
 
 
 def _unresolved_review_threads(github_client: Any, repository: str, number: int) -> int:
@@ -419,6 +605,8 @@ def evaluate_merge_dispatch_applicability(
                                "authorization_id": record.authorization_id,
                                "authorization_revision": record.authorization_revision,
                                "changed_scope_fingerprint": record.binding.changed_scope_fingerprint,
+                               "merge_message": _bound_merge_message(
+                                   pr.number, base_kwargs["expected_head_sha"]),
                            })
 
         # Only native v1.2 merge records may authorize new dispatches.
@@ -486,6 +674,13 @@ def evaluate_merge_dispatch_applicability(
                 or publisher != AUTHORITATIVE_AGGREGATE_APP_IDENTITY
             ):
                 check_failures.append("checks.authoritative-aggregate-unverifiable")
+            if state == "success" and _requires_certification(required.context):
+                try:
+                    current = _certification_current(repo, head, required.context)
+                except Exception:
+                    current = False
+                if not current:
+                    check_failures.append("checks.certification-stale")
         if check_failures:
             return _receipt(**{**base_kwargs, "reason_codes": sorted(set(check_failures))})
         verified.append("checks")
@@ -522,6 +717,18 @@ def evaluate_merge_dispatch_applicability(
             return _receipt(**{**base_kwargs, "reason_codes": ["review.changed"]})
         verified.append("reviews")
         verified.append("review-threads")
+
+        # Commit-message and manually linked closing channels (all merge methods).
+        try:
+            commit_messages, linked_closing_issues = _closing_channels(
+                github_client, repository, pr,
+            )
+        except Exception:
+            return _receipt(**{
+                **base_kwargs,
+                "reason_codes": ["pull-request.closing-channels-unverified"],
+            })
+        verified.append("closing-channels")
 
         # Lifecycle-mutation admission binding the owner's instruction to the head.
         actor = transport.get("actor") if isinstance(transport, dict) else None
@@ -600,6 +807,8 @@ def evaluate_merge_dispatch_applicability(
             pr_body=pr.body or "",
             pr_metadata_sha256=pr_metadata_fingerprint(pr.title or "", pr.body or ""),
             closure_admissions=(),
+            commit_messages=commit_messages,
+            linked_closing_issues=linked_closing_issues,
         )
         canonical = evaluate_merge_authorization_applicability(
             record, pr_evidence, evaluated_at=now_text,
