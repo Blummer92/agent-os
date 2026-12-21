@@ -17,10 +17,14 @@ The request must provide exactly one PR number and exact head SHA in the
 `task_reference`, and must identify the PR's verified linked issue. Only
 repository-authenticated PR/issue reads and a complete exact-base-to-head
 comparison may contribute changed-path hints. Scope is limited to the issue's
-verified `required_files` overlapping the current PR diff; unsupported scope,
-truncated comparisons (300 or more files), missing references, or incomplete
-provenance produce no new context. A changed PR head is refused, not accepted
-as current evidence.
+verified `required_files` overlapping the current PR diff, including safe
+non-Python filenames. Structural analysis only applies to eligible `.py` files.
+Unsupported scope, truncated comparisons (300 or more files), missing
+references, or missing/malformed required Python blob provenance produce no
+new context. A changed PR head is refused, not accepted as current evidence.
+When optional context is stale, ambiguous, unavailable, or oversized, it
+abstains with a finite stderr code; the governed CKR6 result still executes.
+The opt-in flag without a readable `GITHUB_TOKEN` also abstains.
 
 When the pinned `ast-grep-py` engine is available, the existing code-evidence
 reader can produce `StructuralFinding` observations bound to the verified
@@ -34,8 +38,11 @@ existing `activate_issue_start_lesson_preflight` and CKR2/CKR6 selectors.
 The separate sanitized `retrieval-diagnostics.json` and Actions summary can
 include `provider_read_attempted` (boolean) and `provider_read_count`
 (bounded integer). These count actual bridge reader invocations, including
-invocations that raise provider errors. They do not claim successful Notion
-responses or qualified knowledge. The existing `read_count` remains an
+invocations that raise provider errors handled by the production lesson reader.
+Unexpected reader exceptions outside that contract can prevent a diagnostic
+record; unavailable routes and learning operations are not covered by this
+per-invocation telemetry. They do not claim successful Notion responses or
+qualified knowledge. The existing `read_count` remains an
 independent CKR11 diagnostic, while the historical public
 `notion_read_performed` result field continues to mean an admissible,
 completed bounded read. All observational values remain outside the trusted
@@ -43,6 +50,12 @@ result-comment schema and cannot influence admission or authorization.
 
 A no-relevant-candidate outcome does **not** prove that Notion was never read,
 and semantic or structural similarity never makes a lesson authoritative.
+Provider read counts are trustworthy only when supplied by the actual bridge
+invocation wrapper, not when projected from arbitrary source mappings.
+The comparison path hints are capped at six verified review targets and merged
+into at most twenty request hints. Nonmatching structural findings can affect
+definition-case selection under the existing selector; enrichment must not be
+described as promotion-only.
 
 ## Boundaries and rollback
 

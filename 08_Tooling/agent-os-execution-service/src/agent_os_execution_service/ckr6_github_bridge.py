@@ -443,23 +443,39 @@ def _verified_issue_start_pr_context(
     if (not isinstance(comparison, Mapping) or comparison.get("truncated") is not False
             or type(files) is not list or len(files) >= 300):
         return envelope, ()
+    # Review targets can be Markdown, JSON, workflows or Python. Only Python
+    # paths are eligible for AST findings; unrelated rows must not veto hints.
+    eligible = {path for path in changed if _is_path(path)}
     blobs: dict[str, set[str]] = {}
+    seen: set[str] = set()
     for row in files:
         if not isinstance(row, Mapping):
             return envelope, ()
-        path, blob = row.get("filename"), row.get("sha")
-        if type(path) is not str or not _is_path(path):
+        path, status, blob = row.get("filename"), row.get("status"), row.get("sha")
+        if type(path) is not str or path in seen or type(status) is not str:
             return envelope, ()
-        if path in changed and type(blob) is str and _SHA.fullmatch(blob):
+        seen.add(path)
+        if path in changed and status not in {"added", "modified", "renamed", "copied"}:
+            return envelope, ()
+        if path in eligible and type(blob) is str and _SHA.fullmatch(blob):
             blobs.setdefault(path, set()).add(blob)
+    # A second comparison must still contain all originally verified targets.
+    # A missing/ambiguous Python blob refuses the entire optional enrichment.
+    if not set(changed) <= seen or set(blobs) != eligible or any(
+        len(values) != 1 for values in blobs.values()
+    ):
+        return envelope, ()
     findings = ()
-    if set(blobs) == set(changed):
+    if blobs:
         observed, touched = _changed_definitions(
             github, envelope.repository, subject, base, blobs,
         )
-        findings = tuple(item for item in observed if any(
-            item.line_start <= line <= item.line_end
-            for line in touched.get(item.source_path, ())
+        findings = tuple(item for item in observed if (
+            getattr(item, "source_path", None) in blobs
+            and getattr(item, "head_sha", None) == head
+            and getattr(item, "blob_sha1", None) in blobs[item.source_path]
+            and any(item.line_start <= line <= item.line_end
+                    for line in touched.get(item.source_path, ()))
         ))
     # Refresh the authenticated PR/head binding after potentially slow reads.
     current = build_issue_scope_projection(event, envelope, github)
@@ -779,7 +795,10 @@ def _record_diagnostics(
         if provider_read_count is not None:
             # The bridge counts the actual provider-reader calls, including
             # failed calls. CKR11's read_count remains an independent measure.
-            bounded = min(provider_read_count, _MAX_DIAGNOSTIC_COUNTER)
+            bounded = (
+                min(max(provider_read_count, 0), _MAX_DIAGNOSTIC_COUNTER)
+                if type(provider_read_count) is int else 0
+            )
             projected["provider_read_count"] = bounded
             projected["provider_read_attempted"] = bounded > 0
         sink.append(projected)
@@ -2730,9 +2749,18 @@ def main() -> int:
 
                 token = os.environ.get("GITHUB_TOKEN", "")
                 if token:
-                    envelope, issue_start_structural_findings = _verified_issue_start_pr_context(
-                        event, envelope, github_reader(args.repository, token),
-                    )
+                    try:
+                        envelope, issue_start_structural_findings = _verified_issue_start_pr_context(
+                            event, envelope, github_reader(args.repository, token),
+                        )
+                    except Exception:
+                        # Advisory preflight must abstain on stale evidence,
+                        # transport failure, or structural-context refusal.
+                        # Do not expose provider or issue content in the log.
+                        print("ckr6-issue-start: verified-context-unavailable", file=sys.stderr)
+                        issue_start_structural_findings = ()
+                else:
+                    print("ckr6-issue-start: token-unavailable", file=sys.stderr)
             result = execute_envelope(
                 envelope,
                 retrieval_required=args.retrieval_required == "true",

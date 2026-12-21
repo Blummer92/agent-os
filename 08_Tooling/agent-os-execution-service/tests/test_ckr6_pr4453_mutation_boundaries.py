@@ -181,7 +181,7 @@ def pr_context(monkeypatch):
         "pr": 4308, "issue": 4190, "head": HEAD, "base": BASE,
         "issue_scope": {"required_files": [PATH], "body_sha256": "f" * 64},
     }
-    finding = SimpleNamespace(source_path=PATH, line_start=10, line_end=12)
+    finding = SimpleNamespace(source_path=PATH, line_start=10, line_end=12, head_sha=HEAD, blob_sha1=BLOB)
     state = {
         "subject": subject,
         "subsequent": subject,
@@ -286,11 +286,16 @@ def test_pr4453_malformed_compare_path_fails_closed(pr_context, filename):
     assert ("definitions",) not in s["calls"]
 
 
-def test_pr4453_missing_or_invalid_blob_never_fabricates_ast(pr_context):
+@pytest.mark.parametrize("invalid_blob", [
+    None, "", "not-a-git-blob", True, 123, "0" * 39,
+])
+def test_pr4453_missing_or_invalid_blob_never_fabricates_ast(pr_context, invalid_blob):
     s = pr_context
-    s["comparison"]["files"][0]["sha"] = "not-a-git-blob"
+    s["comparison"]["files"][0]["sha"] = invalid_blob
     enriched, findings = _run_context(s)
-    assert enriched.target_path_hints == (PATH,)
+    # Missing or malformed Git blob provenance refuses the entire optional
+    # context, including paths. Do not turn an unverified path into a hint.
+    assert enriched == s["envelope"]
     assert findings == ()
     assert ("definitions",) not in s["calls"]
 
@@ -329,3 +334,62 @@ def test_pr4453_disappeared_scope_after_io_is_not_accepted(pr_context):
     s["subsequent"] = None
     with pytest.raises(ValueError, match="^issue-start PR context became stale$"):
         _run_context(s)
+
+
+# Exact-head 229214d survivors: failed-call truth, the GitHub compare cap,
+# the complete changed-status allowlist, and missing AST provenance metadata.
+# These are behavioral oracles, not mutant-ID-dependent assertions.
+
+
+@pytest.mark.parametrize("invalid", [True, "1", 1.0, ["unexpected"], {"read": 1}])
+def test_pr4453_record_diagnostics_rejects_noninteger_provider_call_counts(invalid):
+    sink = []
+    bridge._record_diagnostics(
+        sink, {"retrieval_diagnostics": {"read_count": 0}},
+        provider_read_count=invalid,
+    )
+    assert len(sink) == 1
+    assert sink[0]["provider_read_count"] == 0
+    assert sink[0]["provider_read_attempted"] is False
+
+
+def test_pr4453_context_abstains_at_exact_three_hundred_distinct_files(pr_context):
+    s = pr_context
+    # A 300-row comparison must stop BEFORE AST reads. A duplicated filename
+    # would already fail the separate uniqueness check and miss this boundary.
+    s["comparison"]["files"] = [
+        {"filename": PATH, "status": "modified", "sha": BLOB},
+        *(
+            {"filename": f"docs/disjoint-{n}.md", "status": "modified", "sha": "d" * 40}
+            for n in range(299)
+        ),
+    ]
+    assert len({row["filename"] for row in s["comparison"]["files"]}) == 300
+    enriched, findings = _run_context(s)
+    assert enriched == s["envelope"]
+    assert findings == ()
+    assert ("definitions",) not in s["calls"]
+
+
+@pytest.mark.parametrize("status", ["added", "modified", "renamed", "copied"])
+def test_pr4453_context_accepts_each_verified_git_changed_status(pr_context, status):
+    s = pr_context
+    s["comparison"]["files"][0]["status"] = status
+    enriched, findings = _run_context(s)
+    assert enriched.target_path_hints == (PATH,)
+    assert findings == s["observed"]
+    assert ("definitions",) in s["calls"]
+
+
+@pytest.mark.parametrize("missing_attribute", ["source_path", "head_sha", "blob_sha1"])
+def test_pr4453_context_missing_ast_provenance_attribute_abstains(pr_context, missing_attribute):
+    s = pr_context
+    original = vars(s["observed"][0])
+    s["observed"] = (SimpleNamespace(**{
+        key: value for key, value in original.items()
+        if key != missing_attribute
+    }),)
+    enriched, findings = _run_context(s)
+    assert enriched.target_path_hints == (PATH,)
+    assert findings == ()
+    assert ("definitions",) in s["calls"]
