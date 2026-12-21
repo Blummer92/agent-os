@@ -3,7 +3,7 @@ name: PR history resumable exact-head QA
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [feat/pr-history-phase3a-synthetic-delta-20261221]
+    branches: [feat/pr-history-synthetic-ablations-20261221]
 
 permissions:
   contents: read

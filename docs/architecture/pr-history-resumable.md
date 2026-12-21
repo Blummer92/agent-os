@@ -1,9 +1,8 @@
 # Resumable PR-history collection (experimental, default-off)
 
-This is a separate, additive development increment stacked on PR #4460.
+This development increment is consolidated into PR #4460. The original bounded Phase 3 collector remains a legacy qualification seam; the resumable collector is the scalable experimental path.
 It is **not** a replacement for CKR6, a lesson selector, or authorization for
-production GitHub ingestion. The existing Phase 3 `collect_merged_pr_pages`
-contract remains unchanged while its separate mutation campaign qualifies.
+production GitHub ingestion. The existing Phase 3 `collect_merged_pr_pages` contract remains unchanged for compatibility and its separate mutation campaign. It is not the intended whole-history ingestion path.
 
 ## Limits and coverage
 
@@ -68,7 +67,7 @@ before introducing an actual GitHub connector or filesystem persistence.
 
 `PYTHONPATH=08_Tooling/agent-memory-context-manager/src pytest -q tests/quality_ci/test_pr_history_resumable.py`
 
-A separate exact-head, read-only CI workflow runs canonical tests and a pinned
+An exact-head, read-only CI workflow runs on PR #4460's actual base branch, checks canonical tests and a pinned
 `mutmut==3.10.0` campaign over the full new module. All generated mutants are
 gating; a skipped, unknown, timeout, or survived mutant is failure. No sampling
 or test weakening is permitted. Maintain Draft/HOLD until evidence and scope
