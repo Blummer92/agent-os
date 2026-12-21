@@ -27,6 +27,10 @@ Trust domains, stated plainly:
   owned by the GitHub Service Agent through its existing governed paths.
 - Codespaces remains a repository execution venue, not an Agent OS agent. This
   module performs no agent registration and creates no second #918 vocabulary.
+- Repository/issue *identity* validation (``repository_identity``) names
+  which repository/issue a request targets; it is distinct from host
+  *custody* in the #3939 host-ingress vocabulary (who holds an approved
+  execution, lease, or receipt). Neither confers the other.
 
 All external effects are injected (``list_candidates`` / ``run``), so the
 module is fully testable with fakes and performs no network or subprocess I/O

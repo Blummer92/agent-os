@@ -1,6 +1,11 @@
 """Exact, side-effect-free repository and issue identity validation.
 
 Shared by the execution-interface admission and preflight projections.
+
+Identity here means *which* repository/issue a request names. It is not
+host custody (who holds an approved execution, lease, or receipt — the
+#3939 host-ingress vocabulary) and confers no custody, routing, or
+execution authority.
 """
 from __future__ import annotations
 
