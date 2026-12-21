@@ -147,7 +147,7 @@ def test_full_page_without_proven_continuation_is_refused():
 
 
 def test_stage_refuses_foreign_records():
-    with pytest.raises(ValueError, match="history-record-repository-mismatch"):
+    with pytest.raises(ValueError, match="record-invalid"):
         p.stage_history_pages([page(1, [replace(record(1), repository="else/repo")])],
                               repository=REPO, task_head_sha=HEAD)
 
