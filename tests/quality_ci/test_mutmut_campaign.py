@@ -647,3 +647,33 @@ def test_pr4441_focused_gate_and_diagnostic_campaigns_are_exact():
         assert c.SERVICE + "/tests/test_ckr6_prewrite_mutation_replay.py" \
             not in config["tests"]
         assert "diagnostic" in config["intent"]
+
+
+def test_pr4453_both_mutmut_lanes_cover_verified_retrieval_seams_without_gaps():
+    """All targeted mutations are real, disjoint, and fail on survivors."""
+    campaign = c.CAMPAIGNS["ckr6-pr4453"]
+    module = c.PACKAGE + ".ckr6_github_bridge"
+    assert set(campaign) == {"positive", "negative"}
+    positive = c.campaign_targets(campaign["positive"])[module]
+    negative = c.campaign_targets(campaign["negative"])[module]
+    assert positive == ["retrieval_diagnostics_projection", "_record_diagnostics"]
+    assert negative == [
+        "_exportable_retrieval_diagnostics", "_verified_issue_start_pr_context",
+    ]
+    assert set(positive).isdisjoint(negative)
+    assert set(positive + negative) <= set(
+        _ast_function_and_method_names("ckr6_github_bridge")
+    )
+    for lane in ("positive", "negative"):
+        config = campaign[lane]
+        assert c.diagnostic_targets(config) == {}
+        assert config["tests"]
+        assert all(Path(path).is_file() for path in config["tests"])
+        assert len(c.patterns(config)) == len(c.campaign_targets(config)[module])
+        assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(config))
+        assert "test_ckr6_retrieval_diagnostics.py" in " ".join(config["tests"])
+        with pytest.raises(ValueError, match="unverified state"):
+            c.classify_results([
+                c.patterns(config)[0].replace("*", "1") + ": killed",
+                c.patterns(config)[0].replace("*", "2") + ": skipped",
+            ], c.patterns(config))
