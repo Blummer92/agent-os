@@ -1,6 +1,6 @@
 # CKR2 #4416 / F2: proposed mechanism-evidence qualification contract
 
-**Status: PROPOSED, NOT RATIFIED. Development preparation only.** Owner: #4026 and #4054. This file is **not** a selector patch, approved vocabulary, blinded gold, verified observation, runner, workflow, or permission to merge. The five existing F2 regressions remain ordinary RED tests. Preserve Draft/HOLD #4416 and do not edit overlapping #4115.
+**Status: mechanism-evidence contract PROPOSED, NOT RATIFIED; F2 closed by owner-chosen option B (see §7).** Owner: #4026 and #4054. This file is **not** blinded gold, verified observation, runner, workflow, or permission to merge. The five F2 regressions now pass under the generic-process scaffold; that is a vocabulary rule, not the semantic qualification proposed below, which remains unratified and unimplemented.
 
 ## 1. Observed defect and information boundary
 
@@ -72,3 +72,40 @@ Before a future implementation can be called a FIX, preserve the five F2 red bas
 - Governance: #4026, #4054, #4416, #4115; research conventions: NIST TREC independently judged relevance and NIST AI RMF independent assessment.
 
 **Owner disposition required:** ratify/revise exact mechanism definitions; choose trusted issuer/custody; appoint real independent reviewers; explicitly authorize bounded private collection and blinded scoring; nominate one selector integration owner. Until then this is a fully documented design, **not an implemented semantic relevance repair**.
+
+## 7. Owner disposition 2026-12-20: option B chosen, option D evaluated and killed
+
+The owner considered four routes for F2: (A) ratify this mechanism-evidence
+contract under #4054, (B) owner-ratified generic-vocabulary scaffold,
+(C) reviewed mechanism registry, (D) vector (embedding) shadow evaluation.
+Option D was designed and evaluated first, shadow-only: absolute-cosine
+thresholding was falsified on controls, pool ranking/margin survived in
+weakened form, and a preregistered evaluation (margin δ=0.05 + rank-1,
+reviewed-catalog derived scenarios, criteria ratified before scoring,
+answer key sealed by hash) returned **KILL** — hard-negative false-accept
+2/10 (negation and flipped-boundary cases), triggering the ratified kill
+criterion despite the best recall of any arm. D is shelved as shadow
+evidence; no threshold re-tune on that scenario set.
+
+The owner then chose **option B**: generic process vocabulary
+(`exact`, `head`/`heads`, `validation`, `evidence`) is scaffold in
+positive applicability tokenization. `merge` was tested and retained:
+it is mechanism-bearing in compounds such as `post-merge` (the reviewed
+LL-102 case qualifies on `post`+`merge`), no F2 probe needs it removed,
+and `merge` alone cannot qualify a case under the two-token minimum.
+(`_APPLICABILITY_GENERIC_PROCESS`), so it no longer counts as distinctive
+positive evidence. Exclusion/veto tokenization retains these tokens
+(fail-closed). All five F2 regressions and the F1 positives pass; hard
+negatives cover incidental mentions, stuffed generic hints, negation, and
+one-distinctive-companion insufficiency, with a positive control showing a
+genuine exact-head lesson still qualifying through distinctive companions
+(`provenance`, `mismatch`).
+
+Honest limits, unchanged: B is **not semantic proof** and does not
+implement §§2-4. The selection basis remains `generic-unique`. Known cost:
+a genuine exact-head/validation lesson can no longer qualify on generic
+tokens alone; distinctive companion tokens or another matcher path
+(exact-revision, CKR6-mutation, PR-refresh, lesson-test) must evidence it.
+A future mechanism-evidence qualification under #4054 remains the
+long-term route and would supersede this scaffold; it still needs
+ratified vocabulary, appointed independent roles, and custody.

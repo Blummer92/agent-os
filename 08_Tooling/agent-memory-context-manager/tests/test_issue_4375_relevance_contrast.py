@@ -83,13 +83,13 @@ def test_4375_specific_applicability_qualifies_but_generic_exact_head_does_not()
     assert positive.knowledge_refs == ("fixture-selector-applicability",)
     assert positive.selected[0].reason_codes == ("applicability-evidence-text-match",)
 
-    # A source-owned specific mechanism is still selected; the independent
-    # F2 generic negative below remains a known, explicitly open problem.
+    # A source-owned specific mechanism is still selected; the F2 generic
+    # negative below is refused by the option-B generic-process scaffold.
     assert positive.selected[0].candidate.knowledge_id == "fixture-selector-applicability"
 
 
 def test_4375_generic_exact_head_is_not_independently_applicable():
-    """Preserve the failing semantic claim without treating it as green."""
+    """Generic process vocabulary alone is not applicability (option B)."""
     request = _relevance_request()
     generic_only = _synthetic_lesson("fixture-unrelated-pr-audit", "exact head")
     task_specific = _synthetic_lesson(
@@ -573,10 +573,13 @@ def test_4416_f1_empty_secondary_signal_does_not_change_case_match():
     )
 
 
-# Independent F2 probes are explicitly unresolved: one-hint merging and
-# partial long-case overlap are not evidence of semantic applicability.
-# They must be adjudicated under the blinded #4054 protocol, not "fixed"
-# by tuning tests to the candidate rule.
+# F2 probes, resolved by owner-ratified option B (2026-12-20): generic
+# process vocabulary (exact/head/validation/evidence) is scaffold,
+# not distinctive positive evidence. One-hint merging and partial
+# long-case overlap on those tokens alone must not qualify a lesson.
+# This is a vocabulary rule, not semantic proof (basis: generic-unique);
+# the vector alternative (option D) was evaluated and killed under the
+# ratified #4054 criteria before B was chosen.
 def test_4416_f2_merged_hints_must_not_make_generic_case_applicable():
     request = replace(
         _relevance_request(),
@@ -646,7 +649,7 @@ def test_4416_f5_public_applicability_does_not_accept_fabricated_signals():
 
 
 # Selection outcomes through the complete retrieval path, with vocabulary that
-# is independent of the five open F2 probes. These are synthetic development
+# is independent of the five F2 probes. These are synthetic development
 # cases, not #4054 labels, and do not establish production applicability.
 def _retrieve(hints, *cases):
     rows = [
@@ -725,3 +728,109 @@ def test_4416_f5_retrieval_hint_parsing_does_not_grow_with_the_pool(monkeypatch)
         _retrieve(("cursor drift", "pull request review"), *["cursor drift"] * pool)
         counts.append(len(calls))
     assert counts[0] == counts[1] > 0
+
+
+# Option-B hard negatives: incidental generic process mentions, stuffed
+# generic hints and negated generic phrases must not qualify a lesson;
+# vetoes phrased in generic vocabulary must still fire; a genuine
+# exact-head lesson remains selectable through distinctive companions.
+@pytest.mark.parametrize(
+    "hints,case",
+    (
+        pytest.param(
+            ("bounded retry scheduler admission", "exact head"),
+            "exact head", id="incidental-exact-head-beside-mechanism"),
+        pytest.param(
+            ("cursor drift pagination", "validation evidence"),
+            "validation evidence", id="incidental-validation-evidence"),
+        pytest.param(
+            ("font licence renewal", "merge validation evidence"),
+            "merge queue validation evidence",
+            id="partial-long-case-generic-overlap-only"),
+        pytest.param(
+            ("exact head", "validation evidence", "merge merged merging",
+             "heads exact validation"),
+            "exact head merge validation evidence",
+            id="stuffed-generic-hints"),
+        pytest.param(
+            ("bounded retry", "no exact head validation evidence required"),
+            "exact head validation evidence",
+            id="negated-generic-phrase"),
+        pytest.param(
+            ("exact head provenance",),
+            "exact head provenance",
+            id="one-distinctive-companion-is-not-enough"),
+    ),
+)
+def test_4416_b_generic_process_vocabulary_is_not_applicability(hints, case):
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 option-B hard negative",
+        capability_keywords=hints,
+        specialized_knowledge_required=True,
+    )
+    assert _match_candidate(
+        request, _synthetic_lesson("fixture-generic-process", case)
+    )[0] == 0
+
+
+def test_4416_b_genuine_exact_head_lesson_selectable_via_distinctive_tokens():
+    """Known B cost is bounded: distinctive companions still evidence."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 option-B positive control",
+        capability_keywords=("exact head provenance mismatch",),
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson(
+        "fixture-genuine-exact-head", "exact head provenance mismatch")
+    assert _match_candidate(request, lesson) == (
+        2, ("applicability-evidence-text-match",))
+    evaluation = evaluate_applicability(request, lesson)
+    assert evaluation.matched
+    # Generic tokens never appear as positive evidence.
+    assert evaluation.evidence == ((0, ("mismatch", "provenance")),)
+
+
+def test_4416_b_stuffed_generic_hints_do_not_mask_specific_case():
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 option-B stuffed generic beside mechanism",
+        capability_keywords=(
+            "bounded retry",
+            "exact head validation evidence merge merged merging heads",
+        ),
+        specialized_knowledge_required=True,
+    )
+    assert _match_candidate(
+        request, _synthetic_lesson("fixture-specific", "bounded retry")
+    ) == (2, ("applicability-evidence-text-match",))
+
+
+def test_4416_b_exclusion_in_generic_vocabulary_still_vetoes():
+    """Veto tokenization retains generic tokens (fail-closed direction)."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 option-B veto retention",
+        capability_keywords=("bounded retry", "merge validation evidence"),
+        specialized_knowledge_required=True,
+    )
+    lesson = replace(
+        _synthetic_lesson("fixture-veto-generic", "bounded retry"),
+        applicability_cases=(
+            "bounded retry",
+            "Do not apply when merge validation evidence is missing",
+        ),
+    )
+    score, reasons = _match_candidate(request, lesson)
+    assert score == 0
+    assert reasons == ("applicability-exclusion-fired",)
+
+
+def test_4416_b_merge_is_retained_as_mechanism_bearing():
+    """Post-merge compounds keep qualifying (reviewed LL-102 shape)."""
+    request = CodingKnowledgeRequest(
+        task_reference="#4416 option-B merge retention",
+        capability_keywords=("post-merge-learning",),
+        specialized_knowledge_required=True,
+    )
+    lesson = _synthetic_lesson(
+        "fixture-post-merge", "trusted post-merge evidence")
+    assert _match_candidate(request, lesson) == (
+        2, ("applicability-evidence-text-match",))

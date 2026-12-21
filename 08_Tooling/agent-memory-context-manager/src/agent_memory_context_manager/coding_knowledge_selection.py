@@ -968,6 +968,30 @@ _APPLICABILITY_SCAFFOLD = frozenset({
     "for", "are", "its", "per", "via", "upon", "each", "such", "than",
     "then", "after", "before", "should", "must", "will", "would", "can",
 })
+# Owner-ratified generic process vocabulary (option B, 2026-12-20; #4416
+# F2, #4026). These words name workflow state shared by nearly every PR
+# task, not a mechanism: a task mentioning them incidentally does not make
+# a lesson whose case is phrased in them applicable, and counting them as
+# distinctive positive evidence was the F2 false-accept. Each token is
+# process-generic across unrelated mechanisms:
+#   exact         -- precision qualifier, attaches to any noun
+#   head/heads    -- branch-tip state every PR task has
+#   validation    -- the checking step itself
+#   evidence      -- the proof artifact generically, not its mechanism
+# "merge" is deliberately NOT scaffold: it is mechanism-bearing in
+# compounds such as "post-merge" (a reviewed case qualifies on
+# post+merge), no F2 probe needs it removed, and merge alone still
+# cannot qualify a case (two shared distinctive tokens are required).
+# Positive evidence only: exclusion (veto) tokenization retains these
+# tokens, so a do-not-apply case phrased in them can still fire and
+# padding a hint cannot suppress a veto. This is a vocabulary rule, not
+# semantic proof; the selection basis stays "generic-unique". Known cost:
+# a genuine exact-head/validation lesson can no longer qualify on these
+# tokens alone -- its distinctive companion tokens (e.g. provenance,
+# mismatch) or another matcher path must evidence it.
+_APPLICABILITY_GENERIC_PROCESS = frozenset({
+    "exact", "head", "heads", "validation", "evidence",
+})
 _APPLICABILITY_NEGATION = re.compile(
     r"\b(?:never|do not|must not|should not|don['\u2019\u02bc]t|avoid|skip|reject|not|no)\b"
 )
@@ -1026,6 +1050,9 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
         token
         for token in _CONTEXT_TOKEN.findall(text.casefold())
         if token not in _APPLICABILITY_SCAFFOLD
+        # Generic process vocabulary is not distinctive positive evidence
+        # (option B above); veto tokenization keeps it, fail-closed.
+        and (exclusion or token not in _APPLICABILITY_GENERIC_PROCESS)
         and (
             len(token) >= _MIN_CONTEXT_TOKEN_CHARS
             or (exclusion and token in _APPLICABILITY_SHORT_EXCLUSION_TOKENS)
@@ -1217,8 +1244,9 @@ def _strongest_case_evidence(
         # Independent #4416 QA F1: never reject a fully evidenced short case
         # merely because another (possibly empty/negated) task hint exists.
         # Preserve the pre-existing K1 stuffed-hint budget and veto exemption.
-        # The open #4026/F2 semantic-distinctiveness problem cannot be solved
-        # by counting hint fields; qualification requires #4054 labels.
+        # F2 generic-vocabulary distinctiveness is handled upstream in
+        # tokenization (_APPLICABILITY_GENERIC_PROCESS, option B); counting
+        # hint fields still proves nothing semantic.
         return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
 
     return max(
