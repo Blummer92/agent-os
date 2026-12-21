@@ -396,6 +396,12 @@ class Executor:
         output = deepcopy(output)
         next_task = _task_copy(task)
         next_task.mark_completed(result=output)
+        if getattr(self.adapter, "prearm_external_reconciliation", False):
+            # Mirror _settle: a verified terminal result releases the
+            # recovery marker with the claim. The atomic completion path
+            # below bypasses _settle, so clear it here or it survives
+            # into the completed payload.
+            next_task.payload.pop("external_execution_state", None)
         outcome = ExecutionResult(True, None, output, checks_passed=["execution"])
 
         # Refuse invalid SQLite wiring even for direct _complete callers.
