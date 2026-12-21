@@ -262,3 +262,36 @@ def test_multiple_packet_markers_do_not_change_verified_payload():
             ("claude", "-p", prompt),
             verified_advisory_context=context)
     assert str(exc.value) == "guided-Claude-handoff-unbound"
+
+
+
+def test_invalid_argv_tuple_bounds_have_exact_message():
+    from workflow_scheduler.execution.posix_process_adapter import MAX_ARGV_ITEMS
+    for args in ([], (), ("claude", "-p", "ok") + ("x",) * MAX_ARGV_ITEMS):
+        with pytest.raises(ValueError) as error:
+            measure_native_argv(args)
+        assert str(error.value) == "Claude invocation exceeds bounded POSIX argv limits"
+
+
+def test_nonstring_guidance_and_missing_marker_have_exact_reason():
+    for bad in (None, 0, False, {}, [], ""):
+        with pytest.raises(ValueError) as error:
+            verify_guided_native_handoff(
+                argv(), verified_advisory_context=bad)
+        assert str(error.value) == "guided-Claude-handoff-unbound"
+    for prompt in ("no marker", "implementation_packet=", "implementation_packet={"):
+        with pytest.raises(ValueError) as error:
+            verify_guided_native_handoff(
+                ("claude", "-p", prompt),
+                verified_advisory_context="verified")
+        assert str(error.value) == "guided-Claude-handoff-unbound"
+
+
+def test_invalid_guided_json_types_fail_exactly():
+    for payload in ("null", "false", "[]", "123", '{"advisory_context":null}',
+                    '{"advisory_context":123}', '{"advisory_context":true}'):
+        with pytest.raises(ValueError) as error:
+            verify_guided_native_handoff(
+                ("claude", "-p", "implementation_packet=" + payload),
+                verified_advisory_context="verified")
+        assert str(error.value) == "guided-Claude-handoff-unbound"
