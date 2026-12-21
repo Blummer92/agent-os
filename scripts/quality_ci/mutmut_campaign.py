@@ -15,6 +15,9 @@ import xml.etree.ElementTree as ET
 
 SERVICE = "08_Tooling/agent-os-execution-service"
 PACKAGE = "agent_os_execution_service"
+# Explicit alternate package allowed only for the synthetic PR-history campaign.
+PR_HISTORY_MODULE = "agent_memory_context_manager.pr_history_index"
+PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
 LANES = {
     "positive": {
         "module": PACKAGE + ".ckr6_card_evidence",
@@ -297,6 +300,30 @@ def _pr4379_campaign(scope):
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
     "pilot": LANES,
+    # Exhaustive partition of all ten top-level functions in PR #4454's new
+    # offline-only index. Every mutant is gating; none is diagnostic-only.
+    "pr-history-4454": {
+        "positive": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_canonical_record", "evidence_digest", "_terms",
+                "build_synthetic_snapshot",
+            ]},
+            "tests": [
+                PR_HISTORY_SERVICE + "/tests/test_pr_history_index.py",
+            ],
+            "intent": "valid synthetic snapshots, deterministic history indexing, positive exact path/symbol matches and bounded lexical discovery",
+        },
+        "negative": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_path", "_links", "_validate", "_validate_head",
+                "_regular_bytes", "probe_synthetic_snapshot",
+            ]},
+            "tests": [
+                PR_HISTORY_SERVICE + "/tests/test_pr_history_index.py",
+            ],
+            "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
@@ -655,7 +682,9 @@ CAMPAIGNS["ckr6-pr4441"] = {
 
 def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
-        isinstance(module, str) and module.startswith(PACKAGE + ".")
+        isinstance(module, str) and (
+            module.startswith(PACKAGE + ".") or module == PR_HISTORY_MODULE
+        )
         and isinstance(functions, list) and functions
         and all(
             isinstance(fn, str)
@@ -1080,7 +1109,9 @@ def replay(directory: Path, scratch: Path) -> None:
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
-        name: scratch / SERVICE / "src" / Path(module_source(name)).relative_to("src")
+        name: scratch / (
+            PR_HISTORY_SERVICE if name == PR_HISTORY_MODULE else SERVICE
+        ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
     originals = {name: path.read_bytes() for name, path in module_files.items()}
