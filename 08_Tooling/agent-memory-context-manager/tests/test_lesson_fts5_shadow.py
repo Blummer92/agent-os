@@ -1055,3 +1055,27 @@ def test_postmerge_invalid_canonical_data_has_closed_machine_code(monkeypatch):
     )
     assert "synthetic private" not in str(result)
     assert result.baseline_ids == result.shadow_ids == ()
+
+
+def test_hint_parsing_does_not_grow_with_the_pool(monkeypatch):
+    import agent_memory_context_manager.coding_knowledge_selection as selection
+
+    original, calls = selection._hint_tokens, []
+
+    def counted(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(selection, "_hint_tokens", counted)
+    counts = []
+    for pool in (1, 30):
+        calls.clear()
+        rows = tuple(
+            replace(_row(number, f"Lesson {number}"),
+                    applicability_cases=("existing functions",))
+            for number in range(pool)
+        )
+        result = shadow.compare_fts5_shadow(_request(), rows, snapshot_complete=True)
+        assert result.state == "scored"
+        counts.append(len(calls))
+    assert counts[0] == counts[1] > 0
