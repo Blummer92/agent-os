@@ -293,10 +293,45 @@ def _pr4379_campaign(scope):
     }
 
 
+# PR #4373 host-posted admission status: source-scoped, advisory mutation QA.
+# The new writer, gate decision wrapper, and protected CLI publication path
+# are partitioned across the two lanes. Existing tests are the only oracle;
+# survivors are reported, not treated as an automatic pass.
+_PR4373_TESTS = [
+    SERVICE + "/tests/test_ckr6_autonomous_e2e.py",
+    SERVICE + "/tests/test_ckr6_mutation_gate.py",
+    SERVICE + "/tests/test_ckr6_autonomous_cli.py",
+]
+_PR4373_STATUS = PACKAGE + ".ckr6_production.admission_status"
+_PR4373_CLI = PACKAGE + ".ckr6_production.autonomous_cli"
+_PR4373_GATE = PACKAGE + ".ckr6_mutation_gate"
+_PR4373_SERVICE = PACKAGE + ".ckr6_production.autonomous_service"
+PR4373_LANES = {
+    "positive": {
+        "targets": {
+            _PR4373_STATUS: ["admission_status", "AdmissionStatusWriter.publish"],
+            _PR4373_GATE: ["decide", "GateRun.__init__"],
+            _PR4373_CLI: ["_protected_completion", "_admission_writer"],
+        },
+        "tests": list(_PR4373_TESTS),
+        "intent": "verified admission and exact-head status publication preserve the successful path",
+    },
+    "negative": {
+        "targets": {
+            _PR4373_STATUS: ["AdmissionStatusWriter.__init__"],
+            _PR4373_CLI: ["_publish_admission"],
+            _PR4373_SERVICE: ["Ckr6AutonomyService.read_live_head"],
+        },
+        "tests": list(_PR4373_TESTS),
+        "intent": "missing or stale authorization, malformed head and unsafe publication fail closed",
+    },
+}
+
 # The existing manually dispatched pilot remains the default. Other campaigns
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
     "pilot": LANES,
+    "ckr6-pr4373": PR4373_LANES,
     "ckr6-selection": {
         "positive": {
             "targets": {
