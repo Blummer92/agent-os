@@ -34,7 +34,7 @@ class HandoffBudgetEvidence:
 
 def measure_native_argv(argv: object) -> HandoffBudgetEvidence:
     """Refuse noncanonical or oversized native argv before process I/O."""
-    if type(argv) is not tuple or not 1 <= len(argv) <= MAX_ARGV_ITEMS:
+    if type(argv) is not tuple or len(argv) > MAX_ARGV_ITEMS:
         raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
     sizes: list[int] = []
     for item in argv:
@@ -55,7 +55,7 @@ def measure_native_argv(argv: object) -> HandoffBudgetEvidence:
         argv_count=len(argv),
         max_argument_utf8_bytes=max(sizes),
         total_argument_utf8_bytes=sum(sizes),
-        prompt_sha256=hashlib.sha256(argv[2].encode("utf-8")).hexdigest(),
+        prompt_sha256=hashlib.sha256(argv[2].encode()).hexdigest(),
     )
 
 
@@ -88,6 +88,6 @@ def verify_guided_native_handoff(
         total_argument_utf8_bytes=budget.total_argument_utf8_bytes,
         prompt_sha256=budget.prompt_sha256,
         advisory_context_sha256=hashlib.sha256(
-            verified_advisory_context.encode("utf-8"),
+            verified_advisory_context.encode(),
         ).hexdigest(),
     )
