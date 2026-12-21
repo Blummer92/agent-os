@@ -317,6 +317,35 @@ def test_execution_service_lanes_publish_the_same_evidence_as_one_process(
     assert subtests[1]["subtests_passed"] == 12
 
 
+def test_execution_service_lanes_resolve_repo_root_scripts_imports(
+    lane_repo: Path, tmp_path: Path
+) -> None:
+    # The real execution-service src imports repo-root "scripts.*" packages,
+    # which single-process collection resolves only because alphabetically
+    # earlier test modules insert the root into sys.path at import time. A
+    # lane must not depend on containing such a module first.
+    suite = add_execution_service(lane_repo)
+    # Mirror the real suite: an alphabetically early module inserts the repo
+    # root into sys.path (so single-process and reference collections resolve
+    # scripts.*), while the count-only partition puts the scripts-importing
+    # module in a different lane than the bootstrapper.
+    (suite / "tests" / "test_a_bootstrap.py").write_text(
+        "import sys\nfrom pathlib import Path\n\n"
+        "sys.path.insert(0, str(Path(__file__).resolve().parents[3]))\n\n"
+        "def test_bootstrap():\n    assert True\n",
+        encoding="utf-8",
+    )
+    (suite / "tests" / "test_z_scripts_import.py").write_text(
+        "from scripts import agent_os_ci_root_lanes\n\n"
+        "def test_scripts_import():\n    assert agent_os_ci_root_lanes.MAX_LANES == 4\n",
+        encoding="utf-8",
+    )
+    result = run_aggregate(lane_repo, tmp_path, lanes_setting="1", junit="junit", exec_lanes_setting="3")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "EXECUTION-SERVICE LANES: 3 concurrent pytest processes" in result.stdout
+    assert manifest_rows(tmp_path / "junit")[EXEC_SUITE] == ["PASS", "0", "EXECUTED_PASS"]
+
+
 def test_execution_service_planner_failure_falls_back_to_the_single_process_run(
     lane_repo: Path, tmp_path: Path
 ) -> None:

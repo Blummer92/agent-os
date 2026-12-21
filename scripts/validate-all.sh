@@ -619,8 +619,18 @@ run_pytest_suite() {
       lane_count=1
     fi
     if [ "$lane_count" -gt 1 ]; then
-      local lane_pythonpath=""
-      [ ! -d "$suite_dir/src" ] || lane_pythonpath="$(python_path_with_src "$(cd "$suite_dir" && pwd)/src")"
+      # Lane processes get the repository root on PYTHONPATH explicitly. The
+      # execution-service src imports repo-root "scripts.*" packages, which a
+      # single process only resolves because alphabetically earlier test
+      # modules insert the root into sys.path at import time; a lane without
+      # such a module first would fail collection. This reproduces the
+      # effective single-process environment deterministically per lane.
+      local lane_pythonpath
+      lane_pythonpath="$(python_path_entry "$ROOT_DIR")"
+      [ -z "${PYTHONPATH:-}" ] || lane_pythonpath+="$(python_path_separator)$PYTHONPATH"
+      if [ -d "$suite_dir/src" ]; then
+        lane_pythonpath="$(python_path_entry "$(cd "$suite_dir" && pwd)/src")$(python_path_separator)$lane_pythonpath"
+      fi
       run_check "$suite_name" "$suite_dir" "$display" run_suite_lanes "$lane_label" \
         "$lanes_dir" "$lane_count" "$(suite_junit_path_for "$suite_name")" "$lane_pythonpath"
       return

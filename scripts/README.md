@@ -91,7 +91,10 @@ file, one suite output and one status, and the unchanged completeness check stil
 compares that file with the reference collection of the whole `tests` tree, so a
 module in no lane or in two lanes cannot pass. The planner weights root modules
 with `scripts/ci_perf/root_lane_weights.json`; execution-service partitions by test
-count only (`--no-weights`), so root weights never leak into its plan. Weights only
+count only (`--no-weights`), so root weights never leak into its plan. Lane
+processes get the repository root on `PYTHONPATH` explicitly, because the
+execution-service source imports repo-root `scripts.*` packages that a single
+process resolves only through earlier test modules' `sys.path` inserts. Weights only
 balance the lanes and never select or exclude a test, so a stale file costs speed,
 not correctness. Regenerate it from a serial root JUnit when the balance drifts.
 
