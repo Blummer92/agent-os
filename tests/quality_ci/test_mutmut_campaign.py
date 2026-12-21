@@ -741,3 +741,16 @@ def test_4453_mutation_scope_includes_read_count_cli_and_ast_provenance():
         assert lane.get("replay_pytest_args") == [
             "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"
         ]
+
+
+def test_4455_verified_kills_are_not_reclassified_as_survivors():
+    """The final focused-survivor gate must exclude independently verified kills.
+
+    A zero-survivor run with hundreds of successful assertion-kill replays
+    must not fail merely because each replay produced a result row.
+    """
+    from pathlib import Path
+    source = Path(c.__file__).read_text(encoding="utf-8")
+    assert 'row.get("classification") != "kill"' in source
+    assert 'row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}' in source
+    assert 'confirmed != len(audited_kills)' in source
