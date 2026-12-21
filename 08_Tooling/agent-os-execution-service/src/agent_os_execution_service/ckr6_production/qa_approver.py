@@ -20,7 +20,14 @@ so approving changes no merge behavior. Fail-closed throughout:
   the verdict binding digest carried in the review body; re-approving
   the identical verdict at the identical head is a no-op, and an own
   approval at the head with a different digest is a conflict refusal.
-- The live head is re-read immediately before the review POST.
+- The live head and verdict are re-read immediately before the review
+  POST, and again after it: if either moved during the POST, the
+  just-posted approval is dismissed by its own review id and the
+  result is a refusal, never ``approved`` (QA P2-3). Residual bound,
+  stated honestly: between the POST landing and the dismissal the
+  approval briefly stands; with E4 (require_last_push_approval=false)
+  dismiss-stale-on-push plus this self-dismissal are the guards, and
+  the next invocation dismisses anything that survived.
 - An unknown POST/dismiss outcome is reconciled by readback, never
   blind-retried.
 
@@ -84,7 +91,7 @@ class IndependentQAApprover:
         read_outcome: Callable[[str], object],
         read_live_head: Callable[[int], str],
         list_reviews: Callable[[int], object],
-        post_review: Callable[[int, str, str, str], None],
+        post_review: Callable[[int, str, str, str], object],
         dismiss_review: Callable[[int, int, str], None],
         approver_login: str,
     ) -> None:
@@ -94,6 +101,7 @@ class IndependentQAApprover:
             raise ValueError("qa-approver-unconfigured")
         if type(approver_login) is not str or _LOGIN.fullmatch(approver_login) is None:
             raise ValueError("qa-approver-login-invalid")
+        approver_login = approver_login.lower()
         self._resolve_assignment = resolve_assignment
         self._read_outcome = read_outcome
         self._read_live_head = read_live_head
@@ -105,7 +113,17 @@ class IndependentQAApprover:
     # -- own-review inspection ---------------------------------------------
 
     def _own_approvals(self, pr_number: int) -> list[Mapping[str, object]] | None:
-        """Own APPROVED reviews, or None when the listing is unusable."""
+        """Own APPROVED reviews, or None when the listing is unusable.
+
+        Identity is case-insensitive (QA P2-5). A row that is own +
+        APPROVED but malformed is never silently skipped -- that left
+        stale approvals standing while reporting ``withheld``. With a
+        valid id it is included (commit normalized; a malformed commit
+        can never exact-match, so it is dismissed as stale); without
+        a valid id the whole listing is unusable and the caller
+        refuses. An APPROVED row whose author cannot be determined
+        likewise makes the listing unusable.
+        """
         try:
             rows = self._list_reviews(pr_number)
         except Exception:
@@ -115,15 +133,26 @@ class IndependentQAApprover:
         own = []
         for row in rows:
             if not isinstance(row, Mapping):
-                continue
+                return None
+            state = row.get("state")
+            approved = type(state) is str and state.upper() == "APPROVED"
             user = row.get("user")
             login = user.get("login") if isinstance(user, Mapping) else None
-            if (login == self._approver_login
-                    and row.get("state") == "APPROVED"
-                    and type(row.get("id")) is int and row["id"] > 0
-                    and type(row.get("commit_id")) is str
-                    and _SHA.fullmatch(row["commit_id"]) is not None):
-                own.append(row)
+            if not approved:
+                continue
+            if type(login) is not str:
+                return None
+            if login.lower() != self._approver_login:
+                continue
+            review_id = row.get("id")
+            if type(review_id) is not int or review_id <= 0:
+                return None
+            commit = row.get("commit_id")
+            normalized = dict(row)
+            normalized["commit_id"] = (
+                commit.lower() if type(commit) is str
+                and _SHA.fullmatch(commit.lower()) is not None else "")
+            own.append(normalized)
         return own
 
     @staticmethod
@@ -221,27 +250,84 @@ class IndependentQAApprover:
         if dry_run:
             return ApproveResult(pr_number, head, "would-approve", reason,
                                  False, True)
-        # Final live-head recheck before the review POST.
-        try:
-            if self._read_live_head(pr_number) != head:
-                return ApproveResult(pr_number, head, "refused", "head-moved",
-                                     False, dry_run)
-        except Exception:
-            return ApproveResult(pr_number, head, "refused",
-                                 "live-head-unavailable", False, dry_run)
+        # Final live-head + verdict recheck before the review POST: a
+        # verdict flip during listing must not be approved either.
+        refusal = self._recheck(pr_number, head, digest, phase="before-post")
+        if refusal is not None:
+            return ApproveResult(pr_number, head, "refused", refusal,
+                                 False, dry_run)
         body = APPROVAL_BODY_TEMPLATE.format(head=head, digest=digest)
+        posted_id: int | None = None
+        reconciled = False
         try:
-            self._post_review(pr_number, head, "APPROVE", body)
+            returned = self._post_review(pr_number, head, "APPROVE", body)
+            if type(returned) is int and returned > 0:
+                posted_id = returned
         except Exception:
             landed = self._own_approvals(pr_number)
-            if landed is not None and any(
-                    row["commit_id"] == head
-                    and self._review_digest(row) == digest for row in landed):
-                return ApproveResult(pr_number, head, "approved",
-                                     "post-reconciled-by-readback", True, dry_run)
-            return ApproveResult(pr_number, head, "refused",
-                                 "post-outcome-unknown", False, dry_run)
-        return ApproveResult(pr_number, head, "approved", reason, True, dry_run)
+            matches = [row for row in (landed or [])
+                       if row["commit_id"] == head
+                       and self._review_digest(row) == digest]
+            if landed is None or not matches:
+                return ApproveResult(pr_number, head, "refused",
+                                     "post-outcome-unknown", False, dry_run)
+            posted_id = matches[0]["id"]
+            reconciled = True
+        # Post-POST verification (QA P2-3): an approval is PR-level, so
+        # a push/verdict flip landing during the POST could otherwise
+        # count for a head that was never QA-passed (E4=false). If the
+        # world moved, dismiss the just-posted review and refuse.
+        refusal = self._recheck(pr_number, head, digest, phase="after-post")
+        if refusal is not None:
+            dismissed = self._dismiss_just_posted(
+                pr_number, head, digest, posted_id)
+            return ApproveResult(
+                pr_number, head, "refused",
+                refusal if dismissed else refusal + "; dismiss-unconfirmed",
+                True, dry_run)
+        return ApproveResult(
+            pr_number, head, "approved",
+            "post-reconciled-by-readback" if reconciled else reason,
+            True, dry_run)
+
+    def _recheck(self, pr_number: int, head: str,
+                 digest: str | None, *, phase: str) -> str | None:
+        """None while live head + signed pass still match, else a reason."""
+        try:
+            live = self._read_live_head(pr_number)
+        except Exception:
+            return ("live-head-unavailable" if phase == "before-post"
+                    else "live-head-unavailable-after-post")
+        if live != head:
+            return "head-moved" if phase == "before-post" \
+                else "head-moved-after-post"
+        state, _reason, current = decide_qa_verdict(
+            self._resolve_assignment, self._read_outcome, pr_number, head)
+        if state != "success" or current != digest:
+            return "verdict-changed" if phase == "before-post" \
+                else "verdict-changed-after-post"
+        return None
+
+    def _dismiss_just_posted(self, pr_number: int, head: str,
+                             digest: str | None,
+                             posted_id: int | None) -> bool:
+        """Dismiss the approval just posted; True when confirmed gone."""
+        review_id = posted_id
+        if review_id is None:
+            landed = self._own_approvals(pr_number)
+            matches = [row for row in (landed or [])
+                       if row["commit_id"] == head
+                       and self._review_digest(row) == digest]
+            if landed is None or not matches:
+                return False
+            review_id = matches[0]["id"]
+        try:
+            self._dismiss_review(pr_number, review_id, DISMISS_MESSAGE)
+            return True
+        except Exception:
+            remaining = self._own_approvals(pr_number)
+            return remaining is not None and all(
+                row["id"] != review_id for row in remaining)
 
 
 __all__ = ["APPROVAL_BODY_TEMPLATE", "ApproveResult", "IndependentQAApprover"]

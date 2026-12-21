@@ -94,20 +94,36 @@ def rsa_key():
 
 
 class FakeHttp:
-    def __init__(self, *, status=201, payload=None, error=None):
+    """Fake GitHub: GET /app identity + POST access_tokens exchange."""
+
+    def __init__(self, *, status=201, payload=None, error=None, raw=False,
+                 slug="agent-os-independent-qa", app_id=12345,
+                 identity_status=200):
         self.status, self.payload, self.error = status, payload, error
+        self.raw, self.slug, self.app_id = raw, slug, app_id
+        self.identity_status = identity_status
+        self.expires_at = "2025-12-29T10:20:00Z"  # fixture clock + 3600
         self.requests = []
 
     def request(self, method, url, *, headers, body=None):
         self.requests.append((method, url, dict(headers), body))
         if self.error is not None:
             raise self.error
-        payload = self.payload if self.payload is not None else {
+        if method == "GET" and url.endswith("/app"):
+            return HttpResponse(self.identity_status, {}, json.dumps(
+                {"id": self.app_id, "slug": self.slug}).encode())
+        payload = dict(self.payload) if self.payload is not None else {
             "token": "ghs_synthetic-token",
-            "expires_at": "2025-12-29T10:20:00Z",
+            "expires_at": self.expires_at,
             "permissions": {"statuses": "write", "metadata": "read"},
         }
+        if not self.raw:
+            payload.setdefault("repository_selection", "selected")
+            payload.setdefault("repositories", [{"id": 424242}])
         return HttpResponse(self.status, {}, json.dumps(payload).encode())
+
+    def posts(self):
+        return [r for r in self.requests if r[0] == "POST"]
 
 
 def config(capability=CAPABILITY_QA_STATUS, **overrides):
@@ -169,29 +185,35 @@ def test_jwt_signature_verifies_with_cryptography_when_available(rsa_key):
 def test_exchange_downscopes_and_caches(rsa_key):
     http = FakeHttp()
     now = [1_767_000_000.0]
-    subject = minter(rsa_key, http, clock=lambda: now[0])
+    subject = minter(rsa_key, http, clock=lambda: now[0],
+                     repository_id=424242)
     assert subject.token() == "ghs_synthetic-token"
     assert subject.token(CAPABILITY_QA_STATUS) == "ghs_synthetic-token"
-    assert len(http.requests) == 1, "second call must hit the cache"
-    method, url, headers, body = http.requests[0]
+    assert len(http.posts()) == 1, "second call must hit the cache"
+    # Identity verified once against GitHub's own record (QA P2-2).
+    assert [(m, u.rsplit("/", 1)[-1]) for m, u, _h, _b in http.requests
+            if m == "GET"] == [("GET", "app")]
+    method, url, headers, body = http.posts()[0]
     assert method == "POST" and url.endswith(
         "/app/installations/67890/access_tokens"), url
     assert headers["Authorization"].startswith("Bearer eyJ"), headers.keys()
-    assert json.loads(body) == {"permissions": {"statuses": "write"}}, body
-    # Past the expiry margin (expires 2026-12-20T22:00Z = 1767132000? use
-    # the parsed expiry): advance beyond it and expect a re-mint.
+    assert json.loads(body) == {"permissions": {"statuses": "write"},
+                                "repository_ids": [424242]}, body
+    # Past the expiry margin: advance beyond it and expect a re-mint
+    # (identity is not re-verified; the fresh token expires +3600).
     now[0] += 2 * 3600
+    http.expires_at = "2025-12-29T12:20:00Z"
     assert subject.token() == "ghs_synthetic-token"
-    assert len(http.requests) == 2, "expired cache must re-mint"
+    assert len(http.posts()) == 2, "expired cache must re-mint"
 
 
 def test_approver_minter_requests_pull_requests_only(rsa_key):
-    http = FakeHttp(payload={
+    http = FakeHttp(slug="agent-os-qa-approver", payload={
         "token": "ghs_approver", "expires_at": "2025-12-29T10:20:00Z",
         "permissions": {"pull_requests": "write", "metadata": "read"}})
     subject = minter(rsa_key, http, capability=CAPABILITY_QA_APPROVER)
     assert subject.token() == "ghs_approver"
-    assert json.loads(http.requests[0][3]) == {
+    assert json.loads(http.posts()[0][3]) == {
         "permissions": {"pull_requests": "write"}}
 
 
@@ -294,3 +316,81 @@ def test_repr_carries_no_secret(rsa_key):
     text = repr(minter(rsa_key))
     assert "agent-os-independent-qa" in text
     assert "PRIVATE" not in text and "ghs_" not in text
+
+
+# ------------------------------------------------- QA P2-1/P2-2 regressions
+
+def _payload(**overrides):
+    payload = {
+        "token": "ghs_synthetic-token",
+        "expires_at": "2025-12-29T10:20:00Z",
+        "permissions": {"statuses": "write", "metadata": "read"},
+        "repository_selection": "selected",
+        "repositories": [{"id": 424242}],
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.parametrize("payload,code", [
+    # Missing permissions must not skip the wider-than-requested check.
+    ({k: v for k, v in _payload().items() if k != "permissions"},
+     "response-invalid"),
+    (_payload(permissions=None), "response-invalid"),
+    (_payload(permissions={"statuses": "read", "metadata": "read"}),
+     "permissions-narrower"),
+    (_payload(permissions={"statuses": "admin", "metadata": "read"}),
+     "permissions-wider"),
+    # Expiry: past, equal-now, far-future, malformed, missing.
+    (_payload(expires_at="2025-12-29T09:19:00Z"), "expiry-invalid"),
+    (_payload(expires_at="2025-12-29T09:20:00Z"), "expiry-invalid"),
+    (_payload(expires_at="2035-12-29T10:20:00Z"), "expiry-invalid"),
+    (_payload(expires_at="not-a-date"), "expiry-invalid"),
+    ({k: v for k, v in _payload().items() if k != "expires_at"},
+     "expiry-invalid"),
+    # Scope: other repo, all-repos, missing selection, wrong app slug.
+    (_payload(repositories=[{"id": 999}]), "scope-mismatch"),
+    (_payload(repositories=[{"id": 424242}, {"id": 999}]),
+     "scope-mismatch"),
+    (_payload(repository_selection="all", repositories=None),
+     "scope-mismatch"),
+    ({k: v for k, v in _payload().items()
+      if k != "repository_selection"}, "response-invalid"),
+    (_payload(app_slug="agent-os-qa-approver"), "scope-mismatch"),
+    (_payload(repositories=[{"id": "424242"}]), "response-invalid"),
+])
+def test_token_response_validation_fail_closed(rsa_key, payload, code):
+    http = FakeHttp(payload=payload, raw=True)
+    subject = minter(rsa_key, http, repository_id=424242)
+    with pytest.raises(AppTokenError, match=code):
+        subject.token()
+    # Nothing cached: a second call re-attempts the exchange.
+    with pytest.raises(AppTokenError, match=code):
+        subject.token()
+    assert len(http.posts()) == 2
+
+
+def test_identity_mismatch_refused_before_exchange(rsa_key):
+    for http in (FakeHttp(slug="agent-os-qa-approver"),
+                 FakeHttp(app_id=99999),
+                 FakeHttp(identity_status=401)):
+        subject = minter(rsa_key, http, repository_id=424242)
+        with pytest.raises(AppTokenError, match="identity"):
+            subject.token()
+        assert http.posts() == [], "no exchange under a wrong identity"
+
+
+@pytest.mark.parametrize("slug", [
+    "agent-os-independent-qaevil", "agent-os-independent-qaxyz",
+    "agent-os-independent-qa-", "agent-os-independent-qa--zb",
+])
+def test_slug_boundary_refused(slug):
+    with pytest.raises(AppTokenError, match="slug"):
+        config(slug=slug)
+
+
+def test_nonfinite_clock_refused_finite(rsa_key):
+    for bad in (float("nan"), float("inf"), -1.0, 0.0):
+        subject = minter(rsa_key, clock=lambda bad=bad: bad)
+        with pytest.raises(AppTokenError, match="clock-invalid"):
+            subject.token()

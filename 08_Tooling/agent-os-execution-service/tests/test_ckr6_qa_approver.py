@@ -260,7 +260,7 @@ def test_transport_review_endpoints_are_exact():
     transport.dismiss_pull_review(PR, 5, message="m")
     assert calls == [
         ("GET", f"https://api.github.com/repos/Blummer92/agent-os/pulls/{PR}"
-                "/reviews?per_page=100", None),
+                "/reviews?per_page=100&page=1", None),
         ("POST", f"https://api.github.com/repos/Blummer92/agent-os/pulls/{PR}"
                  "/reviews",
          {"commit_id": HEAD, "event": "APPROVE", "body": "b"}),
@@ -281,3 +281,146 @@ def test_cli_partial_app_config_refused_and_unconfigured_is_none():
             {"AGENT_OS_QA_APPROVER_APP_ID": "123"},
             prefix="AGENT_OS_QA_APPROVER", capability=CAPABILITY_QA_APPROVER,
             default_slug="agent-os-qa-approver")
+
+
+# ------------------------------------------------------- QA P2 regressions
+
+def test_head_move_during_post_dismisses_just_posted_approval():
+    # Heads: initial, final recheck, post-POST verification.
+    ports = FakePorts(heads=[HEAD, HEAD, OTHER_HEAD])
+    result = approve(ports)
+    assert result.action == "refused", result
+    assert result.reason == "head-moved-after-post", result
+    assert ports.posted and ports.dismissed, "posted then self-dismissed"
+    assert ports.reviews == [], "no approval may stand for the moved head"
+
+
+def test_verdict_flip_during_listing_never_posts():
+    ports = FakePorts()
+    original_list = ports._list
+
+    def flipping_list(pr):
+        ports.verdict = outcome("fail")
+        return original_list(pr)
+
+    ports._list = flipping_list
+    result = approve(ports)
+    assert result.action == "refused", result
+    assert result.reason == "verdict-changed", result
+    assert not ports.posted
+
+
+def test_verdict_flip_during_post_dismisses_just_posted_approval():
+    ports = FakePorts()
+    original_post = ports._post
+
+    def flipping_post(pr, commit_id, event, body):
+        original_post(pr, commit_id, event, body)
+        ports.verdict = outcome("fail")
+
+    ports._post = flipping_post
+    result = approve(ports)
+    assert result.action == "refused", result
+    assert result.reason == "verdict-changed-after-post", result
+    assert ports.dismissed and ports.reviews == []
+
+
+@pytest.mark.parametrize("row,expected", [
+    (own_review(commit_id=None), "dismissed"),
+    (own_review(commit_id=HEAD.upper()), "dismissed"),
+    (own_review(login="Agent-OS-QA-Approver[bot]"), "dismissed"),
+    (own_review(review_id=True), "refused"),
+    (own_review(review_id=None), "refused"),
+])
+def test_malformed_own_approval_never_plain_withheld(row, expected):
+    ports = FakePorts(verdict=outcome("fail"), reviews=[row])
+    result = approve(ports)
+    assert result.action == expected, result
+    if expected == "dismissed":
+        assert ports.dismissed and ports.reviews == []
+    else:
+        assert result.reason == "review-listing-unavailable", result
+
+
+def test_approved_row_with_unknown_author_refuses():
+    row = own_review()
+    row["user"] = None
+    ports = FakePorts(verdict=outcome("fail"), reviews=[row])
+    result = approve(ports)
+    assert result.action == "refused", result
+    assert result.reason == "review-listing-unavailable", result
+
+
+def _transport(pages):
+    import json as _json
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        GitHubRestTransport)
+    from agent_os_execution_service.ckr6_production.http import HttpResponse
+
+    calls = []
+
+    class FakeHttp:
+        def request(self, method, url, *, headers, body=None):
+            calls.append(url)
+            page = int(url.rsplit("page=", 1)[1])
+            return HttpResponse(200, {}, _json.dumps(pages[page]).encode())
+
+    transport = GitHubRestTransport(
+        FakeHttp(), repository="Blummer92/agent-os",
+        token_source=lambda: "synthetic")
+    return transport, calls
+
+
+def test_review_listing_paginates_past_100():
+    page1 = [{"id": i, "state": "COMMENTED"} for i in range(1, 101)]
+    page2 = [own_review(review_id=101)]
+    transport, calls = _transport({1: page1, 2: page2})
+    rows = transport.list_pull_reviews(PR)
+    assert len(rows) == 101 and rows[-1]["id"] == 101, rows[-1]
+    assert len(calls) == 2 and calls[1].endswith("page=2"), calls
+
+
+def test_review_listing_bound_fails_closed():
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        GitHubTransportError)
+    full = [{"id": i, "state": "COMMENTED"} for i in range(1, 101)]
+    pages = {page: [dict(row, id=row["id"] + (page - 1) * 100)
+                    for row in full] for page in range(1, 25)}
+    transport, _calls = _transport(pages)
+    with pytest.raises(GitHubTransportError,
+                       match="review-population-incomplete"):
+        transport.list_pull_reviews(PR)
+
+
+def test_cli_repository_id_required_and_wired(tmp_path):
+    import os
+    from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+    from agent_os_execution_service.ckr6_production.github_app_minter import (
+        CAPABILITY_QA_APPROVER)
+    key_file = tmp_path / "approver.pem"
+    key_file.write_bytes(b"synthetic-key-bytes")
+    os.chmod(key_file, 0o600)
+    env = {"AGENT_OS_QA_APPROVER_APP_ID": "123",
+           "AGENT_OS_QA_APPROVER_INSTALLATION_ID": "456",
+           "AGENT_OS_QA_APPROVER_KEY_FILE": str(key_file)}
+    with pytest.raises(cli.ConfigError, match="repository_id-invalid"):
+        cli._app_minter(env, prefix="AGENT_OS_QA_APPROVER",
+                        capability=CAPABILITY_QA_APPROVER,
+                        default_slug="agent-os-qa-approver")
+    env["AGENT_OS_QA_APPROVER_REPOSITORY_ID"] = "424242"
+    minter = cli._app_minter(env, prefix="AGENT_OS_QA_APPROVER",
+                             capability=CAPABILITY_QA_APPROVER,
+                             default_slug="agent-os-qa-approver")
+    assert minter.config.repository_id == 424242, minter.config
+
+
+def test_cli_approver_login_derived_from_slug():
+    from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+    assert cli._approver_login({}) == "agent-os-qa-approver[bot]"
+    assert cli._approver_login(
+        {"AGENT_OS_QA_APPROVER_SLUG": "agent-os-qa-approver-zb"}
+    ) == "agent-os-qa-approver-zb[bot]"
+    assert cli._approver_login(
+        {"AGENT_OS_QA_APPROVER_SLUG": "agent-os-qa-approver-zb",
+         "AGENT_OS_QA_APPROVER_LOGIN": "custom[bot]"}
+    ) == "custom[bot]"

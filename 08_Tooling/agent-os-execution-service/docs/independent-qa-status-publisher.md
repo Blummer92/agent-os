@@ -112,10 +112,18 @@ fill-in PR (`QA_APP_PUBLISHER` stays blank until then and trusts nothing).
 Host configuration (key files 0600; partial config is refused):
 
 ```text
-AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
-AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
-AGENT_OS_QA_APPROVER_LOGIN   # default agent-os-qa-approver[bot]
+AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG / _REPOSITORY_ID
+AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG / _REPOSITORY_ID
+AGENT_OS_QA_APPROVER_LOGIN   # default derived: <approver slug>[bot]
 ```
+
+`_REPOSITORY_ID` is the numeric id of `Blummer92/agent-os` and is
+required whenever an App is configured, so minted tokens are
+downscoped to this repository only. Before the first mint the minter
+verifies slug + App ID against GitHub's own `GET /app` record, and
+every token response is validated fail-closed (permissions present
+and exact, expiry within GitHub's ~1h life, repository selection
+exactly this repo).
 
 When the QA App is configured, `qa-publish-status` mints its token
 host-side (RS256 JWT ≤10 min → downscoped installation token, cached in

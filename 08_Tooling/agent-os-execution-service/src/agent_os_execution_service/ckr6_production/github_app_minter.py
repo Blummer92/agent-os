@@ -26,6 +26,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
+import math
 import re
 import time
 
@@ -44,6 +45,10 @@ _API_BASE = "https://api.github.com"
 _JWT_LIFETIME_SECONDS = 540  # GitHub allows at most 600
 _CLOCK_SKEW_SECONDS = 60
 _CACHE_MARGIN_SECONDS = 300
+# GitHub installation tokens live ~1 hour; a response claiming much
+# longer (or already-expired) is not trusted (QA P2-1 fail-open fix).
+_MAX_TOKEN_LIFETIME_SECONDS = 3900
+_PERMISSION_RANKS = {"read": 1, "write": 2, "admin": 3}
 # DigestInfo prefix for SHA-256 (RFC 8017).
 _SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 _RSA_ENCRYPTION_OID = bytes.fromhex("2a864886f70d010101")
@@ -73,13 +78,17 @@ class GitHubAppConfig:
                 type(self.repository_id) is not int or self.repository_id <= 0):
             raise AppTokenError("github-app-identifier-invalid")
         prefix, _ = _CAPABILITIES[self.capability]
-        if type(self.slug) is not str or _SLUG.fullmatch(self.slug) is None:
+        if (type(self.slug) is not str or _SLUG.fullmatch(self.slug) is None
+                or self.slug.endswith("-") or "--" in self.slug):
             raise AppTokenError("github-app-slug-invalid")
-        if not self.slug.startswith(prefix):
+        if self.slug != prefix and not self.slug.startswith(prefix + "-"):
             # Cross-use (approver slug on the status minter or vice versa)
             # or an unrelated App: refuse rather than mint under a
-            # capability the identity was not created for. A suffix
-            # variant of the expected slug is allowed (name taken, E2).
+            # capability the identity was not created for. A hyphenated
+            # suffix variant is allowed (name taken, E2); a bare prefix
+            # extension (``...-qaevil``) is a different App (QA P2-2).
+            # The slug is additionally verified against GitHub itself
+            # (GET /app) before the first mint.
             raise AppTokenError("github-app-slug-capability-mismatch")
 
 
@@ -207,6 +216,7 @@ class GitHubAppTokenMinter:
         self._key_provider = key_provider
         self._clock = clock
         self._cached: tuple[str, float] | None = None  # (token, expires_at)
+        self._identity_verified = False
 
     def __repr__(self) -> str:
         return (f"GitHubAppTokenMinter(capability={self._config.capability!r}, "
@@ -216,9 +226,16 @@ class GitHubAppTokenMinter:
     def config(self) -> GitHubAppConfig:
         return self._config
 
+    def _now(self, now: float | None = None) -> float:
+        value = self._clock() if now is None else now
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or value <= 0):
+            raise AppTokenError("github-app-clock-invalid")
+        return float(value)
+
     def build_jwt(self, now: float | None = None) -> str:
         """Short-lived RS256 JWT: App ID issuer, skew allowance, ≤10 min."""
-        issued = int(self._clock() if now is None else now)
+        issued = int(self._now(now))
         header = {"alg": "RS256", "typ": "JWT"}
         payload = {
             "iat": issued - _CLOCK_SKEW_SECONDS,
@@ -236,11 +253,45 @@ class GitHubAppTokenMinter:
         return signing_input.decode("ascii") + "." + _b64url(
             _sign_rs256(signing_input, modulus, private))
 
+    def _headers(self, jwt: str) -> dict[str, str]:
+        return {
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + jwt,
+            "User-Agent": "agent-os-github-app-minter/1",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+
+    def _verify_identity(self, jwt: str) -> None:
+        """Bind slug+app_id to GitHub's own record before first mint.
+
+        The configured slug is otherwise a local label: an operator
+        pointing this capability at the other App's id/key with a
+        plausible slug must be refused here, not by luck (QA P2-2).
+        """
+        if self._identity_verified:
+            return
+        try:
+            response = self._http.request(
+                "GET", f"{_API_BASE}/app", headers=self._headers(jwt))
+        except Exception:
+            raise AppTokenError("github-app-identity-unavailable") from None
+        if response.status != 200:
+            raise AppTokenError("github-app-identity-unavailable")
+        try:
+            payload = json.loads(response.body.decode("utf-8"))
+        except Exception:
+            raise AppTokenError("github-app-identity-invalid") from None
+        if (not isinstance(payload, Mapping)
+                or payload.get("id") != self._config.app_id
+                or payload.get("slug") != self._config.slug):
+            raise AppTokenError("github-app-identity-mismatch")
+        self._identity_verified = True
+
     def token(self, capability: str | None = None) -> str:
         """Installation token for this minter's capability, cached in memory."""
         if capability is not None and capability != self._config.capability:
             raise AppTokenError("github-app-capability-mismatch")
-        now = self._clock()
+        now = self._now()
         if self._cached is not None and now < self._cached[1] - _CACHE_MARGIN_SECONDS:
             return self._cached[0]
         _prefix, permissions = _CAPABILITIES[self._config.capability]
@@ -248,18 +299,14 @@ class GitHubAppTokenMinter:
         if self._config.repository_id is not None:
             body["repository_ids"] = [self._config.repository_id]
         jwt = self.build_jwt(now)
+        self._verify_identity(jwt)
         try:
             response = self._http.request(
                 "POST",
                 f"{_API_BASE}/app/installations/{self._config.installation_id}"
                 "/access_tokens",
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "Authorization": "Bearer " + jwt,
-                    "User-Agent": "agent-os-github-app-minter/1",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                    "Content-Type": "application/json",
-                },
+                headers={**self._headers(jwt),
+                         "Content-Type": "application/json"},
                 body=json.dumps(body, separators=(",", ":")).encode("utf-8"))
         except Exception:
             raise AppTokenError("github-app-token-exchange-failed") from None
@@ -275,17 +322,46 @@ class GitHubAppTokenMinter:
             payload = json.loads(response.body.decode("utf-8"))
         except Exception:
             raise AppTokenError("github-app-token-response-invalid") from None
-        token = payload.get("token") if isinstance(payload, Mapping) else None
-        expires = payload.get("expires_at") if isinstance(payload, Mapping) else None
-        if (type(token) is not str or not token or token != token.strip()
-                or any(ch.isspace() for ch in token)):
+        if not isinstance(payload, Mapping):
             raise AppTokenError("github-app-token-response-invalid")
-        granted = payload.get("permissions")
-        if granted is not None:
-            self._verify_granted_permissions(granted, permissions)
-        expires_at = self._parse_expiry(expires, now)
+        token = payload.get("token")
+        if (type(token) is not str or not 0 < len(token) <= 1024
+                or any(not 33 <= ord(ch) <= 126 for ch in token)):
+            raise AppTokenError("github-app-token-response-invalid")
+        # Fail-closed response trust (QA P2-1): every scope claim the
+        # module relies on must be present and exact; an omitted field
+        # refuses instead of skipping its check.
+        if "permissions" not in payload:
+            raise AppTokenError("github-app-token-response-invalid")
+        self._verify_granted_permissions(payload["permissions"], permissions)
+        self._verify_granted_scope(payload)
+        expires_at = self._parse_expiry(payload.get("expires_at"), now)
         self._cached = (token, expires_at)
         return token
+
+    def _verify_granted_scope(self, payload: Mapping[str, object]) -> None:
+        """Repository/App scope of the granted token must match config."""
+        slug = payload.get("app_slug")
+        if slug is not None and slug != self._config.slug:
+            raise AppTokenError("github-app-token-scope-mismatch")
+        selection = payload.get("repository_selection")
+        if selection not in ("selected", "all"):
+            raise AppTokenError("github-app-token-response-invalid")
+        repositories = payload.get("repositories")
+        granted_ids: list[int] | None = None
+        if repositories is not None:
+            if type(repositories) is not list or any(
+                    not isinstance(row, Mapping)
+                    or type(row.get("id")) is not int or row["id"] <= 0
+                    for row in repositories):
+                raise AppTokenError("github-app-token-response-invalid")
+            granted_ids = [row["id"] for row in repositories]
+        wanted = self._config.repository_id
+        if wanted is not None:
+            if selection != "selected" or granted_ids != [wanted]:
+                raise AppTokenError("github-app-token-scope-mismatch")
+        elif selection == "selected" and not granted_ids:
+            raise AppTokenError("github-app-token-response-invalid")
 
     @staticmethod
     def _verify_granted_permissions(granted: object,
@@ -296,24 +372,37 @@ class GitHubAppTokenMinter:
         for name, level in granted.items():
             if name == "metadata" and level == "read":
                 continue  # automatic, unavoidable
-            if requested.get(name) != level:
-                raise AppTokenError("github-app-token-permissions-wider-than-requested")
+            if type(name) is not str or level not in _PERMISSION_RANKS:
+                raise AppTokenError("github-app-token-response-invalid")
+            if name not in requested:
+                raise AppTokenError(
+                    "github-app-token-permissions-wider-than-requested")
+            if _PERMISSION_RANKS[level] > _PERMISSION_RANKS[requested[name]]:
+                raise AppTokenError(
+                    "github-app-token-permissions-wider-than-requested")
+            if _PERMISSION_RANKS[level] < _PERMISSION_RANKS[requested[name]]:
+                raise AppTokenError(
+                    "github-app-token-permissions-narrower-than-requested")
         for name, level in requested.items():
             if granted.get(name) != level:
-                raise AppTokenError("github-app-token-permissions-narrower-than-requested")
+                raise AppTokenError(
+                    "github-app-token-permissions-narrower-than-requested")
 
     @staticmethod
     def _parse_expiry(expires: object, now: float) -> float:
+        """Strict expiry: parseable, future, within GitHub's ~1h life."""
         if type(expires) is str:
             try:
                 from datetime import datetime, timezone
                 parsed = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%SZ")
-                return parsed.replace(tzinfo=timezone.utc).timestamp()
-            except ValueError:
-                pass
-        # Unknown expiry: treat as already near expiry so the next call
-        # re-mints instead of trusting a stale cache entry.
-        return now + _CACHE_MARGIN_SECONDS
+                expires_at = parsed.replace(
+                    tzinfo=timezone.utc).timestamp()
+            except (ValueError, OverflowError, OSError):
+                expires_at = None
+            if (expires_at is not None
+                    and now < expires_at <= now + _MAX_TOKEN_LIFETIME_SECONDS):
+                return expires_at
+        raise AppTokenError("github-app-token-expiry-invalid")
 
 
 __all__ = [

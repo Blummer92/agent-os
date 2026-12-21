@@ -60,17 +60,21 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_QA_STATUS_TOKEN           dedicated QA App installation token
                                     (statuses:write only; qa-publish-status,
                                     host only, distinct from other tokens)
-  AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
-                                    QA status App (agent-os-independent-qa);
+  AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG /
+  _REPOSITORY_ID                    QA status App (agent-os-independent-qa);
                                     when set, qa-publish-status mints its
                                     token host-side instead of the static
-                                    token; key file 0600, host only
-  AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
-                                    approver App (agent-os-qa-approver,
+                                    token; key file 0600, host only;
+                                    repository id (agent-os) is required
+                                    so the token is repo-downscoped
+  AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG /
+  _REPOSITORY_ID                    approver App (agent-os-qa-approver,
                                     pull_requests:write only); qa-approve
-                                    mints its token host-side; key 0600
+                                    mints its token host-side; key 0600;
+                                    repository id required as above
   AGENT_OS_QA_APPROVER_LOGIN         approver bot login identifying own
-                                    reviews (default agent-os-qa-approver[bot])
+                                    reviews (default derived from the
+                                    approver slug: <slug>[bot])
   AGENT_OS_CKR6_RESULT_PUBLISH=enabled  publish-result only; any other value exits 3
   AGENT_OS_CKR6_PUBLISH_TOKEN        contents:write credential; publish-result only,
                                     and reconcile refuses to start while it is set
@@ -514,11 +518,15 @@ def _app_minter(env: Mapping[str, str], *, prefix: str, capability: str,
         AppTokenError, GitHubAppConfig, GitHubAppTokenMinter)
 
     names = {suffix: f"{prefix}_{suffix}" for suffix in
-             ("APP_ID", "INSTALLATION_ID", "KEY_FILE", "SLUG")}
+             ("APP_ID", "INSTALLATION_ID", "KEY_FILE", "SLUG",
+              "REPOSITORY_ID")}
     if not any(env.get(name, "").strip() for name in names.values()):
         return None
     ids = {}
-    for suffix in ("APP_ID", "INSTALLATION_ID"):
+    # Repository id is required when an App is configured: without it
+    # the minted token covers every repo in the installation and the
+    # documented downscoping never happens (QA P2-2).
+    for suffix in ("APP_ID", "INSTALLATION_ID", "REPOSITORY_ID"):
         raw = env.get(names[suffix], "").strip()
         if (not raw or len(raw) > 20 or not raw.isascii()
                 or not raw.isdecimal() or raw[0] == "0"):
@@ -529,6 +537,7 @@ def _app_minter(env: Mapping[str, str], *, prefix: str, capability: str,
         config = GitHubAppConfig(
             capability=capability, app_id=ids["APP_ID"],
             installation_id=ids["INSTALLATION_ID"],
+            repository_id=ids["REPOSITORY_ID"],
             slug=env.get(names["SLUG"], "").strip() or default_slug)
     except AppTokenError as exc:
         raise ConfigError(str(exc)) from None
@@ -572,6 +581,20 @@ def _qa_ports(env: Mapping[str, str], service: Ckr6AutonomyService,
     }
 
 
+def _approver_login(env: Mapping[str, str]) -> str:
+    """Own-review login: explicit env, else derived from the App slug.
+
+    A suffix-variant slug (E2, name taken) must identify its own
+    reviews without a second env var to forget (QA P2-5).
+    """
+    explicit = env.get("AGENT_OS_QA_APPROVER_LOGIN", "").strip()
+    if explicit:
+        return explicit
+    slug = env.get("AGENT_OS_QA_APPROVER_SLUG", "").strip().lower() \
+        or "agent-os-qa-approver"
+    return f"{slug}[bot]"
+
+
 def _qa_approve(env: Mapping[str, str], service: Ckr6AutonomyService, *,
                 pr: int, dry_run: bool) -> int:
     """Project a signed QA pass to an approving review (report-only).
@@ -605,15 +628,14 @@ def _qa_approve(env: Mapping[str, str], service: Ckr6AutonomyService, *,
             repository=GITHUB_REPOSITORY,
             token_source=env_token_source({"GITHUB_TOKEN": token}))
 
-        def post_review(number: int, commit_id: str, event: str, body: str) -> None:
-            approver.create_pull_review(
+        def post_review(number: int, commit_id: str, event: str, body: str) -> int:
+            return approver.create_pull_review(
                 number, commit_id=commit_id, event=event, body=body)
 
         def dismiss_review(number: int, review_id: int, message: str) -> None:
             approver.dismiss_pull_review(number, review_id, message=message)
 
-    login = env.get("AGENT_OS_QA_APPROVER_LOGIN", "").strip() \
-        or "agent-os-qa-approver[bot]"
+    login = _approver_login(env)
     try:
         approver_module = IndependentQAApprover(
             **_qa_ports(env, service, read),
