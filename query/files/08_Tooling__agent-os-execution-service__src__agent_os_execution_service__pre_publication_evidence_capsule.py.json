@@ -1,9 +1,9 @@
 {
- "commit": "3353df8c5a1bdd838f4100f0422fdb2f423779f8",
+ "commit": "524af87b6d257c1141c3c5a978885c8e6181f64e",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/3353df8c5a1bdd838f4100f0422fdb2f423779f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/524af87b6d257c1141c3c5a978885c8e6181f64e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 86,
    "outgoing": [
     {
-     "commit": "3353df8c5a1bdd838f4100f0422fdb2f423779f8",
+     "commit": "524af87b6d257c1141c3c5a978885c8e6181f64e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -24,7 +24,7 @@
      "source": "agent_os_execution_service.pre_publication_evidence_capsule._verify_candidate_and_approval",
      "target": "agent_os_execution_service.ckr6_scheduler_dispatch.GuidanceCarriage.binding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/3353df8c5a1bdd838f4100f0422fdb2f423779f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/524af87b6d257c1141c3c5a978885c8e6181f64e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L110"
     }
    ],
    "outgoing_not_shown": 0,
@@ -32,7 +32,7 @@
     "approval_record",
     "candidate_packet"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/3353df8c5a1bdd838f4100f0422fdb2f423779f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L86"
+   "url": "https://github.com/Blummer92/agent-os/blob/524af87b6d257c1141c3c5a978885c8e6181f64e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L86"
   }
  ]
 }
