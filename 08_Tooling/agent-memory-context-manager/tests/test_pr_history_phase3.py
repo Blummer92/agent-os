@@ -351,3 +351,112 @@ def test_truthy_nonboolean_enable_does_not_collect(monkeypatch):
             updated_since=STAMP, changed_paths=(PATH,), enabled=enabled)
         assert stage is None
         assert result.reason == "history-discovery-disabled"
+
+
+def test_invalid_repository_has_exact_stable_error_code():
+    with pytest.raises(ValueError) as exc:
+        p._identity("not-a-repository", HEAD)
+    assert str(exc.value) == "history-repository-invalid"
+
+
+def test_verified_stage_rejects_wrong_type_before_attribute_access():
+    valid = p.stage_history_pages([page(1, [record(1)])],
+                                  repository=REPO, task_head_sha=HEAD)
+    with pytest.raises(ValueError, match="^history-stage-invalid-or-stale$"):
+        p._verified_stage(object(), REPO, HEAD)
+    assert p._verified_stage(valid, REPO, HEAD) == valid.records
+
+
+def test_verified_stage_accepts_exact_record_limit_and_rejects_above():
+    rows = tuple(record(n) for n in range(1, p.MAX_RECORDS + 1))
+    stage = p.HistoricalStage(
+        repository=REPO, task_head_sha=HEAD, records=rows,
+        corpus_sha256=p._stage_digest(REPO, HEAD, rows))
+    assert len(p._verified_stage(stage, REPO, HEAD)) == p.MAX_RECORDS
+    too_many = rows + (record(p.MAX_RECORDS + 1),)
+    with pytest.raises(ValueError, match="^history-stage-invalid-or-stale$"):
+        p._verified_stage(replace(stage, records=too_many), REPO, HEAD)
+
+
+def test_verified_stage_has_exact_duplicate_and_digest_error_codes():
+    stage = p.stage_history_pages([page(1, [record(1)])],
+                                  repository=REPO, task_head_sha=HEAD)
+    for altered, code in (
+        (replace(stage, records=(record(1), record(1))), "history-stage-duplicate"),
+        (replace(stage, corpus_sha256="0" * 64), "history-stage-digest-mismatch"),
+        (replace(stage, complete=False), "history-stage-invalid-or-stale"),
+    ):
+        with pytest.raises(ValueError) as exc:
+            p._verified_stage(altered, REPO, HEAD)
+        assert str(exc.value) == code
+
+
+def test_verified_stage_rejects_foreign_valid_digest_with_exact_error():
+    foreign = replace(record(1), repository="else/repo",
+                      canonical_url="https://github.com/else/repo/pull/1")
+    foreign = replace(foreign, source_digest=evidence_digest(foreign))
+    stage = p.HistoricalStage(
+        repository=REPO, task_head_sha=HEAD, records=(foreign,),
+        corpus_sha256=p._stage_digest(REPO, HEAD, (foreign,)))
+    with pytest.raises(ValueError) as exc:
+        p._verified_stage(stage, REPO, HEAD)
+    assert str(exc.value) == "history-stage-repository-mismatch"
+
+
+def test_collect_and_discover_previous_stage_preserves_delta_and_conflict():
+    previous = p.stage_history_pages([page(1, [record(1)])],
+                                     repository=REPO, task_head_sha=HEAD)
+    def get(url):
+        if "/files?" in url:
+            return [{"filename": PATH}]
+        return [{"number": 2, "merged_at": STAMP,
+                 "updated_at": STAMP, "merge_commit_sha": "c" * 40}]
+    stage, probe = p.collect_and_discover(
+        get, repository=REPO, task_head_sha=HEAD, updated_since=STAMP,
+        changed_paths=(PATH,), enabled=True, previous=previous)
+    assert stage is not None
+    assert tuple(row.pr_number for row in stage.records) == (1, 2)
+    assert probe.state == "scored"
+    assert tuple(lead.pr_number for lead in probe.leads) == (1, 2)
+
+
+def test_collect_and_discover_rejects_tampered_previous_stage():
+    previous = p.stage_history_pages([page(1, [record(1)])],
+                                     repository=REPO, task_head_sha=HEAD)
+    def get(url):
+        return [] if "/files?" not in url else [{"filename": PATH}]
+    with pytest.raises(ValueError, match="^history-stage-digest-mismatch$"):
+        p.collect_and_discover(
+            get, repository=REPO, task_head_sha=HEAD, updated_since=STAMP,
+            changed_paths=(PATH,), enabled=True,
+            previous=replace(previous, corpus_sha256="0" * 64))
+
+
+def test_collect_and_discover_forwards_changed_symbols_to_discovery(monkeypatch):
+    from agent_memory_context_manager.pr_history_index import HistoryProbe
+    seen = []
+    def fake_discover(stage, **kwargs):
+        seen.append(kwargs)
+        return HistoryProbe("unscorable", "history-empty-complete")
+    monkeypatch.setattr(p, "discover_history", fake_discover)
+    stage, probe = p.collect_and_discover(
+        lambda _: [], repository=REPO, task_head_sha=HEAD,
+        updated_since=STAMP, changed_paths=(PATH,),
+        changed_symbols=("safe_symbol",), enabled=True)
+    assert stage is not None
+    assert probe.reason == "history-empty-complete"
+    assert seen == [{
+        "repository": REPO, "task_head_sha": HEAD,
+        "changed_paths": (PATH,), "changed_symbols": ("safe_symbol",),
+        "enabled": True,
+    }]
+
+
+def test_disabled_discovery_reports_exact_unscorable_state():
+    stage, result = p.collect_and_discover(
+        lambda _: pytest.fail("disabled discovery performed GET"),
+        repository=REPO, task_head_sha=HEAD, updated_since=STAMP,
+        changed_paths=(PATH,), enabled=False)
+    assert stage is None
+    assert (result.state, result.reason, result.leads) == (
+        "unscorable", "history-discovery-disabled", ())
