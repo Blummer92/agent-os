@@ -1,9 +1,9 @@
 {
- "commit": "641b308699dfeec9b54ae61f5007987bad331911",
+ "commit": "a1ca61cffba74496948df4d4d1cb3149863b8645",
  "file": "scripts/agent_os_issue_acceptance/planning_binding.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/planning_binding.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a1ca61cffba74496948df4d4d1cb3149863b8645/scripts/agent_os_issue_acceptance/planning_binding.py",
  "symbols": [
   {
    "fields": [],
@@ -11,14 +11,14 @@
    "id": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
    "incoming": [
     {
-     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
+     "commit": "a1ca61cffba74496948df4d4d1cb3149863b8645",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1ca61cffba74496948df4d4d1cb3149863b8645/scripts/agent_os_issue_acceptance/__init__.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -27,7 +27,7 @@
    "line": 108,
    "outgoing": [
     {
-     "commit": "641b308699dfeec9b54ae61f5007987bad331911",
+     "commit": "a1ca61cffba74496948df4d4d1cb3149863b8645",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -35,7 +35,7 @@
      "source": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/planning_binding.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/a1ca61cffba74496948df4d4d1cb3149863b8645/scripts/agent_os_issue_acceptance/planning_binding.py#L110"
     }
    ],
    "outgoing_not_shown": 0,
@@ -44,7 +44,7 @@
     "handoff",
     "issueplan_current_state_evidence"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/641b308699dfeec9b54ae61f5007987bad331911/scripts/agent_os_issue_acceptance/planning_binding.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/a1ca61cffba74496948df4d4d1cb3149863b8645/scripts/agent_os_issue_acceptance/planning_binding.py#L108"
   }
  ]
 }
