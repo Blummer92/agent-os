@@ -533,3 +533,173 @@ def test_phase1_cli_only_injects_verified_context_when_enabled(monkeypatch, tmp_
     assert bridge.main() == 0
     assert called[-1][0].target_path_hints == (PATH,)
     assert called[-1][1]["structural_findings"] == (finding,)
+
+
+@pytest.mark.parametrize("extra", [
+    "README.md", ".github/workflows/ci.yml", "data/sample.json",
+    "src/stubs.pyi", "src/my module.py", "old_notes.md",
+])
+def test_phase1_mixed_file_types_keep_python_hints_and_findings(monkeypatch, extra):
+    from agent_memory_context_manager.coding_knowledge_selection import StructuralFinding
+
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 4308, "task_reference": ref.task_reference,
+    })
+    finding = StructuralFinding(
+        source_path=PATH, kind="function_definition", name="safe_function",
+        line_start=8, line_end=16, column_start=0, column_end=8,
+        blob_sha1="c" * 40, head_sha="a" * 40, base_sha="b" * 40,
+    )
+    monkeypatch.setattr(
+        evidence, "_changed_definitions",
+        lambda *args: ((finding,), {PATH: frozenset({12})}),
+    )
+    github = SimpleNamespace(
+        read_pull=lambda _: deepcopy(pull),
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {
+            "truncated": False, "files": [
+                {"filename": PATH, "status": "modified", "sha": "c" * 40},
+                {"filename": extra, "status": (
+                    "removed" if extra == "old_notes.md" else "modified"
+                ), "sha": "d" * 40},
+            ],
+        },
+    )
+    enriched, findings = bridge._verified_issue_start_pr_context(event, envelope, github)
+    assert enriched.target_path_hints == (PATH,)
+    assert findings == (finding,)
+
+
+def test_phase1_non_python_required_file_yields_path_hint_not_ast(monkeypatch):
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 4308, "task_reference": ref.task_reference,
+    })
+    def no_python_definitions(*args):
+        raise AssertionError("non-Python files are not AST candidates")
+    monkeypatch.setattr(evidence, "_changed_definitions", no_python_definitions)
+    github = SimpleNamespace(
+        read_pull=lambda _: deepcopy(pull),
+        read_issue=lambda _: _issue(_body(files=["README.md"])),
+        read_base_comparison=lambda *_: {
+            "truncated": False,
+            "files": [{"filename": "README.md", "status": "modified"}],
+        },
+    )
+    enriched, findings = bridge._verified_issue_start_pr_context(event, envelope, github)
+    assert enriched.target_path_hints == ("README.md",)
+    assert findings == ()
+
+
+@pytest.mark.parametrize("blob", [None, "not-a-blob", "C" * 40, 12])
+def test_phase1_invalid_python_blob_abstains_without_path_hints(blob):
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 4308, "task_reference": ref.task_reference,
+    })
+    github = SimpleNamespace(
+        read_pull=lambda _: deepcopy(pull),
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {
+            "truncated": False,
+            "files": [{"filename": PATH, "status": "modified", "sha": blob}],
+        },
+    )
+    enriched, findings = bridge._verified_issue_start_pr_context(event, envelope, github)
+    assert enriched == envelope
+    assert findings == ()
+
+
+@pytest.mark.parametrize(("binding", "value"), [
+    ("source_path", "src/unverified.py"),
+    ("head_sha", "d" * 40),
+    ("blob_sha1", "e" * 40),
+])
+def test_phase1_rejects_unbound_structural_findings(monkeypatch, binding, value):
+    from dataclasses import replace
+    from agent_memory_context_manager.coding_knowledge_selection import StructuralFinding
+
+    event, ref, pull = _live_subject_inputs()
+    envelope = bridge.parse_envelope({
+        "operation": "issue-start", "repository": REPO,
+        "issue_number": 4308, "task_reference": ref.task_reference,
+    })
+    finding = StructuralFinding(
+        source_path=PATH, kind="function_definition", name="safe_function",
+        line_start=8, line_end=16, column_start=0, column_end=8,
+        blob_sha1="c" * 40, head_sha="a" * 40, base_sha="b" * 40,
+    )
+    wrong = replace(finding, **{binding: value})
+    monkeypatch.setattr(
+        evidence, "_changed_definitions",
+        lambda *args: ((wrong,), {PATH: frozenset({12}), "src/unverified.py": frozenset({12})}),
+    )
+    github = SimpleNamespace(
+        read_pull=lambda _: deepcopy(pull),
+        read_issue=lambda _: _issue(),
+        read_base_comparison=lambda *_: {
+            "truncated": False,
+            "files": [{"filename": PATH, "status": "modified", "sha": "c" * 40}],
+        },
+    )
+    enriched, findings = bridge._verified_issue_start_pr_context(event, envelope, github)
+    assert enriched.target_path_hints == (PATH,)
+    assert findings == ()
+
+
+@pytest.mark.parametrize("exc", [
+    ValueError("pr-head-not-current: sensitive message"),
+    ValueError("ckr6-issue-link-ambiguous"),
+    RuntimeError("github transport failed"),
+    OSError("network unavailable"),
+    Exception("structural-context-oversized"),
+])
+def test_phase1_optional_context_errors_do_not_abort_governed_cli(
+    monkeypatch, tmp_path, capsys, exc,
+):
+    import json
+    import sys
+    event, ref, _ = _live_subject_inputs()
+    event.update(repository={"full_name": REPO}, action="created")
+    event["comment"].update(
+        user={"login": "Blummer92"},
+        body=bridge.COMMAND_PREFIX + json.dumps({
+            "operation": "issue-start", "repository": REPO,
+            "issue_number": 4308, "task_reference": ref.task_reference,
+        }),
+    )
+    event_file = tmp_path / "event.json"
+    output = tmp_path / "result.json"
+    event_file.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic")
+    monkeypatch.setenv("AGENT_OS_CKR6_ISSUE_START_PR_CONTEXT", "enabled")
+    monkeypatch.setattr(evidence, "github_reader", lambda *_: object())
+
+    def raise_optional(*_):
+        raise exc
+    monkeypatch.setattr(bridge, "_verified_issue_start_pr_context", raise_optional)
+    called = []
+    def execute(envelope, **kwargs):
+        called.append((envelope, kwargs))
+        return {"operation": "issue-start", "status": "insufficient"}
+    monkeypatch.setattr(bridge, "execute_envelope", execute)
+    monkeypatch.setattr(sys, "argv", [
+        "ckr6", "--event", str(event_file), "--repository", REPO,
+        "--phase", "execute", "--retrieval-required", "true",
+        "--output", str(output),
+    ])
+    assert bridge.main() == 0
+    assert json.loads(output.read_text()) == {
+        "operation": "issue-start", "status": "insufficient",
+    }
+    assert len(called) == 1
+    assert called[0][0].target_path_hints == ()
+    assert "structural_findings" not in called[0][1]
+    stderr = capsys.readouterr().err
+    assert "ckr6-issue-start: verified-context-unavailable" in stderr
+    assert "sensitive message" not in stderr
