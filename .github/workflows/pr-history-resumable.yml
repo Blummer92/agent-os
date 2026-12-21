@@ -76,8 +76,11 @@ jobs:
           root = Path(os.environ["EVIDENCE"])
           counts = []
           for name in ("canonical.xml", "isolated.xml"):
-              suite = ET.parse(root / name).getroot()
-              stats = tuple(int(suite.attrib[k]) for k in ("tests", "failures", "errors", "skipped"))
+              root_xml = ET.parse(root / name).getroot()
+              suites = [root_xml] if root_xml.tag == "testsuite" else root_xml.findall("testsuite")
+              assert suites, f"Missing JUnit testsuite in {name}"
+              stats = tuple(sum(int(suite.attrib[k]) for suite in suites)
+                            for k in ("tests", "failures", "errors", "skipped"))
               assert stats[0] > 0 and stats[1:] == (0, 0, 0), stats
               counts.append(stats)
           assert counts[0] == counts[1], f"canonical/isolated mismatch {counts}"

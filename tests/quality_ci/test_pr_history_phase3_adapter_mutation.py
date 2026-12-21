@@ -207,3 +207,82 @@ def test_phase3_invalid_github_window_is_failure_status_not_exception():
     }))
     assert result["status"] == "failure"
     assert "history-github-window-incomplete" in result["message"]
+
+
+
+# Survivor-directed behavioral regressions: the mutation campaign must prove
+# exact pre-GET refusal messages, safe input normalization, and inclusive bounds.
+# No live HTTP, scheduler workers, runtime lesson selection, or gate bypass.
+
+def _phase3_strict_payload():
+    return {
+        "action": "collect_pr_history",
+        "repository_full_name": "demo/repo",
+        "history_discovery_enabled": True,
+        "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": ["src/processor.py"],
+        "changed_symbols": [],
+    }
+
+
+@pytest.mark.parametrize("field,value,reason", [
+    ("repository_full_name", "demo/repo?unsafe", "history-repository-invalid"),
+    ("task_head_sha", "not-a-full-sha", "task-head-invalid"),
+    ("task_head_sha", 123, "task-head-invalid"),
+    ("updated_since", "yesterday", "history-cutoff-invalid"),
+    ("updated_since", 123, "history-cutoff-invalid"),
+    ("changed_paths", {"src/processor.py"}, "history-changed-paths-invalid"),
+    ("changed_paths", {}, "history-changed-paths-invalid"),
+    ("changed_paths", ["../escape.py"], "history-changed-paths-invalid"),
+    ("changed_paths", ["src/processor.py"] * 2, "history-changed-paths-invalid"),
+    ("changed_paths", ["src/processor.py"] * 9, "history-changed-paths-invalid"),
+    ("changed_symbols", {"valid_symbol"}, "history-changed-symbols-invalid"),
+    ("changed_symbols", None, "history-changed-symbols-invalid"),
+    ("changed_symbols", ["not a name"], "history-changed-symbols-invalid"),
+    ("changed_symbols", ["valid_symbol"] * 2, "history-changed-symbols-invalid"),
+    ("changed_symbols", ["valid_symbol"] * 9, "history-changed-symbols-invalid"),
+])
+def test_phase3_strict_refusal_codes_are_exact(field, value, reason):
+    """Changing even the error code, type check, or boundary must fail this test."""
+    payload = _phase3_strict_payload()
+    payload[field] = value
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(
+        http_get=lambda *args: pytest.fail("invalid input attempted GitHub GET")
+    )
+    result = adapter.execute(_task(payload))
+    assert result == {"status": "failure", "message": reason}
+
+
+def test_phase3_exact_eight_paths_and_symbols_remain_admissible(monkeypatch):
+    """The limit is inclusive; changing > to >= is not permitted."""
+    from agent_memory_context_manager import pr_history_phase3 as p
+    from agent_memory_context_manager.pr_history_index import HistoryProbe
+
+    seen = []
+    def fake_collect(get_json, **kwargs):
+        seen.append(kwargs)
+        return p.HistoricalStage(
+            repository="demo/repo", task_head_sha="a" * 40,
+            records=(), corpus_sha256="f" * 64,
+        ), HistoryProbe("unscorable", "history-empty-complete")
+
+    monkeypatch.setattr(p, "collect_and_discover", fake_collect)
+    adapter = _load_canonical_adapter().GitHubReadOnlyAdapter(
+        http_get=lambda *args: pytest.fail("stubbed collector contacted GitHub")
+    )
+    paths = [f"src/component{i}.py" for i in range(8)]
+    symbols = [f"valid_symbol_{i}" for i in range(8)]
+    payload = _phase3_strict_payload()
+    payload["changed_paths"] = paths
+    payload["changed_symbols"] = symbols
+    result = adapter.execute(_task(payload))
+    assert result["status"] == "success"
+    assert result["output"]["authoritative"] is False
+    assert result["output"]["stage_digest"] == "f" * 64
+    assert seen == [{
+        "repository": "demo/repo", "task_head_sha": "a" * 40,
+        "updated_since": "2026-12-21T00:00:00Z",
+        "changed_paths": tuple(paths), "changed_symbols": tuple(symbols),
+        "enabled": True,
+    }]
