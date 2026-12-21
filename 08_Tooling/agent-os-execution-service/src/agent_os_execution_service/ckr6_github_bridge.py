@@ -414,6 +414,60 @@ def _with_verified_ci_paths(event: Mapping[str, object], envelope: Ckr6Envelope,
     return replace(envelope, target_path_hints=merged)
 
 
+def _verified_issue_start_pr_context(
+    event: Mapping[str, object], envelope: Ckr6Envelope, github,
+) -> tuple[Ckr6Envelope, tuple]:
+    """Opt-in, exact-head task hints; never trust free-form issue/PR prose.
+
+    Empty context is safe when there is no verified scope or complete compare.
+    A changed PR head raises rather than reusing stale observations.
+    """
+    from .ckr6_card_evidence import (
+        build_issue_scope_projection, _changed_review_targets, _changed_definitions,
+        _is_path, _SHA,
+    )
+
+    subject = build_issue_scope_projection(event, envelope, github)
+    if subject is None or "issue_scope" not in subject:
+        return envelope, ()
+    base, head = subject["base"], subject["head"]
+    changed = _changed_review_targets(
+        github, base, head, subject["issue_scope"]["required_files"],
+    )
+    if not changed:
+        return envelope, ()
+    # Existing card definitions reader requires per-file Git blob identities.
+    # Reject incomplete comparisons and never treat absent patch as AST proof.
+    comparison = github.read_base_comparison(base, head)
+    files = comparison.get("files") if isinstance(comparison, Mapping) else None
+    if (not isinstance(comparison, Mapping) or comparison.get("truncated", False) is not False
+            or type(files) is not list or len(files) >= 300):
+        return envelope, ()
+    blobs: dict[str, set[str]] = {}
+    for row in files:
+        if not isinstance(row, Mapping):
+            return envelope, ()
+        path, blob = row.get("filename"), row.get("sha")
+        if path in changed and _is_path(path) and type(blob) is str and _SHA.fullmatch(blob):
+            blobs.setdefault(path, set()).add(blob)
+    findings = ()
+    if set(blobs) == set(changed):
+        observed, touched = _changed_definitions(
+            github, envelope.repository, subject, base, blobs,
+        )
+        findings = tuple(item for item in observed if any(
+            item.line_start <= line <= item.line_end
+            for line in touched.get(item.source_path, ())
+        ))
+    # Refresh the authenticated PR/head binding after potentially slow reads.
+    current = build_issue_scope_projection(event, envelope, github)
+    if current is None or any(current.get(key) != subject.get(key)
+                              for key in ("pr", "issue", "head", "base", "issue_scope")):
+        raise ValueError("issue-start PR context became stale")
+    merged = tuple(dict.fromkeys((*envelope.target_path_hints, *changed)))[:MAX_HINTS]
+    return replace(envelope, target_path_hints=merged), findings
+
+
 def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     if envelope.operation in LEARNING_OPERATIONS:
         # Capture never reads; refinement reads exactly the named lesson.
@@ -736,6 +790,7 @@ def execute_envelope(
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
+    structural_findings: tuple = (),
 ) -> dict[str, object]:
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -752,6 +807,7 @@ def execute_envelope(
     return _execute_with_read_route(
         envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
         match_evidence_sink=match_evidence_sink,
+        structural_findings=structural_findings,
         **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
     )
 
@@ -778,6 +834,7 @@ def _execute_with_read_route(
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
+    structural_findings: tuple = (),
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -843,6 +900,7 @@ def _execute_with_read_route(
     if envelope.operation == "issue-start":
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
+            **({"structural_findings": structural_findings} if structural_findings else {}),
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
             **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )
@@ -2663,9 +2721,21 @@ def main() -> int:
                     except (TypeError, ValueError, RuntimeError, OSError):
                         # Optional selection hints are not completeness evidence.
                         print("ckr6-retry: verified-context-unavailable", file=sys.stderr)
+            issue_start_structural_findings = ()
+            if (args.retrieval_required == "true" and envelope.operation == "issue-start"
+                    and os.environ.get("AGENT_OS_CKR6_ISSUE_START_PR_CONTEXT") == "enabled"):
+                from .ckr6_card_evidence import github_reader
+
+                token = os.environ.get("GITHUB_TOKEN", "")
+                if token:
+                    envelope, issue_start_structural_findings = _verified_issue_start_pr_context(
+                        event, envelope, github_reader(args.repository, token),
+                    )
             result = execute_envelope(
                 envelope,
                 retrieval_required=args.retrieval_required == "true",
+                **({"structural_findings": issue_start_structural_findings}
+                   if issue_start_structural_findings else {}),
                 diagnostics_sink=diagnostics,
                 **({"match_evidence_sink": match_evidence} if (
                     args.card_evidence and envelope.operation == "issue-start"
