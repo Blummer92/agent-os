@@ -4,7 +4,7 @@ name: Phase 3 positive and negative mutmut
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [feat/pr-history-synthetic-ablations-20261221]
+    branches: [main]
 
 permissions:
   contents: read
