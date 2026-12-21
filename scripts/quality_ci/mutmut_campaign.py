@@ -1209,7 +1209,9 @@ def replay(directory: Path, scratch: Path) -> None:
     for scope, mutant in scoped_findings:
         # The scope field is additive only for diagnostic lanes; a lane
         # without diagnostic targets keeps its historical row shape.
-        row_scope = {"scope": scope} if diagnostic else {}
+        # A confirmed kill is audited separately and must never be
+        # interpreted as a scoped survivor by the final replay gate.
+        row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}
         if scope == "kill":
             row_scope["classification"] = "kill"
         try:
@@ -1264,7 +1266,8 @@ def replay(directory: Path, scratch: Path) -> None:
                 or confirmed != len(audited_kills)):
             raise ValueError("Claimed mutation kills include unverified or infrastructure outcomes")
     focused_results = [row for row in results
-                       if row.get("scope", "focused") == "focused"]
+                       if row.get("scope", "focused") == "focused"
+                       and row.get("classification") != "kill"]
     if any(row["status"] in {"REPLAY_INFRA_FAILURE", "DIRECT_TIMEOUT",
                               "APPLY_NOT_VERIFIED", "DIRECT_NON_ASSERTION_FAILURE"}
            for row in focused_results):
