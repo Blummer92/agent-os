@@ -314,6 +314,9 @@ CAMPAIGNS = {
                 PACKAGE + ".ckr6_github_bridge": [
                     "retrieval_diagnostics_projection",
                     "_record_diagnostics",
+                    "_execute_with_read_route",
+                    "write_retrieval_diagnostics_summary",
+                    "write_retrieval_diagnostics_artifact",
                 ],
             },
             "tests": [
@@ -321,6 +324,8 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 SERVICE + "/tests/test_ckr6_selection_basis.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
             ],
             "intent": "successful, insufficient and failed CKR6 reads report actual executor attempts only in bounded observational diagnostics",
         },
@@ -329,6 +334,12 @@ CAMPAIGNS = {
                 PACKAGE + ".ckr6_github_bridge": [
                     "_exportable_retrieval_diagnostics",
                     "_verified_issue_start_pr_context",
+                    "main",
+                ],
+                PACKAGE + ".ckr6_card_evidence": [
+                    "build_issue_scope_projection",
+                    "_changed_review_targets",
+                    "_changed_definitions",
                 ],
             },
             "tests": [
@@ -337,6 +348,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_issue_scope_context.py",
                 SERVICE + "/tests/test_ckr6_github_bridge.py",
                 SERVICE + "/tests/test_issue_start_structural_findings.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
             ],
             "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
             "verify_killed": True,
