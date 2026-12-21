@@ -355,3 +355,192 @@ def test_discovery_default_is_disabled_without_accessing_stage():
         changed_paths=(PATH,))
     assert (result.state, result.reason, result.leads) == (
         "unscorable", "history-discovery-disabled", ())
+
+
+# Exact-head survivor regressions. Test the real GET boundary, complete pagination
+# and stable fail-closed diagnostics; no real network or scheduler execution.
+
+def _github_row(number, *, updated_at=STAMP, merged_at=STAMP):
+    return {
+        "number": number, "updated_at": updated_at,
+        "merged_at": merged_at, "merge_commit_sha": "c" * 40,
+    }
+
+
+def test_collect_maximum_128_is_accepted_and_129_is_refused_exactly():
+    def collect(count):
+        visited = []
+        records = [_github_row(n) for n in range(1, count + 1)]
+
+        def get(url):
+            visited.append(url)
+            if "/files?" in url:
+                return [{"filename": PATH}]
+            page_number = int(url.rsplit("&page=", 1)[-1])
+            return records[(page_number - 1) * 50:page_number * 50]
+
+        return p.collect_merged_pr_pages(
+            get, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP), visited
+
+    result, visited = collect(128)
+    assert [len(part.records) for part in result] == [50, 50, 28]
+    assert [part.has_more for part in result] == [True, True, False]
+    assert sum(map(lambda part: len(part.records), result)) == 128
+    assert len([url for url in visited if "/files?" in url]) == 128
+
+    with pytest.raises(ValueError) as error:
+        collect(129)
+    assert str(error.value) == "history-record-limit"
+
+
+def test_four_full_pr_pages_cannot_gain_a_fifth_request():
+    visited = []
+    def get(url):
+        visited.append(url)
+        assert "/files?" not in url
+        page_number = int(url.rsplit("&page=", 1)[-1])
+        if page_number == 5:
+            return []  # A mutated five-page loop must never accept this.
+        assert page_number <= 4
+        return [{"updated_at": STAMP, "merged_at": None}] * 50
+
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            get, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP)
+    assert str(error.value) == "history-github-window-incomplete"
+    assert len(visited) == 4
+    assert visited[-1].endswith("&page=4")
+
+
+def test_fourth_file_page_is_required_and_fifth_is_forbidden():
+    visited = []
+    def get_with_terminal(url):
+        if "/files?" not in url:
+            return [_github_row(1)]
+        visited.append(url)
+        number = int(url.rsplit("&page=", 1)[-1])
+        assert number <= 4
+        return [{"filename": PATH}] * (1 if number == 4 else 100)
+
+    result = p.collect_merged_pr_pages(
+        get_with_terminal, repository=REPO, task_head_sha=HEAD,
+        updated_since=STAMP)
+    assert result[0].records[0].matched_paths == (PATH,)
+    assert [int(url.rsplit("&page=", 1)[-1]) for url in visited] == [1, 2, 3, 4]
+
+    requested = []
+    def get_with_unproven_window(url):
+        if "/files?" not in url:
+            return [_github_row(1)]
+        requested.append(url)
+        number = int(url.rsplit("&page=", 1)[-1])
+        return [{"filename": PATH}] * (1 if number == 5 else 100)
+
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            get_with_unproven_window, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP)
+    assert str(error.value) == "history-github-files-incomplete"
+    assert len(requested) == 4
+
+
+@pytest.mark.parametrize("raw,reason", [
+    ([False], "history-github-pr-invalid"),
+    ([{"updated_at": None}], "history-github-timestamp-invalid"),
+    ([{"updated_at": 15}], "history-github-timestamp-invalid"),
+    ([{"updated_at": "not-utc"}], "history-github-timestamp-invalid"),
+    ([{"updated_at": "2026-12-20T00:00:00Z"},
+      {"updated_at": STAMP}], "history-github-order-invalid"),
+])
+def test_github_row_refusal_codes_are_exact(raw, reason):
+    def get(url):
+        assert "/files?" not in url
+        return raw
+
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            get, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP)
+    assert str(error.value) == reason
+
+
+@pytest.mark.parametrize("number", [0, False, 1.0, 10_000_001, "12"])
+def test_invalid_pr_number_rejected_before_file_request(number):
+    visited = []
+    def get(url):
+        visited.append(url)
+        if "/files?" in url:
+            pytest.fail("invalid PR number must never cause another GitHub request")
+        return [_github_row(number)]
+
+    with pytest.raises(ValueError) as error:
+        p.collect_merged_pr_pages(
+            get, repository=REPO, task_head_sha=HEAD,
+            updated_since=STAMP)
+    assert str(error.value) == "history-github-pr-invalid"
+    assert len(visited) == 1
+
+
+def test_exact_pr_number_upper_bound_is_valid_in_collection():
+    visited = []
+    def get(url):
+        visited.append(url)
+        return [{"filename": PATH}] if "/files?" in url else [_github_row(10_000_000)]
+
+    pages = p.collect_merged_pr_pages(
+        get, repository=REPO, task_head_sha=HEAD,
+        updated_since=STAMP)
+    assert pages[0].records[0].pr_number == 10_000_000
+    assert len(visited) == 2
+
+
+def test_merged_record_constructor_receives_string_digest_placeholder(monkeypatch):
+    # The initial record is only a digest-building intermediate. It must not
+    # inherit a None/non-string digest even before the immutable replacement.
+    original_constructor = p.HistoricalPrEvidence
+    seen = []
+    def guarded_constructor(**kwargs):
+        seen.append(kwargs["source_digest"])
+        assert type(kwargs["source_digest"]) is str
+        assert kwargs["source_digest"] == ""
+        return original_constructor(**kwargs)
+
+    monkeypatch.setattr(p, "HistoricalPrEvidence", guarded_constructor)
+    value = p._merged_record(REPO, _github_row(42), (PATH,))
+    assert seen == [""]
+    assert value.source_digest == evidence_digest(value)
+
+
+def test_discovery_temporary_dir_uses_isolated_prefix_and_is_cleaned(monkeypatch):
+    entry = stage()
+    raw = b"public-only-discovery-fixture"
+    digest = hashlib.sha256(raw).hexdigest()
+    monkeypatch.setattr(
+        p, "build_synthetic_snapshot",
+        lambda rows, *, task_head_sha: raw)
+    original_directory = p.tempfile.TemporaryDirectory
+    captured = []
+
+    def guarded_directory(*, prefix):
+        assert prefix == "agent-os-phase3-discovery-"
+        value = original_directory(prefix=prefix)
+        captured.append(value.name)
+        return value
+
+    def verify_probe(path, **kwargs):
+        assert path.name == "history.sqlite"
+        assert path.read_bytes() == raw
+        assert kwargs["approved_sha256"] == digest
+        return HistoryProbe("scored", "unqualified-pr-history-only", (), digest)
+
+    monkeypatch.setattr(p.tempfile, "TemporaryDirectory", guarded_directory)
+    monkeypatch.setattr(p, "probe_synthetic_snapshot", verify_probe)
+    response = p.discover_history(
+        entry, repository=REPO, task_head_sha=HEAD,
+        changed_paths=(PATH,), enabled=True)
+    assert response.state == "scored"
+    assert len(captured) == 1
+    from pathlib import Path
+    assert not Path(captured[0]).exists()
