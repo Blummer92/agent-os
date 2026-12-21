@@ -254,3 +254,168 @@ def test_authority_cannot_be_smuggled_in_through_frozen_fixture():
     object.__setattr__(row, "authoritative", True)
     with pytest.raises(ValueError, match="record-invalid"):
         history.build_synthetic_snapshot([row], task_head_sha=HEAD)
+
+
+def test_phase2_canonical_record_has_independent_exact_key_and_digest_contract():
+    import json
+    row = record(19)
+    expected = {
+        "repository": REPO, "pr_number": 19,
+        "merge_commit_sha": MERGE, "outcome": "merged",
+        "matched_paths": [PATH], "matched_symbols": [SYMBOL],
+        "finding_disposition": "fixed",
+        "canonical_url": "https://github.com/demo/repo/pull/19",
+        "observed_at": "2026-12-01T00:00:00Z",
+    }
+    assert history._canonical_record(row) == expected
+    independent_json = json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
+    assert history.evidence_digest(row) == hashlib.sha256(independent_json).hexdigest()
+
+
+@pytest.mark.parametrize("value,valid", [
+    ("A", True), ("X" * 192, True), ("X" * 193, False),
+    ("/home/path", False), ("./src/file.py", False),
+    ("src/./file.py", False), ("src//file.py", False),
+    ("src/../file.py", False), ("src/file\\path.py", False),
+    ("src/nul\x00file.py", False), ("src/file.py", True),
+    ("README.md", True), ("src/name.with-dash.py", True),
+    ("src/#unsafe.py", False), (False, False), (None, False),
+])
+def test_phase2_path_bounds_and_exact_untrusted_byte_refusal(value, valid):
+    assert history._path(value) is valid
+
+
+def test_phase2_links_allow_exactly_eight_unique_valid_tuples():
+    good = tuple("a" + str(i) for i in range(8))
+    assert history._links(good, history._path)
+    assert history._links((), history._path)
+    assert not history._links(good + ("a8",), history._path)
+    assert not history._links(list(good), history._path)
+    assert not history._links(good[:3] + (good[0],), history._path)
+    assert not history._links(("ok", "../attack"), history._path)
+
+
+def test_phase2_normalized_query_terms_are_casefolded_and_stopwords_filtered():
+    assert history._terms(("Src/Alpha/TestSelector.py",), ("FooBar", "A_B")) == (
+        "a_b", "alpha", "foobar", "testselector",
+    )
+    assert history._terms(("README.md",), ()) == ("readme",)
+    assert history._terms((), ()) == ()
+
+
+def test_phase2_empty_snapshot_records_refused():
+    with pytest.raises(ValueError, match="^record-count-invalid$"):
+        history.build_synthetic_snapshot([], task_head_sha=HEAD)
+
+
+def test_phase2_record_type_and_exact_finite_validation_errors():
+    with pytest.raises(ValueError, match="^record-type-invalid$"):
+        history._validate(object())
+    with pytest.raises(ValueError, match="^record-type-invalid$"):
+        history._validate({"repository": REPO})
+
+
+@pytest.mark.parametrize("changes", [
+    {"repository": "../invalid", "canonical_url": "https://github.com/../invalid/pull/10"},
+    {"pr_number": 0, "canonical_url": "https://github.com/demo/repo/pull/0"},
+    {"pr_number": 10_000_001, "canonical_url": "https://github.com/demo/repo/pull/10000001"},
+    {"pr_number": True, "canonical_url": "https://github.com/demo/repo/pull/True"},
+    {"outcome": "unknown"},
+    {"finding_disposition": "unknown"},
+    {"merge_commit_sha": "not-a-sha"},
+    {"matched_paths": ("bad?path",)},
+    {"matched_paths": ("path", "path")},
+    {"matched_symbols": ("bad symbol",)},
+    {"matched_symbols": ("name", "name")},
+    {"matched_paths": (), "matched_symbols": ()},
+    {"observed_at": "2026-12-01T00:00:00+00:00"},
+    {"canonical_url": "https://example.org/pull/10"},
+    {"merge_commit_sha": None},
+    {"outcome": "closed-unmerged", "merge_commit_sha": MERGE},
+])
+def test_phase2_invalid_fields_fail_even_with_self_consistent_digest(changes):
+    row = replace(record(), **changes)
+    row = replace(row, source_digest=history.evidence_digest(row))
+    with pytest.raises(ValueError, match="record-invalid|record-outcome-conflict"):
+        history.build_synthetic_snapshot([row], task_head_sha=HEAD)
+
+
+def test_phase2_snapshot_read_exact_bytes_and_no_follow_flags(tmp_path, monkeypatch):
+    path, _digest = write(tmp_path, [record()])
+    original = history.os.open
+    calls = []
+
+    def capture(filename, flags):
+        calls.append(flags)
+        return original(filename, flags)
+
+    monkeypatch.setattr(history.os, "open", capture)
+    assert history._regular_bytes(path) == path.read_bytes()
+    assert len(calls) == 1
+    expected = history.os.O_RDONLY | getattr(history.os, "O_NOFOLLOW", 0)
+    assert calls[0] == expected
+
+
+def test_phase2_nofollow_optional_os_support_does_not_enable_unknown_flags(tmp_path, monkeypatch):
+    path, _digest = write(tmp_path, [record()])
+    original = history.os.open
+    observed = []
+
+    def capture(filename, flags):
+        observed.append(flags)
+        return original(filename, flags)
+
+    monkeypatch.setattr(history.os, "open", capture)
+    monkeypatch.delattr(history.os, "O_NOFOLLOW", raising=False)
+    assert history._regular_bytes(path)
+    assert observed == [history.os.O_RDONLY]
+
+
+def test_phase2_specific_snapshot_file_errors_are_truthful(tmp_path):
+    path, _digest = write(tmp_path, [record()])
+    with pytest.raises(ValueError, match="^snapshot-unavailable$"):
+        history._regular_bytes(tmp_path / "not-found")
+    with pytest.raises(ValueError, match="^snapshot-not-regular-or-bounded$"):
+        history._regular_bytes(tmp_path)
+    empty = tmp_path / "empty.sqlite"
+    empty.write_bytes(b"")
+    with pytest.raises(ValueError, match="^snapshot-not-regular-or-bounded$"):
+        history._regular_bytes(empty)
+    link = tmp_path / "link.sqlite"
+    link.symlink_to(path)
+    with pytest.raises(ValueError, match="^snapshot-symlink$"):
+        history._regular_bytes(link)
+
+
+def test_phase2_corrupt_unqualified_history_row_is_unavailable_not_selected(tmp_path):
+    path, _digest = write(tmp_path, [record()])
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.deserialize(path.read_bytes())
+        connection.execute("UPDATE history SET finding_disposition='not-a-disposition'")
+        connection.commit()
+        changed = connection.serialize()
+    finally:
+        connection.close()
+    path.write_bytes(changed)
+    result = probe(path, hashlib.sha256(changed).hexdigest())
+    assert result.state == "unavailable"
+    assert result.reason == "history-row-invalid"
+    assert result.leads == ()
+
+
+def test_phase2_corrupt_schema_is_unavailable_not_clean_no_match(tmp_path):
+    path, _digest = write(tmp_path, [record()])
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.deserialize(path.read_bytes())
+        connection.execute("UPDATE meta SET value='bogus-schema' WHERE key='schema'")
+        connection.commit()
+        changed = connection.serialize()
+    finally:
+        connection.close()
+    path.write_bytes(changed)
+    result = probe(path, hashlib.sha256(changed).hexdigest())
+    assert result.state == "unavailable"
+    assert result.reason == "snapshot-schema-invalid"
+    assert result.leads == ()
