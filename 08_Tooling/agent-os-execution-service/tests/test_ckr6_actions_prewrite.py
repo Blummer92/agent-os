@@ -12,6 +12,10 @@ from agent_os_execution_service.ckr6_github_bridge import COMMAND_PREFIX
 import pytest
 
 from agent_os_execution_service import ckr6_actions_prewrite as gate
+from agent_os_execution_service import ckr6_github_bridge as bridge
+from test_ckr6_result_consumption import _result
+
+_REAL_RECHECK = gate.gate.recheck_mutation_boundary
 
 REPO = "Blummer92/agent-os"
 PR = 4281
@@ -75,9 +79,16 @@ class FakeTransport:
 
 
 class FakeReader:
-    def __init__(self, decisions):
+    def __init__(self, decisions, populations=None):
         self.decisions = decisions
         self.calls = 0
+        self.populations = populations or {}
+        self.population_reads = []
+
+    def read_issue_comments(self, repository, number):
+        assert repository == REPO
+        self.population_reads.append(number)
+        return deepcopy(self.populations.get(number, []))
 
 
 def decision(*, admitted=True, status="sufficient", operation="issue-start", request=700):
@@ -88,6 +99,10 @@ def decision(*, admitted=True, status="sufficient", operation="issue-start", req
 @pytest.fixture(autouse=True)
 def _stub_producer_proof(monkeypatch):
     monkeypatch.setattr(gate, "verify_producer", lambda *args, **kwargs: 900)
+    # Existing tests stub the gate decision itself; the final newest-request
+    # recheck is exercised for real in the injection tests below.
+    monkeypatch.setattr(gate.gate, "recheck_mutation_boundary",
+                        lambda *args, **kwargs: True)
 
 
 @pytest.mark.parametrize("change", [
@@ -147,12 +162,11 @@ def test_valid_ckr6_is_rechecked_before_next_stage(monkeypatch):
     assert outcome["admitted"] is True
     assert outcome["write_authorized"] is False
     assert outcome["worker_executed"] is False
-    assert calls == [HEAD, HEAD]
+    assert calls == [HEAD]
 
 
 def test_revocation_or_new_request_between_reads_blocks(monkeypatch):
-    decisions = iter([decision(), decision(request=702)])
-    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(decisions))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision(request=702))
     outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     assert outcome["admitted"] is False
 
@@ -165,8 +179,7 @@ def test_head_changes_after_ckr6_blocks(monkeypatch):
 
 
 def test_mismatched_request_identity_blocks_even_with_valid_status(monkeypatch):
-    answers = iter([decision(request=700), decision(request=999)])
-    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: next(answers))
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision(request=999))
     outcome = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     assert outcome["admitted"] is False
 
@@ -213,7 +226,7 @@ def test_ordering_prewrite_before_guarded_coding_callback(monkeypatch):
     result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
     if result["admitted"]:
         events.append("coding-callback")
-    assert events == ["ckr6-verified", "ckr6-verified", "coding-callback"]
+    assert events == ["ckr6-verified", "coding-callback"]
 
 
 @pytest.mark.parametrize("ckr_status", ["insufficient", "manual-review", "unavailable-safe-fallback"])
@@ -266,10 +279,12 @@ def test_selector_revoked_during_final_ckr6_read_blocks(monkeypatch):
 
 
 def test_head_moves_during_final_ckr6_read_blocks(monkeypatch):
-    transport = FakeTransport([pull(), pull(), pull(head=OTHER)])
+    # One final full gate (not two) still rejects a PR head that changes
+    # after the first independently read PR binding.
+    transport = FakeTransport([pull(), pull(head=OTHER)])
     monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
     result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
-    assert transport.calls == 3
+    assert transport.calls == 2
     assert result["admitted"] is False
     assert result["reason"] == "prewrite-head-not-current"
 
@@ -407,3 +422,515 @@ def test_producer_proof_unavailable_blocks(monkeypatch):
     assert result["admitted"] is False
     assert result["write_authorized"] is False
     assert result["reason"] == "prewrite-source-unavailable"
+
+
+def test_single_gate_evaluation_happens_after_producer_and_final_readbacks(monkeypatch):
+    observed = []
+    transport = FakeTransport()
+    previous_read = transport.read_comment
+
+    def record_read(identifier):
+        observed.append("comment")
+        return previous_read(identifier)
+
+    def producer(*_args, **_kwargs):
+        observed.append("producer")
+        return 900
+
+    def current_gate(**_kwargs):
+        observed.append("gate")
+        return decision()
+
+    transport.read_comment = record_read
+    monkeypatch.setattr(gate, "verify_producer", producer)
+    monkeypatch.setattr(gate.gate, "run_gate", current_gate)
+    monkeypatch.setattr(gate.gate, "recheck_mutation_boundary",
+                        lambda *a, **k: observed.append("recheck") or True)
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["admitted"] is True
+    assert observed.count("gate") == 1
+    # Stable baseline ID. Producer, then gate, then revocation rereads, and
+    # the newest-request recheck is the last read before the receipt.
+    assert observed.index("comment") < observed.index("producer") < observed.index("gate")
+    assert observed[observed.index("gate") + 1:] == ["comment", "comment", "recheck"]
+
+
+def test_late_new_request_refused_after_authenticated_producer(monkeypatch):
+    observed = []
+    monkeypatch.setattr(gate, "verify_producer",
+                        lambda *_a, **_k: observed.append("producer") or 900)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_kw: observed.append("gate") or decision(request=702))
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-ckr6-changed"
+    assert observed == ["producer", "gate"]
+
+
+@pytest.mark.parametrize("status", ["sufficient", "not-needed"])
+def test_exact_authority_arguments_and_complete_admission_receipt(monkeypatch, status):
+    """A passing CKR6 flag is not proof unless the selected context is exact."""
+    selector = event()
+    transport = FakeTransport()
+    reader = FakeReader([])
+    request = transport.read_comment(700)
+    observed = []
+
+    def producer(actual_transport, actual_reader, **kwargs):
+        assert actual_transport is transport
+        assert actual_reader is reader
+        assert kwargs == {
+            "thread": PR,
+            "kind": "pr",
+            "request_id": 700,
+            "request_created": request["created_at"],
+            "request_body": request["body"],
+            "selector_created": selector["comment"]["created_at"],
+            "expected_issue": ISSUE,
+        }
+        observed.append("producer")
+        return 900
+
+    def final_gate(**kwargs):
+        assert kwargs == {
+            "reader": reader,
+            "repository": REPO,
+            "issue_number": ISSUE,
+            "pr_number": PR,
+            "head_repository": REPO,
+            "head_branch": "agent/approved",
+            "head_sha": HEAD,
+        }
+        observed.append("gate")
+        return decision(status=status)
+
+    def final_recheck(actual_reader, **kwargs):
+        assert actual_reader is reader
+        assert kwargs["repository"] == REPO
+        assert kwargs["issue_number"] == ISSUE
+        assert kwargs["pr_number"] == PR
+        assert kwargs["head_sha"] == HEAD
+        assert kwargs["expected"].request_comment_id == 700
+        assert kwargs["expected"].status == status
+        observed.append("recheck")
+        return True
+
+    monkeypatch.setattr(gate, "verify_producer", producer)
+    monkeypatch.setattr(gate.gate, "run_gate", final_gate)
+    monkeypatch.setattr(gate.gate, "recheck_mutation_boundary", final_recheck)
+    result = gate.prewrite_decision(selector, transport=transport, reader=reader)
+    assert result == {
+        "admitted": True,
+        "write_authorized": False,
+        "worker_executed": False,
+        "merge_authorized": False,
+        "reason": "prewrite-ckr6-admitted",
+        "pr_number": PR,
+        "head_sha": HEAD,
+        "request_comment_id": 700,
+        "selector_comment_id": 701,
+        "linked_issue_number": ISSUE,
+        "task_digest": selector["comment"]["body"].split("task=")[1],
+        "producer_result_comment_id": 900,
+    }
+    assert observed == ["producer", "gate", "recheck"]
+    assert transport.calls == 2
+
+
+def _population():
+    request = FakeTransport().read_comment(700)
+    request["user"]["type"] = "User"
+    result = {
+        "id": 900,
+        "body": bridge.serialize_ckr6_result_comment(
+            _result(issue_number=PR), request_comment_id=700),
+        "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
+        "created_at": "2026-12-09T15:59:30Z",
+        "updated_at": "2026-12-09T15:59:30Z",
+        "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+        "html_url": f"https://github.com/{REPO}/pull/{PR}#issuecomment-900",
+    }
+    return {PR: [request, result], ISSUE: []}
+
+
+def _newer_request(comment_id=702, *, thread=PR, body=None):
+    record = FakeTransport().read_comment(700)
+    record["user"]["type"] = "User"
+    record["id"] = comment_id
+    if body is not None:
+        record["body"] = body
+    record["created_at"] = record["updated_at"] = "2026-12-09T16:01:00Z"
+    record["issue_url"] = f"https://api.github.com/repos/{REPO}/issues/{thread}"
+    kind = "pull" if thread == PR else "issues"
+    record["html_url"] = f"https://github.com/{REPO}/{kind}/{thread}#issuecomment-{comment_id}"
+    return record
+
+
+@pytest.mark.parametrize("injection", ["none", "identical-repost", "blocked", "other-pr"])
+def test_newer_request_after_gate_snapshot_cannot_escape_receipt(monkeypatch, injection):
+    reader = FakeReader([], _population())
+    monkeypatch.setattr(gate.gate, "recheck_mutation_boundary", _REAL_RECHECK)
+
+    def gate_then_inject(**_kwargs):
+        # The gate snapshot admitted request 700; a newer owner request
+        # lands after it, before the receipt is issued.
+        if injection == "identical-repost":
+            reader.populations[PR].append(_newer_request())
+        elif injection == "blocked":
+            reader.populations[PR].append(_newer_request())
+            blocked = deepcopy(reader.populations[PR][1])
+            blocked["id"] = 901
+            blocked["body"] = bridge.serialize_ckr6_result_comment(
+                _result(issue_number=PR, status="insufficient",
+                        substantial_hypothesis_admissible=False,
+                        selected_lesson_ids=[], selected_lessons=[]),
+                request_comment_id=702)
+            blocked["created_at"] = blocked["updated_at"] = "2026-12-09T16:01:30Z"
+            blocked["html_url"] = f"https://github.com/{REPO}/pull/{PR}#issuecomment-901"
+            reader.populations[PR].append(blocked)
+        elif injection == "other-pr":
+            body = COMMAND_PREFIX + (
+                '{"issue_number":2425,"operation":"issue-start",'
+                '"repository":"Blummer92/agent-os",'
+                f'"task_reference":"PR #9999 {HEAD}"}}')
+            reader.populations[ISSUE].append(
+                _newer_request(703, thread=ISSUE, body=body))
+        return decision()
+
+    monkeypatch.setattr(gate.gate, "run_gate", gate_then_inject)
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=reader)
+    assert reader.population_reads == [ISSUE, PR]  # final population read is last
+    if injection in ("none", "other-pr"):
+        assert result["admitted"] is True
+        assert result["request_comment_id"] == 700
+    else:
+        assert result["admitted"] is False
+        assert result["reason"] == "prewrite-ckr6-changed"
+        assert result["write_authorized"] is False
+
+
+def test_final_population_read_unavailable_fails_closed(monkeypatch):
+    reader = FakeReader([], _population())
+    monkeypatch.setattr(gate.gate, "recheck_mutation_boundary", _REAL_RECHECK)
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+
+    def unavailable(repository, number):
+        raise OSError("unavailable")
+
+    reader.read_issue_comments = unavailable
+    result = gate.prewrite_decision(event(), transport=FakeTransport(), reader=reader)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-source-unavailable"
+    assert result["write_authorized"] is False
+
+
+def test_issue_thread_request_retains_its_parent_issue_binding(monkeypatch):
+    """The issue-thread route must not accidentally use the PR as its thread."""
+    transport = FakeTransport()
+    selector = event()
+    request = transport.read_comment(700)
+    request["issue_url"] = f"https://api.github.com/repos/{REPO}/issues/{ISSUE}"
+    request["html_url"] = f"https://github.com/{REPO}/issues/{ISSUE}#issuecomment-700"
+    request["body"] = request["body"].replace(
+        f'"issue_number":{PR}', f'"issue_number":{ISSUE}'
+    )
+    selector["comment"]["body"] = (
+        selector["comment"]["body"].split(" task=")[0]
+        + " task=" + hashlib.sha256(request["body"].encode("utf-8")).hexdigest()
+    )
+
+    def read_comment(identifier):
+        if identifier == 701:
+            return deepcopy(selector["comment"])
+        if identifier == 700:
+            return deepcopy(request)
+        raise AssertionError("unexpected comment")
+
+    transport.read_comment = read_comment
+    observed = []
+
+    def producer(_transport, _reader, **kwargs):
+        assert kwargs["thread"] == ISSUE
+        assert kwargs["kind"] == "issue"
+        assert kwargs["expected_issue"] == ISSUE
+        assert kwargs["request_id"] == 700
+        assert kwargs["request_body"] == request["body"]
+        observed.append("producer")
+        return 900
+
+    monkeypatch.setattr(gate, "verify_producer", producer)
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        selector, transport=transport, reader=FakeReader([])
+    )
+    assert result["admitted"] is True
+    assert result["linked_issue_number"] == ISSUE
+    assert observed == ["producer"]
+
+
+def test_final_pr_branch_drift_has_exact_refusal_reason(monkeypatch):
+    changed = pull()
+    changed["head"]["ref"] = "agent/changed"
+    transport = FakeTransport([pull(), changed])
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        event(), transport=transport, reader=FakeReader([])
+    )
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-pr-changed"
+    assert result["merge_authorized"] is False
+
+
+def test_final_request_timestamp_drift_has_exact_refusal_reason(monkeypatch):
+    transport = FakeTransport()
+    original_read = transport.read_comment
+    request_reads = 0
+
+    def changing_read(identifier):
+        nonlocal request_reads
+        record = original_read(identifier)
+        if identifier == 700:
+            request_reads += 1
+            if request_reads == 2:
+                record["created_at"] = "2026-12-09T15:59:01Z"
+                record["updated_at"] = record["created_at"]
+        return record
+
+    transport.read_comment = changing_read
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        event(), transport=transport, reader=FakeReader([])
+    )
+    assert request_reads == 2
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-request-changed"
+
+
+def test_comment_readback_failure_has_exact_refusal_reason():
+    transport = FakeTransport()
+    original_read = transport.read_comment
+
+    def changed_read(identifier):
+        fresh = original_read(identifier)
+        if identifier == 701:
+            fresh["body"] = "different-selector"
+        return fresh
+
+    transport.read_comment = changed_read
+    result = gate.prewrite_decision(
+        event(), transport=transport, reader=FakeReader([])
+    )
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-comment-readback-mismatch"
+
+
+@pytest.mark.parametrize("name,value", [
+    ("GITHUB_REPOSITORY", "other/repo"),
+    ("GITHUB_EVENT_NAME", "push"),
+    ("GITHUB_REF", "refs/heads/feature"),
+])
+def test_main_rejects_each_untrusted_environment_without_reading(monkeypatch, capsys, name, value):
+    import json
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv(name, value)
+    monkeypatch.setattr(gate, "prewrite_decision", lambda *_a, **_kw: pytest.fail("unauthorized entry"))
+    assert gate.main() == 1
+    assert capsys.readouterr().out == json.dumps({
+        "admitted": False, "reason": "prewrite-event-not-trusted"
+    }) + "\n"
+
+
+@pytest.mark.parametrize("payload", [b"{", b"not json"])
+def test_main_invalid_event_fails_closed_with_refusal_receipt(monkeypatch, tmp_path, capsys, payload):
+    import json
+    path = tmp_path / "invalid-event.json"
+    path.write_bytes(payload)
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    assert gate.main() == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "admitted": False, "reason": "prewrite-source-unavailable"
+    }
+
+
+def test_main_successfully_passes_event_and_exact_transport_dependencies(monkeypatch, tmp_path, capsys):
+    import json
+    selected = event()
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(selected))
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    token, http, transport, reader, provider = (object() for _ in range(5))
+    observed = []
+
+    def make_http(**kwargs):
+        assert kwargs == {"timeout": 15, "max_response_bytes": 4 * 1024 * 1024}
+        observed.append("http")
+        return http
+
+    def make_transport(client, **kwargs):
+        assert client is http
+        assert kwargs == {"repository": REPO, "token_source": token}
+        observed.append("transport")
+        return transport
+
+    def make_reader(**kwargs):
+        assert kwargs == {"token_provider": provider}
+        observed.append("reader")
+        return reader
+
+    def prewrite(actual_event, *, transport: object, reader: object):
+        assert actual_event == selected
+        assert transport is transport_value
+        assert reader is reader_value
+        observed.append("prewrite")
+        return {"admitted": True, "reason": "prewrite-ckr6-admitted"}
+
+    transport_value, reader_value = transport, reader
+    monkeypatch.setattr(gate, "UrllibHttpClient", make_http)
+    monkeypatch.setattr(gate, "GitHubRestTransport", make_transport)
+    monkeypatch.setattr(gate, "env_token_source", lambda: token)
+    monkeypatch.setattr(gate.gate, "_EnvTokenProvider", lambda: provider)
+    monkeypatch.setattr(gate.gate, "PaginatedIssueCommentReader", make_reader)
+    monkeypatch.setattr(gate, "prewrite_decision", prewrite)
+    assert gate.main() == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "admitted": True, "reason": "prewrite-ckr6-admitted"
+    }
+    assert observed == ["http", "transport", "reader", "prewrite"]
+
+
+def test_head_changes_inside_gate_before_receipt(monkeypatch):
+    transport = FakeTransport()
+
+    def move(**kwargs):
+        transport.records[:] = [pull(head=OTHER)]
+        return decision()
+
+    monkeypatch.setattr(gate.gate, "run_gate", move)
+    result = gate.prewrite_decision(event(), transport=transport, reader=FakeReader([]))
+    assert result["reason"] == "prewrite-head-not-current"
+    assert result["admitted"] is result["write_authorized"] is False
+
+
+def test_selector_created_at_reaches_both_request_scope_checks(monkeypatch):
+    """Call contract: both _request_scope checks receive the selector's exact
+    created_at (never None), so the scope proof is bound to this selector."""
+    selector = event()
+    observed = []
+    original_scope = gate._request_scope
+
+    def recording_scope(transport, **kwargs):
+        observed.append(kwargs["selector_at"])
+        return original_scope(transport, **kwargs)
+
+    monkeypatch.setattr(gate, "_request_scope", recording_scope)
+    monkeypatch.setattr(gate.gate, "run_gate", lambda **_: decision())
+    result = gate.prewrite_decision(
+        selector, transport=FakeTransport(), reader=FakeReader([]))
+    assert result["admitted"] is True
+    assert observed == [selector["comment"]["created_at"]] * 2
+    assert observed == ["2026-12-09T16:00:00Z", "2026-12-09T16:00:00Z"]
+
+
+# ---------------------------------------------------------------------------
+# Lane C: exact PR/head binding, one field flipped at a time. Each case is
+# otherwise canonical, so dropping that one conjunct admits and is killed.
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda p: p.update(state="closed"), "prewrite-pr-unavailable"),
+    (lambda p: p.update(state="merged"), "prewrite-pr-unavailable"),
+    (lambda p: p.update(number=PR + 1), "prewrite-pr-unavailable"),
+    (lambda p: p.update(draft=1), "prewrite-pr-unavailable"),
+    (lambda p: p["head"].update(repo={"full_name": "fork/agent-os"}),
+     "prewrite-cross-repository"),
+    (lambda p: p["base"].update(repo={"full_name": "fork/agent-os"}),
+     "prewrite-cross-repository"),
+    (lambda p: p["head"].update(ref=""), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref="   "), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref=" agent/approved"),
+     "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref="agent/approved "),
+     "prewrite-head-not-current"),
+    (lambda p: p["head"].update(ref=None), "prewrite-head-not-current"),
+    (lambda p: p["head"].update(sha=HEAD.upper()),
+     "prewrite-head-not-current"),
+    (lambda p: p.update(body=f"Part of #{PR}"),
+     "prewrite-linked-issue-invalid"),   # linked issue == the PR itself
+])
+def test_single_field_pr_binding_refusal(monkeypatch, change, reason):
+    altered = pull()
+    change(altered)
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    result = gate.prewrite_decision(
+        event(), transport=FakeTransport([altered]), reader=FakeReader([]))
+    assert result["admitted"] is False
+    assert result["reason"] == reason
+    assert result["write_authorized"] is False
+
+
+def _request_scope_decision(monkeypatch, *, task_reference=None,
+                            issue_number=PR, thread=PR):
+    """Canonical selector whose digest binds the altered request body."""
+    reference = task_reference or f"PR #{PR} {HEAD}"
+    body = COMMAND_PREFIX + (
+        '{"issue_number":%d,"operation":"issue-start",'
+        '"repository":"Blummer92/agent-os","task_reference":"%s"}'
+        % (issue_number, reference))
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    selector = event(body=f"/agent-os begin-coding {HEAD} issue={ISSUE} "
+                          f"request=700 task={digest}")
+    transport = FakeTransport()
+
+    def read_comment(comment_id):
+        if comment_id == 701:
+            return deepcopy(selector["comment"])
+        record = deepcopy(selector["comment"])
+        kind = "pull" if thread == PR else "issues"
+        record.update(
+            id=700, body=body,
+            issue_url=f"https://api.github.com/repos/{REPO}/issues/{thread}",
+            html_url=f"https://github.com/{REPO}/{kind}/{thread}"
+                     "#issuecomment-700",
+            created_at="2026-12-09T15:59:00Z",
+            updated_at="2026-12-09T15:59:00Z")
+        return record
+
+    transport.read_comment = read_comment
+    monkeypatch.setattr(gate.gate, "run_gate",
+                        lambda **_: pytest.fail("CKR6 must not run"))
+    return gate.prewrite_decision(selector, transport=transport,
+                                  reader=FakeReader([]))
+
+
+@pytest.mark.parametrize("reference", [
+    f"PR #{PR} {HEAD} {OTHER}",          # two heads
+    f"PR #{PR} PR #{PR + 1} {HEAD}",     # two target PRs
+    f"PR #{PR + 1} {HEAD}",              # wrong target PR only
+    f"{HEAD}",                           # head only, no PR
+    f"PR #{PR}",                         # PR only, no head
+])
+def test_request_scope_reference_must_bind_exactly_one_pr_and_head(
+        monkeypatch, reference):
+    result = _request_scope_decision(monkeypatch, task_reference=reference)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_request_envelope_issue_must_equal_its_thread(monkeypatch):
+    result = _request_scope_decision(monkeypatch, issue_number=ISSUE)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-task-mismatch"
+
+
+def test_request_on_a_third_thread_is_untrusted(monkeypatch):
+    result = _request_scope_decision(monkeypatch, thread=9999)
+    assert result["admitted"] is False
+    assert result["reason"] == "prewrite-request-untrusted"

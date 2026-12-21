@@ -44,7 +44,7 @@ validation, and refuses — never returning partial findings — on any of:
 - operation outside the three accepted values;
 - `advisory_only` not `True`, `merge_authority` not `False`, or
   `ckr_integration` not `False`;
-- engine other than `{name: "ast-grep-py", version: "0.51.3"}`;
+- engine other than `{name: "ast-grep-py", version: "0.51.4"}`;
 - `head_sha` (or `base_sha`/`tree_sha`, when present) not 40 lowercase hex;
 - `files` not a list, a file record without a valid path/blob SHA-1, a
   `finding_count` that does not equal its findings, or any finding that

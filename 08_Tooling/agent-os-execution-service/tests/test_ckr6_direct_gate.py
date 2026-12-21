@@ -406,7 +406,8 @@ def test_producer_run_name_is_the_title_the_gate_selects():
 def test_mutation_gate_workflow_enables_direct_route_only_by_variable_with_same_permissions():
     workflow = yaml.safe_load((WORKFLOWS / GATE_FILE).read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"actions": "read", "contents": "read", "issues": "read"}
-    step = workflow["jobs"]["mutation-gate"]["steps"][-1]
+    (step,) = [item for item in workflow["jobs"]["mutation-gate"]["steps"]
+               if item["name"] == "Evaluate CKR6 mutation boundary"]
     assert step["env"]["AGENT_OS_CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
 
 

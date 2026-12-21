@@ -1,0 +1,624 @@
+"""Quality campaign safety tests."""
+import ast
+import json
+from pathlib import Path
+import types
+import xml.etree.ElementTree as ET
+import pytest
+from scripts.quality_ci import mutmut_campaign as c
+
+def test_lanes_have_independent_real_targets():
+    assert set(c.LANES) == {"positive", "negative"}
+    assert c.LANES["positive"]["source"] != c.LANES["negative"]["source"]
+    for cohort in c.LANES.values():
+        assert cohort["tests"] and cohort["functions"] and c.patterns(cohort)
+        assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(cohort))
+
+def test_real_kills_and_survivors_only_in_target():
+    result, survived = c.classify_results([
+        "m.x_a__mutmut_1: killed", "m.x_a__mutmut_2: survived",
+        "other.x_a__mutmut_1: killed"], ["m.x_a__mutmut_*"])
+    assert result == {"killed": 1, "survived": 1}
+    assert survived == ["m.x_a__mutmut_2"]
+
+@pytest.mark.parametrize("data", [
+    [], ["m.x_a__mutmut_1: survived"],
+    ["m.x_a__mutmut_1: killed", "m.x_a__mutmut_2: not checked"],
+])
+def test_incomplete_or_not_killed_campaign_fails_closed(data):
+    with pytest.raises(ValueError):
+        c.classify_results(data, ["m.x_a__mutmut_*"])
+
+def test_junit_inventory_must_be_identical(tmp_path):
+    root = ET.Element("testsuite")
+    ET.SubElement(root, "testcase", classname="example", name="test_me")
+    ET.ElementTree(root).write(tmp_path / "canonical.xml")
+    ET.ElementTree(root).write(tmp_path / "isolated.xml")
+    assert c.verify_baselines(tmp_path) == 1
+    ET.SubElement(next(root.iter("testcase")), "skipped")
+    ET.ElementTree(root).write(tmp_path / "isolated.xml")
+    with pytest.raises(ValueError, match="differ"):
+        c.verify_baselines(tmp_path)
+
+
+@pytest.mark.parametrize("state", [
+    "skipped", "not checked", "no tests", "suspicious", "timeout", "segfault",
+    "check was interrupted by user", "unexpected state",
+])
+def test_unverified_target_state_refuses_campaign_even_with_a_kill(state):
+    with pytest.raises(ValueError, match="unverified state"):
+        c.classify_results([
+            "m.x_a__mutmut_1: killed", f"m.x_a__mutmut_2: {state}",
+        ], ["m.x_a__mutmut_*"])
+
+
+def test_duplicate_target_result_refuses_campaign():
+    with pytest.raises(ValueError, match="duplicate target result"):
+        c.classify_results([
+            "m.x_a__mutmut_1: killed", "m.x_a__mutmut_1: survived",
+        ], ["m.x_a__mutmut_*"])
+
+
+def test_kill_outside_target_does_not_prove_campaign():
+    with pytest.raises(ValueError, match="No mutants generated"):
+        c.classify_results(["other.x_a__mutmut_1: killed"], ["m.x_a__mutmut_*"])
+
+
+
+def test_4347_campaign_extends_existing_harness_without_replacing_pilot():
+    config = c.CAMPAIGNS["ckr6-selection"]
+    assert set(config) == {"positive", "negative"}
+    positive = config["positive"]
+    assert len(c.campaign_targets(positive)) == 2
+    assert "agent_os_execution_service.ckr6_github_bridge.x__admission_card__mutmut_*" in c.patterns(positive)
+    assert "agent_os_execution_service.ckr6_card_evidence.x_build_projection__mutmut_*" in c.patterns(positive)
+    assert all(path.startswith(c.SERVICE + "/tests/") for path in positive["tests"])
+    assert set(c.CAMPAIGNS["pilot"]) == set(c.LANES)
+
+
+def test_multi_target_manifest_requires_real_functions():
+    import copy
+    config = copy.deepcopy(c.CAMPAIGNS["ckr6-selection"]["positive"])
+    config["targets"]["agent_os_execution_service.ckr6_github_bridge"] = []
+    with pytest.raises(ValueError, match="target manifest"):
+        c.patterns(config)
+
+
+def test_replay_guard_rejects_unrelated_source_root():
+    assert "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_consts or (
+        "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_names
+        or "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_varnames
+    )
+    assert "GITHUB_WORKSPACE" not in c.REPLAY_GUARD
+
+
+def test_consolidated_review_targets_have_mutation_and_independent_replay_coverage():
+    """Prevent silently omitting a newly merged behavior from mutation tests."""
+    path = c.SERVICE + "/tests/test_ckr6_p2_consolidation.py"
+    for lane in ("positive", "negative"):
+        config = c.CAMPAIGNS["ckr6-selection"][lane]
+        assert path in config["tests"]
+        assert path in config["replay_tests"]
+        assert set(config["replay_tests"]).issubset(set(config["tests"]))
+    negative = c.CAMPAIGNS["ckr6-selection"]["negative"]
+    assert "projection_is_current" in negative["targets"][
+        "agent_os_execution_service.ckr6_card_evidence"
+    ]
+
+
+def test_4351_mutation_lanes_cover_every_modified_behavior_owner():
+    """Guard the PR-specific mutation plan against silently dropping v9 seams."""
+    core = c.CAMPAIGNS["ckr6-4351"]
+    extended = c.CAMPAIGNS["ckr6-4351-extended"]
+    assert set(core) == set(extended) == {"positive", "negative"}
+    combined = {}
+    for campaign in (core, extended):
+        for lane in ("positive", "negative"):
+            cfg = campaign[lane]
+            assert cfg["tests"]
+            assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(cfg))
+            assert set(cfg.get("replay_tests", cfg["tests"])).issubset(set(cfg["tests"]))
+            for module, functions in c.campaign_targets(cfg).items():
+                combined.setdefault(module, set()).update(functions)
+
+    service = "agent_os_execution_service."
+    assert {
+        "public_guidance_approvals", "_guidance_fields",
+        "_validate_public_guidance", "public_guidance_is_approved",
+        "_notion_source_link", "render_public_verification",
+        "render_public_guidance", "seal_source_projection",
+        "verify_source_projection", "validate_projection",
+        "build_projection", "render_locations",
+    } <= combined[service + "ckr6_card_evidence"]
+    assert {
+        "_admission_card", "_card_result_body",
+        "parse_ckr6_result_comment", "_require_public_guidance_postback_approval",
+    } <= combined[service + "ckr6_github_bridge"]
+    assert "review_lesson_application" in combined[service + "ckr6_application_review"]
+
+
+def test_lesson_delivery_per_pr_campaigns_scope_to_own_layer():
+    """Each stack PR mutates only its own layer; together they equal cumulative."""
+    # 1. Every stack PR has its own campaign with both lanes.
+    expected_prs = [4389, 4393, 4394, 4395, 4397]
+    for pr_number in expected_prs:
+        assert set(c.CAMPAIGNS[f"ckr6-pr{pr_number}"]) == {"positive", "negative"}
+
+    # 2. Per-PR targets and tests union to exactly the cumulative campaign,
+    #    lane by lane: nothing dropped, nothing added.
+    for lane in ("positive", "negative"):
+        per_pr_targets = {}
+        per_pr_tests = []
+        for pr_number in expected_prs:
+            config = c.CAMPAIGNS[f"ckr6-pr{pr_number}"][lane]
+            for module, functions in c.campaign_targets(config).items():
+                per_pr_targets.setdefault(module, []).extend(functions)
+            per_pr_tests.extend(
+                test for test in config["tests"] if test not in per_pr_tests
+            )
+        cumulative = c.CAMPAIGNS["ckr6-lesson-delivery"][lane]
+        assert per_pr_targets == c.campaign_targets(cumulative), (
+            f"{lane}: per-PR targets {per_pr_targets} != "
+            f"cumulative {c.campaign_targets(cumulative)}"
+        )
+        assert per_pr_tests == cumulative["tests"], (
+            f"{lane}: per-PR tests {per_pr_tests} != cumulative {cumulative['tests']}"
+        )
+
+    # 3. A lower PR never targets an upper layer's module (it does not
+    #    exist on that branch yet).
+    canary_modules = set()
+    for lane in ("positive", "negative"):
+        canary_modules.update(c.campaign_targets(c.CAMPAIGNS["ckr6-pr4389"][lane]))
+    assert canary_modules == {
+        "agent_os_execution_service.ckr6_delivery_canary",
+        "agent_os_execution_service.ckr6_worker_process",
+        "agent_os_execution_service.ckr6_refused",
+    }
+
+
+# The modules each stack PR introduces. Every top-level function and
+# class method in these modules must be mutation-targeted exactly once
+# across the layer's two lanes (see the AST test below).
+LESSON_DELIVERY_LAYER_MODULES = {
+    4389: ["ckr6_delivery_canary", "ckr6_worker_process", "ckr6_refused"],
+    4393: ["ckr6_startup_caller"],
+    4394: [
+        "ckr6_guidance_coding_session", "ckr6_text_normalize",
+        "coding_worker_claude_adapter",
+    ],
+    4395: ["ckr6_applied_evidence"],
+    4397: ["ckr6_session_diagnostics"],
+}
+
+
+def _ast_function_and_method_names(module_short_name):
+    """Top-level defs plus class methods ("Class.method") of one module.
+
+    Nested functions are excluded on purpose: mutmut mutates them under
+    the enclosing top-level function's name.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    source = (
+        repo_root / c.SERVICE / "src" / c.PACKAGE
+        / f"{module_short_name}.py"
+    )
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    names = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names.extend(
+                f"{node.name}.{item.name}"
+                for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            )
+    return names
+
+
+def test_lesson_delivery_targets_every_layer_function_and_method_exactly_once():
+    """Exhaustive coverage: union of both lanes == AST, no duplicates."""
+    for pr_number, module_short_names in LESSON_DELIVERY_LAYER_MODULES.items():
+        # 1. Expected: every function/method the layer modules define.
+        expected_by_module = {
+            f"{c.PACKAGE}.{short}": _ast_function_and_method_names(short)
+            for short in module_short_names
+        }
+
+        # 2. Actual: the layer's targets across positive + negative.
+        actual_by_module = {}
+        for lane in ("positive", "negative"):
+            layer = c.LESSON_DELIVERY_LAYERS[pr_number][lane]
+            for module, functions in c.campaign_targets(layer).items():
+                actual_by_module.setdefault(module, []).extend(functions)
+
+        # 3. Same modules, and per module the same names exactly once:
+        #    a missing name is unmutated behavior, a duplicate wastes a
+        #    lane slot, an extra name targets nothing real.
+        assert set(actual_by_module) == set(expected_by_module), (
+            f"PR {pr_number}: targeted modules {sorted(actual_by_module)} "
+            f"!= layer modules {sorted(expected_by_module)}"
+        )
+        for module, expected_names in expected_by_module.items():
+            actual_names = actual_by_module[module]
+            assert sorted(actual_names) == sorted(expected_names), (
+                f"PR {pr_number} {module}: missing="
+                f"{sorted(set(expected_names) - set(actual_names))} "
+                f"extra={sorted(set(actual_names) - set(expected_names))} "
+                f"duplicated="
+                f"{sorted(n for n in set(actual_names) if actual_names.count(n) > 1)}"
+            )
+
+    # Entry points are targeted even where layer tests may not cover
+    # them yet; their survivors are intended next-CI signal.
+    for pr_number, module in (
+        (4389, "ckr6_delivery_canary"),
+        (4393, "ckr6_startup_caller"),
+    ):
+        targeted = [
+            fn
+            for lane in ("positive", "negative")
+            for fn in c.LESSON_DELIVERY_LAYERS[pr_number][lane]["targets"][
+                f"{c.PACKAGE}.{module}"
+            ]
+        ]
+        assert targeted.count("main") == 1
+
+    # build_applied_evidence is partitioned once (positive), not both.
+    applied = [
+        fn
+        for lane in ("positive", "negative")
+        for functions in c.LESSON_DELIVERY_LAYERS[4395][lane]["targets"].values()
+        for fn in functions
+    ]
+    assert applied.count("build_applied_evidence") == 1
+
+
+def test_method_targets_use_mutmut_class_pattern_and_classify():
+    """Method mutants are xǁClassǁmethod__mutmut_<n>, functions x_<fn>."""
+    module = "agent_os_execution_service.ckr6_applied_evidence"
+    config = {"targets": {module: [
+        "AppliedEvidenceRecord.as_dict", "build_applied_evidence",
+    ]}}
+    expected_patterns = [
+        module + ".xǁAppliedEvidenceRecordǁas_dict__mutmut_*",
+        module + ".x_build_applied_evidence__mutmut_*",
+    ]
+    assert c.patterns(config) == expected_patterns
+
+    # classify_results matches the ǁ pattern and its missing-pattern
+    # check is satisfied by a method mutant result.
+    counts, findings = c.classify_results([
+        module + ".xǁAppliedEvidenceRecordǁas_dict__mutmut_1: killed",
+        module + ".x_build_applied_evidence__mutmut_1: survived",
+    ], expected_patterns)
+    assert counts == {"killed": 1, "survived": 1}
+    assert findings == [module + ".x_build_applied_evidence__mutmut_1"]
+
+    # A method target with no generated mutants still fails closed.
+    with pytest.raises(ValueError, match="No mutants generated"):
+        c.classify_results([
+            module + ".x_build_applied_evidence__mutmut_1: killed",
+        ], expected_patterns)
+
+
+def test_import_guard_accepts_method_orig_on_module_or_class():
+    """The guard must not false-fail wherever mutmut parks __mutmut_orig."""
+    namespace = {}
+    exec(c.IMPORT_GUARD, namespace)
+    instrumented = namespace["_instrumented"]
+    full = "xǁAppliedEvidenceRecordǁas_dict__mutmut_orig"
+
+    # 1. Original parked on the module under the full ǁ name.
+    module = types.SimpleNamespace(**{full: object()})
+    assert instrumented(module, "AppliedEvidenceRecord.as_dict")
+
+    # 2. Original parked on the class (full or class-local spelling).
+    for attr in (full, "xǁas_dict__mutmut_orig", "x_as_dict__mutmut_orig"):
+        cls = type("AppliedEvidenceRecord", (), {attr: object()})
+        module = types.SimpleNamespace(AppliedEvidenceRecord=cls)
+        assert instrumented(module, "AppliedEvidenceRecord.as_dict"), attr
+
+    # 3. No instrumentation anywhere: refused, method and function alike.
+    bare = types.SimpleNamespace(
+        AppliedEvidenceRecord=type("AppliedEvidenceRecord", (), {}),
+    )
+    assert not instrumented(bare, "AppliedEvidenceRecord.as_dict")
+    assert not instrumented(bare, "build_applied_evidence")
+    assert instrumented(
+        types.SimpleNamespace(x_build_applied_evidence__mutmut_orig=object()),
+        "build_applied_evidence",
+    )
+
+
+def test_4379_campaigns_cover_the_intake_path_once_and_are_canonical():
+    """PR #4379's lanes live in the shared table and never overlap."""
+    seen = {}
+    for name in ("ckr6-pr4379", "ckr6-pr4379-extended"):
+        campaign = c.CAMPAIGNS[name]
+        assert set(campaign) == {"positive", "negative"}
+        for lane, cfg in campaign.items():
+            assert cfg["tests"] and cfg["intent"]
+            assert all(p.endswith("__mutmut_*") for p in c.patterns(cfg))
+            for module, functions in c.campaign_targets(cfg).items():
+                for function in functions:
+                    assert (module, function) not in seen, (module, function)
+                    seen[(module, function)] = (name, lane)
+    service = "agent_os_execution_service.ckr6_production.autonomous_service"
+    cli = "agent_os_execution_service.ckr6_production.autonomous_cli"
+    assert {
+        (cli, "_reconcile_owner_intake"), (cli, "_reconcile_command"),
+        (service, "Ckr6AutonomyService.reconcile_owner_intake"),
+        (service, "Ckr6AutonomyService.register"),
+        (service, "Ckr6AutonomyService.reconcile_registered_pr"),
+        (service, "Ckr6AutonomyService.reconcile"),
+    } <= set(seen)
+
+
+# Diagnostic targets: broad whole-function campaigns that stay mutated,
+# reported and replayed in CI without gating. Focused targets keep
+# their exact historical semantics; a lane with no diagnostic targets
+# is unchanged.
+_DIAGNOSTIC_CONFIG = {
+    "targets": {c.PACKAGE + ".alpha": ["focused_fn"]},
+    "diagnostic_targets": {c.PACKAGE + ".beta": ["broad_fn"]},
+    "tests": [c.SERVICE + "/tests/test_alpha.py"],
+    "intent": "focused gates, diagnostic is classified",
+}
+
+
+def test_diagnostic_targets_split_from_focused_patterns():
+    config = json.loads(json.dumps(_DIAGNOSTIC_CONFIG))
+    assert c.campaign_targets(config) == config["targets"]
+    assert c.diagnostic_targets(config) == config["diagnostic_targets"]
+    assert c.patterns(config) == [
+        c.PACKAGE + ".alpha.x_focused_fn__mutmut_*"]
+    assert c.diagnostic_patterns(config) == [
+        c.PACKAGE + ".beta.x_broad_fn__mutmut_*"]
+    assert c.all_patterns(config) == c.patterns(config) + c.diagnostic_patterns(config)
+    assert c.all_campaign_targets(config) == {
+        c.PACKAGE + ".alpha": ["focused_fn"],
+        c.PACKAGE + ".beta": ["broad_fn"],
+    }
+    # Same module, different function: allowed, merged for mutation.
+    config["diagnostic_targets"] = {c.PACKAGE + ".alpha": ["Other.method"]}
+    assert c.all_campaign_targets(config) == {
+        c.PACKAGE + ".alpha": ["focused_fn", "Other.method"]}
+
+
+def test_no_diagnostic_targets_leaves_lane_unchanged():
+    for campaign in c.CAMPAIGNS.values():
+        for config in campaign.values():
+            if "diagnostic_targets" in config:
+                continue
+            assert c.diagnostic_targets(config) == {}
+            assert c.diagnostic_patterns(config) == []
+            assert c.all_patterns(config) == c.patterns(config)
+            assert c.all_campaign_targets(config) == c.campaign_targets(config)
+
+
+@pytest.mark.parametrize("diagnostic", [
+    {},  # present but empty: a dropped diagnostic campaign, not a clean lane
+    {c.PACKAGE + ".beta": []},
+    {c.PACKAGE + ".beta": ["too.deep.qualname"]},
+    {c.PACKAGE + ".beta": ["not-an-identifier"]},
+    {"other_package.beta": ["broad_fn"]},
+    None,
+    ["broad_fn"],
+])
+def test_invalid_diagnostic_manifest_is_rejected(diagnostic):
+    config = json.loads(json.dumps(_DIAGNOSTIC_CONFIG))
+    config["diagnostic_targets"] = diagnostic
+    with pytest.raises(ValueError, match="diagnostic target manifest"):
+        c.diagnostic_targets(config)
+    # Every focused consumer validates the diagnostic manifest too.
+    with pytest.raises(ValueError, match="diagnostic target manifest"):
+        c.patterns(config)
+
+
+def test_focused_diagnostic_overlap_is_rejected():
+    config = json.loads(json.dumps(_DIAGNOSTIC_CONFIG))
+    config["diagnostic_targets"] = {c.PACKAGE + ".alpha": ["focused_fn"]}
+    with pytest.raises(ValueError, match="overlap"):
+        c.campaign_targets(config)
+    with pytest.raises(ValueError, match="overlap"):
+        c.all_patterns(config)
+
+
+def _diagnostic_scratch(tmp_path):
+    scratch = tmp_path / "scratch"
+    for module in ("alpha", "beta"):
+        source = scratch / "src" / c.PACKAGE / f"{module}.py"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("def focused_fn():\n    return 1\n", encoding="utf-8")
+        service_source = (
+            scratch / c.SERVICE / "src" / c.PACKAGE / f"{module}.py")
+        service_source.parent.mkdir(parents=True, exist_ok=True)
+        service_source.write_text(source.read_text(encoding="utf-8"),
+                                  encoding="utf-8")
+    test = scratch / c.SERVICE / "tests" / "test_alpha.py"
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text("def test_alpha():\n    assert True\n", encoding="utf-8")
+    (scratch / "pyproject.toml").write_text("[project]\nname='x'\n",
+                                            encoding="utf-8")
+    return scratch
+
+
+def test_prepare_mutates_focused_and_diagnostic_targets(tmp_path, monkeypatch):
+    scratch = _diagnostic_scratch(tmp_path)
+    evidence = tmp_path / "evidence"
+    monkeypatch.setitem(c.CAMPAIGNS, "test-diagnostic", {
+        "positive": json.loads(json.dumps(_DIAGNOSTIC_CONFIG)),
+        "negative": json.loads(json.dumps(_DIAGNOSTIC_CONFIG)),
+    })
+    c.prepare("positive", scratch, evidence, campaign="test-diagnostic")
+
+    # targets.txt feeds mutmut directly: plain patterns, both scopes.
+    assert (evidence / "targets.txt").read_text().splitlines() == [
+        c.PACKAGE + ".alpha.x_focused_fn__mutmut_*",
+        c.PACKAGE + ".beta.x_broad_fn__mutmut_*",
+    ]
+    selection = json.loads((evidence / "selection.json").read_text())
+    assert selection["targets"] == _DIAGNOSTIC_CONFIG["targets"]
+    assert selection["diagnostic_targets"] == _DIAGNOSTIC_CONFIG["diagnostic_targets"]
+    pyproject = (scratch / "pyproject.toml").read_text()
+    assert 'only_mutate = ["src/' + c.PACKAGE + '/alpha.py", "src/' \
+        + c.PACKAGE + '/beta.py"]' in pyproject
+    # The import guard proves diagnostic instrumentation too, even
+    # though the workflow env carries only the focused manifest.
+    guard = (scratch / "src" / "qa_mutation_import_guard.py").read_text()
+    assert 'DIAGNOSTIC_TARGETS = {"' + c.PACKAGE + '.beta": ["broad_fn"]}' in guard
+
+
+def _fake_report_run(results):
+    def run(command, **kwargs):
+        if command[:2] == ["mutmut", "results"]:
+            return types.SimpleNamespace(returncode=0, stdout=results, stderr="")
+        if command[:2] == ["mutmut", "show"]:
+            return types.SimpleNamespace(
+                returncode=0, stdout=f"diff for {command[2]}\n", stderr="")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    return run
+
+
+def test_report_classifies_focused_and_diagnostic_separately(tmp_path, monkeypatch):
+    (tmp_path / "selection.json").write_text(
+        json.dumps(_DIAGNOSTIC_CONFIG), encoding="utf-8")
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    beta = c.PACKAGE + ".beta.x_broad_fn__mutmut_"
+    results = "\n".join([
+        f"    {alpha}1: killed",
+        f"    {alpha}2: survived",
+        f"    {beta}1: killed",
+        f"    {beta}2: survived",
+        f"    {beta}3: survived",
+        "    other.x_unscoped__mutmut_1: not checked",
+    ]) + "\n"
+    monkeypatch.setattr(c.subprocess, "run", _fake_report_run(results))
+    monkeypatch.chdir(tmp_path)
+    c.report(tmp_path)
+
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    # Existing fields keep focused semantics.
+    assert summary["states"] == {"killed": 1, "survived": 1}
+    assert summary["findings"] == [alpha + "2"]
+    assert summary["reported_target_results"] == 2
+    assert summary["modules"] == [c.PACKAGE + ".alpha"]
+    assert summary["diagnostic_states"] == {"killed": 1, "survived": 2}
+    assert summary["diagnostic_findings"] == [beta + "2", beta + "3"]
+    assert summary["diagnostic_reported_target_results"] == 3
+    assert summary["diagnostic_modules"] == [c.PACKAGE + ".beta"]
+    assert "not harmless" in summary["classification"]
+
+    diffs = (tmp_path / "finding-diffs.txt").read_text()
+    assert f"=== focused: {alpha}2 ===" in diffs
+    assert f"=== diagnostic: {beta}2 ===" in diffs
+    sectioned = (tmp_path / "results.txt").read_text()
+    assert sectioned.index("# focused targets") \
+        < sectioned.index(alpha + "1") \
+        < sectioned.index("# diagnostic targets") \
+        < sectioned.index(beta + "1") \
+        < sectioned.index("# other targets")
+
+
+def test_report_without_diagnostic_targets_is_unchanged(tmp_path, monkeypatch):
+    config = {key: value for key, value in _DIAGNOSTIC_CONFIG.items()
+              if key != "diagnostic_targets"}
+    (tmp_path / "selection.json").write_text(json.dumps(config), encoding="utf-8")
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    results = f"    {alpha}1: killed\n    {alpha}2: survived\n"
+    monkeypatch.setattr(c.subprocess, "run", _fake_report_run(results))
+    monkeypatch.chdir(tmp_path)
+    c.report(tmp_path)
+
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["states"] == {"killed": 1, "survived": 1}
+    assert not any(key.startswith("diagnostic") for key in summary)
+    assert "classification" not in summary
+    assert (tmp_path / "results.txt").read_text() == results
+    assert f"=== {alpha}2 ===" in (tmp_path / "finding-diffs.txt").read_text()
+
+
+def _replay_fixture(tmp_path, findings, diagnostic_findings):
+    scratch = _diagnostic_scratch(tmp_path)
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "selection.json").write_text(
+        json.dumps(_DIAGNOSTIC_CONFIG), encoding="utf-8")
+    (evidence / "summary.json").write_text(json.dumps({
+        "findings": findings,
+        "diagnostic_findings": diagnostic_findings,
+    }), encoding="utf-8")
+
+    def run(command, **kwargs):
+        if command[:2] == ["mutmut", "apply"]:
+            module = "alpha" if ".alpha." in command[2] else "beta"
+            target = scratch / "src" / c.PACKAGE / f"{module}.py"
+            target.write_text("# mutant applied\n", encoding="utf-8")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        # Baseline and every mutant run pass: direct survivors.
+        return types.SimpleNamespace(returncode=0, stdout="ok", stderr="")
+    return scratch, evidence, run
+
+
+def test_replay_gates_focused_only_and_records_diagnostic(tmp_path, monkeypatch):
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_2"
+    beta = c.PACKAGE + ".beta.x_broad_fn__mutmut_2"
+    scratch, evidence, run = _replay_fixture(tmp_path, [alpha], [beta])
+    monkeypatch.setattr(c.subprocess, "run", run)
+    with pytest.raises(ValueError, match="1 scoped survivors"):
+        c.replay(evidence, scratch)
+    record = json.loads((evidence / "direct-survivor-replay.json").read_text())
+    assert [(row["name"], row["scope"], row["status"]) for row in record["results"]] == [
+        (alpha, "focused", "DIRECT_SURVIVED"),
+        (beta, "diagnostic", "DIRECT_SURVIVED"),
+    ]
+    assert record["diagnostic_survivors"] == [beta]
+    assert "not harmless" in record["classification"]
+
+
+def test_replay_diagnostic_survivors_never_raise(tmp_path, monkeypatch):
+    beta = c.PACKAGE + ".beta.x_broad_fn__mutmut_2"
+    scratch, evidence, run = _replay_fixture(tmp_path, [], [beta])
+    monkeypatch.setattr(c.subprocess, "run", run)
+    c.replay(evidence, scratch)  # recorded, not gating
+    record = json.loads((evidence / "direct-survivor-replay.json").read_text())
+    assert record["diagnostic_survivors"] == [beta]
+    assert record["results"][0]["status"] == "DIRECT_SURVIVED"
+
+
+def test_pr4441_focused_gate_and_diagnostic_campaigns_are_exact():
+    """Corrected behavior gates; broad spawn/verify stay diagnostic."""
+    campaign = c.CAMPAIGNS["ckr6-pr4441"]
+    host = c.PACKAGE + ".ckr6_production.host"
+    journal = c.PACKAGE + ".ckr6_production.journal"
+    positive, negative = campaign["positive"], campaign["negative"]
+    assert c.campaign_targets(positive) == {
+        c.PACKAGE + ".ckr6_task_start": ["_assessed_no_match", "_no_relevant_signal"],
+        host: ["TrustedCoderHost.preflight_verdict"],
+        c.PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
+        c.PACKAGE + ".ckr6_mutation_gate": ["recheck_mutation_boundary"],
+        journal: ["FileTaskRequestJournal.release_startup_worker"],
+    }
+    assert c.campaign_targets(negative) == {
+        host: ["TrustedCoderHost._require_preflight",
+               "TrustedCoderHost._verify_current",
+               "TrustedCoderHost._record_learning"],
+        c.PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
+        c.PACKAGE + ".ckr6_mutation_gate": ["recheck_mutation_boundary"],
+        journal: ["FileTaskRequestJournal.release_startup_worker"],
+    }
+    assert c.diagnostic_targets(positive) == {
+        host: ["TrustedCoderHost.spawn_worker"]}
+    assert c.diagnostic_targets(negative) == {
+        host: ["TrustedCoderHost.spawn_worker"],
+        c.PACKAGE + ".ckr6_producer_verification": ["verify_producer"],
+    }
+    for config in (positive, negative):
+        assert c.SERVICE + "/tests/test_ckr6_mutation_gate.py" in config["tests"]
+        # Exact-source replay cannot run under mutmut instrumentation;
+        # it is covered by focused QA/baseline, never the lane baseline.
+        assert c.SERVICE + "/tests/test_ckr6_prewrite_mutation_replay.py" \
+            not in config["tests"]
+        assert "diagnostic" in config["intent"]

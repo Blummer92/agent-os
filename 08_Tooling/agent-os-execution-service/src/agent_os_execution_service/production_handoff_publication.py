@@ -399,6 +399,9 @@ def prepare_current_candidate_packet(*, packet, issue_reader, repository_reader,
             observed_at=now,
         ),
         repository_observation=observation,
+        # Reuse the immutable approved creation time; fresh observations remain fresh.
+        # Canonical identity replay still rejects any non-timestamp semantic drift.
+        planning_created_at=packet.evaluated_at,
         requested_phase=CandidatePacketPhase.APPROVAL_READY,
         external_build_sha=packet.external_build_sha,
         compiler_evaluated_at=now,

@@ -78,8 +78,10 @@ def test_late_insertion_and_interrupted_cursor_writer(tmp_path):
     assert first_after_restart[:2] == (key(1), key(2))
 
 
-@pytest.mark.parametrize("entry_kind", ["symlink", "dangling_symlink", "directory"])
-def test_nonregular_staged_record_fails_closed_without_losing_valid_entries(tmp_path, entry_kind):
+@pytest.mark.parametrize("entry_kind", ["symlink", "dangling_symlink", "directory", "fifo"])
+def test_nonregular_staged_record_is_listed_but_unreadable(tmp_path, entry_kind):
+    """A damaged entry stays in the stream (never silently skipped) but fails
+    closed on its own protected read, so it cannot halt discovery of the rest."""
     log = journal(tmp_path)
     stage(tmp_path, [1, 3])
     corrupt = tmp_path / ("learning-" + key(2).split(":")[1] + ".json")
@@ -87,13 +89,15 @@ def test_nonregular_staged_record_fails_closed_without_losing_valid_entries(tmp_
         corrupt.symlink_to("/dev/null")
     elif entry_kind == "dangling_symlink":
         corrupt.symlink_to(tmp_path / "not-present")
-    else:
+    elif entry_kind == "directory":
         corrupt.mkdir()
+    else:
+        os.mkfifo(corrupt)
 
-    with pytest.raises(JournalUnavailable, match="learning-stage-corrupt"):
-        log.staged_learning_page()
+    assert log.staged_learning_page() == ((key(1), key(2), key(3)), False)
     with pytest.raises(JournalUnavailable):
         log.read_staged_learning(key(2))
+    assert log.read_staged_learning(key(3)) == ADVISORY
 
     if entry_kind == "directory":
         corrupt.rmdir()
@@ -101,6 +105,15 @@ def test_nonregular_staged_record_fails_closed_without_losing_valid_entries(tmp_
         corrupt.unlink()
     assert log.staged_learning_page() == ((key(1), key(3)), False)
     assert journal(tmp_path).read_staged_learning(key(3)) == ADVISORY
+
+
+def test_misnamed_learning_file_still_halts_discovery(tmp_path):
+    """Unchanged: a learning-*.json name that maps to no key still fails closed."""
+    log = journal(tmp_path)
+    stage(tmp_path, [1])
+    (tmp_path / "learning-not-a-digest.json").write_text("{}")
+    with pytest.raises(JournalUnavailable, match="learning-stage-corrupt"):
+        log.staged_learning_page()
 
 
 @pytest.mark.parametrize("replacement", ["symlink", "directory", "fifo"])

@@ -217,7 +217,6 @@ def test_no_admission_means_zero_backend_calls():
         ("invoke", "admit"),
         ("invoke", "_consume"),
         ("open_session", "admit"),
-        ("gate_launch", "_consume"),
         ("invoke_stream", "_issue_receipt"),
         ("invoke_stream", "_consume"),
     ],
@@ -226,7 +225,6 @@ def test_unexpected_pre_dispatch_failure_is_terminal(monkeypatch, entry, seam):
     gateway, store, backend, _ = build()
     req = request()
     fail_calls = []
-    launches = []
 
     def fail(*args, **kwargs):
         fail_calls.append(seam)
@@ -240,15 +238,12 @@ def test_unexpected_pre_dispatch_failure_is_terminal(monkeypatch, entry, seam):
             next(call(req))
         replay = gateway.invoke(req)
     else:
-        kwargs = {}
-        if entry == "gate_launch":
-            kwargs = dict(binding_sha256="a" * 64, launcher=lambda: launches.append(True))
-        outcome = call(req, **kwargs)
+        outcome = call(req)
         assert outcome.admitted is False and outcome.reason == "admission-internal-error"
-        replay = call(req, **kwargs)
+        replay = call(req)
     assert replay.replayed and not replay.admitted and replay.reason == "admission-internal-error"
     assert fail_calls == [seam]
-    assert backend.calls == launches == []
+    assert backend.calls == []
     assert store.posts == (0 if seam == "admit" else 1)
 
 
@@ -1380,68 +1375,14 @@ def test_a_crashing_binding_hook_is_a_stop_and_never_leaves_an_idempotency_key_s
     assert len(backend.calls) == 1
 
 
-# ------------------------------------------------------------ real Claude launch seam
-def claude_invocation():
-    from agent_os_execution_service.coding_worker_claude_adapter import build_claude_coding_worker_invocation
-    from agent_os_execution_service.coding_worker_contract import (
-        CODING_WORKER_SCHEMA_VERSION, CodingWorkerOperation, CodingWorkerRequest)
-    worker_request = CodingWorkerRequest(
-        schema_version=CODING_WORKER_SCHEMA_VERSION, task_id="issue-4001", repository=REPO,
-        issue_or_handoff_identity="issue:4001", base_sha="a" * 40, workspace_identity="workspace:issue-4001",
-        operation=CodingWorkerOperation.IMPLEMENT, implementation_packet_source_identity="packet:source:4001",
-        executor_handoff_id="executor-handoff:4001", allowed_paths=("08_Tooling/agent-os-execution-service",),
-        forbidden_paths=(".github",))
-    return build_claude_coding_worker_invocation(
-        request=worker_request, implementation_packet={"objective": "bounded"}, packet_source_fingerprint="1" * 64,
-        source_identity_fingerprint="2" * 64, executable_path="/usr/local/bin/claude", observed_version="2.1.233",
-        authenticated=True, working_directory="/workspace/agent-os")
-
-
-class CountingLauncher:
-    def __init__(self):
-        self.spawns = []
-
-    def __call__(self, argv, cwd):
-        self.spawns.append((argv, cwd))
-        return "handle"
-
-
-def test_claude_launch_is_denied_without_ckr6_admission_and_spawns_nothing():
-    from agent_os_execution_service.ckr6_model_gateway.claude_launch_gate import gated_claude_launch
-    gateway, store, backend, _ = build(producer=lambda e, r: None)
-    launcher = CountingLauncher()
-    out = gated_claude_launch(gateway, request(), claude_invocation(), launcher)
-    assert (out.admitted, out.reason, out.scope) == (False, "bounded-wait-expired", "session-start-only")
-    assert launcher.spawns == [] and gateway.stats.launches == 0
-
-
-def test_claude_launch_is_admitted_once_bound_to_the_exact_argv_and_is_session_start_only():
-    from agent_os_execution_service.ckr6_model_gateway.claude_launch_gate import gated_claude_launch
+def test_receipt_issued_for_another_scope_cannot_buy_a_provider_call():
     gateway, store, backend, _ = build()
-    launcher, invocation = CountingLauncher(), claude_invocation()
-    out = gated_claude_launch(gateway, request(), invocation, launcher)
-    assert (out.admitted, out.output, out.scope) == (True, "handle", "session-start-only")
-    assert launcher.spawns == [(invocation.native_invocation.argv, "/workspace/agent-os")]
-    assert backend.calls == []  # a launch is not a model call: it is NOT claimed as model-entry mediation
-    order = events(out)
-    assert order.index("repository-r07-boundary-admitted") < order.index("receipt-consumed") < order.index("launch-started")
-    again = gated_claude_launch(gateway, request(), invocation, launcher)
-    assert again.replayed is True and len(launcher.spawns) == 1  # native invocation id is the idempotency key
-
-
-def test_claude_launch_receipt_is_scoped_to_launch_not_to_model_calls():
-    gateway, store, backend, _ = build()
-    captured = []
-    real = gateway._issue_receipt
-    gateway._issue_receipt = lambda *a, **k: captured.append(real(*a, **k)) or captured[-1]
-    from agent_os_execution_service.ckr6_model_gateway.claude_launch_gate import gated_claude_launch
-    gated_claude_launch(gateway, request(), claude_invocation(), CountingLauncher())
     trace = gateway._trace()
     proof, _ = gateway._admitter.admit(request(invocation_id="x"), trace)
-    rid = real(trace, request(invocation_id="x"), proof, kind="normal", binding_sha256="0" * 64,
-               session_id=None, scope="ckr6-session-start")
+    rid = gateway._issue_receipt(trace, request(invocation_id="x"), proof, kind="normal",
+                                 binding_sha256=sha256_text("p"), session_id=None, scope="another-scope")
     with pytest.raises(StopBoundary, match="receipt-scope-mismatch"):
-        gateway.dispatch(rid, "p")  # a launch receipt can never buy a provider call
+        gateway.dispatch(rid, "p")
     assert backend.calls == []
 
 
@@ -1999,6 +1940,7 @@ def test_isolated_worker_one_shot_guidance_pilot(tmp_path, monkeypatch):
     from test_ckr6_production_e2e import assert_observation_and_worker_requests, stage_worker_script
     from test_ckr6_production_gateway import production
     from test_ckr6_trusted_host import meta
+    from agent_os_execution_service.ckr6_production.host import TaskNotStarted
 
     if os.environ.get("AOS_CKR6_CI_PRIVILEGED_WITNESS") == "1":
         assert os.geteuid() == 0, "privileged child marker without root"
@@ -2039,6 +1981,17 @@ print(json.dumps({"uid": os.getuid(), "euid": os.geteuid(), "gid": os.getgid(),
                 assert session.observation.reason == "result-consumed"
                 assert session.observation.completed_no_match is not match
                 assert sim.posts == 1
+                if not match:
+                    # ENFORCE gates coding: an unadmitted (insufficient) start is BLOCKED and
+                    # no worker, model prompt, or edit can begin.
+                    assert host.preflight_verdict(task.task_id) == "blocked"
+                    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+                        host.spawn_worker(
+                            task.task_id, [sys.executable, "-I", str(script)],
+                            prompt_binding="Check the exact task.")
+                    assert provider.prompts == [] and sim.posts == 1
+                    continue
+                assert host.preflight_verdict(task.task_id) == "green"
                 proc, _ = host.spawn_worker(
                     task.task_id, [sys.executable, "-I", str(script)], prompt_binding="Check the exact task.")
                 try:

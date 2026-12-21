@@ -39,6 +39,7 @@ from uuid import uuid4
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
 _LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
+_WORKER_REQUEST = re.compile(r"coding-worker-request:([0-9a-f]{64})")
 _LEARNING_FILENAME = re.compile(r"learning-([0-9a-f]{64})\.json")
 _MAX_LEARNING_DISCOVERY_ENTRIES = 4096
 _MAX_ENTRY_BYTES = 64 * 1024
@@ -202,17 +203,51 @@ class FileTaskRequestJournal:
     def stage_learning_once(self, key: str, payload: dict) -> bool:
         """Persist an advisory outcome atomically. Neither this nor replay admits a write."""
         slot = self._learning_slot(key)
-        intended = self._learning_entry(slot, payload)
+        return self._stage_once(slot, self._learning_entry(slot, payload), "learning-stage-conflict")
+
+    def _stage_once(self, slot: str, intended: dict, conflict: str) -> bool:
         with self._locked():
             saved = self._read_json(slot, canonical=True)
             if saved is not None:
                 if _json_bytes(intended) != _json_bytes(saved):
-                    raise JournalUnavailable("learning-stage-conflict")
+                    raise JournalUnavailable(conflict)
                 # A replay may follow a failed directory fsync after rename.
                 self._sync_directory()
                 return False
             self._write(slot, intended)
         return True
+
+    # ------------------------------------------------- coding-worker receipts
+    @staticmethod
+    def _worker_slot(request_id: str) -> str:
+        match = _WORKER_REQUEST.fullmatch(request_id) if type(request_id) is str else None
+        if match is None:
+            raise JournalUnavailable("worker-output-key-invalid")
+        return "worker-" + match.group(1)
+
+    def record_worker_output_once(self, request_id: str, payload: dict) -> bool:
+        """Persist one host-observed worker output. A different second output is a conflict."""
+        slot = self._worker_slot(request_id)
+        try:
+            entry = json.loads(_json_bytes(
+                {"version": _VERSION, "key": slot, "state": "observed", "payload": payload}))
+        except (TypeError, ValueError, RecursionError):
+            raise JournalUnavailable("worker-output-invalid") from None
+        if len(_json_bytes(entry)) > _MAX_ENTRY_BYTES:
+            raise JournalUnavailable("worker-output-oversized")
+        return self._stage_once(slot, entry, "worker-output-conflict")
+
+    def read_worker_output(self, request_id: str) -> dict | None:
+        slot = self._worker_slot(request_id)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+        if saved is None:
+            return None
+        if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
+                or saved["key"] != slot or saved["state"] != "observed"
+                or type(saved["payload"]) is not dict):
+            raise JournalUnavailable("journal-entry-corrupt")
+        return saved["payload"]
 
     def staged_learning_page(self, after: str | None = None, *,
                              limit: int = 128) -> tuple[tuple[str, ...], bool]:
@@ -233,11 +268,11 @@ class FileTaskRequestJournal:
                     if entry.name.startswith("learning-") and entry.name.endswith(".json"):
                         raise JournalUnavailable("learning-stage-corrupt")
                     continue
-                # Reject symlinks and other non-regular records before a key
-                # enters the recovery stream, as in staged_learning_keys.
                 # Do not silently skip a malformed stage: it may be pending.
-                if not entry.is_file(follow_symlinks=False):
-                    raise JournalUnavailable("learning-stage-corrupt")
+                # A symlink or other non-regular record keeps its key in the
+                # stream, and read_staged_learning refuses it (O_NOFOLLOW and
+                # a regular-file check), so it stays unresolved on its own
+                # without halting discovery of every other key.
                 # The protected read still verifies the record's contents.
                 key = "ckr6-learning-v1:" + match.group(1)
                 if after is None or key > after:
@@ -317,6 +352,34 @@ class FileTaskRequestJournal:
             if entry["state"] == "recorded":
                 return int(entry["comment_id"])
             return None  # pending: in flight or uncertain; never expires into a new write
+
+    def owns_request(self, issue: int, body: str, comment_id: int) -> bool:
+        """A shared lookup does not transfer coding admission to another task."""
+        with self._locked():
+            entry = self._read(self._key(issue, body))
+            return bool(entry and entry["state"] == "recorded" and entry.get("task_id") == self._task_id
+                        and entry.get("comment_id") == comment_id and entry.get("issue") == issue
+                        and entry.get("body_sha256") == _body_sha256(body))
+
+    def reserve_startup_worker(self, comment_id: int) -> bool:
+        """Burn the one-shot startup launch before spawn, including across restarts."""
+        return self._stage_once(f"startup-{comment_id}", {"task": self._task_id}, "startup-worker-conflict")
+
+    def release_startup_worker(self, comment_id: int) -> bool:
+        """Release only this task's exact reservation after a pre-spawn refusal.
+
+        The caller must hold its own ``True`` reserve from this call and not
+        have attempted spawn; a crashed or launched reservation is never
+        released here because later callers only ever see ``False``.
+        """
+        slot = f"startup-{comment_id}"
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved != {"task": self._task_id}:
+                return False
+            os.unlink(self._path(slot))
+            self._sync_directory()
+            return True
 
     def release_unposted(self, issue: int, body: str) -> bool:
         """Release only this thread's fresh claim after a proven pre-write refusal."""

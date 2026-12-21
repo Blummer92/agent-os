@@ -59,8 +59,8 @@ class ProductionCkr6Service:
     _flush_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     existing_lesson_catalogue: BoundedExistingLessonCatalogue | None = None
 
-    def host(self, *, read_verified_learning_outcome=None, publish_learning_event=None,
-             read_existing_lessons=None, **kwargs: Any):
+    def host(self, *, read_verified_learning_outcome=None, read_existing_lessons=None,
+             read_verified_learning_head=None, **kwargs: Any):
         from .host import TrustedCoderHost
         from .learning import EngineeringLearningIntake
 
@@ -68,14 +68,14 @@ class ProductionCkr6Service:
         # Configuration or worker output cannot assert evidence by itself.
         if "learning_intake" in kwargs:
             raise ValueError("learning-host-composition-invalid")
-        if publish_learning_event is not None and (
-            read_verified_learning_outcome is None or not callable(publish_learning_event)
-        ):
-            raise ValueError("learning-publication-composition-invalid")
         if read_existing_lessons is not None and (
             read_verified_learning_outcome is None or not callable(read_existing_lessons)
         ):
             raise ValueError("learning-catalogue-composition-invalid")
+        if read_verified_learning_head is not None and (
+            read_verified_learning_outcome is None or not callable(read_verified_learning_head)
+        ):
+            raise ValueError("learning-head-verifier-composition-invalid")
         if read_verified_learning_outcome is not None:
             # Never let a QA producer supply its own existing-lesson set.
             # Production may install the canonical, bounded Notion reader.
@@ -88,11 +88,11 @@ class ProductionCkr6Service:
                 raise TypeError("learning-outcome-reader-invalid")
             stage = FileTaskRequestJournal(self.config.journal_dir, task_id="learning-staging", clock=self.clock)
             kwargs["learning_intake"] = EngineeringLearningIntake(
-                read_verified_learning_outcome, stage.stage_learning_once,
-                None if publish_learning_event is None else (
-                    lambda event_key: publish_learning_event(event_key, stage.read_staged_learning)
-                ),
-                read_existing_lessons,
+                read_verified=read_verified_learning_outcome,
+                stage_once=stage.stage_learning_once,
+                read_existing_lessons=read_existing_lessons,
+                read_staged=stage.read_staged_learning,
+                read_verified_head=read_verified_learning_head,
             )
         return TrustedCoderHost(self, **kwargs)
 

@@ -1,0 +1,27 @@
+Part of #3690. Non-closing: #3690, #4271.
+
+## Bounded admission and CKR6
+Owner explicitly authorized this two-file Tier-2 repair in ChatGPT on 2026-12-14T19:37:55Z, one non-closing Draft PR only; no Ready, merge, workflow, ruleset, or closure. CKR6 [request #7711567872](https://github.com/Blummer92/agent-os/issues/3690#issuecomment-7711567872) was sufficient (LL-54) in [run 49375365825](https://github.com/Blummer92/agent-os/actions/runs/49375365825), which is not itself GitHub-write or QA authorization.
+
+## Bug and repair
+Use test-only [#4271](https://github.com/Blummer92/agent-os/pull/4271) as baseline: a refreshed timestamp changes repository evidence ID and the canonical post-approval verifier reports DRIFT despite the same substantive facts. The helper replays existing canonical repository/proposal/approval constructors using approved packet evaluated_at and fresh observation timestamps. It accepts only when original and current hashes and source/IssuePlan/planning identities reconstruct exactly; unknown historical time or other identity drift continues failing closed. Evidence and packet IDs remain immutable. No new approval engine or host dispatcher.
+
+## Tests
+Positive timestamp-only case plus negative base/head SHA, contract fingerprint, correlation, freshness, repository, source, IssuePlan, planning, proposal, and approval changes. Hosted exact-head tests and independent QA are **not yet verified**: KEEP DRAFT. LL-54 historical guidance and GitHub #1614/#1615/#2409 were inspected; current selected Notion text was not directly accessible, so its revision-level readback is still required for independent QA.
+
+## Boundaries and measurement
+Only the canonical verifier and directly affected tests changed. This adds a bounded proof branch, not a deletion campaign. #3690 AC2/AC5/AC6/AC7 are NOT claimed complete; measured manual prompt reduction and further wire-or-retire work remain open. No merge/Ready/closure authorization.
+
+
+---
+
+## QA checkpoint — 2026-12-14, head 119686e70083 (HOLD DRAFT)
+
+- QA repaired a missing-approval-identity acceptance, added negative identity and context controls, and distinguished pinned planning timestamps from ordinary cross-run planning drift. The patch remains limited to canonical verifier + directly affected tests.
+- Reused actual production five-stage projection shape, but **normal production callers do not carry the authenticated original pending-candidate context** (the owner decision is not the original candidate). Their exact historical replay therefore remains fail-closed. No unproven production continuation is claimed.
+- **The end-to-end problem is not closed:** normal cross-run planning-created timestamps are identity-bound, and schema-1.0 approval applicability separately marks changed proposal/repository IDs stale. Verification alone never authorizes continuation. Any change to approval applicability or production readers is OUTSIDE this narrowly authorized two-file patch; new owner scope and security review are required.
+- The CKR6 execution-service full-suite baseline comparison on prior exact heads found no new failures, but it is **not evidence that the newly added candidate-packet tests ran**. The exact-head full-suite job on the current commit must finish; dedicated `tests/agent_os_candidate_packet/test_3413_post_approval_reverification.py` execution and independent production-caller integration are still outstanding.
+- The PR-specific CKR6 gate currently reports `ckr6-request-missing`. A prior owner-authored request on #3690 selected LL-54 but does not satisfy #4352's exact-head requirement. Do not bypass or auto-attribute this request to an agent.
+- [Scoped source QA review](https://github.com/Blummer92/agent-os/pull/4352#pullrequestreview-6338868969) and [Drive governance ledger](https://docs.google.com/spreadsheets/d/1rK_dSBhhCVpnNr7YnE44sU57zydDijkOhGigQTcQ0mg/edit#gid=2026121401) list open findings.
+
+No independent acceptance, demonstrated human-prompt reduction, Ready promotion, merge, workflow/ruleset change, or issue closure has been performed.

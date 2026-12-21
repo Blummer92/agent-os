@@ -75,3 +75,39 @@ def task_for(request, **overrides):
     return Task(**values)
 
 
+
+
+def running_parent(repository, workflow_id="workflow-4267"):
+    """Register the active parent plan a launch reservation requires.
+
+    The Scheduler refuses a coding-worker launch reservation unless the
+    task's parent workflow row exists and is active (QA 4424 E4).
+    """
+    import sqlite3
+
+    with sqlite3.connect(repository.db_path) as db:
+        db.execute(
+            "INSERT OR IGNORE INTO workflows (workflow_id, title, created_by, mode, "
+            "status, tasks, dependencies, metadata, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (workflow_id, "coding worker", "system", "production", "running",
+             '["task:4267"]', "{}", "{}", "2026-12-19T00:00:00Z",
+             "2026-12-19T00:00:00Z"),
+        )
+
+
+def authorize_launch(repository, request, owner="system", workflow_id="workflow-4267"):
+    """Commit the ONE provider dispatch decision exactly as protected dispatch does.
+
+    Protected dispatch reads back the held claim and authorizes immediately
+    before provider I/O. Settlement requires that committed decision
+    (QA #4437 Q-01), so tests that model a real launch take this step first.
+    """
+    token = repository.read_unconfirmed_coding_worker_claim(
+        request.task_id, request.request_id, workflow_id=workflow_id,
+        owner=owner, operation=request.operation.value,
+    )
+    assert token is not None
+    assert repository.authorize_coding_worker_provider_dispatch(
+        request.task_id, request.request_id, token,
+    ) is True

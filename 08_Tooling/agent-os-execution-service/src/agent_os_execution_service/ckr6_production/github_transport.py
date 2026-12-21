@@ -202,7 +202,10 @@ class GitHubRestTransport:
         return value
 
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
-        """Use the same Actions observation as the mutation gate, not push metadata."""
+        return self.gate_reader().read_head_observed_at(self._repository, ref, sha, pr_number)
+
+    def gate_reader(self) -> PaginatedIssueCommentReader:
+        """Use the same authenticated Actions and thread reads as the mutation gate."""
         def get(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
             if not url.startswith(GITHUB_API_BASE_URL + "/"):
                 raise GitHubTransportError("github-repository-not-allowed")
@@ -215,8 +218,7 @@ class GitHubRestTransport:
             def get_installation_token(self) -> str:
                 return token_source()
 
-        reader = PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
-        return reader.read_head_observed_at(self._repository, ref, sha, pr_number)
+        return PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
 
     def _verified_owner_token(self) -> str:
         """Check the actor before any write; return the exact token checked."""
@@ -354,8 +356,9 @@ class GitHubRestTransport:
         return data
 
     def list_workflow_runs(self, workflow_file: str, params: Mapping[str, str]) -> dict[str, Any]:
-        """One newest-first page of a workflow's runs."""
-        if type(workflow_file) is not str or not _WORKFLOW_FILE.fullmatch(workflow_file):
+        """One newest-first page of a workflow's runs, by file name or pinned numeric ID."""
+        if type(workflow_file) is not str or not (
+                _WORKFLOW_FILE.fullmatch(workflow_file) or _RUN_ID.fullmatch(workflow_file)):
             raise GitHubTransportError("github-identifier-invalid")
         value = self._call(
             "GET", f"/repos/{self._repository}/actions/workflows/{workflow_file}/runs?"
@@ -375,6 +378,10 @@ class GitHubRestTransport:
                 or any(not isinstance(r, dict) for r in rows)):
             raise GitHubTransportError("github-response-invalid")
         return rows
+
+    def read_job(self, job_id: int) -> dict[str, Any]:
+        return self._record(self._call(
+            "GET", f"/repos/{self._repository}/actions/jobs/{self._positive(job_id)}"))
 
     def rerun_workflow_run(self, run_id: str, *, failed_jobs_only: bool = False) -> None:
         if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):

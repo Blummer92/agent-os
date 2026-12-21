@@ -1,0 +1,6 @@
+{
+ "attempted": "GET /repos/Blummer92/agent-os/actions/variables",
+ "consequence": "AGENT_OS_CKR6_PROTECTED_HOST_ENABLED and AGENT_OS_CKR6_DEBUGGING_ENABLED-style flags are unknown",
+ "not_worked_around": true,
+ "result": "HTTP 403 from the session proxy: Actions variables path is not permitted"
+}

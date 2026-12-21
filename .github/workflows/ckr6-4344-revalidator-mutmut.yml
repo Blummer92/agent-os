@@ -1,0 +1,245 @@
+# Advisory, isolated mutation QA for Draft PR #4344. No secrets, writes or production activation.
+name: CKR6 4344 positive and negative mutation QA
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr6-4344-mutmut-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  campaign:
+    if: ${{ github.event.pull_request.number == 4344 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    name: ${{ matrix.lane }} revalidator mutations
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LANE: ${{ matrix.lane }}
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      PINNED_BEHAVIOR_HEAD: 9a004476055d3119286d23db688ea4ef266b117b
+      SERVICE: 08_Tooling/agent-os-execution-service
+      TARGET_MODULE: agent_os_execution_service.ckr6_gate_revalidate
+    steps:
+      - name: Checkout candidate exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Pin source behavior and install mutmut 3.10.0
+        run: |
+          set -euo pipefail
+          echo "SCRATCH=$RUNNER_TEMP/ckr6-4344-$LANE" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/ckr6-4344-$LANE-evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ckr6-4344-$LANE-evidence"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          # Reuse pinned production behavior but allow regression tests to grow
+          # in response to classified mutation survivors. The test inventory
+          # and exact checkout are captured in both campaign artifacts.
+          git diff --exit-code "$PINNED_BEHAVIOR_HEAD" "$EXPECTED_HEAD" -- \
+            "$SERVICE/src/agent_os_execution_service/ckr6_gate_revalidate.py"
+          python -m pip install "pytest>=8,<10" "mutmut==3.10.0" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          python --version
+          mutmut --version
+      - name: Run clean source and isolated baseline inventories
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$EXPECTED_HEAD" > "$EVIDENCE/checkout-head.txt"
+          printf '%s\n' "$PINNED_BEHAVIOR_HEAD" > "$EVIDENCE/source-before-campaign.txt"
+          printf '%s\n' "$LANE" > "$EVIDENCE/lane.txt"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          lane = os.environ["LANE"]
+          root = Path(os.environ["EVIDENCE"])
+          selection = (
+              "not revalidation_job_install_pins_full_runtime_graph_in_isolated_venv "
+              "and not revalidation_reuses_gate_target_grammar_and_identities "
+              "and not revalidation_and_gate_agree_on_pr_targets "
+              "and not only_producer_postback_revalidates_under_bounded_permissions"
+          )
+          if lane == "negative":
+              selection = ("(" +
+                  "negative or untrusted or wrong or missing or bad or incomplete or never or "
+                  "refuse or reject or invalid or drift or supersed or nonrunnable or "
+                  "timeout or boundary or blocked or closed or denied or denial or "
+                  "no_matching or population or attempt or permission or over_size or "
+                  "unavailable or result_on_second_page"
+                  ") and (" + selection + ")")
+          (root / "selection.json").write_text(json.dumps({
+              "lane": lane,
+              "test_file": os.environ["SERVICE"] + "/tests/test_ckr6_gate_revalidate.py",
+              "pytest_k": selection
+          }, sort_keys=True, indent=2))
+          PY
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          data=json.loads((Path(os.environ["EVIDENCE"]) / "selection.json").read_text())
+          command=["python","-m","pytest","-q","-rs",data["test_file"],"-k",data["pytest_k"],"--junitxml="+os.environ["EVIDENCE"]+"/canonical.xml"]
+          result=subprocess.run(command,check=False)
+          raise SystemExit(result.returncode)
+          PY
+          mkdir -p "$SCRATCH"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
+          cp -a "$SCRATCH/$SERVICE/src/agent_os_execution_service" "$SCRATCH/src/"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          scratch = Path(os.environ["SCRATCH"])
+          data=json.loads((Path(os.environ["EVIDENCE"]) / "selection.json").read_text())
+          extras=sorted(p.name for p in scratch.iterdir() if p.name != "src")
+          module="src/agent_os_execution_service/ckr6_gate_revalidate.py"
+          with (scratch/"pyproject.toml").open("a") as f:
+              f.write("\n[tool.mutmut]\nsource_paths = [\"src/\"]\n")
+              f.write("also_copy = "+json.dumps(extras)+"\n")
+              f.write("only_mutate = "+json.dumps([module])+"\n")
+              f.write("pytest_add_cli_args_test_selection = "+json.dumps([data["test_file"],"-k",data["pytest_k"]])+"\n")
+              f.write("pytest_add_cli_args = [\"-q\", \"-p\", \"ckr6_4344_import_guard\"]\n")
+              f.write('mutants_dir = "mutants"\n')
+          # This plugin runs only in the *mutmut* test process and rejects
+          # the frequent false-positive error of importing unmutated code.
+          (scratch/"src/ckr6_4344_import_guard.py").write_text(
+              "from pathlib import Path\nimport os\nimport pytest\n\n"
+              "def pytest_sessionstart(session):\n"
+              "    from agent_os_execution_service import ckr6_gate_revalidate as m\n"
+              "    expected = Path(os.environ['SCRATCH']) / 'mutants/src/agent_os_execution_service/ckr6_gate_revalidate.py'\n"
+              "    if Path(m.__file__).resolve() != expected or not hasattr(m, 'x__request_is_still_latest__mutmut_orig'):\n"
+              "        raise pytest.UsageError('mutmut-instrumented revalidator was not imported')\n"
+          )
+          PY
+          cp "$SCRATCH/pyproject.toml" "$EVIDENCE/mutmut-config-pyproject.toml"
+          (
+            cd "$SCRATCH"
+            # Verify this baseline imports the isolated source, not the
+            # editable installation from the canonical checkout.
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          import agent_os_execution_service.ckr6_gate_revalidate as module
+          expected = Path(os.environ["SCRATCH"]) / "src/agent_os_execution_service/ckr6_gate_revalidate.py"
+          if Path(module.__file__).resolve() != expected:
+              raise SystemExit("isolated baseline imported non-isolated production source")
+          PY
+            python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          data=json.loads((Path(os.environ["EVIDENCE"]) / "selection.json").read_text())
+          command=["python","-m","pytest","-q","-rs",data["test_file"],"-k",data["pytest_k"],"--junitxml="+os.environ["EVIDENCE"]+"/isolated.xml"]
+          result=subprocess.run(command,check=False)
+          raise SystemExit(result.returncode)
+          PY
+          )
+          python - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=Path(os.environ["EVIDENCE"])
+          def read(name):
+              tree=ET.parse(root/name)
+              cases=[(x.get("classname"),x.get("name"),x.find("skipped") is not None) for x in tree.iter("testcase")]
+              if not cases or not any(not z for _,_,z in cases):
+                  raise SystemExit("empty or fully skipped test inventory")
+              return sorted(cases)
+          a,b=read("canonical.xml"),read("isolated.xml")
+          if a!=b:
+              raise SystemExit("canonical and isolated testcase inventory mismatch")
+          print("VERIFIED_BASELINE",os.environ["LANE"],len(a),"test cases")
+          PY
+      - name: Generate bounded mutmut positive or negative campaign
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          targets=()
+          for fn in _request_is_still_latest _verify_current_target evaluate \
+                    _completed_result_for_owner select_run is_runnable_gate_outcome; do
+            targets+=("$TARGET_MODULE.x_${fn}__mutmut_*")
+          done
+          printf '%s\n' "${targets[@]}" > "$EVIDENCE/targets.txt"
+          # A time budget is an INCOMPLETE result, not an automatic PASS.
+          set +e
+          timeout --signal=INT --kill-after=20s 26m \
+            mutmut run --max-children 4 "${targets[@]}" \
+            > "$EVIDENCE/campaign.log" 2>&1
+          code=$?
+          set -e
+          printf '%s\n' "$code" > "$EVIDENCE/campaign-exit.txt"
+          mutmut results --all true > "$EVIDENCE/results.txt"
+          mutmut export-cicd-stats
+          if test -f mutants/mutmut-cicd-stats.json; then
+            cp mutants/mutmut-cicd-stats.json "$EVIDENCE/generated-stats.json"
+          fi
+          test "$code" -eq 0 || exit "$code"
+      - name: Tabulate actual mutants and bounded survivor diffs
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f "$EVIDENCE/results.txt" || exit 0
+          cd "$SCRATCH"
+          python - <<'PY'
+          import os, json, subprocess
+          from pathlib import Path
+          from collections import Counter, defaultdict
+          from fnmatch import fnmatchcase
+          evidence=Path(os.environ["EVIDENCE"])
+          patterns=(evidence/"targets.txt").read_text().splitlines()
+          counts=Counter()
+          by_function=defaultdict(Counter)
+          survivor_names=[]
+          for line in (evidence/"results.txt").read_text().splitlines():
+              name,sep,status=line.strip().partition(": ")
+              if not sep or "__mutmut_" not in name:
+                  continue
+              if not any(fnmatchcase(name,p) for p in patterns):
+                  continue
+              counts[status]+=1
+              by_function[name.split("__mutmut_",1)[0]][status]+=1
+              if status in ("survived","no tests"):
+                  survivor_names.append(name)
+          report={"head":os.environ["EXPECTED_HEAD"],"source_before_campaign":os.environ["PINNED_BEHAVIOR_HEAD"],
+                  "lane":os.environ["LANE"],"scoped_total":sum(counts.values()),"states":dict(counts),
+                  "by_function":{k:dict(v) for k,v in sorted(by_function.items())},
+                  "survivor_count":len(survivor_names),
+                  "campaign_exit":(evidence/"campaign-exit.txt").read_text().strip() if (evidence/"campaign-exit.txt").exists() else None}
+          (evidence/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True))
+          (evidence/"survivors.txt").write_text("\n".join(survivor_names)+"\n")
+          with (evidence/"survivor-diffs.txt").open("w") as out:
+              for name in survivor_names:
+                  result=subprocess.run(["mutmut","show",name],capture_output=True,text=True,timeout=15,check=False)
+                  out.write("=== "+name+" ===\n"+result.stdout[:2400]+"\n")
+          print("CKR6_4344_MUTMUT",json.dumps(report,sort_keys=True))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
+              out.write("### CKR6 #4344 "+os.environ["LANE"]+" mutation QA\n\n")
+              out.write("Head: `"+os.environ["EXPECTED_HEAD"]+"`. Mutants: "+str(sum(counts.values()))+
+                  ", killed: "+str(counts["killed"])+", survived: "+str(counts["survived"])+
+                  ", no tests: "+str(counts["no tests"])+".\n\n")
+              out.write("Survivors and untested mutations are NOT acceptance. Detailed evidence in artifact.\n")
+          if sum(counts.values()) == 0:
+              raise SystemExit("No evaluated mutants; not a valid campaign")
+          PY
+      - name: Upload independent source-bound mutation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-4344-mutmut-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4344-${{ matrix.lane }}-evidence/
+          if-no-files-found: error
+          retention-days: 14

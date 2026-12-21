@@ -82,6 +82,8 @@ class FakeGitHub:
         self.clock = clock
         self.head = A
         self.issue_body = BODY
+        self.pr_state, self.merge_commit = "open", None
+        self.issue_state, self.issue_state_reason = "open", None
         self.comments: list[dict] = []
         self.statuses: dict[str, list[dict]] = {}
         self.dispatches: list[dict] = []
@@ -144,7 +146,8 @@ class FakeGitHub:
             self.on_pull_read()
         side = {"repo": {"full_name": REPO}}
         files = self._compare(BASE, self.head)["files"]
-        return {"id": 9001, "number": PR, "state": "open", "body": f"Part of #{ISSUE}",
+        return {"id": 9001, "number": PR, "state": self.pr_state, "body": f"Part of #{ISSUE}",
+                "merged": self.merge_commit is not None, "merge_commit_sha": self.merge_commit,
                 "changed_files": len(files),
                 "head": {**side, "ref": "ckr6-work", "sha": self.head},
                 "base": {**side, "ref": "main", "sha": BASE}}
@@ -201,7 +204,9 @@ class FakeGitHub:
                 rows = [self.check(GATE_FILE, query["head_sha"])]
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
             if path == f"{repo}/issues/{ISSUE}":
-                return self._json(200, {"number": ISSUE, "state": "open", "body": self.issue_body})
+                return self._json(200, {"number": ISSUE, "state": self.issue_state,
+                                        "state_reason": self.issue_state_reason,
+                                        "body": self.issue_body})
             if path == f"{repo}/issues/{ISSUE}/comments":
                 return self._json(200, list(self.comments))
             if path == f"{repo}/pulls/{PR}":
@@ -299,6 +304,10 @@ class World(SimpleNamespace):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    return make_world(tmp_path, monkeypatch)
+
+
+def make_world(tmp_path, monkeypatch):
     # The protected producer's new relevance obligation must have an honest,
     # complete canonical read in this fake-GitHub acceptance environment.
     # An unavailable real reader remains a blocked outcome in production.
@@ -335,7 +344,8 @@ def world(tmp_path, monkeypatch):
     store.bootstrap()
     DurableHeadDispatcher(state / "heads.db").bootstrap()
     producer, _ = make_service()  # separate process sharing the protected volume
-    return World(gh=gh, now=now, host=host, producer=producer, store=store, state=state)
+    return World(gh=gh, now=now, host=host, producer=producer, store=store, state=state,
+                 make_service=lambda: make_service()[0])
 
 
 def registered(world):
@@ -376,6 +386,42 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     evidence = world.host.read_trusted_run(str(run))
     assert evidence["candidate_sha"] == B and evidence["receipt_digest"] == digest
     assert world.host.reconcile()[0].state == "idle"
+
+
+def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
+    """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
+    registered(world)
+    first = world.host.reconcile_registered_pr(PR)
+    assert (first.state, first.head_sha) == ("producer-dispatched", A)
+    assert world.host.reconcile_registered_pr(PR).state == "idle"
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    assert world.host.reconcile()[0].state == "verified-current-head"
+
+    world.gh.head = B
+    world.tick()
+    event = json.dumps({
+        "action": "synchronize",
+        "repository": {"full_name": REPO},
+        "pull_request": {"number": PR, "head": {"sha": C}},
+    }).encode()
+    signature = "sha256=" + hmac.digest(WEBHOOK_SECRET, event, "sha256").hex()
+    wake = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert wake.state == "queued" and wake.head_sha == B
+    repeat = world.host.receive_webhook(
+        body=event, signature=signature, webhook_secret=WEBHOOK_SECRET)
+    assert repeat.head_sha == B
+    assert len(world.gh.dispatches) == 1
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+    world.tick()
+    published = world.host.reconcile()
+    assert published[0].state == "verified-current-head"
+    assert published[0].head_sha == B
+    assert world.store.snapshot(REPO, PR).latest_accepted_head == B
+    assert sorted(world.gh.success_heads()) == [A, B]
+    assert len(world.gh.comments) == 1  # owner original grant only
 
 
 def test_concurrent_duplicate_wakes_reserve_only_one_producer_dispatch(world, monkeypatch):
@@ -666,6 +712,20 @@ def test_status_from_another_writer_does_not_count(world):
     assert world.host.read_status(A, _CONTEXT, "success", "0" * 64) is False
 
 
+def test_a_verified_head_is_refused_once_its_status_belongs_to_another_writer(world):
+    from agent_os_execution_service.ckr6_production.autonomous_aggregate import AggregateBlocked
+    registered(world)
+    world.host.reconcile()
+    world.run_producer()
+    world.tick()
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_coding_head(PR, A)[0].head_sha == A
+    for status in world.gh.statuses[A]:
+        status["creator"] = {"login": "mallory"}
+    with pytest.raises(AggregateBlocked, match="success-unconfirmed"):
+        world.host.verify_coding_head(PR, A)
+
+
 # ------------------------------------------------------- crash / restart
 def test_crash_after_success_before_queue_completion_recovers_once(world, monkeypatch):
     registered(world)
@@ -796,6 +856,36 @@ def test_head_superseded_during_refresh_does_not_complete_old_work(world, monkey
         "blocked", "ckr6-aggregate-approval-or-head-changed")
     assert B not in world.gh.success_heads()
 
+
+
+@pytest.mark.parametrize("conclusion", [
+    "action_required", "startup_failure", "cancelled", "skipped", "timed_out", None,
+])
+def test_non_runnable_gate_keeps_exact_head_pending_without_touching_actions(world, conclusion):
+    registered(world)
+    run = world.gh.check(GATE_FILE, A)
+    run["conclusion"] = conclusion
+    world.host.reconcile()
+    world.run_producer()
+    producer_runs = set(world.gh.runs)
+    dispatches = list(world.gh.dispatches)
+    world.tick()
+
+    result = world.host.reconcile()[0]
+    assert (result.state, result.reason) == ("retry-pending", "ckr6-aggregate-gate-run-not-runnable")
+    assert world.gh.reruns == []
+    with pytest.raises(ValueError, match="head-not-latest-completed"):
+        world.host.verify_completed(PR, A)
+
+    # A later runnable exact-head failure can resume the original publication;
+    # it must not start a second producer or use a different head's run.
+    run["conclusion"] = "failure"
+    world.tick(600)
+    assert world.host.reconcile()[0].state == "verified-current-head"
+    assert world.host.verify_completed(PR, A).head_sha == A
+    assert [run_id for run_id, _ in world.gh.reruns] == [run["id"]]
+    assert set(world.gh.runs) == producer_runs
+    assert world.gh.dispatches == dispatches
 
 def test_protected_reader_refuses_rewind_after_newer_completion(world):
     registered(world)
@@ -1321,9 +1411,6 @@ def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, 
     repository, request, claim = _protected_coding_fixture(
         world, tmp_path, head_sha=A,
     )
-    world.host._scheduler_claim_ready = scheduler_claim_guard(
-        repository=repository, scheduler_claim=claim, worker_request=request,
-    )
     received = []
 
     def on_head(proof):
@@ -1332,7 +1419,14 @@ def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, 
             raise RuntimeError("coding service temporarily unavailable")
         return True
 
-    world.host._on_verified_head = on_head
+    world.host.install_continuation(
+        on_verified_head=on_head,
+        scheduler_claim_ready=scheduler_claim_guard(
+            repository=repository, scheduler_claim=claim, worker_request=request,
+        ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
+    )
     assert world.host.reconcile()[0].state == "producer-dispatched"
     assert received == []
     world.run_producer()
@@ -1356,15 +1450,19 @@ def test_host_never_wakes_coding_before_verified_ckr6_or_after_revocation(world,
     repository, request, claim = _protected_coding_fixture(
         world, tmp_path, head_sha=A,
     )
-    world.host._scheduler_claim_ready = scheduler_claim_guard(
-        repository=repository, scheduler_claim=claim, worker_request=request,
-    )
     received = []
     def on_head(proof):
         received.append(proof)
         return True
 
-    world.host._on_verified_head = on_head
+    world.host.install_continuation(
+        on_verified_head=on_head,
+        scheduler_claim_ready=scheduler_claim_guard(
+            repository=repository, scheduler_claim=claim, worker_request=request,
+        ),
+        # Legacy coding-wake fixture; no task has completed here.
+        completion=SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None),
+    )
     assert world.host.reconcile()[0].state == "producer-dispatched"
     assert received == []
     world.run_producer()
@@ -1746,3 +1844,400 @@ def test_interrupted_coding_stage_reconciles_original_claim_without_relaunch(
         assert reads == [request.request_id]
     finally:
         resumed.close()
+
+
+# ------------------------------------------- post-coding completion (#4254 P1)
+def _completion_world(world, tmp_path, *, result_sha=B, verdict="pass", trusted_host=None, read_qa=None):
+    """Public continuation path: original claim at A, worker publishes B.
+
+    ``trusted_host`` and ``read_qa`` replace the recording learning host and the
+    in-memory QA reader with real components.
+    """
+    from agent_os_execution_service.ckr6_production.assignment_completion import AssignmentCompletion
+    from agent_os_execution_service.ckr6_production.host import TrustedTaskMetadata
+    from agent_os_execution_service.ckr6_production.learning import VerifiedEngineeringOutcome
+    from agent_os_execution_service.ckr6_production.observability import AuditLog
+    from agent_os_execution_service.ckr6_scheduler_dispatch import (
+        run_verified_head_coding_stage, scheduler_claim_guard,
+    )
+    from _scheduler_coding_worker_fixtures import verified_result
+
+    registered(world)
+    repository, request, claim = _protected_coding_fixture(world, tmp_path, head_sha=A)
+    launches, staged, qa = [], [], {"outcome": None}
+
+    def invoke(bound):
+        launches.append(bound.request_id)
+        return verified_result(bound, files_inspected=("src/b.py",),
+                               files_changed=("src/b.py",), result_sha_or_none=result_sha)
+
+    def on_head(proof):
+        outcome = run_verified_head_coding_stage(
+            service=world.host, pr_number=PR, head_sha=proof.head_sha,
+            scheduler_claim=claim, worker_request=request, repository=repository,
+            provider_invoke=invoke, verify_result=lambda *_: True)
+        world.gh.head = B  # the worker's verified output is published on the PR
+        return outcome.status == "pass"
+
+    class Learning:
+        def after_verified_qa(self, metadata, *, expected_outcome=None, trusted_no_match=None,
+                              trusted_head_proof=None):
+            # The protected direct-producer can deliver zero-selection evidence.
+            # This fixture models a staged CKR5 outcome, not lesson publication.
+            if trusted_head_proof is not None:
+                assert trusted_head_proof.status == "not-needed"
+                assert trusted_head_proof.head_sha == expected_outcome.head_sha
+            if any(item.event_id == expected_outcome.event_id for item in staged):
+                return "learning-event-already-staged"
+            staged.append(expected_outcome)
+            return "learning-proposal-staged"
+
+    def publish_qa():
+        qa["outcome"] = VerifiedEngineeringOutcome(
+            assignment_id=claim["assignment_id"], repository=REPO, issue_number=ISSUE,
+            pr_number=PR, head_sha=B, event_id="independent-qa-1",
+            candidate={"evidence_refs": [f"https://github.com/{REPO}/pull/{PR}/commits/{B}"]},
+            qa_verdict=verdict, qa_evidence_id="qa-run:456.1:789")
+
+    audit_dir = tmp_path / "audit"
+    audit_dir.mkdir(mode=0o700)
+    audit_path = audit_dir / "terminal.jsonl"
+    audit_log = AuditLog(str(audit_path))
+    default_host = Learning() if trusted_host is None else trusted_host
+
+    def install(service, host=default_host):
+        completion = AssignmentCompletion(
+            scheduler_repository=repository, scheduler_claim=claim,
+            task_metadata=TrustedTaskMetadata(
+                task_id=claim["task_id"], repository=REPO, linked_issue_numbers=(ISSUE,),
+                task_reference="Implement the owner-approved stage"),
+            trusted_coder_host=host, read_verified_qa=read_qa or (lambda _task: qa["outcome"]),
+            transport=world.host._transport, audit_log=audit_log)
+        service.install_continuation(
+            on_verified_head=on_head,
+            scheduler_claim_ready=scheduler_claim_guard(
+                repository=repository, scheduler_claim=claim, worker_request=request),
+            completion=completion)
+
+    install(world.host)
+    return SimpleNamespace(repository=repository, launches=launches, staged=staged,
+                           publish_qa=publish_qa, audit_path=audit_path, install=install)
+
+
+def _states(world):
+    return [outcome.state for outcome in world.host.reconcile()]
+
+
+def _drive_to_published_b(world):
+    assert _states(world) == ["producer-dispatched"]
+    world.run_producer()
+    world.tick()
+    assert _states(world) == ["verified-current-head"]  # coding ran at A, B published
+    world.tick()
+    assert _states(world) == ["producer-dispatched"]
+    world.run_producer()
+    world.tick()
+
+
+def _terminal_lines(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_completed_coding_continues_to_qa_merge_closure_and_retirement(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    assert _states(world) == ["qa-pending"]  # COMPLETED task never re-enters coding
+    assert _states(world) == ["qa-pending"]
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert len(ctx.staged) == 1 and ctx.launches == [ctx.launches[0]]
+    # Governed merge happens outside the host; the issue is still open.
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    assert _states(world) == ["merged-closure-pending"]
+    assert not ctx.audit_path.read_text()
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "completed"
+    assert _states(world) == ["terminal-completed"]
+    lines = _terminal_lines(ctx.audit_path)
+    assert len(lines) == 1 and lines[0]["outcome"] == "terminal-completed"
+    assert lines[0]["merged_head"] == B and lines[0]["merge_commit"] == MAIN
+    assert lines[0]["qa_evidence_id"] == "qa-run:456.1:789"
+    assert world.store.retired(REPO, PR) == (MAIN, lines[0]["terminal_id"])
+    assert world.host.reconcile() == ()  # retired: out of the sweep, still not revoked
+    assert world.store.read_active(REPO, PR) is not None
+    assert ("agent-os-ckr6-status[bot]", f"/repos/{REPO}/issues/{ISSUE}") not in world.gh.writes
+    assert len(ctx.launches) == 1
+    ctx.repository.close()
+
+
+def test_failed_independent_qa_requires_new_repair_approval(world, tmp_path):
+    ctx = _completion_world(world, tmp_path, verdict="fail")
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["repair-task-approval-required"]
+    assert len(ctx.staged) == 1 and len(ctx.launches) == 1  # no repair loop
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "completed"
+    assert _states(world) == ["merged-qa-not-passed"]
+    assert world.store.retired(REPO, PR) is None
+    ctx.repository.close()
+
+
+def test_unattributed_published_commit_never_reaches_qa(world, tmp_path):
+    ctx = _completion_world(world, tmp_path, result_sha=C)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["coding-output-unattributed"]
+    assert ctx.staged == []
+    ctx.repository.close()
+
+
+def test_closed_unmerged_pr_is_not_retired(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    world.gh.pr_state = "closed"
+    assert _states(world) == ["pr-closed-unmerged"]
+    assert world.store.retired(REPO, PR) is None
+    ctx.repository.close()
+
+
+def test_crash_between_terminal_audit_and_retirement_recovers_once(world, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
+
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    world.gh.pr_state, world.gh.merge_commit = "closed", MAIN
+    world.gh.issue_state, world.gh.issue_state_reason = "closed", "not_planned"
+    original = ProtectedApprovalState.retire
+
+    def crash(*_args, **_kwargs):
+        raise RuntimeError("host killed after the audit write")
+
+    monkeypatch.setattr(ProtectedApprovalState, "retire", crash)
+    assert _states(world) == ["retry-pending"]
+    assert world.store.retired(REPO, PR) is None
+    monkeypatch.setattr(ProtectedApprovalState, "retire", original)
+    assert _states(world) == ["terminal-closed-not_planned"]
+    lines = _terminal_lines(ctx.audit_path)
+    assert len(lines) == 2 and lines[0] == lines[1]  # at-least-once, same terminal id
+    assert world.store.retired(REPO, PR) == (MAIN, lines[0]["terminal_id"])
+    assert _states(world) == []
+    ctx.repository.close()
+
+
+def test_restarted_host_resumes_completion_without_recoding(world, tmp_path):
+    ctx = _completion_world(world, tmp_path)
+    _drive_to_published_b(world)
+    assert _states(world) == ["qa-pending"]
+    # Host restart: fresh service objects on the same protected volume.
+    world.host = world.producer
+    ctx.install(world.host)
+    ctx.publish_qa()
+    assert _states(world) == ["awaiting-governed-merge"]
+    assert len(ctx.launches) == 1 and len(ctx.staged) == 1
+    ctx.repository.close()
+
+
+def test_continuation_can_be_installed_only_once(world):
+    completion = SimpleNamespace(after_coding=lambda *_: None, terminal=lambda *_: None)
+    world.host.install_continuation(
+        on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: False,
+        completion=completion)
+    with pytest.raises(ValueError, match="already-installed"):
+        world.host.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError):
+        type(world.host).install_continuation(
+            world.producer, on_verified_head=None, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError, match="completion-invalid"):
+        world.producer.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True)
+    with pytest.raises(TypeError, match="completion-invalid"):
+        world.producer.install_continuation(
+            on_verified_head=lambda _p: True, scheduler_claim_ready=lambda _p: True,
+            completion=object())
+
+
+def test_sweep_pages_past_one_hundred_targets_without_global_failure(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedApprovalState
+
+    registered(world)
+    permissive = ProtectedApprovalState(world.state / "approvals.db", original_is_active=lambda _r: True)
+    for number in range(10000, 10150):
+        permissive.publish_active(REPO, number, b"unrelated-installed-record")
+    seen = []
+    monkeypatch.setattr(world.host, "_reconcile_target",
+                        lambda repository, pr, now: seen.append(pr) or service_mod.ReconcileOutcome(pr, "idle"))
+    outcomes = world.host.reconcile()
+    assert len(outcomes) == 151 and sorted(seen) == sorted({PR, *range(10000, 10150)})
+
+
+@pytest.mark.parametrize("flag, error", [
+    ("", None), ("disabled", None), ("on", "continuation-invalid"),
+])
+def test_continuation_loader_is_default_off(flag, error):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    calls = []
+    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None)
+    env = {"AGENT_OS_CKR6_CONTINUATION": flag} if flag else {}
+    if error is None:
+        autonomous_cli._install_continuation(env, service)
+        assert calls == []
+    else:
+        with pytest.raises(autonomous_cli.ConfigError, match=error):
+            autonomous_cli._install_continuation(env, service)
+
+
+@pytest.mark.parametrize("bindings, error", [
+    ("missing-installation", "continuation-unavailable"),
+    ("no-loader", "continuation-bindings-missing"),
+    ("loader-installs-nothing", "continuation-not-installed"),
+    ("installs-without-completion", "continuation-not-installed"),
+    ("installs", None),
+])
+def test_enabled_continuation_requires_owner_installed_bindings(monkeypatch, bindings, error):
+    from agent_os_execution_service import ckr6_actions_protected_host as protected
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    service = SimpleNamespace(_on_verified_head=None, _scheduler_claim_ready=None,
+                              _completion=None)
+
+    def install(target):
+        target._on_verified_head = target._scheduler_claim_ready = lambda _p: True
+        if bindings == "installs":
+            target._completion = SimpleNamespace(
+                after_coding=lambda *_: None, terminal=lambda *_: None)
+
+    def load():
+        if bindings == "missing-installation":
+            raise protected.ProtectedHostBlocked("ckr6-host-installation-missing")
+        if bindings == "no-loader":
+            return SimpleNamespace()
+        if bindings == "loader-installs-nothing":
+            return SimpleNamespace(load_autonomous_continuation=lambda _s: None)
+        return SimpleNamespace(load_autonomous_continuation=install)
+
+    monkeypatch.setattr(protected, "_load_protected_host", load)
+    env = {"AGENT_OS_CKR6_CONTINUATION": "enabled"}
+    if error is None:
+        autonomous_cli._install_continuation(env, service)
+        assert callable(service._on_verified_head)
+    else:
+        with pytest.raises(autonomous_cli.ConfigError, match=error):
+            autonomous_cli._install_continuation(env, service)
+
+def test_reconcile_reports_orphaned_durable_queue_without_dispatch(world):
+    # A queue row can survive a state restore while the independent approval
+    # store no longer holds the original grant. Never silently skip that row.
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    assert world.store.active_targets() == ()
+    assert world.host._dispatcher.active_targets() == ((REPO, PR),)
+    result = world.host.reconcile()
+    assert len(result) == 1 and result[0].state == "blocked"
+    assert world.gh.dispatches == []
+
+
+def test_recovery_inventory_is_bounded_and_does_not_grant_approval(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets() == ()
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets(limit=0)
+
+def test_expired_uncertain_dispatch_reservation_is_durable_after_restart(world):
+    """Restart/lease expiry cannot authorize another producer dispatch."""
+    registered(world)
+    now = int(world.now[0].timestamp())
+    world.host._dispatcher.enqueue_current(
+        transport=world.host._transport, repository=REPO,
+        pr_number=PR, issue_number=ISSUE, now=now,
+    )
+    world.host._dispatcher.record_dispatch(
+        repository=REPO, pr_number=PR, head_sha=A,
+        now=now, until=now + 30, max_dispatches=10,
+    )
+    world.tick(120)
+    recovered = DurableHeadDispatcher(world.state / "heads.db")
+    later = int(world.now[0].timestamp())
+    with pytest.raises(DispatchBlocked, match="unclaimed-reconcile-required"):
+        recovered.due_stage(repository=REPO, pr_number=PR, now=later)
+    with pytest.raises(DispatchBlocked, match="prior-dispatch-unconfirmed"):
+        recovered.record_dispatch(
+            repository=REPO, pr_number=PR, head_sha=A,
+            now=later, until=later + 30, max_dispatches=10,
+        )
+    assert world.gh.dispatches == []
+
+
+
+def test_reconcile_paginates_orphaned_queue_targets_without_global_limit(world, monkeypatch):
+    registered(world)
+    queue = world.host._dispatcher
+    entries = tuple((REPO, number) for number in range(20000, 20150))
+    pages = {None: (entries[:100], entries[99]),
+             entries[99]: (entries[100:], None)}
+    monkeypatch.setattr(queue, "active_targets_page",
+                        lambda *, after=None, limit=100: pages[after])
+    seen = []
+    monkeypatch.setattr(
+        world.host, "_reconcile_target",
+        lambda repository, pr, now: (
+            seen.append((repository, pr)) or service_mod.ReconcileOutcome(pr, "blocked")
+        ),
+    )
+    outcomes = world.host.reconcile()
+    assert len(outcomes) == 151
+    assert len(seen) == 151 and set(seen) == {(REPO, PR), *entries}
+    assert world.gh.dispatches == []
+
+
+def test_queue_recovery_cursor_validation_and_empty_page(world):
+    queue = world.host._dispatcher
+    assert queue.active_targets_page() == ((), None)
+    with pytest.raises(DispatchBlocked, match="limit-invalid"):
+        queue.active_targets_page(limit=0)
+    with pytest.raises(DispatchBlocked, match="cursor-invalid"):
+        queue.active_targets_page(after="not-a-cursor")
+
+
+@pytest.mark.parametrize("source", ["approval", "dispatch"])
+def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
+        world, monkeypatch, capsys, source):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+    from agent_os_execution_service.ckr6_production.protected_state import ProtectedStateBlocked
+
+    registered(world)
+    queue = world.host._dispatcher
+    inventory = world.store if source == "approval" else queue
+    cursor = (REPO, PR)
+    error = ProtectedStateBlocked if source == "approval" else DispatchBlocked
+
+    def fail_later_page(*, after=None):
+        if after is None:
+            return (cursor,), cursor
+        assert after == cursor
+        raise error("ckr6-internal-detail-must-not-be-emitted")
+
+    monkeypatch.setattr(autonomous_cli, "build_service", lambda *_a, **_kw: world.host)
+    env = {"AGENT_OS_CKR6_AUTONOMY": "enabled"}
+    with monkeypatch.context() as fault:
+        fault.setattr(inventory, "active_targets_page", fail_later_page)
+        exit_code = autonomous_cli.main(["reconcile"], env=env)
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert exit_code == autonomous_cli._EXIT_BLOCKED
+    assert records == [
+        {"pr_number": PR, "state": "producer-dispatched", "head_sha": A, "reason": None},
+        {"state": "inventory-incomplete", "reason": f"ckr6-{source}-inventory-unavailable"},
+    ]
+    assert len(world.gh.dispatches) == 1
+
+    assert autonomous_cli.main(["reconcile"], env=env) == 0
+    assert len(world.gh.dispatches) == 1

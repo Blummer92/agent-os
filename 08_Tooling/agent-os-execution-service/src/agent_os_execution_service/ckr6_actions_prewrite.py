@@ -84,7 +84,8 @@ def _pr_binding(pull: object, pr: int, head: str) -> tuple[int, str]:
         if _record(side.get("repo")).get("full_name") != GITHUB_REPOSITORY:
             raise PrewriteBlocked("prewrite-cross-repository")
     if (phead.get("sha") != head
-            or type(phead.get("ref")) is not str or not phead["ref"].strip()
+            or type(phead.get("ref")) is not str or not phead["ref"]
+            or phead["ref"].strip() != phead["ref"]
             or pbase.get("ref") != "main"):
         raise PrewriteBlocked("prewrite-head-not-current")
     try:
@@ -176,21 +177,14 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             transport, pr=pr, head=head, issue=issue,
             request_id=request_id, task_hash=task_hash,
             selector_at=event_comment["created_at"])
-        decision = gate.run_gate(
-            reader=reader, repository=GITHUB_REPOSITORY,
-            issue_number=issue, pr_number=pr,
-            head_repository=GITHUB_REPOSITORY, head_branch=branch,
-            head_sha=head,
+        verified_result_comment_id = verify_producer(
+            transport, reader, thread=thread, kind=kind,
+            request_id=request_id, request_created=request_at,
+            request_body=request_body, selector_created=event_comment["created_at"],
+            expected_issue=issue,
         )
-        if (decision.admitted is not True or decision.operation != "issue-start"
-                or decision.status not in ("sufficient", "not-needed")
-                or decision.request_comment_id != request_id):
-            return {**blocked, "reason": decision.reason_code[:_MAX_REASON]}
-        # After reading CKR6 evidence, prove the PR's grant context and
-        # exact head have not moved. Re-evaluate latest comment population
-        # to prevent a newly blocked request rescuing an earlier admission.
-        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
-            raise PrewriteBlocked("prewrite-pr-changed")
+        # One fresh gate after producer proof. Its paginated reads can outlive
+        # the selector, request or head, so recheck those before issuing a receipt.
         fresh = gate.run_gate(
             reader=reader, repository=GITHUB_REPOSITORY,
             issue_number=issue, pr_number=pr,
@@ -201,20 +195,9 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
                 or fresh.status not in ("sufficient", "not-needed")
                 or fresh.request_comment_id != request_id):
             raise PrewriteBlocked("prewrite-ckr6-changed")
-        verified_result_comment_id = verify_producer(
-            transport, reader, thread=thread, kind=kind,
-            request_id=request_id, request_created=request_at,
-            request_body=request_body, selector_created=event_comment["created_at"],
-            expected_issue=issue,
-        )
-        # The second CKR6 read is not the last authority read: an owner may
-        # revoke/edit the selector or the PR head while that read is in flight.
-        # Recheck both immediately before issuing even a bounded receipt.
         final_comment = transport.read_comment(event_comment["id"])
         if not _same_owner_comment(event_comment, final_comment):
             raise PrewriteBlocked("prewrite-comment-changed")
-        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
-            raise PrewriteBlocked("prewrite-pr-changed")
         # Refuse a late request edit or deletion before issuing the receipt.
         if _request_scope(
             transport, pr=pr, head=head, issue=issue,
@@ -222,6 +205,15 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             selector_at=event_comment["created_at"],
         ) != (thread, kind, request_at, request_body):
             raise PrewriteBlocked("prewrite-request-changed")
+        if _pr_binding(transport.read_pull(pr), pr, head) != (issue, branch):
+            raise PrewriteBlocked("prewrite-pr-changed")
+        # Last read before the receipt: a different, newer applicable owner
+        # request posted after the gate snapshot supersedes this admission
+        # even though selector, old request and PR are unchanged.
+        if not gate.recheck_mutation_boundary(
+                reader, repository=GITHUB_REPOSITORY, issue_number=issue,
+                pr_number=pr, head_sha=head, expected=fresh):
+            raise PrewriteBlocked("prewrite-ckr6-changed")
         return {**blocked, "admitted": True, "reason": "prewrite-ckr6-admitted",
                 "pr_number": pr, "head_sha": head,
                 "request_comment_id": fresh.request_comment_id,

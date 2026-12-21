@@ -26,6 +26,7 @@ from agent_os_execution_service import ckr6_fulfillment_ci as ci
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service.ckr6_model_gateway import worker_client
 from agent_os_execution_service.ckr6_production.factory import build_production_ckr6_service
+from agent_os_execution_service.ckr6_production.host import TaskNotStarted
 from agent_os_execution_service.ckr6_production.http import HttpResponse, UrllibHttpClient
 from agent_os_execution_service.ckr6_request_composer import compose_request_comment
 
@@ -131,14 +132,18 @@ def actions_routes(head: str, zip_bytes: bytes, observed_at: str) -> dict:
 
 @pytest.fixture()
 def stack(tmp_path, request):
+    yield from _build_stack(tmp_path, getattr(request, "param", False))
+
+
+def _build_stack(tmp_path, opt):
     clock = FakeClock()
     pager = PagedNotion([lesson()])
     sim = GitHubApiSim(clock, notion=pager)
     provider = ProviderServer()
     with tls_server(sim.route) as github_base, tls_server(provider.route) as provider_base:
-        opt = getattr(request, "param", False)
         env = write_config(
             tmp_path, provider_base=provider_base, ca_file=CA_FILE,
+            ceiling="observe" if opt == "advisory" else "enforce",
             allow_verified_nonmaterial_issue_start=(opt is True),
             require_verified_task_preflight=(opt == "strict"),
         )
@@ -147,6 +152,7 @@ def stack(tmp_path, request):
         service = build_production_ckr6_service(
             env, github_http=github_http, notion_adapter=notion_adapter(pager), clock=clock, sleep=clock.sleep,
             monotonic=lambda: clock().timestamp(), wait=clock.sleep)
+        sim.install_actions_reads(service.transport)
         yield service, sim, provider, clock, tmp_path
 
 
@@ -276,13 +282,49 @@ def test_e2e_confirmed_no_match_passes_landing_without_lessons(stack):
     assert check.passed and check.reason == "verified-complete-no-match"
 
 
-def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(stack):
+@pytest.fixture()
+def advisory_stack(tmp_path):
+    yield from _build_stack(tmp_path, "advisory")
+
+
+def test_e2e_unavailable_lookup_keeps_landing_red_without_blocking_work(advisory_stack):
+    service, sim, provider, clock, tmp_path = advisory_stack
+    sim.producer_enabled = False
+    host = service.host(write_file=lambda p, d: None)
+    assert host.start_task(meta()).observation.reason == "result-timeout"
+    assert host.preflight_verdict(meta().task_id) == "observe-only"
+    host.edit(meta().task_id, "x.py", b"")
+    post_exact_head_request(service, clock, HEAD)
+    check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
+    assert not check.passed and check.reason == "lookup-unavailable"
+
+
+def test_e2e_lowering_protected_mode_does_not_enable_work(stack):
+    """An ENFORCE deployment cannot turn a missing result into work by lowering its mode."""
+    from pathlib import Path
+
     service, sim, provider, clock, tmp_path = stack
+    Path(service.config.mode_file).write_text("observe")
     sim.producer_enabled = False  # the producer workflow never answers
     host = service.host(write_file=lambda p, d: None)
     session = host.start_task(meta(task_id="task-down"))
     assert session.observation.reason == "result-timeout" and session.polls <= 12
-    host.edit("task-down", "x.py", b"")  # Coder keeps working
+    assert host.preflight_verdict("task-down") == "blocked"
+    with pytest.raises(TaskNotStarted, match="task-preflight-not-enforcing"):
+        host.edit("task-down", "x.py", b"")
+
+
+def test_e2e_unavailable_lookup_blocks_work_and_keeps_landing_red(stack):
+    service, sim, provider, clock, tmp_path = stack
+    sim.producer_enabled = False  # the producer workflow never answers
+    host = service.host(write_file=lambda p, d: pytest.fail("edit reached the workspace"))
+    session = host.start_task(meta(task_id="task-down"))
+    assert session.observation.reason == "result-timeout" and session.polls <= 12
+    # ENFORCE is a real startup gate: a missing result is BLOCKED and no edit runs.
+    assert host.preflight_verdict("task-down") == "blocked"
+    with pytest.raises(TaskNotStarted, match="^task-preflight-not-admitted$"):
+        host.edit("task-down", "x.py", b"")
+    assert ("edit", "task-down") not in host.events
     post_exact_head_request(service, clock, HEAD)
     check, _ = run_ci(service, sim, clock, write_policy(tmp_path / "p"), head=HEAD)
     assert not check.passed and check.reason == "lookup-unavailable"
@@ -326,11 +368,9 @@ def test_worker_does_not_replace_a_changed_preflight_request(stack):
     row = next(x for x in sim.comments if x["id"] == obs.request_comment_id)
     row["body"] += " "
     script = stage_worker_script(tmp_path / "changed.py")
-    proc, _server = host.spawn_worker("changed", [sys.executable, "-I", str(script)], prompt_binding="Write the patch.")
-    out, err = proc.communicate(timeout=120)
-    assert proc.returncode == 0, err
-    first = json.loads(out)["first"]
-    assert (first["admitted"], first["reason"]) == (False, "request-readback-mismatch:body")
+    with pytest.raises(TaskNotStarted, match="task-preflight-not-admitted"):
+        host.spawn_worker("changed", [sys.executable, "-I", str(script)], prompt_binding="Write the patch.")
+    assert ("worker-spawned", "changed") not in host.events
     assert sim.posts == 1 and not provider.prompts and service.gateway.stats.receipts_issued == 0
 
 @pytest.mark.parametrize("stack", ["strict"], indirect=True)

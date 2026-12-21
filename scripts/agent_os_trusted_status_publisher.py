@@ -14,8 +14,13 @@ import re
 import subprocess
 from typing import Any, Callable
 
+try:  # imported as scripts.agent_os_trusted_status_publisher
+    from scripts import agent_os_required_check as contract
+except ModuleNotFoundError:  # run as `python3 scripts/agent_os_trusted_status_publisher.py`
+    import agent_os_required_check as contract
+
 CONTEXT = "agent-os/trusted-aggregate-pilot"
-SOURCE_PATH = ".github/workflows/agent-os-validation.yml"
+SOURCE_PATH = contract.VALIDATION_WORKFLOW_PATH
 PAGE_SIZE = 100
 # Changes to CI authority need an independently governed change path before this
 # pilot status can be required. Conservatively reject source-trust modifications.
@@ -46,6 +51,8 @@ AUTHORITY_PATHS = frozenset({
 AUTHORITY_PREFIXES = (
     "scripts/agent_os_ci_",
     "scripts/agent_os_remote_validation/",
+    # The required-check publisher contract the aggregate gate imports.
+    "scripts/agent_os_required_check/",
     ".github/actions/",
     ".github/workflows/",
     # The CKR6 mutation gate and comment revalidation entry modules are listed
@@ -300,37 +307,19 @@ def latest_attempt(repository: str, workflow_id: int, sha: str) -> tuple[int, in
         raise ValueError("provider source run pagination incomplete")
     runs = [r for r in all_runs if r.get("head_sha") == sha
             and r.get("event") == "pull_request" and r.get("path") == SOURCE_PATH]
-    if not runs:
-        return None
     if any(type(run.get("workflow_id")) is not int or run["workflow_id"] != workflow_id
            for run in runs):
         raise ValueError("source run workflow identity differs")
-    # Validate every matching run before choosing one. With a single row,
-    # max() never compares keys, so a malformed created_at could previously
-    # authorize publication from unverified provider metadata.
-    verified: list[tuple[datetime, int, int]] = []
-    for run in runs:
-        created_at = run.get("created_at")
-        if not isinstance(created_at, str) or not re.fullmatch(
-            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", created_at
-        ):
-            raise ValueError("latest run created_at is malformed")
-        try:
-            timestamp = datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ")
-        except ValueError as exc:
-            raise ValueError("latest run created_at is malformed") from exc
-        run_id, attempt = run.get("id"), run.get("run_attempt")
-        if type(run_id) is not int or run_id <= 0 or type(attempt) is not int or attempt <= 0:
-            raise ValueError("latest run identity is malformed")
-        verified.append((timestamp, run_id, attempt))
-    # Reruns retain a run ID and created_at; use attempt as the tie-breaker.
-    newest = max(verified, key=lambda row: (row[0], row[1], row[2]))
-    return newest[1], newest[2]
+    # One ordering for publisher and merge consumer (shared contract).
+    newest = contract.newest_validation_run(runs, sha)
+    if newest is None:
+        return None
+    return newest["id"], newest["run_attempt"]
 
 
 def evaluate(
     source: dict[str, Any], jobs: list[dict[str, Any]], paths: set[str],
-    *, protected_shadow: bool = False,
+    *, protected_shadow: bool = False, owner_certified: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(source, dict):
         return result("error", "Malformed source evidence")
@@ -388,7 +377,7 @@ def evaluate(
         for required in REQUIRED_STEPS.get(name, ()):
             if seen.get(required) != "success":
                 return result("error", f"Required step not proven: {required}")
-    if touches_authority(paths):
+    if touches_authority(paths) and not owner_certified:
         return result("pending", "Trust review pending: CI authority files changed; not certified")
     if reuse_observed:
         return result("pending", "Aggregate reuse observed; source producer not independently certified")
@@ -491,10 +480,195 @@ def read_protected_completion(repository: str, pr_number: int, sha: str) -> bool
             and proof.repository == repository and proof.head_sha == sha)
 
 
+# ---------------------------------------------------------------------------
+# Dedicated-App publication (required-check contexts). Runs only from the
+# default branch with the App's token; never reads or executes PR code.
+# ---------------------------------------------------------------------------
+_RUNNING = frozenset({"requested", "queued", "waiting", "pending", "in_progress"})
+
+
+def _start_identity(source: Any, repository: str) -> bool:
+    """A Validation Gate pull_request run that has started but not finished."""
+    if not isinstance(source, dict):
+        return False
+    repo = source.get("repository")
+    sha = source.get("head_sha")
+    return (
+        isinstance(repo, dict) and repo.get("full_name") == repository
+        and source.get("event") == "pull_request" and source.get("path") == SOURCE_PATH
+        and source.get("status") in _RUNNING
+        and isinstance(sha, str) and SHA.fullmatch(sha) is not None and sha != "0" * 40
+        and all(type(source.get(key)) is int and source[key] > 0
+                for key in ("id", "run_attempt", "workflow_id"))
+    )
+
+
+def decide_start(event: dict[str, Any], repository: str) -> dict[str, Any]:
+    """Supersede every earlier verdict the moment a new attempt starts.
+
+    Pending only restricts, so a provider failure still publishes it (fail
+    closed). It is skipped when a newer attempt already owns the head. When
+    the provider positively shows that this very attempt has already
+    completed, the event is late: the attempt's verdict is re-derived from the
+    provider exactly as its completion event would derive it, so a delayed
+    start event can neither overwrite that verdict with pending nor leave the
+    check pending when the completion job never ran (the publisher's
+    concurrency group keeps one waiting job, so a later event can cancel it).
+    """
+    source = event.get("workflow_run") if isinstance(event, dict) else None
+    if not _start_identity(source, repository):
+        return result(None, "Not a started Validation Gate pull_request attempt")
+    run_id, attempt = source["id"], source["run_attempt"]
+    try:
+        newest = latest_attempt(repository, source["workflow_id"], source["head_sha"])
+    except (ValueError, RuntimeError, subprocess.TimeoutExpired, OSError):
+        newest = None
+    if newest is not None and newest != (run_id, attempt):
+        return result(None, "A newer source attempt owns this head")
+    live = _completed_attempt(repository, run_id, attempt)
+    if live is not None:
+        return decide({"action": "completed", "workflow_run": live}, repository)
+    return result("pending", f"Validation run {run_id} attempt {attempt} started; earlier verdicts superseded")
+
+
+def _completed_attempt(repository: str, run_id: int, attempt: int) -> dict[str, Any] | None:
+    """The provider's record of this attempt, only if it shows it finished.
+
+    The event payload is a snapshot from when the event fired; the attempt
+    endpoint is read now. Any read failure or identity mismatch is None, so
+    the caller keeps publishing pending (fail closed).
+    """
+    try:
+        live = api(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}")
+    except (ValueError, RuntimeError, subprocess.TimeoutExpired, OSError):
+        return None
+    if (isinstance(live, dict) and live.get("id") == run_id
+            and live.get("run_attempt") == attempt and live.get("status") == "completed"):
+        return live
+    return None
+
+
+def decide_owner_certified(
+    repository: str, pr_number: int, head_sha: str, actor: str,
+) -> tuple[dict[str, Any], tuple[int, int] | None]:
+    """Owner exact-head certification for a CI-authority change.
+
+    The repository owner, dispatching from the default branch, vouches for one
+    exact head. Everything else is verified as for any certification: the PR is
+    open, Ready and still at that head; the newest Validation Gate attempt on it
+    completed and its jobs and steps pass. Only the CI-authority hold is lifted.
+    """
+    if not isinstance(head_sha, str) or SHA.fullmatch(head_sha) is None:
+        return result("error", "Owner certification head is not a full SHA"), None
+    owner = api(f"repos/{repository}").get("owner", {}).get("login")
+    if not isinstance(owner, str) or not isinstance(actor, str) or owner.casefold() != actor.casefold():
+        return result(None, "Only the repository owner may certify an exact head"), None
+    current = api(f"repos/{repository}/pulls/{pr_number}")
+    branch = current.get("head", {}).get("ref") if isinstance(current, dict) else None
+    if not isinstance(branch, str) or _current_pr(repository, pr_number, head_sha, branch) is None:
+        return result(None, "PR is not open, Ready and at the certified head"), None
+    workflow_id = api(f"repos/{repository}/actions/workflows/{SOURCE_PATH.rsplit('/', 1)[1]}").get("id")
+    if type(workflow_id) is not int:
+        raise ValueError("validation workflow identity unavailable")
+    newest = latest_attempt(repository, workflow_id, head_sha)
+    if newest is None:
+        return result(None, "No validation run on the certified head"), None
+    run_id, attempt = newest
+    source = api(f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}")
+    if not isinstance(source, dict) or source.get("id") != run_id or source.get("run_attempt") != attempt:
+        raise ValueError("source attempt identity differs")
+    if source.get("status") != "completed":
+        return result(None, "Newest validation attempt has not completed"), None
+    jobs = jobs_for_attempt(repository, run_id, attempt)
+    if any(j.get("run_id") != run_id or j.get("run_attempt") != attempt for j in jobs):
+        return result("error", "Job identity differs from source run attempt"), None
+    outcome = evaluate(source, jobs, changed_paths(repository, pr_number), owner_certified=True)
+    if outcome["state"] == "success":
+        outcome = result("success", f"Owner-certified exact head; run {run_id} attempt {attempt} passed")
+    return outcome, newest
+
+
+def publish_app_status(
+    repository: str, sha: str, outcome: dict[str, Any], certified: tuple[int, int],
+) -> None:
+    """Post one verdict to every App-published context, bound to its attempt."""
+    run_id, attempt = certified
+    for context in contract.APP_PUBLISHED_CONTEXTS:
+        post_status(repository, sha, context, outcome["state"], outcome["description"],
+                    contract.attempt_url(repository, run_id, attempt))
+
+
+def post_status(repository: str, sha: str, context: str, state: str, description: str,
+                target_url: str) -> None:
+    """The one status write. The token in GH_TOKEN decides who it is from."""
+    cmd = ["gh", "api", "-X", "POST", f"repos/{repository}/statuses/{sha}",
+           "-f", f"context={context}", "-f", f"state={state}",
+           "-f", f"description={description}", "-f", f"target_url={target_url}"]
+    completed = subprocess.run(cmd, text=True, capture_output=True, check=False, timeout=45)
+    if completed.returncode:
+        raise SystemExit("Provider rejected trusted status publication")
+
+
+def app_main(args: argparse.Namespace) -> int:
+    """Publish required-check contexts with the dedicated App's token."""
+    if not contract.publisher_is_configured(contract.STATUS_APP_PUBLISHER):
+        print(json.dumps({"state": None, "description": "Status App not configured; nothing published"}))
+        return 0
+    if args.owner_certify:
+        if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.environ.get("GITHUB_REF") != "refs/heads/main":
+            raise SystemExit("Owner certification runs only from a main-branch dispatch")
+        if os.environ.get("GITHUB_ACTOR") != os.environ.get("GITHUB_TRIGGERING_ACTOR", os.environ.get("GITHUB_ACTOR")):
+            raise SystemExit("Owner certification actor is ambiguous")
+        try:
+            outcome, certified = decide_owner_certified(
+                args.repository, args.pr, args.head, os.environ.get("GITHUB_ACTOR", ""))
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError,
+                TypeError, KeyError, OSError):
+            outcome, certified = result(None, "Provider evidence unavailable: no status published"), None
+        sha = args.head
+    else:
+        event = json.loads(args.event.read_text(encoding="utf-8"))
+        source = event.get("workflow_run") if isinstance(event, dict) else None
+        if not isinstance(source, dict):
+            raise SystemExit("Invalid workflow event")
+        sha = source.get("head_sha")
+        certified = (source.get("id"), source.get("run_attempt"))
+        if event.get("action") == "completed":
+            outcome = decide(event, args.repository)
+        else:
+            outcome = decide_start(event, args.repository)
+    if outcome["state"] in ("success", "failure", "error") and certified is not None:
+        # Rebind immediately before the write: never publish for an attempt
+        # that no longer owns the exact Ready head.
+        try:
+            if args.owner_certify:
+                current = api(f"repos/{args.repository}/pulls/{args.pr}")
+                pr = _current_pr(args.repository, args.pr, sha, current.get("head", {}).get("ref"))
+            else:
+                pr = lookup_pr(args.repository, sha, source.get("head_branch"))
+            workflow = api(f"repos/{args.repository}/actions/workflows/{SOURCE_PATH.rsplit('/', 1)[1]}")
+            newest = latest_attempt(args.repository, workflow.get("id"), sha)
+            if pr is None or newest != certified:
+                outcome = result(None, "Head or source attempt changed before status publication")
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError,
+                TypeError, KeyError, OSError):
+            outcome = result(None, "Provider recheck unavailable: no status published")
+    print(json.dumps({"state": outcome["state"], "description": outcome["description"]}, sort_keys=True))
+    if outcome["state"] in ("success", "pending", "failure", "error") and certified is not None:
+        publish_app_status(args.repository, sha, outcome, certified)
+    return 0 if outcome["state"] in (None, "success", "pending") else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--event", type=Path, default=Path(os.getenv("GITHUB_EVENT_PATH", "")))
     p.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""))
+    p.add_argument("--app", action="store_true",
+                   help="publish the required-check contexts with the status App's token")
+    p.add_argument("--owner-certify", action="store_true",
+                   help="with --app: owner exact-head certification (main-branch dispatch only)")
+    p.add_argument("--pr", type=int, default=0)
+    p.add_argument("--head", default="")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--publish", action="store_true")
     mode.add_argument("--protected-ckr6-shadow", action="store_true",
@@ -502,6 +676,12 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
         raise SystemExit("Invalid repository identity")
+    if args.owner_certify and not args.app:
+        raise SystemExit("--owner-certify requires --app")
+    if args.app:
+        if args.publish or args.protected_ckr6_shadow:
+            raise SystemExit("--app is its own publication mode")
+        return app_main(args)
     event = json.loads(args.event.read_text(encoding="utf-8"))
     if not isinstance(event, dict):
         raise SystemExit("Invalid workflow event")
@@ -509,18 +689,27 @@ def main(argv: list[str] | None = None) -> int:
         event, args.repository,
         protected_completion=read_protected_completion if args.protected_ckr6_shadow else None,
     )
+    if args.publish and outcome["state"] in ("success", "pending", "failure", "error"):
+        # Provider records are not transactional. Narrow the time-of-check gap
+        # by reacquiring the exact Ready PR and latest run attempt immediately
+        # before the status write. Never publish even a red/pending verdict from
+        # an attempt that is no longer authoritative for this PR head.
+        source = event["workflow_run"]
+        try:
+            current_pr = lookup_pr(args.repository, source["head_sha"], source["head_branch"])
+            current_attempt = latest_attempt(args.repository, source["workflow_id"], source["head_sha"])
+            if current_pr is None or current_attempt != (source["id"], source["run_attempt"]):
+                outcome = result(None, "Head or source attempt changed before status publication")
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired, AttributeError,
+                TypeError, KeyError, OSError):
+            outcome = result(None, "Provider recheck unavailable: no status published")
     safe = {"state": outcome["state"], "context": outcome["context"], "description": outcome["description"]}
     print(json.dumps(safe, sort_keys=True))
     if args.publish and outcome["state"] in ("success", "pending", "failure", "error"):
         sha = event["workflow_run"]["head_sha"]
         run_id = event["workflow_run"]["id"]
-        cmd = ["gh", "api", "-X", "POST", f"repos/{args.repository}/statuses/{sha}",
-               "-f", f"context={CONTEXT}", "-f", f"state={outcome['state']}",
-               "-f", f"description={outcome['description']}",
-               "-f", f"target_url=https://github.com/{args.repository}/actions/runs/{run_id}"]
-        completed = subprocess.run(cmd, text=True, capture_output=True, check=False, timeout=45)
-        if completed.returncode:
-            raise SystemExit("Provider rejected trusted status publication")
+        post_status(args.repository, sha, CONTEXT, outcome["state"], outcome["description"],
+                    f"https://github.com/{args.repository}/actions/runs/{run_id}")
     # A published non-certifying pending disposition is a successful reporting
     # operation, NOT a successful trusted attestation. Failures remain red.
     if args.protected_ckr6_shadow:

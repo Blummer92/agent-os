@@ -50,8 +50,22 @@ def test_wrong_linked_issue_is_killed(monkeypatch):
     monkeypatch.setattr(pre.gate, "run_gate", lambda **_: decision())
     def run(fn):
         return fn(event(), transport=FakeTransport([wrong]), reader=FakeReader([]))
-    assert run(pre.prewrite_decision)["admitted"] is False
+    real = run(pre.prewrite_decision)
+    assert real["admitted"] is False
+    assert real["reason"] == "prewrite-linked-issue-mismatch"
+    # The linked-issue check is load-bearing on its own: with the final
+    # newest-request recheck neutralized, removing only that check admits.
+    original_recheck = gate.recheck_mutation_boundary
+    monkeypatch.setattr(pre.gate, "recheck_mutation_boundary",
+                        lambda *args, **kwargs: True)
     assert run(mutant)["admitted"] is True
+    # Defense in depth: with the real recheck active, the same mutant is
+    # still blocked because the fresh populations hold no admitted request
+    # for the wrong linked issue.
+    monkeypatch.setattr(pre.gate, "recheck_mutation_boundary", original_recheck)
+    blocked = run(mutant)
+    assert blocked["admitted"] is False
+    assert blocked["reason"] == "prewrite-ckr6-changed"
 
 
 def test_main_forces_success_is_killed(monkeypatch, tmp_path, capsys):

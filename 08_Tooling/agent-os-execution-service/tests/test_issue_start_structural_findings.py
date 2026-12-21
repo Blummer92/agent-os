@@ -152,7 +152,7 @@ def test_mcp_tool_forwards_parsed_structural_findings(monkeypatch):
     assert "lesson_read_route_status" in result
 
 
-def test_mcp_tool_defaults_to_empty_findings_and_keeps_lesson_rows_path(monkeypatch):
+def test_mcp_tool_defaults_to_empty_findings_and_rejects_diagnostic_rows(monkeypatch):
     captured = {}
 
     def fake_preflight(**kwargs):
@@ -167,10 +167,14 @@ def test_mcp_tool_defaults_to_empty_findings_and_keeps_lesson_rows_path(monkeypa
         issue_number=2781,
         task_reference="issue:#2781",
         specialized_knowledge_required=True,
-        lesson_rows=[],
     )
     assert captured["structural_findings"] == ()
-    assert result["lesson_read_route_status"] == "diagnostic-override"
+    assert result["lesson_read_route_status"] == "not-needed"
+    with pytest.raises(TypeError, match="lesson_rows"):
+        mcp_server.activate_agent_os_issue_start_lessons_tool(
+            repository="Blummer92/agent-os", issue_number=2781,
+            task_reference="issue:#2781", lesson_rows=[],
+        )
 
 
 def test_mcp_tool_rejects_malformed_structural_findings_before_retrieval(monkeypatch):

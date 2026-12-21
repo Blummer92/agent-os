@@ -17,7 +17,8 @@ from typing import Any
 from .learning import VerifiedEngineeringOutcome
 
 
-_SCHEMA = "agent-os-independent-qa-v1"
+_SCHEMA = "agent-os-independent-qa-v2"
+_VERDICTS = frozenset({"pass", "fail"})
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _MAC = re.compile(r"[0-9a-f]{64}\Z")
 _EVENT = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
@@ -25,7 +26,7 @@ _MAX_BYTES = 32 * 1024
 _FIELDS = frozenset({
     "schema_version", "assignment_id", "repository", "issue_number",
     "pr_number", "head_sha", "event_id", "qa_workflow_id", "qa_run_id",
-    "qa_run_attempt", "qa_job_id", "candidate",
+    "qa_run_attempt", "qa_job_id", "candidate", "verdict",
 })
 
 
@@ -167,7 +168,9 @@ class AuthenticatedQAOutcomeReader:
                     or payload["qa_workflow_id"] != self._workflow_id
                     or not all(_positive(payload[k]) for k in (
                         "qa_run_id", "qa_run_attempt", "qa_job_id"))
-                    or type(payload["candidate"]) is not dict):
+                    or type(payload["candidate"]) is not dict
+                    or type(payload["verdict"]) is not str
+                    or payload["verdict"] not in _VERDICTS):
                 return None
             ref = (f"https://github.com/{self._repository}/pull/"
                    f"{payload['pr_number']}/commits/{payload['head_sha']}")
@@ -209,6 +212,9 @@ class AuthenticatedQAOutcomeReader:
                 issue_number=payload["issue_number"], pr_number=payload["pr_number"],
                 head_sha=payload["head_sha"], event_id=payload["event_id"],
                 candidate=payload["candidate"],
+                qa_verdict=payload["verdict"],
+                qa_evidence_id=(f"qa-run:{payload['qa_run_id']}."
+                                f"{payload['qa_run_attempt']}:{payload['qa_job_id']}"),
             )
         except (Exception,):
             # Including readback failures and malformed provider data. No
@@ -271,6 +277,7 @@ def sign_independent_qa_result(
                 or set(assessment) != {
                     "assignment_id", "repository", "issue_number", "pr_number", "head_sha",
                     "qa_run_id", "qa_job_id", "finding_candidate", "qualified",
+                    "verdict",
                 }
                 or assessment.get("assignment_id") != task_id
                 or assessment.get("repository") != repository
@@ -281,6 +288,8 @@ def sign_independent_qa_result(
                 or assessment.get("qa_run_id") != qa_run_id
                 or assessment.get("qa_job_id") != qa_job_id
                 or assessment.get("qualified") is not True
+                or type(assessment.get("verdict")) is not str
+                or assessment.get("verdict") not in _VERDICTS
                 or assessment.get("finding_candidate") != candidate
                 or not _raw_github_run_matches(
                     run, run_id=qa_run_id, workflow_id=trusted_workflow_id,
@@ -309,6 +318,7 @@ def sign_independent_qa_result(
             "qa_run_attempt": qa_run_attempt,
             "qa_job_id": qa_job_id,
             "candidate": candidate,
+            "verdict": assessment["verdict"],
         }
         encoded = json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,

@@ -1,6 +1,7 @@
 """Credential-free admission of one explicit owner request, not a scheduler."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 import re
@@ -16,6 +17,7 @@ OWNER_ID = 32861845
 WORKFLOW_REF = REPOSITORY + "/.github/workflows/agent-os-notion-lessons-write.yml@refs/heads/main"
 COMMAND_PREFIX = "/agent-os notion-write "
 MAX_EVENT_BYTES = 64 * 1024
+PR_LESSON_REQUEST = re.compile(r"pr-lesson-([1-9][0-9]{0,4})-([a-f0-9]{64})")
 
 
 class WriteBlocked(ValueError):
@@ -29,6 +31,11 @@ def notion_id(value: object) -> str:
         return str(UUID(value))
     except ValueError:
         raise WriteBlocked("invalid-notion-identity") from None
+
+
+def is_owner(user: Mapping) -> bool:
+    """The one GitHub identity whose comment can request or approve a write."""
+    return (user.get("id"), user.get("login"), user.get("type")) == (OWNER_ID, "Blummer92", "User")
 
 
 @dataclass(frozen=True)
@@ -55,13 +62,12 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     # #3417: the request surface is any ordinary (non-PR) issue in this
     # repository. Issue open/closed state is not an authorization signal: the
     # reviewed catalog entry authorizes content, the owner comment the write.
-    issue = event.get("issue", {})
+    issue = event.get("issue")  # absent: not a dict, refused below
     if (not isinstance(issue, dict) or type(issue.get("number")) is not int
             or issue["number"] < 1 or "pull_request" in issue):
         raise WriteBlocked("ordinary-issue-request-required")
     comment = event.get("comment", {})
-    user = comment.get("user", {})
-    if (user.get("id"), user.get("login"), user.get("type")) != (OWNER_ID, "Blummer92", "User"):
+    if not is_owner(comment.get("user", {})):
         raise WriteBlocked("explicit-owner-request-required")
     if type(comment.get("id")) is not int or comment["id"] < 1:
         raise WriteBlocked("comment-identity-required")
@@ -75,6 +81,12 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     request_id = parts.pop(0)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", request_id):
         raise WriteBlocked("finite-request-required")
+    if PR_LESSON_REQUEST.fullmatch(request_id):
+        # Names one lesson proposed on a PR. Its text, merge and separate owner
+        # approval are read by lesson_approval before any Notion client exists.
+        if parts:
+            raise WriteBlocked("update-binding-not-applicable")
+        return AdmittedRequest(comment["id"], request_id=request_id, issue_number=issue["number"])
     try:
         target = entry_for(request_id)["target_lesson_id"]
     except ValueError:
@@ -92,13 +104,15 @@ def admit(event: object, *, event_name: str, ref: str, workflow_ref: str,
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z", revision):
         raise WriteBlocked("exact-update-binding-required")
     try:
-        datetime.fromisoformat(revision.replace("Z", "+00:00"))
+        # Python 3.11+ (requires-python) reads the Z suffix directly.
+        datetime.fromisoformat(revision)
     except ValueError:
         raise WriteBlocked("exact-update-binding-required") from None
     return AdmittedRequest(comment["id"], lesson_id, revision, request_id, issue["number"])
 
 
-def _get(path: str, *, qa_read_token: str | None = None) -> dict:
+def _get(path: str, *, qa_read_token: str | None = None,
+         max_bytes: int = 64 * 1024, expect: type = dict):
     # Fixed internal paths only, never a user-provided URL. Refuse redirects.
     from .live import _NoRedirect
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "agent-os-lessons-write"}
@@ -112,11 +126,11 @@ def _get(path: str, *, qa_read_token: str | None = None) -> dict:
         "https://api.github.com/repos/" + REPOSITORY + path, headers=headers, method="GET"
     )
     with urllib.request.build_opener(_NoRedirect()).open(request, timeout=15) as response:
-        raw = response.read(64 * 1024 + 1)
-    if len(raw) > 64 * 1024:
+        raw = response.read(max_bytes + 1)
+    if len(raw) > max_bytes:
         raise WriteBlocked("canonical-owner-request-unavailable")
     value = json.loads(raw)
-    if type(value) is not dict:
+    if type(value) is not expect:
         raise WriteBlocked("canonical-owner-request-unavailable")
     return value
 
