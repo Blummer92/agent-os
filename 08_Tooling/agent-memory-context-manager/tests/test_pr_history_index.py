@@ -132,7 +132,6 @@ def test_idempotent_duplicate_allowed_but_conflicting_outcome_refused(tmp_path):
     replace(record(), matched_symbols=(SYMBOL, SYMBOL)),
     replace(record(), source_digest="f" * 64),
     replace(record(), merge_commit_sha=None),
-    replace(record(), authoritative=False),
 ])
 def test_invalid_record_never_indexes_untrusted_metadata(bad_row):
     # The first row is valid; the rest require strict rejection.
@@ -248,3 +247,10 @@ def test_private_prose_has_no_relational_or_fts_field(tmp_path):
     assert b"review_body" not in raw
     assert b"prompt" not in raw
     assert b"https://github.com/demo/repo/pull/10" in raw
+
+
+def test_authority_cannot_be_smuggled_in_through_frozen_fixture():
+    row = record()
+    object.__setattr__(row, "authoritative", True)
+    with pytest.raises(ValueError, match="record-invalid"):
+        history.build_synthetic_snapshot([row], task_head_sha=HEAD)
