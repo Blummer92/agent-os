@@ -1052,12 +1052,32 @@ def test_remote_tree_digest_matches_canonical_owner_on_real_projects() -> None:
 
 
 def test_remote_pinned_projects_match_the_canonical_spec_owner() -> None:
-    from agent_os_execution_service.candidate_environment_provenance import (
-        PYTHON_LOCAL_PROJECTS,
+    import ast
+
+    # The canonical tuple lives in the execution-service package, which is
+    # not on this suite's PYTHONPATH; read its literal via AST (same pattern
+    # as _remote_namespace) instead of importing across the package boundary.
+    owner = (
+        ROOT
+        / "08_Tooling/agent-os-execution-service/src/agent_os_execution_service"
+        / "candidate_environment_provenance.py"
     )
+    tree = ast.parse(owner.read_text(encoding="utf-8"))
+    assignments = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "PYTHON_LOCAL_PROJECTS"
+    ]
+    assert len(assignments) == 1
+    python_local_projects = ast.literal_eval(assignments[0].value)
+    assert type(python_local_projects) is tuple
+    assert all(type(project) is str for project in python_local_projects)
 
     namespace = _remote_namespace()
-    assert namespace["PINNED_PROJECTS"] == tuple(sorted(PYTHON_LOCAL_PROJECTS))
+    assert namespace["PINNED_PROJECTS"] == tuple(sorted(python_local_projects))
 
 
 def test_remote_failure_classification_matches_canonical_markers() -> None:
