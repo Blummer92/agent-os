@@ -519,13 +519,16 @@ class _OwnerHostTransport:
             repository=repository,
             issue_number=issue_number,
             owner_login=_OWNER_LOGIN,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=True,
             comments=(
                 ExecutionAuthorizationCommentSnapshot(
                     comment_id=4242,
                     author_login=_OWNER_LOGIN,
+                    author_account_id=32861845,
                     created_at="2026-10-08T00:07:00Z",
+                    updated_at="2026-10-08T00:07:00Z",
                     body=f"/agent-os approve-candidate {self._provenance_id}",
                 ),
                 *self._extra,
@@ -1053,7 +1056,9 @@ def _authorization_comment(capsule, ready, fingerprint, command_plan_id, **overr
     return ExecutionAuthorizationCommentSnapshot(
         comment_id=4243,
         author_login=_OWNER_LOGIN,
+        author_account_id=32861845,
         created_at="2026-10-08T00:09:30Z",
+        updated_at="2026-10-08T00:09:30Z",
         body=serialize_execution_authorization_comment(**values),
     )
 
@@ -1496,7 +1501,15 @@ def test_record_readiness_rejects_drifted_and_failed_measurements(
         # Incompatible measured runtime.
         ({"runtime_version": "3.10.0"}, "dependency-readiness-not-ready"),
         # The bounded attempt never happened.
-        ({"install_attempted": False}, "dependency-readiness-not-ready"),
+        (
+            {
+                "install_attempted": False,
+                "install_succeeded": False,
+                "resolved_dependency_identity": None,
+                "failure_reason_code": "dependency.preparation-not-attempted",
+            },
+            "dependency-readiness-not-ready",
+        ),
         # The bounded attempt failed with a canonical classification.
         (
             {

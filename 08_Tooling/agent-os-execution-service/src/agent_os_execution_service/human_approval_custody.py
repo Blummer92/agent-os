@@ -200,9 +200,6 @@ def produce_human_approval_custody(
             observed_at=observed_at,
         ),
         repository_observation=repository_observation,
-        # The content-addressed approval-ready packet is the original clock source.
-        # Retain it for planning; current repository and approval reads still refresh.
-        planning_created_at=packet.evaluated_at,
         candidate_context=provenance.candidate_context,
         approval_decision=decision.approval_decision,
         requested_phase=CandidatePacketPhase.EXECUTION_CANDIDATE,
