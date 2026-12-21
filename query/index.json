@@ -1,8 +1,8 @@
 {
- "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+ "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
  "counts": {
-  "edges": 6951,
-  "nodes": 4653,
+  "edges": 6965,
+  "nodes": 4662,
   "source_files": 113
  },
  "evidence_classes": {
@@ -74,7 +74,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
-   "symbols": 63
+   "symbols": 65
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_reader.py",

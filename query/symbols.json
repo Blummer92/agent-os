@@ -1,5 +1,5 @@
 {
- "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+ "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -5403,6 +5403,13 @@
     "function"
    ]
   ],
+  "_verified_issue_start_pr_context": [
+   [
+    "agent_os_execution_service.ckr6_github_bridge._verified_issue_start_pr_context",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
+    "function"
+   ]
+  ],
   "_verified_not_needed": [
    [
     "agent_os_execution_service.ckr6_fulfillment_ci._verified_not_needed",
@@ -8050,6 +8057,13 @@
    [
     "agent_os_execution_service.ckr6_task_start.observe_task_start",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_task_start.py.json",
+    "function"
+   ]
+  ],
+  "observed_reader": [
+   [
+    "agent_os_execution_service.ckr6_github_bridge._execute_with_read_route.observed_reader",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
     "function"
    ]
   ],

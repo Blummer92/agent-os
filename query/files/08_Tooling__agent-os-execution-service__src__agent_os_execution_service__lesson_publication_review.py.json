@@ -1,9 +1,9 @@
 {
- "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+ "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py"
   },
   {
    "fields": [],
@@ -25,17 +25,17 @@
    "id": "agent_os_execution_service.lesson_publication_review.PublicationVerdict",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationVerdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 206,
@@ -43,7 +43,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationVerdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
     }
    ],
    "incoming_not_shown": 0,
@@ -53,7 +53,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L76"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L76"
   },
   {
    "fields": [],
@@ -61,7 +61,7 @@
    "id": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 279,
@@ -69,30 +69,30 @@
      "source": "agent_os_execution_service.lesson_learning_loop.capture_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L279"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 176,
@@ -100,7 +100,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L176"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L176"
     }
    ],
    "incoming_not_shown": 0,
@@ -110,7 +110,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L85"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L85"
   },
   {
    "fields": [],
@@ -118,7 +118,7 @@
    "id": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 194,
@@ -126,40 +126,40 @@
      "source": "agent_os_execution_service.lesson_learning_loop._parse_existing_rows",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L194"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L194"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_learning_loop.parse_existing_lessons",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L181"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 177,
@@ -167,7 +167,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L177"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L177"
     }
    ],
    "incoming_not_shown": 0,
@@ -177,7 +177,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L94"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L94"
   },
   {
    "fields": [],
@@ -185,7 +185,7 @@
    "id": "agent_os_execution_service.lesson_publication_review.PublicationReview",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 168,
@@ -193,10 +193,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._review",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L168"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L168"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 181,
@@ -204,7 +204,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L181"
     }
    ],
    "incoming_not_shown": 0,
@@ -213,19 +213,19 @@
    "line": 108,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationVerdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L108"
   },
   {
    "fields": [],
@@ -239,7 +239,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L118"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L118"
   },
   {
    "fields": [],
@@ -247,7 +247,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._norm",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -255,10 +255,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review._norm",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L158"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 203,
@@ -266,7 +266,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._norm",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L203"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L203"
     }
    ],
    "incoming_not_shown": 0,
@@ -278,7 +278,7 @@
    "parameters": [
     "text"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L131"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L131"
   },
   {
    "fields": [],
@@ -286,7 +286,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._tokens",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -294,10 +294,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -305,10 +305,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._polarity",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L153"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -316,7 +316,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L200"
     }
    ],
    "incoming_not_shown": 0,
@@ -328,7 +328,7 @@
    "parameters": [
     "text"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L135"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L135"
   },
   {
    "fields": [],
@@ -336,7 +336,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._jaccard",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -344,10 +344,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review._jaccard",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 251,
@@ -355,7 +355,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._jaccard",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L251"
     }
    ],
    "incoming_not_shown": 0,
@@ -368,7 +368,7 @@
     "left",
     "right"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L140"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L140"
   },
   {
    "fields": [],
@@ -376,7 +376,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._guidance_score",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -384,7 +384,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
     }
    ],
    "incoming_not_shown": 0,
@@ -393,27 +393,27 @@
    "line": 145,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -421,10 +421,10 @@
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review._jaccard",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -432,7 +432,7 @@
      "source": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L147"
     }
    ],
    "outgoing_not_shown": 0,
@@ -440,7 +440,7 @@
     "candidate",
     "existing"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L145"
   },
   {
    "fields": [],
@@ -448,7 +448,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._polarity",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 271,
@@ -456,7 +456,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._polarity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L271"
     }
    ],
    "incoming_not_shown": 0,
@@ -465,7 +465,7 @@
    "line": 152,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -473,14 +473,14 @@
      "source": "agent_os_execution_service.lesson_publication_review._polarity",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L153"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "texts"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L152"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L152"
   },
   {
    "fields": [],
@@ -488,7 +488,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._is_exact",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -496,7 +496,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._is_exact",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
     }
    ],
    "incoming_not_shown": 0,
@@ -505,27 +505,27 @@
    "line": 156,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -533,7 +533,7 @@
      "source": "agent_os_execution_service.lesson_publication_review._is_exact",
      "target": "agent_os_execution_service.lesson_publication_review._norm",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L158"
     }
    ],
    "outgoing_not_shown": 0,
@@ -541,7 +541,7 @@
     "candidate",
     "existing"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L156"
   },
   {
    "fields": [],
@@ -549,7 +549,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._base_ref",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 259,
@@ -557,7 +557,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._base_ref",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L259"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L259"
     }
    ],
    "incoming_not_shown": 0,
@@ -569,7 +569,7 @@
    "parameters": [
     "ref"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L163"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L163"
   },
   {
    "fields": [],
@@ -577,7 +577,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._review",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 206,
@@ -585,7 +585,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._review",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
     }
    ],
    "incoming_not_shown": 0,
@@ -594,7 +594,7 @@
    "line": 167,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 168,
@@ -602,7 +602,7 @@
      "source": "agent_os_execution_service.lesson_publication_review._review",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L168"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L168"
     }
    ],
    "outgoing_not_shown": 0,
@@ -613,7 +613,7 @@
     "scores",
     "verdict"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L167"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L167"
   },
   {
    "fields": [],
@@ -621,7 +621,7 @@
    "id": "agent_os_execution_service.lesson_publication_review._text_ok",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 221,
@@ -629,7 +629,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._text_ok",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L221"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L221"
     }
    ],
    "incoming_not_shown": 0,
@@ -641,7 +641,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L171"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L171"
   },
   {
    "fields": [],
@@ -649,7 +649,7 @@
    "id": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 278,
@@ -657,7 +657,7 @@
      "source": "agent_os_execution_service.lesson_learning_loop.capture_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L278"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py#L278"
     }
    ],
    "incoming_not_shown": 0,
@@ -666,7 +666,7 @@
    "line": 175,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 176,
@@ -674,10 +674,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.CandidateLesson",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L176"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L176"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 177,
@@ -685,10 +685,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.ExistingLessonSummary",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L177"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L177"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 181,
@@ -696,10 +696,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationReview",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L181"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 206,
@@ -707,10 +707,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review.PublicationVerdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 259,
@@ -718,10 +718,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._base_ref",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L259"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L259"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -729,10 +729,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._guidance_score",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 235,
@@ -740,10 +740,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._is_exact",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L235"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 251,
@@ -751,10 +751,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._jaccard",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L251"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 203,
@@ -762,10 +762,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._norm",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L203"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L203"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 271,
@@ -773,10 +773,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._polarity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L271"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 206,
@@ -784,10 +784,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._review",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L206"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 221,
@@ -795,10 +795,10 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._text_ok",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L221"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L221"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -806,7 +806,7 @@
      "source": "agent_os_execution_service.lesson_publication_review.review_lesson_candidate",
      "target": "agent_os_execution_service.lesson_publication_review._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L200"
     }
    ],
    "outgoing_not_shown": 0,
@@ -816,7 +816,7 @@
     "existing_set_complete",
     "trusted_catalogue"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L175"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py#L175"
   }
  ]
 }

@@ -1,9 +1,9 @@
 {
- "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+ "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
   },
   {
    "fields": [
@@ -32,7 +32,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -40,10 +40,10 @@
      "source": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L132"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 930,
@@ -51,10 +51,10 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_ci_repair_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L930"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L930"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 589,
@@ -62,10 +62,10 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L589"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L589"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -73,7 +73,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
     }
    ],
    "incoming_not_shown": 0,
@@ -83,7 +83,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25"
   },
   {
    "fields": [],
@@ -91,7 +91,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -99,10 +99,10 @@
      "source": "agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L132"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 930,
@@ -110,10 +110,10 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_ci_repair_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L930"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L930"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 589,
@@ -121,10 +121,10 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch.run_verified_head_coding_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L589"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L589"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 99,
@@ -132,17 +132,17 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.__init__",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L99"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
     }
    ],
    "incoming_not_shown": 0,
@@ -151,7 +151,7 @@
    "line": 38,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 57,
@@ -159,10 +159,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerOperation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L57"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L57"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 41,
@@ -170,10 +170,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L41"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 44,
@@ -181,7 +181,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L44"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L44"
     }
    ],
    "outgoing_not_shown": 0,
@@ -193,7 +193,7 @@
     "verify",
     "workflow_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L38"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L38"
   },
   {
    "fields": [],
@@ -201,7 +201,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._within",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 122,
@@ -209,7 +209,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._within",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L122"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L122"
     }
    ],
    "incoming_not_shown": 0,
@@ -222,7 +222,7 @@
     "path",
     "root"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L77"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L77"
   },
   {
    "fields": [],
@@ -230,7 +230,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -238,10 +238,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L184"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -249,10 +249,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L167"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 250,
@@ -260,7 +260,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L250"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L250"
     }
    ],
    "incoming_not_shown": 0,
@@ -269,14 +269,14 @@
    "line": 80,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L80"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L80"
     }
    ],
    "outgoing_not_shown": 0,
@@ -284,7 +284,7 @@
     "task",
     "uncertain"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L80"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L80"
   },
   {
    "fields": [],
@@ -292,7 +292,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -300,10 +300,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L201"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -311,7 +311,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L260"
     }
    ],
    "incoming_not_shown": 0,
@@ -320,24 +320,24 @@
    "line": 108,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
     }
    ],
    "outgoing_not_shown": 0,
@@ -345,7 +345,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L108"
   },
   {
    "fields": [],
@@ -353,7 +353,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -361,10 +361,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 282,
@@ -372,7 +372,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L282"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L282"
     }
    ],
    "incoming_not_shown": 0,
@@ -381,27 +381,27 @@
    "line": 119,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 122,
@@ -409,7 +409,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._within",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L122"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L122"
     }
    ],
    "outgoing_not_shown": 0,
@@ -417,7 +417,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L119"
   },
   {
    "fields": [],
@@ -425,7 +425,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._stage_output",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 149,
@@ -433,7 +433,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._stage_output",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L149"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L149"
     }
    ],
    "incoming_not_shown": 0,
@@ -442,24 +442,24 @@
    "line": 131,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._stage_output",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._stage_output",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
     }
    ],
    "outgoing_not_shown": 0,
@@ -467,7 +467,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L131"
   },
   {
    "fields": [],
@@ -475,7 +475,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 217,
@@ -483,10 +483,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L217"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -494,7 +494,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L294"
     }
    ],
    "incoming_not_shown": 0,
@@ -503,27 +503,27 @@
    "line": 148,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 149,
@@ -531,7 +531,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._stage_output",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L149"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L149"
     }
    ],
    "outgoing_not_shown": 0,
@@ -539,7 +539,7 @@
     "request",
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L148"
   },
   {
    "fields": [],
@@ -547,7 +547,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 169,
@@ -555,7 +555,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L169"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L169"
     }
    ],
    "incoming_not_shown": 0,
@@ -567,7 +567,7 @@
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L154"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L154"
   },
   {
    "fields": [],
@@ -580,17 +580,17 @@
    "line": 161,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -598,10 +598,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L167"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -609,10 +609,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 169,
@@ -620,7 +620,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L169"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L169"
     }
    ],
    "outgoing_not_shown": 0,
@@ -629,7 +629,7 @@
     "repository",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161"
   },
   {
    "fields": [],
@@ -637,7 +637,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -645,7 +645,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180"
     }
    ],
    "incoming_not_shown": 0,
@@ -654,17 +654,17 @@
    "line": 182,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -672,10 +672,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L199"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -683,20 +683,20 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -704,10 +704,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L184"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -715,10 +715,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L201"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 211,
@@ -726,10 +726,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L211"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 217,
@@ -737,14 +737,14 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L217"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182"
   },
   {
    "fields": [],
@@ -752,7 +752,7 @@
    "id": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
    "incoming": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 279,
@@ -760,7 +760,7 @@
      "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L279"
     }
    ],
    "incoming_not_shown": 0,
@@ -769,7 +769,7 @@
    "line": 228,
    "outgoing": [
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 233,
@@ -777,10 +777,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L233"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 233,
@@ -788,10 +788,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L233"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L233"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 285,
@@ -799,10 +799,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.coding_worker_contract.CodingWorkerStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L285"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L285"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 250,
@@ -810,10 +810,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._binding_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L250"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L250"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -821,10 +821,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._result_matches_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L260"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 282,
@@ -832,10 +832,10 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._scope_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L282"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L282"
     },
     {
-     "commit": "6408d6770e974d72455120208c6bd5f4e4562d5b",
+     "commit": "56da61a399f616f1d3e646c31b3f110867ede6b0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -843,7 +843,7 @@
      "source": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile",
      "target": "agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._staged",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L294"
     }
    ],
    "outgoing_not_shown": 0,
@@ -852,7 +852,7 @@
     "read_result",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6408d6770e974d72455120208c6bd5f4e4562d5b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228"
+   "url": "https://github.com/Blummer92/agent-os/blob/56da61a399f616f1d3e646c31b3f110867ede6b0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228"
   }
  ]
 }
