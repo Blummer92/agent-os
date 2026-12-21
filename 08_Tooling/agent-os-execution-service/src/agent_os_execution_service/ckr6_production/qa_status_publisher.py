@@ -67,6 +67,53 @@ def _description(reason: str, digest: str) -> str:
     return text[:140]
 
 
+def decide_qa_verdict(
+        resolve_assignment: Callable[[int], str | None],
+        read_outcome: Callable[[str], object],
+        pr_number: int, head: str) -> tuple[str, str, str]:
+    """Shared fail-closed decision: (state, reason, binding digest).
+
+    The status publisher and the approver (slice 2) consume this one
+    decision function so the status projection and the approval
+    projection can never disagree about the signed verdict.
+    """
+    try:
+        assignment = resolve_assignment(pr_number)
+    except Exception:
+        return "error", "assignment lookup failed", _binding_digest(pr_number, head)
+    if assignment is None:
+        return ("pending", "no QA assignment",
+                _binding_digest(pr_number, head, "unassigned"))
+    if type(assignment) is not str or not assignment:
+        return "error", "assignment lookup malformed", _binding_digest(pr_number, head)
+    try:
+        outcome = read_outcome(assignment)
+    except Exception:
+        return ("error", "QA evidence read failed",
+                _binding_digest(assignment, pr_number, head))
+    if outcome is None:
+        # Absent, refused, stale, cancelled, revoked: the reader
+        # collapses all of these to None, and all are fail-closed.
+        return ("failure", "QA verdict absent or refused",
+                _binding_digest(assignment, pr_number, head, "absent"))
+    verdict = getattr(outcome, "qa_verdict", None)
+    bound = (
+        getattr(outcome, "assignment_id", None) == assignment
+        and getattr(outcome, "pr_number", None) == pr_number
+        and getattr(outcome, "head_sha", None) == head
+        and verdict in ("pass", "fail")
+    )
+    if not bound:
+        return ("failure", "QA verdict binding mismatch",
+                _binding_digest(assignment, pr_number, head, "mismatch"))
+    digest = _binding_digest(
+        assignment, pr_number, head, verdict,
+        getattr(outcome, "qa_evidence_id", ""))
+    if verdict == "pass":
+        return "success", "signed QA pass", digest
+    return "failure", "signed QA fail", digest
+
+
 class IndependentQAStatusPublisher:
     """Project one PR's signed QA verdict to ``QA_STATUS_CONTEXT``.
 
@@ -104,42 +151,8 @@ class IndependentQAStatusPublisher:
     # -- decision ---------------------------------------------------------
 
     def _decide(self, pr_number: int, head: str) -> tuple[str, str, str]:
-        """(state, reason, binding digest) for ``pr_number`` at live ``head``."""
-        try:
-            assignment = self._resolve_assignment(pr_number)
-        except Exception:
-            return "error", "assignment lookup failed", _binding_digest(pr_number, head)
-        if assignment is None:
-            return ("pending", "no QA assignment",
-                    _binding_digest(pr_number, head, "unassigned"))
-        if type(assignment) is not str or not assignment:
-            return "error", "assignment lookup malformed", _binding_digest(pr_number, head)
-        try:
-            outcome = self._read_outcome(assignment)
-        except Exception:
-            return ("error", "QA evidence read failed",
-                    _binding_digest(assignment, pr_number, head))
-        if outcome is None:
-            # Absent, refused, stale, cancelled, revoked: the reader
-            # collapses all of these to None, and all are fail-closed.
-            return ("failure", "QA verdict absent or refused",
-                    _binding_digest(assignment, pr_number, head, "absent"))
-        verdict = getattr(outcome, "qa_verdict", None)
-        bound = (
-            getattr(outcome, "assignment_id", None) == assignment
-            and getattr(outcome, "pr_number", None) == pr_number
-            and getattr(outcome, "head_sha", None) == head
-            and verdict in ("pass", "fail")
-        )
-        if not bound:
-            return ("failure", "QA verdict binding mismatch",
-                    _binding_digest(assignment, pr_number, head, "mismatch"))
-        digest = _binding_digest(
-            assignment, pr_number, head, verdict,
-            getattr(outcome, "qa_evidence_id", ""))
-        if verdict == "pass":
-            return "success", "signed QA pass", digest
-        return "failure", "signed QA fail", digest
+        return decide_qa_verdict(
+            self._resolve_assignment, self._read_outcome, pr_number, head)
 
     # -- existing-status inspection ---------------------------------------
 
@@ -230,4 +243,5 @@ class IndependentQAStatusPublisher:
         return PublishResult(pr_number, head, state, reason, True, dry_run)
 
 
-__all__ = ["QA_STATUS_CONTEXT", "IndependentQAStatusPublisher", "PublishResult"]
+__all__ = ["QA_STATUS_CONTEXT", "IndependentQAStatusPublisher",
+           "PublishResult", "decide_qa_verdict"]

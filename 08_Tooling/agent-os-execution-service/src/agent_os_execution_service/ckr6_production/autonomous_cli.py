@@ -32,6 +32,9 @@ Commands
                                     project the signed QA verdict onto the exact
                                     head as agent-os/independent-qa-v2 status;
                                     report-only, never gates merging
+  qa-approve --pr N [--dry-run]     project a signed QA pass at the exact head
+                                    to an approving review (QA-verdict
+                                    projection, not human review); report-only
   publish-result                    put the settled coding output on its PR branch
                                     under the owner's separate publication grant;
                                     never launches a worker
@@ -57,6 +60,17 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_QA_STATUS_TOKEN           dedicated QA App installation token
                                     (statuses:write only; qa-publish-status,
                                     host only, distinct from other tokens)
+  AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
+                                    QA status App (agent-os-independent-qa);
+                                    when set, qa-publish-status mints its
+                                    token host-side instead of the static
+                                    token; key file 0600, host only
+  AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
+                                    approver App (agent-os-qa-approver,
+                                    pull_requests:write only); qa-approve
+                                    mints its token host-side; key 0600
+  AGENT_OS_QA_APPROVER_LOGIN         approver bot login identifying own
+                                    reviews (default agent-os-qa-approver[bot])
   AGENT_OS_CKR6_RESULT_PUBLISH=enabled  publish-result only; any other value exits 3
   AGENT_OS_CKR6_PUBLISH_TOKEN        contents:write credential; publish-result only,
                                     and reconcile refuses to start while it is set
@@ -427,12 +441,21 @@ def _qa_publish_status(env: Mapping[str, str], service: Ckr6AutonomyService, *,
     """
     from .qa_status_publisher import IndependentQAStatusPublisher
 
+    from .github_app_minter import CAPABILITY_QA_STATUS
+
     read = _read_transport(env)
     if dry_run:
         def post_status(*_args: object) -> None:
             raise ConfigError("agent_os_qa_status_token-unavailable-dry-run")
     else:
-        token = env.get("AGENT_OS_QA_STATUS_TOKEN", "").strip()
+        # Slice 2: prefer minting via the QA App when configured; the
+        # static token remains the report-only fallback (D6).
+        token = _minted_token(
+            env, prefix="AGENT_OS_QA", capability=CAPABILITY_QA_STATUS,
+            default_slug="agent-os-independent-qa",
+            shared_with=("GITHUB_TOKEN", "AGENT_OS_CKR6_STATUS_TOKEN"))
+        if token is None:
+            token = env.get("AGENT_OS_QA_STATUS_TOKEN", "").strip()
         if not token:
             raise ConfigError("agent_os_qa_status_token-unavailable")
         if token in (env.get("GITHUB_TOKEN", "").strip(),
@@ -447,16 +470,8 @@ def _qa_publish_status(env: Mapping[str, str], service: Ckr6AutonomyService, *,
             status.create_commit_status(
                 head, state=state, context=context, description=description)
 
-    def resolve_assignment(number: int) -> str | None:
-        try:
-            return service.assignment(GITHUB_REPOSITORY, number).task_id
-        except Exception:
-            return None  # no host assignment: explicit pending, never silence
-
     publisher = IndependentQAStatusPublisher(
-        resolve_assignment=resolve_assignment,
-        read_outcome=independent_qa_reader(service, env),
-        read_live_head=lambda number: read.read_pull(number)["head"]["sha"],
+        **_qa_ports(env, service, read),
         post_status=post_status,
         list_statuses=read.list_commit_statuses)
     result = publisher.publish(pr, dry_run=dry_run)
@@ -467,6 +482,154 @@ def _qa_publish_status(env: Mapping[str, str], service: Ckr6AutonomyService, *,
     return 0 if result.reason not in (
         "post-outcome-unknown", "head-moved", "live-head-unavailable",
         "live-head-malformed", "pr-invalid") else _EXIT_BLOCKED
+
+
+def _app_key_bytes(env: Mapping[str, str], name: str) -> bytes:
+    """Read an App private-key PEM from a trusted 0600 host file.
+
+    The bytes are returned to the minter only; they are never logged,
+    emitted, or placed in an error.
+    """
+    path = Path(env.get(name, ""))
+    try:
+        info = os.lstat(path)
+        if (not path.is_absolute() or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o177):
+            raise ConfigError(f"{name.lower()}-untrusted")
+        data = path.read_bytes()
+    except OSError:
+        raise ConfigError(f"{name.lower()}-unavailable") from None
+    if not 0 < len(data) <= 64 * 1024:
+        raise ConfigError(f"{name.lower()}-invalid")
+    return data
+
+
+def _app_minter(env: Mapping[str, str], *, prefix: str, capability: str,
+                default_slug: str):
+    """Build the capability's token minter, or None when unconfigured.
+
+    Partial configuration is a config error, never a silent fallback.
+    """
+    from .github_app_minter import (
+        AppTokenError, GitHubAppConfig, GitHubAppTokenMinter)
+
+    names = {suffix: f"{prefix}_{suffix}" for suffix in
+             ("APP_ID", "INSTALLATION_ID", "KEY_FILE", "SLUG")}
+    if not any(env.get(name, "").strip() for name in names.values()):
+        return None
+    ids = {}
+    for suffix in ("APP_ID", "INSTALLATION_ID"):
+        raw = env.get(names[suffix], "").strip()
+        if (not raw or len(raw) > 20 or not raw.isascii()
+                or not raw.isdecimal() or raw[0] == "0"):
+            raise ConfigError(f"{names[suffix].lower()}-invalid")
+        ids[suffix] = int(raw)
+    key = _app_key_bytes(env, names["KEY_FILE"])
+    try:
+        config = GitHubAppConfig(
+            capability=capability, app_id=ids["APP_ID"],
+            installation_id=ids["INSTALLATION_ID"],
+            slug=env.get(names["SLUG"], "").strip() or default_slug)
+    except AppTokenError as exc:
+        raise ConfigError(str(exc)) from None
+    return GitHubAppTokenMinter(
+        config,
+        http=UrllibHttpClient(timeout=30, max_response_bytes=1024 * 1024),
+        key_provider=lambda: key)
+
+
+def _minted_token(env: Mapping[str, str], *, prefix: str, capability: str,
+                  default_slug: str, shared_with: tuple[str, ...]) -> str | None:
+    """Mint via the capability's App, refusing shared credentials."""
+    from .github_app_minter import AppTokenError
+
+    minter = _app_minter(env, prefix=prefix, capability=capability,
+                         default_slug=default_slug)
+    if minter is None:
+        return None
+    try:
+        token = minter.token(capability)
+    except AppTokenError as exc:
+        raise ConfigError(str(exc)) from None
+    if token in tuple(env.get(name, "").strip() for name in shared_with):
+        raise ConfigError("github-app-token-shared")
+    return token
+
+
+def _qa_ports(env: Mapping[str, str], service: Ckr6AutonomyService,
+              read: GitHubRestTransport):
+    """Host ports shared by qa-publish-status and qa-approve."""
+    def resolve_assignment(number: int) -> str | None:
+        try:
+            return service.assignment(GITHUB_REPOSITORY, number).task_id
+        except Exception:
+            return None  # no host assignment: explicit pending/withheld
+
+    return {
+        "resolve_assignment": resolve_assignment,
+        "read_outcome": independent_qa_reader(service, env),
+        "read_live_head": lambda number: read.read_pull(number)["head"]["sha"],
+    }
+
+
+def _qa_approve(env: Mapping[str, str], service: Ckr6AutonomyService, *,
+                pr: int, dry_run: bool) -> int:
+    """Project a signed QA pass to an approving review (report-only).
+
+    F-01 slice 2 (D2/E1): the credential is minted host-side by the
+    separate approver App (pull_requests:write only) and must differ
+    from the read, CKR6 status, and QA status credentials. Dry-run
+    needs no key and posts nothing. The ruleset does not require
+    approvals yet (E5 soak), so this changes no merge behavior.
+    """
+    from .github_app_minter import CAPABILITY_QA_APPROVER
+    from .qa_approver import IndependentQAApprover
+
+    read = _read_transport(env)
+    if dry_run:
+        def post_review(*_args: object) -> None:
+            raise ConfigError("agent_os_qa_approver-unavailable-dry-run")
+
+        def dismiss_review(*_args: object) -> None:
+            raise ConfigError("agent_os_qa_approver-unavailable-dry-run")
+    else:
+        token = _minted_token(
+            env, prefix="AGENT_OS_QA_APPROVER", capability=CAPABILITY_QA_APPROVER,
+            default_slug="agent-os-qa-approver",
+            shared_with=("GITHUB_TOKEN", "AGENT_OS_CKR6_STATUS_TOKEN",
+                         "AGENT_OS_QA_STATUS_TOKEN"))
+        if token is None:
+            raise ConfigError("agent_os_qa_approver_app-unconfigured")
+        approver = GitHubRestTransport(
+            UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024),
+            repository=GITHUB_REPOSITORY,
+            token_source=env_token_source({"GITHUB_TOKEN": token}))
+
+        def post_review(number: int, commit_id: str, event: str, body: str) -> None:
+            approver.create_pull_review(
+                number, commit_id=commit_id, event=event, body=body)
+
+        def dismiss_review(number: int, review_id: int, message: str) -> None:
+            approver.dismiss_pull_review(number, review_id, message=message)
+
+    login = env.get("AGENT_OS_QA_APPROVER_LOGIN", "").strip() \
+        or "agent-os-qa-approver[bot]"
+    try:
+        approver_module = IndependentQAApprover(
+            **_qa_ports(env, service, read),
+            list_reviews=read.list_pull_reviews,
+            post_review=post_review, dismiss_review=dismiss_review,
+            approver_login=login)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
+    result = approver_module.approve(pr, dry_run=dry_run)
+    _emit({"action": result.action, "reason": result.reason,
+           "pr_number": result.pr_number, "head_sha": result.head_sha,
+           "posted": result.posted, "dry_run": result.dry_run,
+           "report_only": True, "merge_authorized": False})
+    return 0 if result.action in (
+        "approved", "already-approved", "withheld", "dismissed",
+        "would-approve", "would-dismiss") else _EXIT_BLOCKED
 
 
 def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
@@ -542,6 +705,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         help="Project signed QA verdict to report-only status (trusted host only)")
     qa_status.add_argument("--pr", type=int, required=True)
     qa_status.add_argument("--dry-run", action="store_true")
+    qa_approve = sub.add_parser(
+        "qa-approve",
+        help="Project signed QA pass to approving review (trusted host only)")
+    qa_approve.add_argument("--pr", type=int, required=True)
+    qa_approve.add_argument("--dry-run", action="store_true")
     sub.add_parser("publish-result", help="Publish one settled coding output (separate process)")
     args = parser.parse_args(argv)
 
@@ -574,7 +742,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
         verify_only = args.command in {
             "verify-completed", "trusted-admission", "qa-attest", "qa-sweep",
-            "qa-publish-status", "publish-result"}
+            "qa-publish-status", "qa-approve", "publish-result"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -600,6 +768,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             return _qa_sweep(env, service)
         if args.command == "qa-publish-status":
             return _qa_publish_status(env, service, pr=args.pr, dry_run=args.dry_run)
+        if args.command == "qa-approve":
+            return _qa_approve(env, service, pr=args.pr, dry_run=args.dry_run)
         if args.command == "publish-result":
             return _publish_result(env, service)
         if args.command == "verify-completed":

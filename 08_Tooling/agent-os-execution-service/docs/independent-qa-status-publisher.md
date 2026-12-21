@@ -90,3 +90,58 @@ revert is an ordinary PR. Once the context is required (future slice),
 rollback order is ruleset first, then publisher; lockout recovery is fix
 the publisher or remove the context from the ruleset — rehearse that edit
 before enforcement.
+
+## Slice 2: App token minter + QA-verdict approver (report-only)
+
+Two Apps, one capability each (E1; permission creep = new App or explicit
+re-decision, never a silent permission edit):
+
+| App | Permissions | Used by |
+|---|---|---|
+| `agent-os-independent-qa` | Commit statuses: Read and write only | `qa-publish-status` |
+| `agent-os-qa-approver` | Pull requests: Read and write only | `qa-approve` |
+
+Owner creation checklist (agents never create Apps or handle keys):
+webhook **inactive**, "Only on this account", install on
+`Blummer92/agent-os` only, generate the private key onto the protected
+host only (0600, service-account owned, outside any checkout; one offline
+backup under owner control). Never in the repo, chat, or CI secrets.
+Report the non-secret App ID / installation ID / slug for the identity
+fill-in PR (`QA_APP_PUBLISHER` stays blank until then and trusts nothing).
+
+Host configuration (key files 0600; partial config is refused):
+
+```text
+AGENT_OS_QA_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
+AGENT_OS_QA_APPROVER_APP_ID / _INSTALLATION_ID / _KEY_FILE / _SLUG
+AGENT_OS_QA_APPROVER_LOGIN   # default agent-os-qa-approver[bot]
+```
+
+When the QA App is configured, `qa-publish-status` mints its token
+host-side (RS256 JWT ≤10 min → downscoped installation token, cached in
+memory only) instead of using the static report-only token. The minter
+refuses cross-capability use, a slug belonging to the other App, and a
+granted token wider than requested. `qa-approve --pr N [--dry-run]`
+approves only on a verified signed QA pass at the exact live head,
+withholds on fail/absent/refused/stale/mismatched evidence, dismisses
+its own stale approval on contradiction or head move, and names the
+approval a machine projection of the signed QA verdict — never
+independent human review. Dry-run needs no key and posts nothing.
+Minted tokens are refused if shared with the read/CKR6/QA-status
+credentials.
+
+Rotation: generate new key → deploy to host → verify minting → revoke
+old key. Emergency revocation: delete key + uninstall App; publisher
+and approver then fail closed (no statuses, no approvals), which is
+safe while report-only and blocks merges once required — rollback order
+is ruleset first, then publisher/approver.
+
+Canary (E3 real signed fail) and soak (E5) come before enforcement:
+disposable canary PR proving pending → failure (absent) → success +
+approval (signed pass) → head-move invalidation → failure + withheld/
+dismissed approval (real signed fail) → candidate-forgery refusal →
+Draft→Ready → strict-refresh cost, then a report-only soak on real PRs
+collecting D3 data. Only after canary green + soak + identity fill-in
+does the ruleset step add the QA context (bound to the QA App
+integration), D1 strict, and D2 ≥1 approval with dismiss-stale
+(E4 last-push approval false), bypass actors still empty.

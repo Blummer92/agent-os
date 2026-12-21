@@ -425,3 +425,37 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-dispatch-invalid")
         self._call("POST", f"/repos/{self._repository}/actions/workflows/{workflow_file}/dispatches",
                    {"ref": ref, "inputs": dict(inputs)}, expect=204)
+
+    # -- QA approver reviews (F-01 slice 2; approver-App credential) ------
+    def list_pull_reviews(self, pr_number: int) -> list[dict[str, Any]]:
+        """Newest page of PR reviews (first 100; caller fails closed)."""
+        rows = self._call(
+            "GET",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
+            "/reviews?per_page=100")
+        if type(rows) is not list or any(not isinstance(r, dict) for r in rows):
+            raise GitHubTransportError("github-response-invalid")
+        return rows
+
+    def create_pull_review(self, pr_number: int, *, commit_id: str,
+                           event: str, body: str) -> None:
+        """One review POST with this transport's credential; never retried."""
+        if (type(commit_id) is not str or not _SHA40.fullmatch(commit_id)
+                or event not in ("APPROVE", "REQUEST_CHANGES", "COMMENT")
+                or type(body) is not str or not 0 < len(body) <= 4000):
+            raise GitHubTransportError("github-review-invalid")
+        self._record(self._call(
+            "POST",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}/reviews",
+            {"commit_id": commit_id, "event": event, "body": body}, expect=200))
+
+    def dismiss_pull_review(self, pr_number: int, review_id: int, *,
+                            message: str) -> None:
+        """Dismiss one review; never retried (caller reconciles by readback)."""
+        if type(message) is not str or not 0 < len(message) <= 4000:
+            raise GitHubTransportError("github-review-invalid")
+        self._record(self._call(
+            "PUT",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
+            f"/reviews/{self._positive(review_id)}/dismissals",
+            {"message": message}, expect=200))
