@@ -1,0 +1,32 @@
+// Agent OS zoomed architecture overlay — specification
+// Reuses the existing generated architecture.c4 vocabulary verbatim
+// (11 element kinds, 3 tags; sealed snapshot cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5,
+//  source main b95ac8c0a2a83d45ab3d8ff42901d107de150f52).
+// DOCUMENTED EXTENSION: 5 evidence-class tags added so every relation/endpoint
+// carries its evidence class visually. No new element kinds. No relationship kinds.
+// runtime_verified is declared for completeness and must remain UNUSED until a
+// real execution receipt exists (Phase 1/2 finding: zero such edges).
+specification {
+  element code
+  element workflow
+  element job
+  element configuration
+  element option
+  element object
+  element method
+  element state
+  element scenario
+  element transaction
+  element checkpoint
+
+  tag source_defined { color green }
+  tag candidate { color indigo }
+  tag illustrative { color amber }
+
+  // extension: evidence classes
+  tag workflow_observed { color blue }
+  tag runtime_verified { color green }
+  tag proposed { color amber }
+  tag missing { color red }
+  tag unknown { color gray }
+}
