@@ -65,10 +65,7 @@ jobs:
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$MANAGER/src/agent_memory_context_manager" "$scratch/src/"
           mkdir -p "$scratch/src/workflow_scheduler/adapters"
-          cp "$scratch/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py" "$scratch/src/workflow_scheduler/adapters/"
           cp -a "$scratch/08_Tooling/workflow-scheduler/src/workflow_scheduler/." "$scratch/src/workflow_scheduler/"
-          export PYTHONPATH="$GITHUB_WORKSPACE/$MANAGER/src:$GITHUB_WORKSPACE/08_Tooling/workflow-scheduler/src:$GITHUB_WORKSPACE"
-
           python scripts/quality_ci/mutmut_campaign.py prepare \
             --campaign "$CAMPAIGN" --lane "$LANE" \
             --scratch "$scratch" --evidence "$evidence"
