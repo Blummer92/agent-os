@@ -84,11 +84,21 @@ def test_multi_target_manifest_requires_real_functions():
         c.patterns(config)
 
 
-def test_replay_guard_rejects_unrelated_source_root():
-    assert "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_consts or (
-        "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_names
-        or "REPLAY_INFRA_FAILURE" in c.replay.__code__.co_varnames
+def test_replay_guard_rejects_unrelated_source_root(monkeypatch, tmp_path):
+    """Exercise the real guard rather than inspecting a refactored code constant."""
+    namespace = {}
+    exec(c.REPLAY_GUARD, namespace)
+    module_name = "agent_os_execution_service.ckr6_github_bridge"
+    fake_module = types.SimpleNamespace(
+        __file__=str(tmp_path / "outside" / "ckr6_github_bridge.py")
     )
+    namespace["importlib"] = types.SimpleNamespace(
+        import_module=lambda name: fake_module
+    )
+    monkeypatch.setenv("QA_REPLAY_ROOTS", str(tmp_path / "scratch"))
+    monkeypatch.setenv("QA_MUTMUT_TARGETS_JSON", json.dumps({module_name: []}))
+    with pytest.raises(pytest.UsageError, match="Replay imported checkout outside scratch"):
+        namespace["pytest_sessionstart"](object())
     assert "GITHUB_WORKSPACE" not in c.REPLAY_GUARD
 
 
@@ -649,6 +659,102 @@ def test_pr4441_focused_gate_and_diagnostic_campaigns_are_exact():
         assert "diagnostic" in config["intent"]
 
 
+def test_pr4453_both_mutmut_lanes_cover_verified_retrieval_seams_without_gaps():
+    """All targeted mutations are real, disjoint, and fail on survivors."""
+    campaign = c.CAMPAIGNS["ckr6-pr4453"]
+    module = c.PACKAGE + ".ckr6_github_bridge"
+    assert set(campaign) == {"positive", "negative"}
+    positive = c.campaign_targets(campaign["positive"])[module]
+    negative = c.campaign_targets(campaign["negative"])[module]
+    expected_positive = [
+        "retrieval_diagnostics_projection", "_record_diagnostics",
+        "_execute_with_read_route", "write_retrieval_diagnostics_summary",
+        "write_retrieval_diagnostics_artifact",
+    ]
+    expected_negative = [
+        "_exportable_retrieval_diagnostics", "_verified_issue_start_pr_context",
+        "main",
+    ]
+    evidence_module = c.PACKAGE + ".ckr6_card_evidence"
+    expected_evidence = [
+        "build_issue_scope_projection", "_changed_review_targets",
+        "_changed_definitions",
+    ]
+    assert positive == expected_positive
+    assert negative == expected_negative
+    assert c.campaign_targets(campaign["negative"])[evidence_module] == expected_evidence
+    assert set(positive).isdisjoint(negative)
+    for selected_module, functions in (
+        (module, positive + negative),
+        (evidence_module, expected_evidence),
+    ):
+        assert len(functions) == len(set(functions)), "Mutation targets duplicated"
+        assert set(functions) <= set(_ast_function_and_method_names(
+            selected_module.rsplit(".", 1)[-1]
+        ))
+    for lane in ("positive", "negative"):
+        config = campaign[lane]
+        assert c.diagnostic_targets(config) == {}
+        assert config["verify_killed"] is True
+        assert config["tests"]
+        assert all(Path(path).is_file() for path in config["tests"])
+        assert len(c.patterns(config)) == sum(map(len, c.campaign_targets(config).values()))
+        assert all(pattern.endswith("__mutmut_*") for pattern in c.patterns(config))
+        assert "test_ckr6_retrieval_diagnostics.py" in " ".join(config["tests"])
+        with pytest.raises(ValueError, match="unverified state"):
+            c.classify_results([
+                c.patterns(config)[0].replace("*", "1") + ": killed",
+                c.patterns(config)[0].replace("*", "2") + ": skipped",
+            ], c.patterns(config))
+
+
+@pytest.mark.parametrize("code,log,xml,expected", [
+    (0, "", '<testsuite><testcase name="ok"/></testsuite>', "DIRECT_SURVIVED"),
+    (1, "FAILED test_case", '<testsuite><testcase name="x"><failure/></testcase></testsuite>', "DIRECT_TEST_FAILURE"),
+    (1, "INTERNALERROR", '<testsuite><testcase name="x"><failure/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (2, "collection failed", '<testsuite><testcase name="x"><error/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (1, "FAILED test_case", '<testsuite><testcase name="x"><error/></testcase></testsuite>', "REPLAY_INFRA_FAILURE"),
+    (1, "failure without junit", None, "REPLAY_INFRA_FAILURE"),
+])
+def test_4453_direct_kill_proof_requires_junit_failure(tmp_path, code, log, xml, expected):
+    path = tmp_path / "mutation.xml"
+    if xml is not None:
+        path.write_text(xml)
+    assert c._classify_direct_pytest(code, log, path) == expected
+
+
+def test_4453_mutation_scope_includes_read_count_cli_and_ast_provenance():
+    campaign = c.CAMPAIGNS["ckr6-pr4453"]
+    positive = campaign["positive"]
+    negative = campaign["negative"]
+    bridge = "agent_os_execution_service.ckr6_github_bridge"
+    card = "agent_os_execution_service.ckr6_card_evidence"
+    assert {"_execute_with_read_route", "write_retrieval_diagnostics_summary",
+            "write_retrieval_diagnostics_artifact"} <= set(positive["targets"][bridge])
+    assert "main" in negative["targets"][bridge]
+    assert {"build_issue_scope_projection", "_changed_review_targets",
+            "_changed_definitions"} <= set(negative["targets"][card])
+    assert positive["verify_killed"] is True
+    assert negative["verify_killed"] is True
+    assert set(positive["tests"]) and set(negative["tests"])
+    for lane in campaign.values():
+        assert lane.get("replay_pytest_args") == [
+            "-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"
+        ]
+
+
+def test_4455_verified_kills_are_not_reclassified_as_survivors():
+    """The final focused-survivor gate must exclude independently verified kills.
+
+    A zero-survivor run with hundreds of successful assertion-kill replays
+    must not fail merely because each replay produced a result row.
+    """
+    from pathlib import Path
+    source = Path(c.__file__).read_text(encoding="utf-8")
+    assert 'row.get("classification") != "kill"' in source
+    assert 'row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}' in source
+    assert 'confirmed != len(audited_kills)' in source
+
 def test_phase2_pr4454_history_campaign_exhaustively_mutates_every_function():
     """Two disjoint, wholly gating lanes partition the new module by AST."""
     module = c.PR_HISTORY_MODULE
@@ -693,3 +799,4 @@ def test_phase2_pr4454_mutation_gate_rejects_survivors_and_unverified_status():
     for message in ("skipped", "timeout", "no tests found"):
         with pytest.raises(ValueError, match="unverified state"):
             c.classify_results([killed + ": killed", survived + ": " + message], [first])
+

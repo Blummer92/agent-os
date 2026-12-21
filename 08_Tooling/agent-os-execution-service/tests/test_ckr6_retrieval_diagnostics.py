@@ -92,6 +92,7 @@ def test_case_a_complete_retrieval_selects_normally_and_reports_none(monkeypatch
     assert sink == [{
         "retrieval_reason_code": "none", "incomplete_reason_code": "none",
         "read_count": 1, "observed_rows": 3,
+        "provider_read_count": 1, "provider_read_attempted": True,
         "normalized_rows": 3, "skipped_rows": 0, "candidate_count": 3,
         # PR-1: observational selection basis (mechanism only).
         "best_bucket_tied_identities": 3, "selection_basis": "generic-unique",
@@ -885,3 +886,50 @@ def test_summary_appends_and_preserves_unrelated_existing_content(tmp_path):
     report = summary.read_text(encoding="utf-8")
     assert report.startswith(prior)
     assert "- read_count: `2`" in report.splitlines()
+
+
+def test_phase1_provider_read_attempts_are_observational_even_on_failure(monkeypatch, tmp_path):
+    reader = _counting(RuntimeError("notion-http-429"))
+    result, sink = _run(monkeypatch, reader)
+    _assert_fail_closed(result)
+    assert len(reader.calls) == 1
+    assert sink[0]["provider_read_attempted"] is True
+    assert sink[0]["provider_read_count"] == 1
+    assert result["notion_read_performed"] is False
+    assert bridge.write_retrieval_diagnostics_artifact(sink[0], tmp_path / "reads.json")
+    assert "provider_read_attempted" not in bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=123,
+    )
+
+
+def test_phase1_provider_read_observations_are_atomic_and_strict(tmp_path):
+    base = {
+        "retrieval_reason_code": "none", "incomplete_reason_code": "none",
+        "read_count": 1, "observed_rows": 0, "normalized_rows": 0,
+        "skipped_rows": 0, "candidate_count": 0, "best_bucket_tied_identities": 0,
+        "provider_read_count": 1, "provider_read_attempted": True,
+    }
+    target = tmp_path / "reads.json"
+    assert bridge.write_retrieval_diagnostics_artifact(base, target)
+    saved = target.read_bytes()
+    for bad in (
+        {**base, "provider_read_count": True},
+        {**base, "provider_read_attempted": "true"},
+        {**base, "provider_read_count": 0},
+        {key: value for key, value in base.items() if key != "provider_read_count"},
+        {**base, "untrusted_provider_body": SENSITIVE_SAMPLE},
+    ):
+        assert bridge.write_retrieval_diagnostics_artifact(bad, target) is False
+        assert target.read_bytes() == saved
+
+
+def test_phase1_no_candidate_still_reports_the_completed_provider_read(monkeypatch):
+    reader = _counting({"results": [], "has_more": False})
+    result, sink = _run(monkeypatch, reader)
+    assert result["status"] == "insufficient"
+    assert result["notion_read_performed"] is False
+    assert len(reader.calls) == 1
+    assert sink[0]["read_count"] == 1
+    assert sink[0]["provider_read_count"] == 1
+    assert sink[0]["provider_read_attempted"] is True
+    assert result["selected_lesson_ids"] == []

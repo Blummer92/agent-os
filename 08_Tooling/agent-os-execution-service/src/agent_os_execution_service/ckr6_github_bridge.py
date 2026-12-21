@@ -414,6 +414,78 @@ def _with_verified_ci_paths(event: Mapping[str, object], envelope: Ckr6Envelope,
     return replace(envelope, target_path_hints=merged)
 
 
+def _verified_issue_start_pr_context(
+    event: Mapping[str, object], envelope: Ckr6Envelope, github,
+) -> tuple[Ckr6Envelope, tuple]:
+    """Opt-in, exact-head task hints; never trust free-form issue/PR prose.
+
+    Empty context is safe when there is no verified scope or complete compare.
+    A changed PR head raises rather than reusing stale observations.
+    """
+    from .ckr6_card_evidence import (
+        build_issue_scope_projection, _changed_review_targets, _changed_definitions,
+        _is_path, _SHA,
+    )
+
+    subject = build_issue_scope_projection(event, envelope, github)
+    if subject is None or "issue_scope" not in subject:
+        return envelope, ()
+    base, head = subject["base"], subject["head"]
+    changed = _changed_review_targets(
+        github, base, head, subject["issue_scope"]["required_files"],
+    )
+    if not changed:
+        return envelope, ()
+    # Existing card definitions reader requires per-file Git blob identities.
+    # Reject incomplete comparisons and never treat absent patch as AST proof.
+    comparison = github.read_base_comparison(base, head)
+    files = comparison.get("files") if isinstance(comparison, Mapping) else None
+    if (not isinstance(comparison, Mapping) or comparison.get("truncated") is not False
+            or type(files) is not list or len(files) >= 300):
+        return envelope, ()
+    # Review targets can be Markdown, JSON, workflows or Python. Only Python
+    # paths are eligible for AST findings; unrelated rows must not veto hints.
+    eligible = {path for path in changed if _is_path(path)}
+    blobs: dict[str, set[str]] = {}
+    seen: set[str] = set()
+    for row in files:
+        if not isinstance(row, Mapping):
+            return envelope, ()
+        path, status, blob = row.get("filename"), row.get("status"), row.get("sha")
+        if type(path) is not str or path in seen or type(status) is not str:
+            return envelope, ()
+        seen.add(path)
+        if path in changed and status not in {"added", "modified", "renamed", "copied"}:
+            return envelope, ()
+        if path in eligible and type(blob) is str and _SHA.fullmatch(blob):
+            blobs.setdefault(path, set()).add(blob)
+    # A second comparison must still contain all originally verified targets.
+    # A missing/ambiguous Python blob refuses the entire optional enrichment.
+    if not set(changed) <= seen or set(blobs) != eligible or any(
+        len(values) != 1 for values in blobs.values()
+    ):
+        return envelope, ()
+    findings = ()
+    if blobs:
+        observed, touched = _changed_definitions(
+            github, envelope.repository, subject, base, blobs,
+        )
+        findings = tuple(item for item in observed if (
+            getattr(item, "source_path", None) in blobs
+            and getattr(item, "head_sha", None) == head
+            and getattr(item, "blob_sha1", None) in blobs[item.source_path]
+            and any(item.line_start <= line <= item.line_end
+                    for line in touched.get(item.source_path, ()))
+        ))
+    # Refresh the authenticated PR/head binding after potentially slow reads.
+    current = build_issue_scope_projection(event, envelope, github)
+    if current is None or any(current.get(key) != subject.get(key)
+                              for key in ("pr", "issue", "head", "base", "issue_scope")):
+        raise ValueError("issue-start PR context became stale")
+    merged = tuple(dict.fromkeys((*envelope.target_path_hints, *changed)))[:MAX_HINTS]
+    return replace(envelope, target_path_hints=merged), findings
+
+
 def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
     if envelope.operation in LEARNING_OPERATIONS:
         # Capture never reads; refinement reads exactly the named lesson.
@@ -540,6 +612,9 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     reasons = raw.get("selection_reason_codes")
     if not isinstance(source, Mapping) and not isinstance(reasons, (list, tuple)):
         return None
+    # The rest of the projector reads only a canonical Mapping. Normalize once
+    # instead of repeating equivalent per-field Mapping guards.
+    source = source if isinstance(source, Mapping) else {}
     reason = "none"
     for item in reasons if isinstance(reasons, (list, tuple)) else ():
         if isinstance(item, str) and (
@@ -550,32 +625,42 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     projected: dict[str, object] = {"retrieval_reason_code": reason}
     # Never trust arbitrary source values. This remains a finite code, not
     # the exception message, page data, cursor, or a provider response.
-    incomplete = source.get("incomplete_reason_code") if isinstance(source, Mapping) else None
+    incomplete = source.get("incomplete_reason_code")
     projected["incomplete_reason_code"] = (
         incomplete if type(incomplete) is str and incomplete in _INCOMPLETE_REASON_CODES
         else "none"
     )
     for name in _RETRIEVAL_COUNTERS:
-        value = source.get(name) if isinstance(source, Mapping) else None
-        if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER:
-            projected[name] = value
+        value = source.get(name)
+        # Clamp a signed in-range integer to the minimum public value.
+        # Negative, boolean, oversized and non-integer input remain zero.
+        if type(value) is int and value <= _MAX_DIAGNOSTIC_COUNTER:
+            projected[name] = max(0, value)
         else:
             projected[name] = 0
-    basis = source.get(_OPTIONAL_BASIS_KEY) if isinstance(source, Mapping) else None
+    # Separate actual read-executor invocations from whether a completed read
+    # admitted a lesson. Do not infer provider calls from selection status.
+    if {"provider_read_attempted", "provider_read_count"} <= source.keys():
+        attempts = source.get("provider_read_count")
+        attempted = source.get("provider_read_attempted")
+        if (type(attempts) is int and 0 <= attempts <= _MAX_DIAGNOSTIC_COUNTER
+                and type(attempted) is bool and attempted == (attempts > 0)):
+            projected["provider_read_count"] = attempts
+            projected["provider_read_attempted"] = attempted
+    basis = source.get(_OPTIONAL_BASIS_KEY)
     if type(basis) is str and basis in _SELECTION_BASIS_VALUES:
         projected[_OPTIONAL_BASIS_KEY] = basis
     if (
         basis == "no-relevant-signal"
-        and isinstance(source, Mapping)
         and all(name in source for name in _NO_MATCH_COUNTERS)
     ):
         for name in _NO_MATCH_COUNTERS:
             value = source[name]
             projected[name] = (
-                value if type(value) is int and 0 <= value <= _MAX_DIAGNOSTIC_COUNTER
+                max(0, value) if type(value) is int and value <= _MAX_DIAGNOSTIC_COUNTER
                 else 0
             )
-    if isinstance(source, Mapping) and "terminal_query_bucket" in source:
+    if "terminal_query_bucket" in source:
         value = source.get("terminal_query_bucket")
         projected["terminal_query_bucket"] = (
             value if type(value) is str and value in _TERMINAL_QUERY_BUCKETS
@@ -585,8 +670,7 @@ def retrieval_diagnostics_projection(raw: Mapping[str, object]) -> dict[str, obj
     # the projection must apply the same rule, or it emits a diagnostic
     # neither export boundary will write.
     if (
-        isinstance(source, Mapping)
-        and _TERMINAL_PAGE_KEYS <= source.keys()
+        all(name in source for name in _TERMINAL_PAGE_KEYS)
         and "terminal_query_bucket" in source
     ):
         row_bucket = source["terminal_page_row_count_bucket"]
@@ -626,7 +710,10 @@ def _exportable_retrieval_diagnostics(
     if not isinstance(diagnostics, Mapping) or not _optional_miss_counter_keys_valid(diagnostics):
         return None
     required = {"retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS}
-    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS} not in (
+    # Exact equality to the normalized projection below enforces atomic read
+    # observations; a separate partial-presence check duplicated that proof.
+    if set(diagnostics) - {_OPTIONAL_BASIS_KEY, *_NO_MATCH_COUNTERS,
+                            "provider_read_count", "provider_read_attempted"} not in (
         required,
         required | {"terminal_query_bucket"},
         required | {"terminal_query_bucket"} | _TERMINAL_PAGE_KEYS,
@@ -657,6 +744,7 @@ def write_retrieval_diagnostics_summary(
     lines = ["", "### CKR6 retrieval diagnostics (internal, observational)", ""]
     for name in (
         "retrieval_reason_code", "incomplete_reason_code", *_RETRIEVAL_COUNTERS,
+        "provider_read_attempted", "provider_read_count",
         *_NO_MATCH_COUNTERS, _OPTIONAL_BASIS_KEY, "terminal_query_bucket", "terminal_page_row_count_bucket",
         "terminal_page_has_more", "terminal_page_cursor_present",
     ):
@@ -697,11 +785,22 @@ def write_retrieval_diagnostics_artifact(
 def _record_diagnostics(
     sink: list[dict[str, object]] | None,
     raw: Mapping[str, object],
+    *,
+    provider_read_count: int | None = None,
 ) -> None:
     if sink is None:
         return
     projected = retrieval_diagnostics_projection(raw)
     if projected is not None:
+        if provider_read_count is not None:
+            # The bridge counts the actual provider-reader calls, including
+            # failed calls. CKR11's read_count remains an independent measure.
+            bounded = (
+                min(max(provider_read_count, 0), _MAX_DIAGNOSTIC_COUNTER)
+                if type(provider_read_count) is int else 0
+            )
+            projected["provider_read_count"] = bounded
+            projected["provider_read_attempted"] = bounded > 0
         sink.append(projected)
 
 
@@ -712,6 +811,7 @@ def execute_envelope(
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
+    structural_findings: tuple = (),
 ) -> dict[str, object]:
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -728,6 +828,7 @@ def execute_envelope(
     return _execute_with_read_route(
         envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
         match_evidence_sink=match_evidence_sink,
+        structural_findings=structural_findings,
         **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
     )
 
@@ -754,6 +855,7 @@ def _execute_with_read_route(
     diagnostics_sink: list[dict[str, object]] | None = None,
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
+    structural_findings: tuple = (),
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -791,6 +893,16 @@ def _execute_with_read_route(
             unbound["attempt_id"] = envelope.attempt_id
         return unbound
     reader = route.execute_read if route is not None else None
+    provider_read_count = 0
+    if reader is not None and diagnostics_sink is not None:
+        original_reader = reader
+
+        def observed_reader(query: Mapping[str, Any]) -> Mapping[str, Any]:
+            nonlocal provider_read_count
+            provider_read_count += 1
+            return original_reader(query)
+
+        reader = observed_reader
     if envelope.operation in LEARNING_OPERATIONS:
         return _execute_learning(envelope, reader)
     common: _PreflightArgs = {
@@ -809,10 +921,11 @@ def _execute_with_read_route(
     if envelope.operation == "issue-start":
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
+            **({"structural_findings": structural_findings} if structural_findings else {}),
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
             **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )
-        _record_diagnostics(diagnostics_sink, raw)
+        _record_diagnostics(diagnostics_sink, raw, provider_read_count=provider_read_count)
         # The handoff_projection is the host-consumable unit: the overlay
         # instructs the host to put exactly this projection into its governed
         # context packet. It was previously computed and dropped, which left
@@ -861,7 +974,7 @@ def _execute_with_read_route(
     )
     if not isinstance(raw, Mapping) or raw.get("attempt_id") != envelope.attempt_id:
         raise ValueError("failed-repair activation does not match the requested attempt")
-    _record_diagnostics(diagnostics_sink, raw)
+    _record_diagnostics(diagnostics_sink, raw, provider_read_count=provider_read_count)
     return {
         "operation": envelope.operation,
         "repository": envelope.repository,
@@ -2629,9 +2742,30 @@ def main() -> int:
                     except (TypeError, ValueError, RuntimeError, OSError):
                         # Optional selection hints are not completeness evidence.
                         print("ckr6-retry: verified-context-unavailable", file=sys.stderr)
+            issue_start_structural_findings = ()
+            if (args.retrieval_required == "true" and envelope.operation == "issue-start"
+                    and os.environ.get("AGENT_OS_CKR6_ISSUE_START_PR_CONTEXT") == "enabled"):
+                from .ckr6_card_evidence import github_reader
+
+                token = os.environ.get("GITHUB_TOKEN", "")
+                if token:
+                    try:
+                        envelope, issue_start_structural_findings = _verified_issue_start_pr_context(
+                            event, envelope, github_reader(args.repository, token),
+                        )
+                    except Exception:
+                        # Advisory preflight must abstain on stale evidence,
+                        # transport failure, or structural-context refusal.
+                        # Do not expose provider or issue content in the log.
+                        print("ckr6-issue-start: verified-context-unavailable", file=sys.stderr)
+                        issue_start_structural_findings = ()
+                else:
+                    print("ckr6-issue-start: token-unavailable", file=sys.stderr)
             result = execute_envelope(
                 envelope,
                 retrieval_required=args.retrieval_required == "true",
+                **({"structural_findings": issue_start_structural_findings}
+                   if issue_start_structural_findings else {}),
                 diagnostics_sink=diagnostics,
                 **({"match_evidence_sink": match_evidence} if (
                     args.card_evidence and envelope.operation == "issue-start"

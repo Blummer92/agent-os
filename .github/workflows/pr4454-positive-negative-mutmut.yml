@@ -19,7 +19,6 @@ jobs:
     if: >-
       ${{ github.repository == 'Blummer92/agent-os' &&
           github.event.pull_request.number == 4454 &&
-          github.event.pull_request.draft &&
           github.event.pull_request.head.repo.full_name == github.repository }}
     name: PR4454 ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
