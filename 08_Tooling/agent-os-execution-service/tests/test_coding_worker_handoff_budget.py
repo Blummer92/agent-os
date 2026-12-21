@@ -295,3 +295,33 @@ def test_invalid_guided_json_types_fail_exactly():
                 ("claude", "-p", "implementation_packet=" + payload),
                 verified_advisory_context="verified")
         assert str(error.value) == "guided-Claude-handoff-unbound"
+
+
+def test_maximum_argv_item_count_is_inclusive():
+    """The bounded launcher accepts exactly MAX_ARGV_ITEMS, not one fewer."""
+    from workflow_scheduler.execution.posix_process_adapter import MAX_ARGV_ITEMS
+    arguments = ("claude", "-p", "valid") + ("x",) * (MAX_ARGV_ITEMS - 3)
+    assert len(arguments) == MAX_ARGV_ITEMS
+    result = measure_native_argv(arguments)
+    assert result.argv_count == MAX_ARGV_ITEMS
+    assert result.total_argument_utf8_bytes == sum(
+        len(argument.encode("utf-8")) for argument in arguments
+    )
+    with pytest.raises(ValueError, match="exceeds bounded POSIX argv limits"):
+        measure_native_argv(arguments + ("x",))
+
+
+def test_truthy_string_subclass_cannot_impersonate_verified_guidance():
+    """Even equality- and UTF-8-compatible subclasses fail the exact type gate."""
+    class AdvisoryStringSubclass(str):
+        pass
+
+    context = "<<<ADVISORY-LESSON id=LL-1>>>"
+    impostor = AdvisoryStringSubclass(context)
+    assert type(impostor) is not str
+    assert impostor and impostor == context
+    with pytest.raises(ValueError) as exc:
+        verify_guided_native_handoff(
+            argv(context), verified_advisory_context=impostor
+        )
+    assert str(exc.value) == "guided-Claude-handoff-unbound"
