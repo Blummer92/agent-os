@@ -800,3 +800,21 @@ def test_phase2_pr4454_mutation_gate_rejects_survivors_and_unverified_status():
         with pytest.raises(ValueError, match="unverified state"):
             c.classify_results([killed + ": killed", survived + ": " + message], [first])
 
+
+
+def test_generated_mutant_inventory_rejects_truncation_duplicates_and_unknown_states():
+    import pytest
+    from scripts.quality_ci import mutmut_campaign as campaign
+
+    prefix = "agent_memory_context_manager.semantic_discovery_shadow.x__validate_hint__mutmut_"
+    valid = [prefix + "1: killed", prefix + "2: not checked"]
+    assert campaign.verify_complete_mutant_inventory(valid, {"total": 2, "killed": 1}) == 2
+    for invalid, stats in (
+        (valid[:1], {"total": 2}),
+        (valid + [valid[0]], {"total": 3}),
+        ([prefix + "1: suspiciously green"], {"total": 1}),
+        (valid, {"total": 0}),
+        (valid, {"total": 2, "killed": 3}),
+    ):
+        with pytest.raises(ValueError, match="Campaign incomplete"):
+            campaign.verify_complete_mutant_inventory(invalid, stats)
