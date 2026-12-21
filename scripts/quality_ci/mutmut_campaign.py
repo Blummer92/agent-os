@@ -547,6 +547,7 @@ CAMPAIGNS["ckr6-pr4374"] = {
         },
         "tests": [
             SERVICE + "/tests/test_ckr6_ci_failure_source.py",
+            SERVICE + "/tests/test_ckr6_ci_attempt_binding_4374.py",
             SERVICE + "/tests/test_ckr6_debugging_reentry.py",
             SERVICE + "/tests/test_ckr6_production_connection.py",
             SERVICE + "/tests/test_ckr6_repair_publication.py",

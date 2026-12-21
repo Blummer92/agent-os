@@ -28,6 +28,13 @@ _JOB_CONCLUSIONS = frozenset({
     "success", "failure", "skipped", "cancelled", "timed_out",
     "neutral", "action_required", "stale", None,
 })
+# Failed step names are provider-controlled free text that reaches the
+# repair prompt inside result_summary. Admit only a conservative
+# printable-ASCII shape (letters, digits, and the punctuation ordinary
+# workflow step names use); anything else -- newlines, control or
+# non-ASCII characters, backticks, quotes, shell/markup metacharacters --
+# is dropped, never echoed verbatim.
+_SAFE_STEP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._\-/:()@+&#']{0,99}\Z")
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +104,7 @@ class TrustedCIFailureSource:
                              if isinstance(step, Mapping)
                              and step.get("conclusion") == "failure"
                              and type(step.get("name")) is str
-                             and 0 < len(step["name"]) <= 100]
+                             and _SAFE_STEP_NAME.fullmatch(step["name"])]
                     if names:
                         detail += " (failed step: " + ", ".join(names[:2]) + ")"
                 # Job names are allowlisted and at most two 100-character
