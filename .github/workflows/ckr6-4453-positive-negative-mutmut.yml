@@ -1,27 +1,27 @@
-# Exact-head read-only mutation qualification for Phase 1 PR #4453.
+# Exact-head read-only mutation qualification for Phase 1 PR #4453 and its QA remediation #4455.
 # Both lanes are mandatory: survivors, missing mutants, unverified states,
 # baseline drift and independent replay inconsistencies fail the CI job.
-name: CKR6 4453 positive and negative mutmut
+name: CKR6 4453 and 4455 positive and negative mutmut
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [main]
+    branches: [main, feat/ckr6-pr-context-phase1-20261221]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ckr6-pr4453-mutmut-${{ github.event.pull_request.head.sha }}
+  group: ckr6-pr-mutation-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:
   mutation:
     if: >-
       ${{ github.repository == 'Blummer92/agent-os' &&
-          github.event.pull_request.number == 4453 &&
+          (github.event.pull_request.number == 4453 || github.event.pull_request.number == 4455) &&
           github.event.pull_request.draft &&
           github.event.pull_request.head.repo.full_name == github.repository }}
-    name: CKR6 PR4453 ${{ matrix.lane }} mutmut
+    name: CKR6 PR${{ github.event.pull_request.number }} ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 85
     strategy:
@@ -99,7 +99,7 @@ jobs:
             > "$EVIDENCE/mutation.log" 2>&1 || {
               echo "Mutmut failed or timed out"; tail -n 80 "$EVIDENCE/mutation.log"; exit 1;
             }
-      - name: Report scoped mutations, independently replay survivors, require zero
+      - name: Report scoped mutations, independently replay survivors and verify kills, require zero
         shell: bash
         run: |
           set -euo pipefail
@@ -119,6 +119,9 @@ jobs:
           assert summary["reported_target_results"] > 0, "No targeted mutations exercised"
           assert states.get("killed", 0) > 0, "No real killed target mutation"
           assert states.get("survived", 0) == 0, "Survivors are not permitted"
+          assert summary.get("independently_verified_assertion_kills") == states["killed"], (
+              "Every reported kill needs independent pytest-JUnit failure confirmation"
+          )
           assert set(states) <= {"killed", "survived"}, "Unknown mutation state"
           assert "diagnostic_targets" not in json.loads(
               (Path(os.environ["EVIDENCE"]) / "selection.json").read_text()
