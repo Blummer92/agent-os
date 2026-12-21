@@ -78,7 +78,7 @@ class UrllibHttpClient:
 
     def request(self, method: str, url: str, *, headers: Mapping[str, str],
                 body: bytes | None = None) -> HttpResponse:
-        if method not in ("GET", "POST"):
+        if method not in ("GET", "POST", "PUT"):
             raise HttpTransportError("http-method-not-allowed")
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
