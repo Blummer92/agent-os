@@ -56,12 +56,33 @@ def blocked(code="live-schema-drift", **extra):
 
 # --- Completeness: producer literals must all survive (anti-drift) ---
 
+
+def _production_nodes(tree):
+    """Walk production AST nodes, not mutmut's synthetic variant bodies.
+
+    Mutmut copies each instrumented function into an original implementation
+    (x_<name>__mutmut_orig) and many x_<name>__mutmut_<N> candidates.
+    Candidate literals are *not* producer reason codes. Keep the original
+    implementation in the inventory, including during mutation tests, while
+    the runtime tests independently exercise each selected candidate.
+    """
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and "__mutmut_" in node.name
+                and not node.name.endswith("__mutmut_orig")):
+            continue
+        yield node
+        pending.extend(ast.iter_child_nodes(node))
+
+
 def _producer_codes():
     codes = set()
     for name in ("writer.py", "live.py", "create_reservation.py", "admission.py",
                  "lesson_approval.py", "verify_live_write.py", "runner.py", "catalog.py"):
         tree = ast.parse((PKG / name).read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        for node in _production_nodes(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 fname = node.func.id
                 if fname in ("WriteBlocked", "ValueError") and node.args:
