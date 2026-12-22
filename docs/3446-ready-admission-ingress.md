@@ -79,12 +79,14 @@ job log.
    reclassify the failure as a missing repository connection. Then read
    `receipt.json` from the ZIP and proceed to step 3.
 3. Immediately before mutation, re-read the PR and call
-   `verify_ready_admission_receipt` (head, body, trigger id, repository, PR,
+   `verify_agent_os_ready_admission_receipt_tool` (the MCP host surface for
+   `verify_ready_admission_receipt`; head, body, trigger id, repository, PR,
    duplicate receipt id). Any failure stops this item only.
 4. Only then call native `mark_pull_request_ready_for_review`; read back `draft=false`.
 5. Consume the Ready-triggered authoritative aggregate. For a provisional Ready,
    non-success, pending, or head drift requires converting back to Draft
-   (`evaluate_provisional_ready_reconciliation`).
+   (`evaluate_agent_os_provisional_ready_reconciliation_tool`, the MCP host
+   surface for `evaluate_provisional_ready_reconciliation`).
 6. In a batch, evaluate and verify each item independently and continue past
    item-local blockers such as #3411 or PR #3449 under the existing finite-mission
    cursor in `AGENTS.md`.

@@ -104,8 +104,8 @@ Remove `mcp_facade.py`, `mcp_server.py`, their focused tests/docs, and the `mcp`
 ## #3372 bounded ChatGPT publication profile
 
 The installed `agent-os-mcp` launcher remains the existing stdio MCP server.
-Its full 20-tool registration is preserved for the default local profile (19 tools before #2425 PR-1 added `consume_agent_os_ckr6_result_tool`).
-To publish only the five owner-approved tools, start the **same launcher**
+Its full 22-tool registration is preserved for the default local profile (20 tools before SC-11 added the two Ready host-gate tools).
+To publish only the seven owner-approved tools, start the **same launcher**
 with `AGENT_OS_MCP_TOOL_PROFILE=chatgpt-governance` in the approved private
 host's Secure MCP Tunnel stdio command environment. Do not use an unfiltered
 launcher for the ChatGPT custom connection.
@@ -117,6 +117,8 @@ is supplied. The exact approved list is:
 - `admit_agent_os_issue_comment_mutation_tool`
 - `project_agent_os_lane_post_pr_issue_reconciliation_tool`
 - `admit_agent_os_ready_for_review_tool`
+- `verify_agent_os_ready_admission_receipt_tool`
+- `evaluate_agent_os_provisional_ready_reconciliation_tool`
 - `admit_agent_os_issue_closure_tool`
 - `verify_agent_os_issue_closure_admission_tool`
 
@@ -135,9 +137,9 @@ After actual ChatGPT attachment, prove host invocation and readback for #3281
 and #3446; repository tests alone cannot satisfy #3372.
 
 **Disconnect / rollback:** disable or remove the custom ChatGPT connection,
-stop the bounded tunnel process, and verify the five tools are absent from a
+stop the bounded tunnel process, and verify the seven tools are absent from a
 new ChatGPT session. Remove the environment variable to restore the existing
-local 20-tool behavior. Do not remove the canonical MCP server or its guards.
+local 22-tool behavior. Do not remove the canonical MCP server or its guards.
 
 ## #2425 opt-in CKR6 publication profile (`chatgpt-ckr6-opt-in`)
 
@@ -150,7 +152,7 @@ It exposes exactly four tools — no more, no fewer:
 - `consume_agent_os_ckr6_result_tool` (thin R07 trusted-result consumption adapter)
 
 Start the same launcher with `AGENT_OS_MCP_TOOL_PROFILE=chatgpt-ckr6-opt-in`.
-The five-tool `chatgpt-governance` profile above is unchanged by this profile;
+The seven-tool `chatgpt-governance` profile above is unchanged by this profile;
 the two profiles are disjoint, and neither widens the other. The opt-in
 profile uses the same MCP SDK `list_tools` / `remove_tool` containment as the
 governance profile and fails closed on a missing tool, a differing catalog,
@@ -225,4 +227,10 @@ governance profile, and the R07 bridge remain unchanged.
 
 Only after `verified: True` may the host perform the fixed dispatch contract the tool returns: the host's own native GitHub issue-update operation (ChatGPT GitHub connector `update_issue`; GitHub MCP `issue_write`) with `method=update`, `state=closed`, `state_reason=completed`, followed by canonical readback binding the exact repository, issue number, closed state, and completed reason. The MCP service itself has no GitHub write credential and never performs the closure; publication of these tools grants no closure authority by itself, and an unverified or refused admission must never be followed by a host closure dispatch.
 
-The two closure tools joined the `chatgpt-governance` publication surface under #3489. #3559's fixed-surface record (three tools, from #3372) must be amended by the host operator to list all five before attachment, and the attachment itself — Secure MCP Tunnel plus custom-app configuration on the ChatGPT host — remains host-owned work under #3559; no repository change creates it.
+The two closure tools joined the `chatgpt-governance` publication surface under #3489. #3559's fixed-surface record (three tools, from #3372) must be amended by the host operator to list all seven before attachment, and the attachment itself — Secure MCP Tunnel plus custom-app configuration on the ChatGPT host — remains host-owned work under #3559; no repository change creates it.
+
+## Ready host gates (SC-11)
+
+`verify_agent_os_ready_admission_receipt_tool(repository, pr_number, receipt, expected_trigger_id, current_head_sha, current_body, consumed_receipt_ids=None)` is the caller-bound Ready host gate: it delegates to the canonical `verify_ready_admission_receipt` and returns `verified`/`may_mark_ready` with reason codes and, only on success, the fixed host dispatch contract (native Mark Ready, then canonical `draft=false` readback). The receipt id is an unkeyed hash a caller can recompute, so verification proves self-consistency plus current head/body/trigger binding, not provenance: the host must supply the receipt retrieved from the Actions artifact/log surface (#3446), pass all previously consumed receipt ids, and confirm the PR is still an open Draft from its fresh readback. A receipt the host constructed itself must never be treated as verified evidence.
+
+`evaluate_agent_os_provisional_ready_reconciliation_tool(repository, pr_number, pr_lifecycle_state, expected_head_sha, observed_head_sha, validation_head_sha, aggregate_status)` delegates to `evaluate_provisional_ready_reconciliation`: exact-head aggregate success converges (retain Ready); failure, pending, or drift requires converting back to Draft. Neither tool performs a GitHub write or grants Ready, merge, closure, workflow, protected-setting, production, or external-write authority. Both joined the `chatgpt-governance` publication surface under the owner's SC-11 decision (2026-12-22), widening it from five tools to seven; host attachment remains #3559 host work.
