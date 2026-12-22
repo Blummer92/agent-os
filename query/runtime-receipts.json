@@ -1,9 +1,9 @@
 {
  "collection": {
-  "collected_at": "2026-12-22T20:39:20Z",
+  "collected_at": "2026-12-22T23:23:13Z",
   "malformed_dropped": 0,
   "refused": {
-   "ckr6-producer-result-blocked": 4
+   "ckr6-producer-result-blocked": 3
   },
   "status": "collected"
  },
