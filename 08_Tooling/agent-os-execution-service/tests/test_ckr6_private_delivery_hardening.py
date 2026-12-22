@@ -595,3 +595,59 @@ def test_deliver_exact_refusal_reasons_and_boundary_output(monkeypatch):
     assert len(output) == 1024 * 1024
     assert evidence["classification"] == (
         "request-bytes-sent-and-http-acknowledged")
+
+
+def test_attestation_numeric_identity_accepts_maximum_19_digit_pin_shape():
+    # A 19-digit repository ID is valid when its live identity is pinned.
+    env = _env(AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID="9" * 19)
+    pin = handoff.private_attestation_from_env(
+        env, repository=REPO, thread=4375, request_id=777)
+    assert pin is not None
+    assert pin.repository_id == int("9" * 19)
+
+
+@pytest.mark.parametrize("code", [
+    "private-record-provenance-mismatch",
+    "private-record-content-invalid",
+])
+def test_private_record_refusal_codes_are_exact_for_real_failures(monkeypatch, code):
+    from test_ckr6_private_positive_survivor_regressions import read_record
+    if code == "private-record-provenance-mismatch":
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused) as caught:
+            delivery.read_private_guidance_record(
+                repository=REPO, token="private-read", thread=4375,
+                request_id=777, http=object(),
+                attestation=synthetic_attestation(thread=4375, request_id=778))
+    else:
+        calls, run = read_record(monkeypatch, b"{}",
+                                 content=base64.b64encode(b"{}").decode())
+        # Exact metadata size mismatch after a successful base64 decode.
+        original = delivery._json_response
+        def altered(http, *, path, token):
+            result = original(http, path=path, token=token)
+            if "/contents/" in path:
+                return {**result, "size": 3}
+            return result
+        monkeypatch.setattr(delivery, "_json_response", altered)
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused) as caught:
+            run()
+        assert len(calls) == 2
+    assert str(caught.value) == code
+
+
+def test_attestation_env_missing_values_and_19_digit_limit():
+    for field in (
+        "AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID",
+        "AGENT_OS_CKR6_PRIVATE_OWNER_ID",
+        "AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA",
+        "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA",
+    ):
+        env = _env()
+        del env[field]
+        assert handoff.private_attestation_from_env(
+            env, repository=REPO, thread=4375, request_id=777) is None
+    for field in ("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID",
+                  "AGENT_OS_CKR6_PRIVATE_OWNER_ID"):
+        env = _env(**{field: "9" * 20})
+        assert handoff.private_attestation_from_env(
+            env, repository=REPO, thread=4375, request_id=777) is None
