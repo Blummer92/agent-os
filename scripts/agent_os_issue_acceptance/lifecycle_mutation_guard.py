@@ -10,6 +10,7 @@ from enum import Enum
 from typing import Literal
 
 from .parse_pr import normalize_issue_target
+from .canonical import canonical_bytes as _canonical_bytes
 
 SCHEMA_VERSION = "1.0"
 MAX_MUTATIONS = 8
@@ -115,10 +116,6 @@ def _detail(value: object) -> str:
     if type(value) is not str:
         return "lifecycle admission detail unavailable"
     return _CONTROL_RE.sub(" ", value)[:MAX_DETAIL_LENGTH]
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def _digest(prefix: str, payload: object) -> str:
