@@ -44,13 +44,13 @@ def read_record(monkeypatch, raw, *, thread=4375, request=777, blob_sha=None,
         request_id=request, http=object())
 
 
-@pytest.mark.parametrize("thread,request", [
+@pytest.mark.parametrize("thread,request_id", [
     (0, 777), (1, 0), (-1, 777), (4375, -1),
     (True, 777), (4375, False),
     ("4375", 777), (4375, "777"),
 ])
-def test_invalid_private_record_numeric_identity_fails_before_network(monkeypatch, thread, request):
-    calls, run = read_record(monkeypatch, b"{}", thread=thread, request=request)
+def test_invalid_private_record_numeric_identity_fails_before_network(monkeypatch, thread, request_id):
+    calls, run = read_record(monkeypatch, b"{}", thread=thread, request=request_id)
     with pytest.raises(delivery.PrivateCoderDeliveryRefused, match="^private-record-identity-invalid$"):
         run()
     assert calls == []
