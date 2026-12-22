@@ -1,0 +1,125 @@
+# CI-only real mutmut for PR #4467. No protected-host, Notion, provider or write credentials.
+name: PR4467 private lesson-to-Coder positive and negative mutmut
+on:
+  push:
+    branches: [feat/ckr6-interim-private-ab-20261222]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr4467-mutations-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && (github.ref == 'refs/heads/feat/ckr6-interim-private-ab-20261222' || (github.event_name == 'pull_request' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    name: PR4467 ${{ matrix.lane }} mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
+      CAMPAIGN: ckr6-pr4467
+      LANE: ${{ matrix.lane }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact PR head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutation harness and test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Create isolated exact-head mutation workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/pr4467-$LANE"
+          evidence="$RUNNER_TEMP/pr4467-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+      - name: Verify independent canonical and isolated test baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs --junitxml="$EVIDENCE/canonical.xml" "${tests[@]}" > "$EVIDENCE/canonical.log" 2>&1 || {
+            tail -n 120 "$EVIDENCE/canonical.log"; exit 1;
+          }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python -m pytest -q -rs --junitxml="$EVIDENCE/isolated.xml" "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
+          ) || { tail -n 120 "$EVIDENCE/isolated.log"; exit 1; }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$EVIDENCE"
+      - name: Execute all scoped positive or negative mutations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 78m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
+              tail -n 100 "$EVIDENCE/mutation.log"; exit 1;
+            }
+      - name: Report all mutants and replay every survivor
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants"
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report --evidence "$EVIDENCE"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay --scratch "$SCRATCH" --evidence "$EVIDENCE"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          e=Path(os.environ['EVIDENCE'])
+          s=json.loads((e/'summary.json').read_text())
+          replay=json.loads((e/'direct-survivor-replay.json').read_text())
+          assert s['head'] == os.environ['EXPECTED_HEAD']
+          assert s['lane'] == os.environ['LANE']
+          assert s['reported_target_results'] > 0
+          assert s['states'].get('killed', 0) > 0
+          assert s['states'].get('survived', 0) == 0
+          assert set(s['states']) <= {'killed','survived'}
+          assert replay['head'] == os.environ['EXPECTED_HEAD']
+          assert replay['results'] == []
+          print(json.dumps({'head':s['head'],'lane':s['lane'],'states':s['states']},sort_keys=True))
+          PY
+      - name: Upload complete CI evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4467-${{ matrix.lane }}-${{ env.EXPECTED_HEAD }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4467-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
