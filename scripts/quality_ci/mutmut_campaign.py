@@ -336,6 +336,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
                 SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_cli_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_positive_survivor_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
