@@ -350,7 +350,7 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
     assert result["output_sha256"] == delivery.sha256_text("bounded patch")
     assert result["provider_request_id"] == "provider_request_1234"
     assert result["context_sha256"] == "c" * 64
-    assert result["code_applied"] is False if "code_applied" in result else True
+    assert result["status"] == "provider-received-verified"
     assert (tmp_path / "output.txt").read_text() == "bounded patch"
     assert (tmp_path / "output.txt").stat().st_mode & 0o777 == 0o600
     assert json.loads((tmp_path / "receipt.json").read_text()) == result
