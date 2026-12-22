@@ -188,6 +188,8 @@ def github_api(method: str, path: str, token: str, payload: Mapping[str, Any] | 
             if type(data) is not dict:
                 raise PrivateHandoffRefused("handoff-api-response-invalid")
             return response.status, data
+    except PrivateHandoffRefused:
+        raise
     except urllib.error.HTTPError as exc:
         raise PrivateHandoffRefused("handoff-github-http-error") from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
