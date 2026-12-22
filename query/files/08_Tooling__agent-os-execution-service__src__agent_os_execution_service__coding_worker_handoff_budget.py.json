@@ -1,0 +1,163 @@
+{
+ "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "id": "agent_os_execution_service.coding_worker_handoff_budget",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "coding_worker_handoff_budget",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "id": "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+   "incoming": [
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 54,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L54"
+    },
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L64"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "HandoffBudgetEvidence",
+   "line": 23,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L23"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "id": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+   "incoming": [
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 110,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost._check_native_limits",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L110"
+    },
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 71,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L71"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "measure_native_argv",
+   "line": 35,
+   "outgoing": [
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 54,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L54"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L35"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "id": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+   "incoming": [
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_claude_scheduler_host.ProtectedClaudeCodingWorkerHost.guided_launcher",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py#L169"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "verify_guided_native_handoff",
+   "line": 62,
+   "outgoing": [
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 64,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L64"
+    },
+    {
+     "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 71,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+     "target": "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L71"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "verified_advisory_context"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py#L62"
+  }
+ ]
+}

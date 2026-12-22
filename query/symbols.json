@@ -1,5 +1,5 @@
 {
- "commit": "a5975c4790f7088fe8f5ae4640a73edcced1ee38",
+ "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -601,6 +601,13 @@
    [
     "agent_os_execution_service.ckr6_guidance_coding_session.GuidanceSessionRefused",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_guidance_coding_session.py.json",
+    "class"
+   ]
+  ],
+  "HandoffBudgetEvidence": [
+   [
+    "agent_os_execution_service.coding_worker_handoff_budget.HandoffBudgetEvidence",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
     "class"
    ]
   ],
@@ -6723,6 +6730,13 @@
     "module"
    ]
   ],
+  "coding_worker_handoff_budget": [
+   [
+    "agent_os_execution_service.coding_worker_handoff_budget",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
+    "module"
+   ]
+  ],
   "coding_worker_request_id": [
    [
     "agent_os_execution_service.coding_worker_contract.coding_worker_request_id",
@@ -8023,6 +8037,13 @@
    [
     "agent_os_execution_service.lesson_learning_metrics.main",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_metrics.py.json",
+    "function"
+   ]
+  ],
+  "measure_native_argv": [
+   [
+    "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
     "function"
    ]
   ],
@@ -10408,6 +10429,13 @@
    [
     "agent_os_execution_service.ckr_guidance_delivery.verify_guidance_delivery",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr_guidance_delivery.py.json",
+    "function"
+   ]
+  ],
+  "verify_guided_native_handoff": [
+   [
+    "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
     "function"
    ]
   ],

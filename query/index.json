@@ -1,9 +1,9 @@
 {
- "commit": "a5975c4790f7088fe8f5ae4640a73edcced1ee38",
+ "commit": "890ed3f320b9cd27da3cf01ae0c6cf41f8cd19ef",
  "counts": {
-  "edges": 7011,
-  "nodes": 4692,
-  "source_files": 114
+  "edges": 7019,
+  "nodes": 4699,
+  "source_files": 115
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -395,6 +395,11 @@
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_contract.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json",
    "symbols": 27
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
+   "symbols": 4
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py",
