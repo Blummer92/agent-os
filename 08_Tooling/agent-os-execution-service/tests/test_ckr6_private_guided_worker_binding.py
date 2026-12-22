@@ -47,7 +47,6 @@ def test_positive_private_binding_passes_exact_verified_carriage_to_native_launc
     observed = []
     monkeypatch.setattr(private, "resolve_verified_private_guidance", lambda **kw: (
         guidance(), {"guidance_identity_sha256": carriage().identity_sha256}))
-    monkeypatch.setattr(private, "_event_identity", lambda ev: (4376, "a" * 40, 4375, 777, "b" * 64)) if hasattr(private, "_event_identity") else None
     from agent_os_execution_service import ckr6_actions_prewrite as prewrite
     monkeypatch.setattr(prewrite, "_event_identity", lambda ev: (4376, "a" * 40, 4375, 777, "b" * 64))
     monkeypatch.setattr(prewrite, "_request_scope", lambda *args, **kwargs: (4376, "pr", "", ""))
@@ -77,9 +76,6 @@ def test_negative_private_record_mismatch_blocks_native_launcher(monkeypatch):
     wrapped = private.bind_private_guidance_to_coding_worker(
         event=event(), public_transport=_transport(), public_reader=object(),
         private_binding=reader, guided_launcher=lambda *args: invoked.append(1))
-    from agent_os_execution_service.coding_worker_contract import CodingWorkerRequest
-    # Use an exact worker request from the existing protected Scheduler fixture.
-    from test_ckr6_scheduler_dispatch import setup
     # This test only checks invalid binding; no Scheduler claim or provider call.
     with pytest.raises(private.PrivateCoderDeliveryRefused):
         wrapped(object(), carriage())
