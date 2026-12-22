@@ -18,10 +18,6 @@ from agent_memory_context_manager.lesson_impact import (
 SCHEMA = "agent-os-ckr6-private-ab/v1"
 
 
-def canonical(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-
-
 def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
             guidance_sha256, private_record_path):
     """Freeze identities; keep private guidance outside public artifacts."""
