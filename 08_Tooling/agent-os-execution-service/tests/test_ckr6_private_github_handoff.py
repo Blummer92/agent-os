@@ -323,3 +323,175 @@ def test_mutmut_positive_cli_exact_guidance_without_printing_text(monkeypatch, t
     output = capsys.readouterr().out
     assert "published-private-verified" in output
     assert "Do not skip validation." not in output
+
+
+# Exact positive-lane survivor regressions from hosted mutmut 7cf930c.
+# These pin the canonical transport contract and the fail-closed boundaries.
+def test_mutmut_canonical_serializer_rejects_nan_and_preserves_flags(monkeypatch):
+    import math
+    original = handoff.json.dumps
+    seen = []
+    class EncodedText(str):
+        def encode(self, encoding="utf-8", errors="strict"):
+            seen.append(("encoding", encoding))
+            assert encoding == "utf-8"
+            return super().encode(encoding, errors)
+    def spy(*args, **kwargs):
+        seen.append(("kwargs", dict(kwargs)))
+        assert kwargs["sort_keys"] is True
+        assert kwargs["separators"] == (",", ":")
+        assert kwargs["ensure_ascii"] is False
+        assert kwargs["allow_nan"] is False
+        return EncodedText(original(*args, **kwargs))
+    monkeypatch.setattr(handoff.json, "dumps", spy)
+    assert handoff._canonical({"z": "é", "a": 2}) == b'{"a":2,"z":"\xc3\xa9"}'
+    with pytest.raises(ValueError):
+        handoff._canonical({"invalid": math.nan})
+    assert len([entry for entry in seen if entry[0] == "encoding"]) == 1
+
+
+def test_mutmut_private_path_reason_is_exact_for_invalid_identities():
+    for issue, request in ((0, 1), (1, 0), (True, 1), (1, False), ("1", 1)):
+        with pytest.raises(handoff.PrivateHandoffRefused) as err:
+            handoff.private_path(issue, request)
+        assert err.value.args == ("handoff-identity-invalid",)
+
+
+@pytest.mark.parametrize("wrong_id", [None, False, 0, -1, 1, 1.5, "777"])
+def test_mutmut_request_comment_id_is_strict_positive_integer(wrong_id):
+    event, result, reader, _ = _source_readback()
+    event["comment"]["id"] = wrong_id
+    with pytest.raises(handoff.PrivateHandoffRefused):
+        handoff.build_private_record(event, result, reader)
+
+
+def test_mutmut_boundary_first_valid_comment_id_one():
+    event, result, reader, _ = _source_readback()
+    event["comment"]["id"] = 1
+    record = handoff.build_private_record(event, result, reader)
+    assert record is not None
+    assert record["request_comment_id"] == 1
+
+
+def test_mutmut_malformed_request_body_and_result_report_exact_reason():
+    event, result, reader, _ = _source_readback()
+    event["comment"]["body"] = 9
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, reader)
+    assert error.value.args == ("handoff-guidance-unverifiable",)
+
+    event, result, reader, _ = _source_readback()
+    altered = dict(result, repository="other/repo")
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, altered, reader)
+    assert error.value.args == ("handoff-request-result-mismatch",)
+
+
+def _failed_repair_event_and_result():
+    event, result, reader, _ = _source_readback()
+    payload = json.loads(event["comment"]["body"][len("/agent-os ckr6 "):])
+    payload.update(
+        operation="failed-repair",
+        attempt_id="attempt-42",
+        failed_hypothesis="The earlier repair left a failing invariant",
+        result_summary="The exact-head CI test still failed",
+        repair_context="failed-pr-repair",
+    )
+    event["comment"]["body"] = "/agent-os ckr6 " + json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    result["operation"] = "failed-repair"
+    result["attempt_id"] = "attempt-42"
+    return event, result, reader
+
+
+def test_mutmut_failed_repair_attaches_exact_attempt_id():
+    event, result, reader = _failed_repair_event_and_result()
+    record = handoff.build_private_record(event, result, reader)
+    assert record is not None
+    assert record["operation"] == "failed-repair"
+    assert record["attempt_id"] == "attempt-42"
+    assert handoff.verify_private_record(
+        record, {**result, "request_comment_id": event["comment"]["id"]},
+        event["comment"]["body"], event["comment"]["id"],
+    )
+
+
+def test_mutmut_failed_repair_mismatched_attempt_refuses_exactly():
+    event, result, reader = _failed_repair_event_and_result()
+    result["attempt_id"] = "wrong-attempt"
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, reader)
+    assert error.value.args == ("handoff-attempt-mismatch",)
+
+
+def test_mutmut_complete_selection_bounds_and_exact_reason(monkeypatch):
+    event, result, reader, _ = _source_readback()
+    from agent_os_execution_service.ckr_guidance_delivery import SelectedLesson, ResolvedGuidance
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    def set_count(count):
+        selections = [{
+            "lesson_id": f"LL-{n}",
+            "source_revision": "2026-12-21T10:00:00Z",
+            "guidance_sha256": guidance_digest(f"LL-{n}", "2026-12-21T10:00:00Z",
+                                               "Check every selection", "Never skip a lesson"),
+        } for n in range(1, count + 1)]
+        result["selected_lessons"] = selections
+        result["selected_lesson_ids"] = [item["lesson_id"] for item in selections]
+        return selections
+    selections = set_count(20)
+    def stub(selection, fetch):
+        return tuple(ResolvedGuidance(
+            item.lesson_id, item.source_revision,
+            "Check every selection", "Never skip a lesson", item.guidance_sha256,
+        ) for item in selection)
+    monkeypatch.setattr(handoff, "resolve_guidance", stub)
+    rec = handoff.build_private_record(event, result, reader)
+    assert rec is not None and len(rec["lessons"]) == 20
+    assert rec["lessons"][19]["lesson_id"] == "LL-20"
+    set_count(21)
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, reader)
+    assert error.value.args == ("handoff-selection-bounds",)
+
+
+def test_mutmut_resolved_selection_identity_cannot_be_reordered(monkeypatch):
+    from agent_os_execution_service.ckr_guidance_delivery import ResolvedGuidance
+    event, result, reader, _ = _source_readback()
+    selection = result["selected_lessons"][0]
+    monkeypatch.setattr(handoff, "resolve_guidance", lambda *args: (
+        ResolvedGuidance("LL-999", selection["source_revision"],
+                         "Check the cursor.", "Do not skip validation.",
+                         selection["guidance_sha256"]),
+    ))
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, reader)
+    assert error.value.args == ("handoff-selection-mismatch",)
+
+
+def test_mutmut_exact_record_byte_boundary_and_overflow(monkeypatch):
+    from agent_os_execution_service.ckr_guidance_delivery import ResolvedGuidance
+    event, result, reader, _ = _source_readback()
+    original = handoff.build_private_record(event, result, reader)
+    assert original is not None
+    excess = handoff._MAX_BODY_BYTES - len(handoff._canonical(original))
+    selected = result["selected_lessons"][0]
+    def stub(n):
+        return lambda *args: (ResolvedGuidance(
+            selected["lesson_id"], selected["source_revision"],
+            "Check the cursor." + "x" * n, "Do not skip validation.",
+            selected["guidance_sha256"]),)
+    monkeypatch.setattr(handoff, "resolve_guidance", stub(excess))
+    at_limit = handoff.build_private_record(event, result, reader)
+    assert at_limit is not None and len(handoff._canonical(at_limit)) == handoff._MAX_BODY_BYTES
+    monkeypatch.setattr(handoff, "resolve_guidance", stub(excess + 1))
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, reader)
+    assert error.value.args == ("handoff-record-oversize",)
+
+
+def test_mutmut_private_guidance_read_failure_reports_exact_reason():
+    event, result, _, _ = _source_readback()
+    def unavailable(query):
+        raise RuntimeError("provider refused read")
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.build_private_record(event, result, unavailable)
+    assert error.value.args == ("handoff-guidance-unverifiable",)
