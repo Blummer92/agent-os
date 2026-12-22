@@ -357,7 +357,7 @@ def test_mutmut_private_path_reason_is_exact_for_invalid_identities():
         assert err.value.args == ("handoff-identity-invalid",)
 
 
-@pytest.mark.parametrize("wrong_id", [None, False, 0, -1, 1, 1.5, "777"])
+@pytest.mark.parametrize("wrong_id", [None, False, 0, -1, 1.5, "777"])
 def test_mutmut_request_comment_id_is_strict_positive_integer(wrong_id):
     event, result, reader, _ = _source_readback()
     event["comment"]["id"] = wrong_id
