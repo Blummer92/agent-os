@@ -316,7 +316,9 @@ def main(argv=None) -> int:
     private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "")
     provider_token = os.environ.get("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "")
     model = os.environ.get("AGENT_OS_CKR6_PROVIDER_MODEL", "")
-    if not all((private_repo, private_token, provider_token, model, os.environ.get("GITHUB_TOKEN"))):
+    public_token = os.environ.get("GITHUB_TOKEN", "")
+    if (not all((private_repo, private_token, provider_token, model, public_token))
+            or any(c in public_token for c in "\r\n\x00 ")):
         print(json.dumps({"status": "blocked", "reason": "host-credentials-unconfigured"}))
         return 1
     try:
