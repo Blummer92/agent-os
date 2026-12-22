@@ -255,8 +255,8 @@ def private_attestation_from_env(env: Mapping[str, str], *,
     present and well-formed. Values are configuration, not credentials,
     and are never printed by callers.
     """
-    raw_ids = (env.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID", ""),
-               env.get("AGENT_OS_CKR6_PRIVATE_OWNER_ID", ""))
+    raw_ids = (env.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID"),
+               env.get("AGENT_OS_CKR6_PRIVATE_OWNER_ID"))
     if any(type(value) is not str or not value.isdigit()
            or len(value) > 19 or value.startswith("0") for value in raw_ids):
         return None
@@ -266,8 +266,8 @@ def private_attestation_from_env(env: Mapping[str, str], *,
         attestation = PrivateRecordAttestation(
             repository=repository, repository_id=repository_id,
             owner_id=owner_id, path=private_path(thread, request_id),
-            commit_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA", ""),
-            blob_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA", ""),
+            commit_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA"),
+            blob_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA"),
         )
     except (TypeError, ValueError, PrivateHandoffRefused):
         return None
