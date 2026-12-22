@@ -326,7 +326,7 @@ CAMPAIGNS = {
     "ckr6-pr4467": {
         "positive": {
             "targets": {
-                PACKAGE + ".ckr6_private_ab_experiment": ["canonical", "prepare"],
+                PACKAGE + ".ckr6_private_ab_experiment": ["prepare"],
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "read_private_guidance_record", "deliver_verified_guidance",
                 ],
