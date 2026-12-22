@@ -158,7 +158,7 @@ def test_comparison_retains_exact_observed_counters():
 
 
 @pytest.mark.parametrize("field,control_value,lesson_value", [
-    ("end_to_end_ms", 3000, 1000),
+    ("end_to_end_ms", 4000, 1000),
     ("retries", 4, 1),
     ("end_to_end_tokens", 200, 50),
 ])
