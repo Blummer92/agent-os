@@ -149,7 +149,7 @@ jobs:
 
       - name: Set up Python for focused validation
         if: ${{ steps.plan.outputs.profile == 'focused' }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
           cache: "pip"
@@ -174,7 +174,7 @@ jobs:
 
       - name: Set up Node for focused validation
         if: ${{ steps.plan.outputs.profile == 'focused' && steps.plan.outputs.needs_node == 'true' && steps.plan.outputs.needs_node_cache == 'true' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -182,7 +182,7 @@ jobs:
 
       - name: Set up Node for focused validation (no lockfile cache)
         if: ${{ steps.plan.outputs.profile == 'focused' && steps.plan.outputs.needs_node == 'true' && steps.plan.outputs.needs_node_cache == 'false' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -204,7 +204,7 @@ jobs:
 
       - name: Upload focused JUnit evidence
         if: ${{ always() && steps.plan.outputs.profile == 'focused' }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-plan-focused-${{ github.run_attempt }}
           path: ${{ runner.temp }}/junit-plan-focused/
@@ -266,12 +266,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -388,7 +388,10 @@ jobs:
       authoritative: ${{ steps.authority.outputs.authoritative }}
       head_sha: ${{ steps.authority.outputs.head_sha }}
       pending_status_id: ${{ steps.pending_status.outputs.id }}
-      aggregate_outcome: ${{ steps.aggregate.outcome }}
+      # #3690: a verified exact-head Draft aggregate counts as this run's
+      # aggregate success; every other path reports the step's own outcome.
+      aggregate_outcome: ${{ steps.reuse.outputs.reused == 'true' && 'success' || steps.aggregate.outcome }}
+      aggregate_reused_from_run: ${{ steps.reuse.outputs.reused == 'true' && steps.reuse.outputs.source_run_id || '' }}
       main_health_outcome: ${{ steps.main_health.outcome }}
       main_recovery_stop_outcome: ${{ steps.main_recovery_stop.outcome }}
     steps:
@@ -694,7 +697,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STATUS_SHA: ${{ steps.authority.outputs.head_sha }}
-          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           set -euo pipefail
           pending_id="$(
@@ -1000,7 +1003,7 @@ jobs:
           PY
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
           cache: "pip"
@@ -1034,7 +1037,7 @@ jobs:
             # projection, built from the lock's commits in a separate object store.
             python -m pip install --only-binary=:all: --require-hashes --no-deps \
               -r scripts/requirements-ast-grep-advisory-linux-cp312-x86_64.txt
-            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.3"'
+            python -c 'from importlib.metadata import version; assert version("ast-grep-py") == "0.51.4"'
             store="$RUNNER_TEMP/ckr-replay-objects.git"
             git init --quiet --bare "$store"
             mapfile -t locked < <(python -c 'import json; print("\n".join(sorted({b["commit"] for b in json.load(open("scripts/agent_os_ckr_code_annotations/fixtures/replay-lock.json"))["blobs"]})))')
@@ -1044,7 +1047,29 @@ jobs:
             printf 'CKR_REPLAY_ROOT=%s\n' "$RUNNER_TEMP/ckr-replay" >> "$GITHUB_ENV"
           fi
 
+      - name: Reuse exact-head Draft aggregate evidence
+        # #3690 reverses #4059 for the aggregate step only. An admitted Ready
+        # run still published its own pending status above and still runs the
+        # plan, frontend and exact-current main-health checks fresh. It skips
+        # the aggregate only when the canonical status just before its pending
+        # is a github-actions success from a completed, green Draft
+        # final-candidate dispatch of this workflow on the same head and
+        # branch, with an identical workflow file. Any doubt runs the
+        # aggregate as before; this step never fails the job.
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && steps.authority.outputs.authoritative == 'true' }}
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          AUTHORITY_HEAD_SHA: ${{ steps.authority.outputs.head_sha }}
+          PENDING_STATUS_ID: ${{ steps.pending_status.outputs.id }}
+          JUNIT_DIR: ${{ runner.temp }}/junit-aggregate
+        run: python3 scripts/agent_os_ready_aggregate_reuse.py >> "$GITHUB_OUTPUT"
+
       - name: Run aggregate validation
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
         id: aggregate
         env:
           CI_JUNIT_DIR: ${{ runner.temp }}/junit-aggregate
@@ -1062,7 +1087,7 @@ jobs:
 
       - name: Upload branch coverage evidence
         if: ${{ always() && (steps.aggregate.outcome == 'success' || steps.aggregate.outcome == 'failure') }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: branch-coverage-aggregate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/branch-coverage/
@@ -1119,7 +1144,7 @@ jobs:
 
       - name: Upload aggregate JUnit evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-aggregate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/junit-aggregate/
@@ -1137,6 +1162,7 @@ jobs:
           MAIN_HEALTH_REASONS: ${{ steps.main_health.outputs.reason_codes }}
           MAIN_RECOVERY_STOP_OUTCOME: ${{ steps.main_recovery_stop.outcome }}
           AGGREGATE_OUTCOME: ${{ steps.aggregate.outcome }}
+          AGGREGATE_REUSED_FROM_RUN: ${{ steps.reuse.outputs.reused == 'true' && steps.reuse.outputs.source_run_id || '' }}
         run: |
           tested_sha="$(git rev-parse HEAD 2>/dev/null || printf %s not-checked-out-in-this-run)"
           {
@@ -1161,7 +1187,9 @@ jobs:
             elif [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
               echo "- Failure class: \`candidate-aggregate\`. Aggregate step failed; inspect JUnit and logs before classifying the failure."
             fi
-            if [ "${AGGREGATE_OUTCOME:-}" = "success" ] || [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
+            if [ -n "${AGGREGATE_REUSED_FROM_RUN:-}" ]; then
+              echo "- Aggregate reused from exact-head Draft final-candidate run \`$AGGREGATE_REUSED_FROM_RUN\` (same head, same workflow file); plan, frontend and main health ran fresh in this run."
+            elif [ "${AGGREGATE_OUTCOME:-}" = "success" ] || [ "${AGGREGATE_OUTCOME:-}" = "failure" ]; then
               echo "- Aggregate step completed; verify test execution using JUnit and the manifest."
             else
               echo "- Aggregate execution not established in this run (outcome: \`${AGGREGATE_OUTCOME:-not-reached}\`)."
@@ -1184,11 +1212,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - name: Generate report-only jscpd evidence
@@ -1208,7 +1236,7 @@ jobs:
           python -m scripts.jscpd_advisory --output tmp/jscpd-strict-trial --sha "$TRIAL_HEAD_SHA" --mode strict
       - name: Upload isolated strict trial evidence
         if: ${{ !cancelled() && github.event.pull_request.number == 4174 }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jscpd-strict-trial-4174-attempt-${{ github.run_attempt }}
           path: tmp/jscpd-strict-trial/
@@ -1229,7 +1257,7 @@ jobs:
             --run-attempt "${{ github.run_attempt }}"
       - name: Upload advisory evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jscpd-advisory-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/jscpd-advisory/
@@ -1237,7 +1265,7 @@ jobs:
           retention-days: 7
       - name: Upload advisory health receipt
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jscpd-health-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
           path: tmp/jscpd-health/
@@ -1266,7 +1294,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - name: Install pinned Pyan3 and PyYAML
@@ -1290,7 +1318,7 @@ jobs:
             --run-attempt "${{ github.run_attempt }}"
       - name: Upload advisory evidence
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pyan3-advisory-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
           path: tmp/pyan3-advisory/
@@ -1298,7 +1326,7 @@ jobs:
           retention-days: 7
       - name: Upload advisory health receipt
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pyan3-health-${{ github.event.pull_request.number }}-attempt-${{ github.run_attempt }}
           path: tmp/pyan3-health/
@@ -1332,7 +1360,7 @@ jobs:
           persist-credentials: false
       - name: Set up Python
         id: python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - name: Install pinned quality scanners
@@ -1348,7 +1376,7 @@ jobs:
           "$py" -m scripts.agent_os_ci_python_quality --head "$QUALITY_HEAD" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --output "$RUNNER_TEMP/python-quality"
       - name: Upload Python quality evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-quality-advisory-${{ github.run_attempt }}
           path: ${{ runner.temp }}/python-quality/python-quality.json
@@ -1415,11 +1443,14 @@ jobs:
             echo "ckr6_result=not-applicable" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish terminal authoritative aggregate status
+        # TARGET_URL names this exact run attempt, as the pending step's does:
+        # consumers that need certification read it with certified_attempt (#4417, F-4417-06).
         env:
           GH_TOKEN: ${{ github.token }}
           AUTHORITATIVE: ${{ steps.terminal_authority.outputs.authoritative }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           AGGREGATE_OUTCOME: ${{ needs.validate.outputs.aggregate_outcome }}
+          AGGREGATE_REUSED_FROM_RUN: ${{ needs.validate.outputs.aggregate_reused_from_run }}
           MAIN_HEALTH_OUTCOME: ${{ needs.validate.outputs.main_health_outcome }}
           MAIN_RECOVERY_STOP_OUTCOME: ${{ needs.validate.outputs.main_recovery_stop_outcome }}
           PLAN_RESULT: ${{ needs.plan.result }}
@@ -1428,7 +1459,7 @@ jobs:
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
-          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
           CKR6_RESULT: ${{ steps.ckr6.outputs.ckr6_result }}
         run: |

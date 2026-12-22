@@ -90,16 +90,34 @@ def test_scope_drift_stops_before_trigger(drift, posts):
     assert len(host.posts) == posts
 
 
-@pytest.mark.parametrize(("target", "status", "posts"), [
-    (1, "approval-unconfirmed", 1), (101, "trigger-unconfirmed", 2),
-])
-def test_timeout_never_reposts_or_issues_a_trigger_without_readback(target, status, posts):
+def test_trigger_timeout_never_reposts_and_replay_sees_the_trigger():
     host = Connector()
-    host.fail_target = target
-    assert host.submit(1)[0].status == status
-    assert len(host.posts) == posts
-    assert host.submit(1)[0].status == "decision-already-recorded"
-    assert len(host.posts) == posts
+    host.fail_target = 101
+    assert host.submit(1)[0].status == "trigger-unconfirmed"
+    assert len(host.posts) == 2
+    replay = host.submit(1)[0]
+    assert (replay.status, replay.reason_codes, replay.approval_comment_id) == (
+        "decision-already-recorded", ("host.decision-recorded:trigger-present",), 1,
+    )
+    assert len(host.posts) == 2
+
+
+def test_approval_timeout_never_reposts_and_same_turn_replay_posts_only_the_trigger():
+    host = Connector()
+    host.fail_target = 1
+    assert host.submit(1)[0].status == "approval-unconfirmed"
+    assert len(host.posts) == 1
+    host.fail_target = None
+    replay = host.submit(1)[0]
+    assert (replay.status, replay.approval_comment_id, replay.trigger_comment_id, replay.resumed) == (
+        "submitted", 1, 2, True,
+    )
+    assert [(c.target, c.body) for c in host.posts[1:]] == [(101, "/agent-os refresh-pr 1")]
+    again = host.submit(1)[0]
+    assert (again.status, again.reason_codes) == (
+        "decision-already-recorded", ("host.decision-recorded:trigger-present",),
+    )
+    assert len(host.posts) == 2
 
 
 def test_wrong_actor_refuses_trigger():
@@ -254,7 +272,10 @@ def test_uncanonical_owner_decision_stops_before_writes(change):
         body += "\nnot a canonical footer"
     host.posts.append(RefreshComment(1, 1, 32861845, body))
 
-    assert host.submit(1)[0].status == "preflight-unavailable"
+    result = host.submit(1)[0]
+    assert (result.status, result.reason_codes, result.evidence_comment_id) == (
+        "authorization-record-malformed", ("host.trusted-record-malformed",), 1,
+    )
     assert len(host.posts) == 1
 
 
@@ -284,3 +305,369 @@ def test_unavailable_scope_stops_before_next_post(failed_read, approval_id, targ
         "preflight-unavailable", approval_id, None,
     )
     assert [comment.target for comment in host.posts] == targets
+
+
+# -- QA findings on #4440 (F-01, F-02, F-05) -------------------------------
+
+OTHER_DECISION = "owner-chat:sha256:" + "c" * 64
+BOT = 41898282
+
+
+def _record(*, decision=DECISION, head="1" * 40, main="a" * 40, pr=1, paths=("1.py",)):
+    from scripts.agent_os_issue_labels.pr_branch_refresh_authorization_renderer import (
+        render_refresh_authorization_comment,
+    )
+
+    return render_refresh_authorization_comment(
+        repository="Blummer92/agent-os", pr_number=pr,
+        expected_head_sha=head, expected_main_sha=main,
+        allowed_changed_paths=paths, forbidden_paths=(),
+        required_validation_command_ids=("pytest:pr-branch-refresh",),
+        branch_refresh_authorized=True, label_write_authorized=False,
+        owner_decision_reference=decision, state="authorized",
+    )
+
+
+def _receipt_body(record_body, *, pr=1, repository="Blummer92/agent-os"):
+    from scripts.agent_os_issue_labels.pr_branch_refresh_authorization_source import (
+        RefreshAuthorizationReceipt,
+        serialize_refresh_authorization_receipt,
+    )
+
+    record = json.loads(record_body.splitlines()[1])
+    return serialize_refresh_authorization_receipt(RefreshAuthorizationReceipt(
+        schema_version="1.0", repository=repository, pr_number=pr,
+        authorization_id=record["authorization_id"],
+        admitted_head_sha=record["expected_head_sha"],
+        admitted_main_sha=record["expected_main_sha"],
+        mutation_attempted=True, mutation_succeeded=True,
+        terminal_status="converged", reason_codes=("refresh.rebased",),
+    ))
+
+
+def _seed(host, target, author, body):
+    host.posts.append(RefreshComment(len(host.posts) + 1, target, author, body))
+    return len(host.posts)
+
+
+def test_new_turn_never_stacks_a_second_applicable_authorization():
+    host = Connector()
+    host.fail_target = 1
+    assert host.submit(1)[0].status == "approval-unconfirmed"
+    host.fail_target = None
+    result = submit_refresh_batch(host, pr_numbers=(1,), decision_reference=OTHER_DECISION)[0]
+    assert (result.status, result.reason_codes, result.evidence_comment_id, result.approval_comment_id) == (
+        "prior-authorization-current", ("host.prior-authorization-current",), 1, None,
+    )
+    assert len(host.posts) == 1
+
+
+def test_resume_refuses_when_another_applicable_identity_sits_next_to_it():
+    host = Connector()
+    own = _seed(host, 1, 32861845, _record())
+    other = _seed(host, 1, 32861845, _record(decision=OTHER_DECISION))
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.evidence_comment_id) == (
+        "prior-authorization-current", own, other,
+    )
+    assert len(host.posts) == 2
+
+
+def test_identical_own_records_are_one_identity_and_resume_once():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    _seed(host, 1, 32861845, _record())
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.trigger_comment_id, result.resumed) == (
+        "submitted", 1, 3, True,
+    )
+
+
+def test_resume_rechecks_scope_before_the_trigger():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    host.drift_at = 2
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.resumed) == ("scope-changed", 1, True)
+    assert len(host.posts) == 1
+
+
+def test_resume_trigger_timeout_is_unconfirmed_and_never_reposted():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    host.fail_target = 101
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.resumed) == ("trigger-unconfirmed", 1, True)
+    assert len(host.posts) == 2
+
+
+def test_trigger_older_than_the_approval_does_not_count_as_its_trigger():
+    host = Connector()
+    _seed(host, 101, 32861845, "/agent-os refresh-pr 1")
+    _seed(host, 101, 99, "/agent-os refresh-pr 1")
+    approval = _seed(host, 1, 32861845, _record())
+    _seed(host, 101, 99, "/agent-os refresh-pr 1")
+    _seed(host, 101, 32861845, "/agent-os refresh-pr 2")
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.resumed) == ("submitted", approval, True)
+    assert host.posts[-1].body == "/agent-os refresh-pr 1" and host.posts[-1].target == 101
+
+
+def test_own_record_with_terminal_receipt_is_recorded_and_frees_nothing_to_post():
+    host = Connector()
+    own = _seed(host, 1, 32861845, _record())
+    _seed(host, 1, BOT, _receipt_body(_record()))
+    result = host.submit(1)[0]
+    assert (result.status, result.reason_codes, result.approval_comment_id, result.evidence_comment_id) == (
+        "decision-already-recorded", ("host.decision-recorded:receipt-present",), own, own,
+    )
+    assert len(host.posts) == 2
+
+
+def test_own_record_no_longer_current_is_recorded_without_posting():
+    host = Connector()
+    _seed(host, 1, 32861845, _record(head="9" * 40))
+    result = host.submit(1)[0]
+    assert (result.status, result.reason_codes) == (
+        "decision-already-recorded", ("host.decision-recorded:authorization-not-current",),
+    )
+    assert len(host.posts) == 1
+
+
+@pytest.mark.parametrize("stale", [{"head": "9" * 40}, {"main": "b" * 40}, {"paths": ("other.py",)}])
+def test_prior_authorization_that_is_not_applicable_does_not_block(stale):
+    host = Connector()
+    _seed(host, 1, 32861845, _record(decision=OTHER_DECISION, **stale))
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.resumed) == ("submitted", 2, False)
+
+
+def test_non_owner_authorization_record_is_ignored():
+    host = Connector()
+    _seed(host, 1, 99, _record(decision=OTHER_DECISION))
+    _seed(host, 1, 99, "agent-os-pr-refresh-authorization/v1\nnot json")
+    assert host.submit(1)[0].status == "submitted"
+
+
+@pytest.mark.parametrize("body", [
+    "agent-os-pr-refresh-authorization/v1\nnot json",
+    "agent-os-pr-refresh-authorization/v1\n{}",
+    "agent-os-pr-refresh-authorization-receipt/v1\nnot json",
+    "agent-os-pr-refresh-authorization-receipt/v1\n" + json.dumps({"x": 1}),
+])
+def test_owner_marker_garbage_refuses_with_a_reason_and_zero_posts(body):
+    host = Connector()
+    _seed(host, 1, 32861845, body)
+    result = host.submit(1)[0]
+    assert (result.status, result.reason_codes, result.evidence_comment_id) == (
+        "authorization-record-malformed", ("host.trusted-record-malformed",), 1,
+    )
+    assert len(host.posts) == 1
+
+
+def test_owner_receipt_bound_to_another_pr_refuses_like_the_actions_source():
+    host = Connector()
+    _seed(host, 1, 32861845, _receipt_body(_record(), pr=2))
+    assert host.submit(1)[0].status == "authorization-record-malformed"
+
+
+def test_owner_canonical_receipt_is_accepted_by_the_scan():
+    host = Connector()
+    _seed(host, 1, 32861845, _receipt_body(_record(decision=OTHER_DECISION)))
+    assert host.submit(1)[0].status == "submitted"
+
+
+def _malformed_record(**changes):
+    payload = json.loads(_record().splitlines()[1])
+    payload.pop("state")
+    payload.update(changes)
+    return "agent-os-pr-refresh-authorization/v1\n" + json.dumps(
+        payload, sort_keys=True, separators=(",", ":"),
+    )
+
+
+@pytest.mark.parametrize(("changes", "status"), [
+    ({"expected_head_sha": "9" * 40}, "submitted"),
+    ({"expected_main_sha": "b" * 40}, "submitted"),
+    ({}, "authorization-record-malformed"),
+    ({"expected_head_sha": "9" * 40, "pr_number": 2}, "authorization-record-malformed"),
+    ({"expected_head_sha": "9" * 40, "repository": "other/agent-os"}, "authorization-record-malformed"),
+    ({"expected_head_sha": "bad"}, "authorization-record-malformed"),
+])
+def test_malformed_record_is_tolerated_only_when_provably_historical(changes, status):
+    host = Connector()
+    _seed(host, 1, 32861845, _malformed_record(**changes))
+    assert host.submit(1)[0].status == status
+
+
+def test_bot_receipt_garbage_and_foreign_receipts_do_not_affect_submission():
+    host = Connector()
+    _seed(host, 1, BOT, "agent-os-pr-refresh-authorization-receipt/v1\nnot json")
+    _seed(host, 1, BOT, _receipt_body(_record(), pr=2))
+    _seed(host, 1, BOT, _receipt_body(_record(), repository="other/agent-os"))
+    _seed(host, 1, BOT, "agent-os-pr-refresh-authorization/v1\nnot json")
+    result = host.submit(1)[0]
+    assert (result.status, result.resumed) == ("submitted", False)
+
+
+def test_foreign_bound_bot_receipt_does_not_mark_own_record_terminal():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    _seed(host, 1, BOT, _receipt_body(_record(), pr=2))
+    result = host.submit(1)[0]
+    assert (result.status, result.resumed) == ("submitted", True)
+
+
+def test_shared_issue_lane_is_released_only_by_a_terminal_receipt():
+    host = Connector()
+    host.prs[1] = replace(host.prs[1], issue_number=102)
+    first = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION)
+    assert [(r.status, r.reason_codes) for r in first] == [
+        ("submitted", ()), ("shared-issue-deferred", ("host.linked-issue-lane-held",)),
+    ]
+    # Same turn, same set, no receipt yet: the lane stays held.
+    held = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION)
+    assert [(r.status, r.reason_codes) for r in held] == [
+        ("decision-already-recorded", ("host.decision-recorded:trigger-present",)),
+        ("shared-issue-deferred", ("host.linked-issue-lane-held",)),
+    ]
+    assert len(host.posts) == 2
+    # Actions publishes the terminal receipt: the same call now submits #1.
+    _seed(host, 2, BOT, _receipt_body(host.posts[0].body, pr=2))
+    released = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION)
+    assert [(r.pr_number, r.status) for r in released] == [
+        (2, "decision-already-recorded"), (1, "submitted"),
+    ]
+    assert [c.target for c in host.posts[3:]] == [1, 102]
+
+
+@pytest.mark.parametrize("status", ["authorization-record-malformed", "prior-authorization-current"])
+def test_zero_post_refusals_still_hold_the_issue_lane(status):
+    host = Connector()
+    host.prs[1] = replace(host.prs[1], issue_number=102)
+    body = "agent-os-pr-refresh-authorization/v1\nnot json" if status.startswith("authorization") else (
+        _record(decision=OTHER_DECISION, head="2" * 40, pr=2, paths=("2.py",))
+    )
+    _seed(host, 2, 32861845, body)
+    results = submit_refresh_batch(host, pr_numbers=(2, 1), decision_reference=DECISION)
+    assert [r.status for r in results] == [status, "shared-issue-deferred"]
+
+
+def _view(result):
+    return (
+        result.pr_number, result.status, result.approval_comment_id, result.trigger_comment_id,
+        result.reason_codes, result.evidence_comment_id, result.resumed,
+    )
+
+
+@pytest.mark.parametrize(("seed", "expected"), [
+    (lambda h: _seed(h, 1, 32861845, "agent-os-pr-refresh-authorization/v1\nnot json"),
+     (1, "authorization-record-malformed", None, None, ("host.trusted-record-malformed",), 1, False)),
+    (lambda h: _seed(h, 1, 32861845, _record(decision=OTHER_DECISION)),
+     (1, "prior-authorization-current", None, None, ("host.prior-authorization-current",), 1, False)),
+    (lambda h: (_seed(h, 1, 32861845, _record()), _seed(h, 1, BOT, _receipt_body(_record()))),
+     (1, "decision-already-recorded", 1, None, ("host.decision-recorded:receipt-present",), 1, False)),
+    (lambda h: _seed(h, 1, 32861845, _record(head="9" * 40)),
+     (1, "decision-already-recorded", 1, None, ("host.decision-recorded:authorization-not-current",), 1, False)),
+    (lambda h: (_seed(h, 1, 32861845, _record()), _seed(h, 101, 32861845, "/agent-os refresh-pr 1")),
+     (1, "decision-already-recorded", 1, None, ("host.decision-recorded:trigger-present",), 1, False)),
+    (lambda h: (_seed(h, 1, 32861845, _record()), _seed(h, 1, 32861845, _record(decision=OTHER_DECISION))),
+     (1, "prior-authorization-current", 1, None, ("host.prior-authorization-current",), 2, False)),
+    (lambda h: _seed(h, 1, 32861845, _record()),
+     (1, "submitted", 1, 2, (), None, True)),
+])
+def test_every_conversation_decision_reports_exactly(seed, expected):
+    host = Connector()
+    seed(host)
+    before = len(host.posts)
+    assert _view(host.submit(1)[0]) == expected
+    assert len(host.posts) == before + (1 if expected[1] == "submitted" else 0)
+
+
+def test_newest_own_record_is_named_when_several_are_not_current():
+    host = Connector()
+    _seed(host, 1, 32861845, _record(head="8" * 40))
+    _seed(host, 1, 32861845, _record(head="9" * 40))
+    assert _view(host.submit(1)[0])[2:6] == (
+        2, None, ("host.decision-recorded:authorization-not-current",), 2,
+    )
+
+
+def test_resume_scope_change_reports_pr_and_approval():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    host.drift_at = 2
+    assert _view(host.submit(1)[0]) == (1, "scope-changed", 1, None, (), None, True)
+
+
+@pytest.mark.parametrize("first", [
+    lambda h: _seed(h, 1, BOT, "not a receipt at all"),
+    lambda h: _seed(h, 1, BOT, "agent-os-pr-refresh-authorization-receipt/v1\nnot json"),
+    lambda h: _seed(h, 1, BOT, _receipt_body(_record(decision=OTHER_DECISION))),
+    lambda h: _seed(h, 1, 99, "anything"),
+    lambda h: _seed(h, 1, 32861845, "an ordinary owner comment"),
+    lambda h: _seed(h, 1, 32861845, _receipt_body(_record(decision=OTHER_DECISION))),
+    lambda h: _seed(h, 1, 32861845, _malformed_record(expected_head_sha="9" * 40)),
+    lambda h: _seed(h, 1, 32861845, _record(decision=OTHER_DECISION, head="9" * 40)),
+])
+def test_scan_keeps_reading_past_every_skippable_comment(first):
+    host = Connector()
+    first(host)
+    own = _seed(host, 1, 32861845, _record())
+    result = host.submit(1)[0]
+    assert (result.status, result.approval_comment_id, result.resumed) == ("submitted", own, True)
+
+
+def test_scan_keeps_reading_past_bot_garbage_to_a_terminal_receipt():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    _seed(host, 1, BOT, "agent-os-pr-refresh-authorization-receipt/v1\nnot json")
+    _seed(host, 1, BOT, _receipt_body(_record(), pr=2))
+    _seed(host, 1, BOT, _receipt_body(_record()))
+    assert host.submit(1)[0].reason_codes == ("host.decision-recorded:receipt-present",)
+
+
+def test_comment_from_another_target_refuses_with_a_reason():
+    host = Connector()
+    host.read_comments = lambda pr: (RefreshComment(7, pr + 1, 32861845, "x"),)
+    assert _view(host.submit(1)[0]) == (
+        1, "preflight-unavailable", None, None, ("host.comment-target-mismatch",), None, False,
+    )
+    assert host.posts == []
+
+
+def test_trigger_must_be_strictly_newer_than_the_approval():
+    host = Connector()
+    _seed(host, 1, 32861845, _record())
+    original = host.read_comments
+
+    def with_same_id_trigger(target):
+        rows = original(target)
+        if target == 101:
+            rows += (RefreshComment(1, 101, 32861845, "/agent-os refresh-pr 1"),)
+        return rows
+
+    host.read_comments = with_same_id_trigger
+    assert host.submit(1)[0].resumed is True
+
+
+@pytest.mark.parametrize("decision", [None, 7, "owner-chat:sha256:" + "a" * 63, "x" + DECISION])
+def test_bad_decision_reference_is_refused_before_any_io(decision):
+    host = Connector()
+    with pytest.raises(ValueError, match="^expected bounded, unique PR targets and a trusted host decision reference$"):
+        submit_refresh_batch(host, pr_numbers=(1,), decision_reference=decision)
+    assert not host.scope_reads and not host.posts
+
+
+def test_batch_of_ten_is_accepted():
+    host = Connector()
+    host.prs = {pr: replace(host.prs[1], pr_number=pr, issue_number=pr + 100) for pr in range(1, 11)}
+    assert [r.status for r in host.submit(*range(1, 11))] == ["submitted"] * 10
+
+
+def test_deferred_member_does_not_stop_later_members():
+    host = Connector()
+    host.prs[3] = replace(host.prs[1], pr_number=3, issue_number=103)
+    host.prs[2] = replace(host.prs[2], issue_number=101)
+    results = host.submit(1, 2, 3)
+    assert [r.status for r in results] == ["submitted", "shared-issue-deferred", "submitted"]

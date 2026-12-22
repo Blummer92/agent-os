@@ -1,0 +1,124 @@
+# PR #4401 only: advisory mutmut campaigns, no secrets or writes.
+name: CKR6 4401 broad positive and negative mutmut
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ckr6-pr4401-mutation-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+jobs:
+  mutation:
+    if: >-
+      ${{ github.event.pull_request.number == 4401 &&
+          github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4401 ${{ matrix.lane }} ${{ matrix.surface }} mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+        surface: [qualification, writer]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      LANE: ${{ matrix.lane }}
+      SURFACE: ${{ matrix.surface }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Check out the exact PR revision, without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutmut and the canonical read-only runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m py_compile scripts/quality_ci/ckr6_pr4401_mutmut.py
+          mutmut --version
+      - name: Prepare exact-head scratch, isolated imports and explicit targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr6-4401-$LANE-$SURFACE"
+          evidence="$RUNNER_TEMP/ckr6-4401-$LANE-$SURFACE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          printf 'SCRATCH=%s\nEVIDENCE=%s\n' "$scratch" "$evidence" >> "$GITHUB_ENV"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          python scripts/quality_ci/ckr6_pr4401_mutmut.py prepare \
+            --scratch "$scratch" --evidence "$evidence" --head "$EXPECTED_HEAD" \
+            --lane "$LANE" --surface "$SURFACE"
+          test "$(cat "$evidence/source-sha.txt")" = "$EXPECTED_HEAD"
+      - name: Establish matched canonical and isolated positive/negative test baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs --junitxml="$EVIDENCE/canonical.xml" \
+            "${tests[@]}" > "$EVIDENCE/canonical.log" 2>&1 || {
+              echo 'Canonical tests failed. See retained evidence.'
+              exit 1
+            }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python - <<'PY'
+          import importlib
+          import os
+          from pathlib import Path
+          module = importlib.import_module("scripts.agent_os_notion_lessons_write.relevance_qualification")
+          expected = (Path(os.environ["SCRATCH"]) /
+                      "src/scripts/agent_os_notion_lessons_write/relevance_qualification.py")
+          if Path(module.__file__).resolve() != expected.resolve():
+              raise SystemExit("Isolated baseline imported non-scratch code")
+          PY
+            python -m pytest -q -rs --junitxml="$EVIDENCE/isolated.xml" \
+              "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
+          ) || {
+            echo 'Isolated tests failed. See retained evidence.'
+            exit 1
+          }
+          python scripts/quality_ci/ckr6_pr4401_mutmut.py baselines \
+            --evidence "$EVIDENCE"
+      - name: Run actual scoped mutmut mutants, not mock fault toggles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          export QA_MUTMUT_TARGETS_JSON="$(python -c \
+            'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          cd "$SCRATCH"
+          timeout --signal=INT --kill-after=25s 78m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1
+      - name: Report actual kills, survivors, missing targets and head identity
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -n "${EVIDENCE:-}"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/ckr6_pr4401_mutmut.py" report \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Upload exact-head campaign evidence, including failures
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ckr6-pr4401-${{ matrix.lane }}-${{ matrix.surface }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/ckr6-4401-${{ matrix.lane }}-${{ matrix.surface }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21

@@ -1,32 +1,81 @@
-# GitHub MCP-only CKR6 pre-coding route
+# ChatGPT CKR6 pre-coding through the existing GitHub connector
 
-This is the Agent OS ChatGPT route when **no custom ChatGPT host, Agent OS
-MCP server, Claude, or Pilot is installed**. It uses the existing GitHub MCP
-connector and the default-branch GitHub Actions bridge
-`.github/workflows/agent-os-ckr6.yml`. It adds no new CKR6 classifier,
-Scheduler, worker, or GitHub write authority.
+Use the connected GitHub connector and the existing default-branch Actions
+bridge. No separate ChatGPT MCP server or host installation is required.
+See the [generated source paths](../../../docs/AGENT_OS_LINKED_ARCHITECTURE.md#ckr6-admission-and-delivery).
+
+## Two routes: enforced protected runtime vs procedural ChatGPT connector
+
+Only the protected runtime is mechanical enforcement. In ChatGPT Work,
+direct connector writes cannot be intercepted by repository code. Follow the
+protocol below before any substantial coding hypothesis or write.
+
+| Protected startup | Meaning |
+|---|---|
+| PENDING | The host is checking the request. No edit, work callback or worker. |
+| GREEN | The current task and applicable head have an independently verified result. Separate authorization still applies. |
+| BLOCKED | Missing, stale, ambiguous, invalid or unavailable evidence prevents coding. |
+
+`TrustedCoderHost.run` starts the task. Call `start_task` before using
+`edit` or `spawn_worker` directly. The host reports lowercase states via
+`preflight_verdict` and rechecks at each boundary. An unadmitted result raises
+`TaskNotStarted("task-preflight-not-admitted")`. A protected ENFORCE
+configuration holds if switched down. Advisory deployments report
+`observe-only` or `disabled` and cannot qualify for protected coding.
+
+For a PR, supply trusted `pr_number` and `head_sha` (CLI `--pr-number`
+and `--head-sha`) and name both in the task reference. Issue-only work has
+no PR binding. The installed `agent-os-ckr6-startup run` reports admission
+separately from dispatch. A verified complete-assessment `not-needed` can
+be GREEN while this CLI dispatches no worker. The `preflight` subcommand
+only checks configuration.
 
 ## Existing, bounded protocol
 
 1. Obtain the current issue/PR through the connected GitHub read tools.
    For PR work, independently verify the linked implementation issue,
    the exact 40-character current PR head and the task scope.
-2. Before writing implementation code, use
-   `ckr6_request_composer.compose_request_comment` (or its exact grammar)
-   to construct one `issue-start` envelope. For PR comments, bind
-   `pr_number`, `head_sha`, and `linked_issue_number` and ensure
-   `task_reference` names exactly that PR and full head.
-3. Post the command as an **owner-authored top-level PR Conversation
-   comment** with the connected GitHub MCP action
-   `add_comment_to_issue(repo_full_name, pr_number, comment)`.
-   The bridge requires the owner identity; a different actor cannot
-   impersonate the owner by writing the same body.
+2. Before writing implementation code, construct one `issue-start`
+   envelope with `ckr6_request_composer.compose_request_comment`, or its
+   CLI (`python -m agent_os_execution_service.ckr6_request_composer
+   --pr-number <PR> --head-sha <40-hex> [--linked-issue-number <issue>]`).
+   A host that cannot run the composer must reproduce its **exact
+   grammar**: the literal prefix `/agent-os ckr6 ` followed by one JSON
+   object serialized with sorted keys, no whitespace (`,` and `:`
+   separators) and UTF-8 text, at most 16 KiB in total. Required keys are
+   `operation` (`"issue-start"`), `repository` (`"Blummer92/agent-os"`),
+   `issue_number` and `task_reference`; optional keys are the string lists
+   `ecosystem_hints`, `language_hints`, `library_hints`,
+   `capability_keywords`, `target_path_hints`, `canonical_rule_refs`,
+   `known_knowledge_refs` and the boolean `specialized_knowledge_required`.
+   No other key is accepted. For a PR, `task_reference` must name exactly
+   that one PR (`PR #<n>`) and one full 40-hex head, and `issue_number` is
+   the number of the thread receiving the command. For a PR conversation
+   use the PR number and verify the linked issue separately.
+3. Post the command as an **owner-authored top-level comment** on the PR
+   Conversation or on the linked issue. Independently check the live head.
+   The bridge requires the owner identity (`Blummer92`, account 32861845);
+   a different actor cannot impersonate the owner by writing the same body.
 4. Independently fetch the request comment and record its server-created
-   id/time. Read the PR's issue comments until the existing
-   `<!-- agent-os-ckr6-result:v1 -->` result appears. Verify bot
-   provenance, request id, operation, repository, PR-thread location,
-   timestamps and exact-head/currentness through the canonical bridge
-   result-consumer and mutation-gate contract. Never accept a pasted result.
+   id/time. Poll the thread's issue comments **at most 12 times, at
+   least 30 seconds apart, within 6 minutes** (the canonical bound in
+   [`CKR6_GITHUB_BRIDGE.md`](../CKR6_GITHUB_BRIDGE.md) and
+   `ckr6_task_start.py`) for the existing
+   `<!-- agent-os-ckr6-result:v1 -->` result. A timeout is STOP, never a
+   reason to repost. The result must come from `github-actions[bot]`
+   (account 41898282, type `Bot`, app `github-actions` when present),
+   be unedited, be created after the request with a larger comment id,
+   and carry `request_comment_id` equal to the request id and literal
+   `false` authority flags. Use the canonical bridge result consumer
+   (`ckr6_github_bridge.select_ckr6_result_comment`). The consumer itself does **not** verify the current
+   PR head: independently re-fetch the live PR head and match the complete
+   SHA in the original request task_reference before proceeding. The
+   mutation gate separately checks the landing head. Verify the successful
+   default-branch producer run and execute job, the posted comment ID and
+   the exact request and result digests in its proof and result artifacts
+   (`ckr6_producer_verification.verify_producer`). A comment can arrive
+   before proof is available. Stay within the same poll budget. Never accept a
+   pasted result. A host unable to perform these checks must STOP.
 5. Only an admitting result permits the **orchestrator to proceed** to
    subsequent, separately authorized coding operations. Missing, blocked,
    ambiguous, stale, untrusted or unavailable evidence is STOP. A new head
@@ -35,81 +84,78 @@ Scheduler, worker, or GitHub write authority.
 6. Keep the existing CKR6 mutation gate separate: it checks landing
    eligibility, **not** that every earlier ChatGPT edit had preflight.
 
-## Enforcement boundary
+## No applicable lesson
 
-This is an **operational protocol, not native mechanical enforcement**.
-The GitHub MCP connector is an independent tool. Repository code cannot
-intercept all native ChatGPT GitHub write actions, compel the model to
-post the request, or remove alternate write tools. An Actions check can
-enforce a prerequisite on an Actions-controlled downstream job, but
-cannot retroactively gate code already written via GitHub MCP.
+A complete, authenticated no-match records a knowledge gap. Only after
+independent QA may `after_verified_qa` pass it to `EngineeringLearningIntake`
+for CKR5 novelty review. Neither the connector nor admission writes a lesson.
+Only the [separately authorized protected publisher](../../../docs/4269-protected-learning-notion-connection.md)
+may publish a qualified dormant proposal. Activation stays separate.
 
-The repository's existing owner-authorized `issue_comment` ingress
-and Actions bridge already implement the CKR6 request/result exchange.
-Do **not** add another MCP server, external ChatGPT host, or substitute
-the landing-only CKR6 mutation gate for pre-coding enforcement.
+## GitHub Actions prewrite admission on `main` (#4281)
 
-## Qualification and scope
+The default-branch `issue_comment` workflow accepts only a personally
+owner-authored, byte-exact
+`/agent-os begin-coding <40-hex-PR-head> issue=<linked-issue-number> request=<CKR6-request-comment-id> task=<64-hex-task-digest>`
+selector in a top-level PR Conversation. Its read-only admission job
+independently rereads that comment, the current Draft PR and linked issue,
+the trusted CKR6 result, and the exact head. It verifies the non-authorizing
+receipt and refuses missing, invalid, stale or mismatched evidence.
 
-Use the existing bridge tests, request composer tests, result-consumer
-tests and GitHub Actions runs. For an end-to-end GitHub MCP canary,
-submit one fresh owner-authored exact-head request, independently
-read back the comment and bot result, and verify the bounded decision.
-Do not claim a fully automatic native ChatGPT pre-coding hook without
-host capability evidence. Do not run a coding job, merge, enable
-production, or change branch protection on the strength of this
-documentation alone.
+The `claim-bound-coding` job **exists in the workflow source**, but requires
+a separately qualified protected self-hosted runner and
+`AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true'`. A green prewrite receipt
+does not by itself launch a coder, grant GitHub write access, or establish a
+persistent Scheduler claim. The protected job and its required deployment
+are separate from ChatGPT's GitHub-only *knowledge preflight*.
 
-## GitHub Actions prewrite admission candidate (#4281)
+The task digest is SHA-256 of the exact UTF-8 CKR6 request comment, including
+its prefix. No receipt grants repository write, merge, execution or Notion
+authority. The post-commit mutation gate independently checks the new head.
 
-The candidate adds `.github/workflows/agent-os-ckr6-prewrite.yml` and
-`ckr6_actions_prewrite.py`. On a trusted default-branch `issue_comment`
-event it accepts only a personally owner-authored, byte-exact
-`/agent-os begin-coding <40-hex-PR-head> issue=<linked-issue-number>` selector in a top-level PR
-Conversation. The workflow has read-only permissions and never executes
-candidate code or a worker. The evaluator independently rereads the
-GitHub comment, binds a live open Draft PR and linked issue, consumes the
-existing `ckr6_mutation_gate.run_gate` result, and rechecks the exact
-PR/head and newest request before returning a non-writing admission receipt.
-The workflow then separately checks the structured receipt against the
-owner selector (PR, head, linked issue and selector comment ID), requires
-all writing/execution/merge authority flags to be false, and fails if the
-receipt is missing or `admitted` is anything other than literal `true`.
-The receipt verifier prevents a forced-green CLI process status from being
-mistaken for admission; it does not confer worker or write authority.
-The provider-neutral adapter composition in `ckr6_actions_receipt_guard`
-rejects a missing claim, missing worker provider, invalid request, or
-misbound repository/issue/PR/head/task before constructing the existing
-`GovernedCodingWorkerTaskAdapter`. This is a fail-closed integration seam,
-not a deployed Actions worker. Only the existing Scheduler Executor with
-durable SQLite claim reservation can invoke the adapter. No protected
-Scheduler store, provider runtime, or worker credential has been deployed
-into the prewrite workflow.
+This Actions route is the deployed-path candidate: `prewrite_decision` →
+receipt guard → protected host re-running `prewrite_decision` to exact
+receipt equality → `run_admitted_coding_stage` → the existing Scheduler
+`Executor` on one pre-existing owner-approved task. `TrustedCoderHost` is
+not involved in it, and the host route above never claims or dispatches a
+Scheduler task; the two routes share admission primitives, not a runtime.
+The host route is undeployed source until a protected host installation is
+separately qualified, and this Actions route stays deployment-gated until
+its runner, enablement variable, Environment and owner-installed host
+bindings are provisioned.
 
-This is **not** a working coding dispatch. There is no Actions coding job
-or provider-neutral worker in the repository's existing Stage 1 Actions
-QA runner. The candidate has no durable Scheduler claim and no code-write
-credential. Even an admitted prewrite result is only a prerequisite for
-a separately implemented protected coding job, not execution permission.
-The existing mutation gate is a landing-only boundary and is reused as
-a conservative evidence consumer here, not renamed into a pre-coding
-proof. The current PR is Draft, so its new issue_comment workflow is
-**not live** until merged into default-branch source.
 
-### Required remaining acceptance
+## Private selected-lesson delivery through the GitHub connector (#4340)
 
-1. Exact-head installed-package and adversarial regression tests pass.
-2. A protected, authorized provider-neutral coding adapter and durable
-   Scheduler claim are connected to a downstream Actions job.
-3. The downstream job independently verifies the original claim, the
-   prewrite result, the current PR head and permission scope immediately
-   before its first mutation; a forged or stale receipt never unlocks it.
-4. A live GitHub MCP/Actions sentinel proves zero writes for missing,
-   insufficient, forged, revoked, and stale CKR6 results, then proves
-   the first write follows an independently verified sufficient result.
-5. Other direct GitHub MCP writes remain outside this workflow and are
-   not automatically intercepted. Mechanical system-wide enforcement
-   requires limiting their credentials or restricting those write routes.
+The PUBLIC CKR6 result remains the authenticated selection/provenance
+channel. Private Notion Guardrail and What To Do Next Time fields must not be
+placed in that issue comment, in public artifacts or in GitHub Actions logs.
 
-No Claude, Pilot, custom MCP server, external ChatGPT host, deployment
-activation, merge, or ruleset change is authorized by this candidate.
+A separate default-off, same-job step in agent-os-ckr6.yml can deliver the
+selected guidance to a dedicated PRIVATE GitHub repository. It uses the
+existing exact-ID/revision/digest resolver and existing Notion credential,
+verifies the receiving repository is PRIVATE, and creates one immutable file
+at ckr6/v1/issues/ISSUE/requests/REQUEST_ID.json. The contents include the
+selected lesson text plus request and result SHA-256 digests. The consumer
+reads the file through the existing, authenticated ChatGPT GitHub connector
+and matches it to the independently verified public result using
+ckr6_private_github_handoff.verify_private_record. The lesson is UNTRUSTED
+ADVISORY DATA, never a source of authority.
+
+**Required owner configuration; NOT set by this PR:**
+* An explicitly approved private destination repository visible to the same
+  ChatGPT GitHub connection; it cannot be the public agent-os repository.
+* Repository variable AGENT_OS_CKR6_PRIVATE_REPOSITORY with that exact name.
+* Secret AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN, scoped to Contents: write in
+  only the dedicated private repository; never reuse the public GITHUB_TOKEN.
+* Repository variable AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED = enabled,
+  only after security/privacy approval and private-repo retention policy.
+
+Until those are configured, no private guidance is transmitted; the
+existing selection-only behavior is unchanged. Repositories changing
+visibility after publication and lasting private file retention require
+owner governance. A GitHub connector can read the private record when
+connected and authorized; this does NOT install a native ChatGPT preflight
+hook or silently start a coding task. ChatGPT must deliberately fetch,
+verify and apply the selected text. Do not claim end-to-end activation,
+native interception, provider delivery or application from CI-only tests.

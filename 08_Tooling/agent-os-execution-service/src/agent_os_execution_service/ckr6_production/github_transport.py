@@ -50,6 +50,8 @@ _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 # Hosts GitHub uses for the signed, short-lived artifact download redirect.
 _ARTIFACT_HOST_SUFFIXES = (".blob.core.windows.net", ".actions.githubusercontent.com")
 _STATUS_STATES = frozenset({"pending", "success", "failure", "error"})
+_REVIEW_PAGE_SIZE = 100
+_MAX_REVIEW_PAGES = 20  # 2000 reviews; beyond that completeness is unprovable
 
 
 class GitHubTransportError(RuntimeError):
@@ -202,7 +204,10 @@ class GitHubRestTransport:
         return value
 
     def read_pr_head_observed_at(self, pr_number: int, ref: str, sha: str) -> str | None:
-        """Use the same Actions observation as the mutation gate, not push metadata."""
+        return self.gate_reader().read_head_observed_at(self._repository, ref, sha, pr_number)
+
+    def gate_reader(self) -> PaginatedIssueCommentReader:
+        """Use the same authenticated Actions and thread reads as the mutation gate."""
         def get(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
             if not url.startswith(GITHUB_API_BASE_URL + "/"):
                 raise GitHubTransportError("github-repository-not-allowed")
@@ -215,8 +220,7 @@ class GitHubRestTransport:
             def get_installation_token(self) -> str:
                 return token_source()
 
-        reader = PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
-        return reader.read_head_observed_at(self._repository, ref, sha, pr_number)
+        return PaginatedIssueCommentReader(token_provider=TokenProvider(), http_get=get)
 
     def _verified_owner_token(self) -> str:
         """Check the actor before any write; return the exact token checked."""
@@ -366,11 +370,19 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-response-invalid")
         return value
 
-    def list_run_jobs(self, run_id: str) -> list[dict[str, Any]]:
+    def list_run_jobs(self, run_id: str, *, attempt: int | None = None) -> list[dict[str, Any]]:
         if type(run_id) is not str or not _RUN_ID.fullmatch(run_id):
             raise GitHubTransportError("github-identifier-invalid")
-        value = self._call(
-            "GET", f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+        if attempt is None:
+            path = f"/repos/{self._repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+        elif type(attempt) is int and attempt >= 1:
+            # Exact-attempt jobs: a later rerun cannot substitute its jobs
+            # for the attempt the caller recorded.
+            path = (f"/repos/{self._repository}/actions/runs/{run_id}"
+                    f"/attempts/{attempt}/jobs?per_page=100")
+        else:
+            raise GitHubTransportError("github-identifier-invalid")
+        value = self._call("GET", path)
         rows = value.get("jobs") if isinstance(value, dict) else None
         if (type(rows) is not list or value.get("total_count") != len(rows)
                 or any(not isinstance(r, dict) for r in rows)):
@@ -423,3 +435,64 @@ class GitHubRestTransport:
             raise GitHubTransportError("github-dispatch-invalid")
         self._call("POST", f"/repos/{self._repository}/actions/workflows/{workflow_file}/dispatches",
                    {"ref": ref, "inputs": dict(inputs)}, expect=204)
+
+    # -- QA approver reviews (F-01 slice 2; approver-App credential) ------
+    def list_pull_reviews(self, pr_number: int) -> list[dict[str, Any]]:
+        """Complete PR review listing, bounded; fail closed if unprovable.
+
+        GitHub returns reviews chronologically, so a single page is the
+        OLDEST 100: an own approval past page 1 was invisible and a
+        stale approval could survive contradiction (QA P2-4). Walk
+        pages until a short page proves completeness; a full page at
+        the bound, a duplicate id, or a malformed row refuses.
+        """
+        number = self._positive(pr_number)
+        rows: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        for page in range(1, _MAX_REVIEW_PAGES + 1):
+            batch = self._call(
+                "GET",
+                f"/repos/{self._repository}/pulls/{number}/reviews"
+                f"?per_page={_REVIEW_PAGE_SIZE}&page={page}")
+            if (type(batch) is not list
+                    or any(not isinstance(r, dict) for r in batch)):
+                raise GitHubTransportError("github-response-invalid")
+            for row in batch:
+                review_id = row.get("id")
+                if type(review_id) is int and review_id > 0:
+                    if review_id in seen:
+                        raise GitHubTransportError(
+                            "github-review-population-incomplete")
+                    seen.add(review_id)
+            rows.extend(batch)
+            if len(batch) < _REVIEW_PAGE_SIZE:
+                return rows
+        raise GitHubTransportError("github-review-population-incomplete")
+
+    def create_pull_review(self, pr_number: int, *, commit_id: str,
+                           event: str, body: str) -> int:
+        """One review POST, never retried; returns the new review id.
+
+        The id lets the caller dismiss its own just-posted approval if
+        the head/verdict moved during the POST (QA P2-3 race bound).
+        """
+        if (type(commit_id) is not str or not _SHA40.fullmatch(commit_id)
+                or event not in ("APPROVE", "REQUEST_CHANGES", "COMMENT")
+                or type(body) is not str or not 0 < len(body) <= 4000):
+            raise GitHubTransportError("github-review-invalid")
+        record = self._record(self._call(
+            "POST",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}/reviews",
+            {"commit_id": commit_id, "event": event, "body": body}, expect=200))
+        return self._positive(record["id"])
+
+    def dismiss_pull_review(self, pr_number: int, review_id: int, *,
+                            message: str) -> None:
+        """Dismiss one review; never retried (caller reconciles by readback)."""
+        if type(message) is not str or not 0 < len(message) <= 4000:
+            raise GitHubTransportError("github-review-invalid")
+        self._record(self._call(
+            "PUT",
+            f"/repos/{self._repository}/pulls/{self._positive(pr_number)}"
+            f"/reviews/{self._positive(review_id)}/dismissals",
+            {"message": message}, expect=200))

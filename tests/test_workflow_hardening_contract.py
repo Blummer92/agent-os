@@ -45,26 +45,67 @@ def test_governed_ingress_queue_is_after_eligibility():
 
 
 def test_exact_head_full_suite_comparison_preserved_and_pinned():
-    """Keep the baseline regression proof restored on main, not a stale deletion."""
+    """Keep the baseline regression proof restored on main, not a stale deletion.
+
+    The two full suites run as parallel matrix legs (speed trial 2026-12-20);
+    the compare job keeps the original check name and exact-ID semantics.
+    """
     document = _workflow("agent-os-ckr6-mutation-gate.yml")
     jobs = document["jobs"]
-    assert {"mutation-gate", "ckr6-qa", "execution-service-baseline-diff"} <= set(jobs)
+    assert {"mutation-gate", "ckr6-qa", "execution-service-suite",
+            "execution-service-baseline-diff"} <= set(jobs)
+    suite = jobs["execution-service-suite"]
     comparison = jobs["execution-service-baseline-diff"]
+    assert suite["permissions"] == {"contents": "read"}
     assert comparison["permissions"] == {"contents": "read"}
-    steps = comparison["steps"]
-    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert suite["strategy"]["fail-fast"] is False
+    assert suite["strategy"]["matrix"]["revision"] == ["baseline", "candidate"]
+    assert suite["strategy"]["matrix"]["shard"] == list(range(8))
+    # Compare must run (and go red) even if a suite leg failed, never skip.
+    assert comparison["needs"] == "execution-service-suite"
+    assert "!cancelled()" in comparison["if"]
+    suite_steps = suite["steps"]
+    checkouts = [step for step in suite_steps
+                 if str(step.get("uses", "")).startswith("actions/checkout@")]
     assert len(checkouts) == 2
-    assert [step["with"]["ref"] for step in checkouts] == [
-        "${{ github.event.pull_request.base.sha }}",
+    assert checkouts[1]["with"]["ref"] == "${{ github.event.pull_request.head.sha }}"
+    assert checkouts[1]["with"]["persist-credentials"] is False
+    assert "github.event.pull_request.base.sha" in checkouts[0]["with"]["ref"]
+    assert "github.event.pull_request.head.sha" in checkouts[0]["with"]["ref"]
+    assert checkouts[0]["with"]["persist-credentials"] is False
+    suite_commands = "\n".join(step.get("run", "") for step in suite_steps)
+    assert "Verify comparison fail-closed behavior on exact candidate" in [
+        step.get("name") for step in suite_steps]
+    assert "test_agent_os_ckr6_compare_junit.py" in suite_commands
+    assert "test_agent_os_ckr6_shard_merge.py" in suite_commands
+    assert "agent_os_ckr6_shard_files.py" in suite_commands
+    uploads = [step for step in suite_steps
+               if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(uploads) == 1
+    assert "github.event.pull_request.base.sha" in uploads[0]["with"]["name"]
+    assert "github.event.pull_request.head.sha" in uploads[0]["with"]["name"]
+    steps = comparison["steps"]
+    compare_checkouts = [step for step in steps
+                         if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert [step["with"]["ref"] for step in compare_checkouts] == [
         "${{ github.event.pull_request.head.sha }}",
     ]
-    assert all(step["with"]["persist-credentials"] is False for step in checkouts)
+    assert all(step["with"]["persist-credentials"] is False
+               for step in compare_checkouts)
+    downloads = [step for step in steps
+                 if str(step.get("uses", "")).startswith("actions/download-artifact@")]
+    assert [step["with"]["pattern"] for step in downloads] == [
+        "ckr6-full-suite-baseline-shard*-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}",
+        "ckr6-full-suite-candidate-shard*-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}",
+    ]
     commands = "\n".join(step.get("run", "") for step in steps)
-    assert "Verify comparison fail-closed behavior on exact candidate" in [step.get("name") for step in steps]
+    assert 'needs.execution-service-suite.result' in "\n".join(
+        str(step.get("run", "")) for step in steps)
+    assert "source-sha.txt" in commands
     assert "scripts/agent_os_ckr6_compare_junit.py" in commands
-    assert "test_agent_os_ckr6_compare_junit.py" in commands
+    assert "scripts/agent_os_ckr6_merge_junit.py" in commands
     assert all(re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", step["uses"])
-               for step in steps if step.get("uses"))
+               for step in suite_steps + steps if step.get("uses"))
 
 
 def test_ingress_seals_transport_with_immutable_no_retry_record():
@@ -194,7 +235,8 @@ def test_reason_fields_cannot_exfiltrate_user_supplied_values(tmp_path):
     output = sanitize(tmp_path)
     assert output["writer_reason_code"] == "other"
     assert output["reason_code"] == "write-or-readback-unconfirmed"
-    assert output["write_attempts"] is None
+    assert output["write_attempts"] == 4  # B-4: multi-attempt evidence preserved, not nulled
+    assert output["reconciliation_required"] is True
 
 def test_refresh_observer_uses_read_only_pr_event_and_trusted_main_checkout():
     content = (FLOW / "agent-os-ckr6-hosted-refresh.yml").read_text(encoding="utf-8")
@@ -226,6 +268,7 @@ def test_paired_receipts_fail_closed(tmp_path):
     (root / "execution-started").touch()
     (root / "result.json").write_text(json.dumps({
         "status": "persisted", "reason_code": "exact-canonical-readback-confirmed",
+        "request_id": "v57-ll-031-20261209",
         "write_attempts": 1, "readback_verified": True, "page_id": "PRIVATE-ID",
     }))
     for verification in (
@@ -247,6 +290,7 @@ def test_paired_receipts_fail_closed(tmp_path):
 
     (root / "verification.json").write_text(json.dumps({
         "status": "verified-current-state", "persisted_state_verified": True,
+        "read_performed": True, "request_id": "v57-ll-031-20261209",
         "reason_code": "independent-exact-canonical-state-confirmed",
     }))
     report = sanitize(root)

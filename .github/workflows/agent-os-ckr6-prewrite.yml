@@ -60,7 +60,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m agent_os_execution_service.ckr6_actions_prewrite > "$RUNNER_TEMP/ckr6-prewrite-receipt.json"
+          # Capture the bounded refusal code even when the admission CLI exits
+          # nonzero. Never print the receipt, request, token or provider text.
+          admission_rc=0
+          python -m agent_os_execution_service.ckr6_actions_prewrite \
+            > "$RUNNER_TEMP/ckr6-prewrite-receipt.json" || admission_rc=$?
+          # Best-effort diagnostic only: a summary crash must not block an
+          # admitted run or mask a refusal. The exit-code test and the
+          # independent receipt guard below still decide the step outcome.
+          python -m agent_os_execution_service.ckr6_actions_prewrite_summary || true
+          # Keep the existing independent receipt guard mandatory. A zero
+          # producer exit or a claimed admitted field never grants coding.
+          test "$admission_rc" -eq 0
           python -m agent_os_execution_service.ckr6_actions_receipt_guard \
             --event "$GITHUB_EVENT_PATH" \
             --receipt "$RUNNER_TEMP/ckr6-prewrite-receipt.json"
@@ -70,7 +81,7 @@ jobs:
       # must revalidate it independently before accessing Scheduler state.
       - name: Preserve non-authorizing prewrite evidence
         if: ${{ success() }}
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-os-ckr6-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-prewrite-receipt.json
@@ -97,7 +108,7 @@ jobs:
       - name: Preserve advisory architecture reuse brief
         if: ${{ success() }}
         continue-on-error: true
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-os-ckr6-architecture-context-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-architecture-context/architecture-context.json

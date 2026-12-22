@@ -405,3 +405,84 @@ def test_late_qa_recovery_refuses_stale_original_admission(settled):
     assert settled.path.after_coding(
         completion.ASSIGNMENT, completion._proof(head="f" * 40)).state == "coding-output-unattributed"
     assert read == [] and settled.staged == []
+
+
+# --- Scheduler claim owner at the shared enforcement point (#4306 test gap) ---
+# ``require_completed_coding_task`` is the one check both completion routes use
+# before treating a settled coding task as theirs. Its owner comparison is the
+# protected host's Scheduler claim owner, not the GitHub owner grant (that grant
+# and its revocation are covered by the protected-state and e2e suites).
+
+def _owned_completed_task(owner="protected-owner"):
+    from workflow_scheduler.models import TaskMode, TaskStatus
+
+    claim = {"task_id": "task-1", "workflow_id": "wf-1",
+             "owner": "protected-owner", "request_id": "original-request"}
+    task = SimpleNamespace(
+        id="task-1", workflow_id="wf-1", owner=owner,
+        idempotency_key="original-request", action="coding-worker:implement",
+        mode=TaskMode.PRODUCTION, production_ready=True, status=TaskStatus.COMPLETED,
+        lease_lock=None, payload={"coding_worker_request_id": "original-request",
+                                  "result": {"status": "completed"}},
+    )
+    store = SimpleNamespace(get_task=lambda tid: task if tid == "task-1" else None)
+    return claim, task, store
+
+
+@pytest.fixture
+def _unprotected_store_ok(monkeypatch):
+    monkeypatch.setattr(_dispatch, "require_protected_scheduler_store", lambda _repo: None)
+
+
+def test_matching_scheduler_owner_returns_the_completed_task(_unprotected_store_ok):
+    claim, task, store = _owned_completed_task()
+    assert _dispatch.require_completed_coding_task(store, claim) is task
+
+
+@pytest.mark.parametrize("claim_owner", [
+    "attacker-owner", "Protected-Owner", "protected-owner ", " protected-owner", "",
+])
+def test_forged_or_altered_claim_owner_is_refused(_unprotected_store_ok, claim_owner):
+    claim, _task, store = _owned_completed_task()
+    claim["owner"] = claim_owner
+    assert _dispatch.require_completed_coding_task(store, claim) is None
+
+
+@pytest.mark.parametrize("change", [
+    lambda claim, task: claim.pop("owner"),
+    lambda claim, task: claim.update(owner=None),
+    lambda claim, task: setattr(task, "owner", None),
+    lambda claim, task: setattr(task, "owner", ""),
+])
+def test_missing_scheduler_owner_is_refused(_unprotected_store_ok, change):
+    claim, task, store = _owned_completed_task()
+    change(claim, task)
+    assert _dispatch.require_completed_coding_task(store, claim) is None
+
+
+@pytest.mark.parametrize("change", [
+    # The task was re-owned after this claim was issued: the old claim is stale.
+    lambda claim, task: setattr(task, "owner", "rotated-owner"),
+    # A claim from an earlier request cannot adopt a later completed task.
+    lambda claim, task: claim.update(request_id="earlier-request"),
+    # A re-leased task is not a settled completion for any claim.
+    lambda claim, task: setattr(task, "lease_lock", "new-lease"),
+])
+def test_stale_scheduler_claim_cannot_be_reused(_unprotected_store_ok, change):
+    claim, task, store = _owned_completed_task()
+    change(claim, task)
+    assert _dispatch.require_completed_coding_task(store, claim) is None
+
+
+@pytest.mark.parametrize("claim_owner", ["attacker-owner", completion.CLAIM["owner"].upper()])
+def test_late_qa_recovery_requires_the_original_scheduler_owner(settled, claim_owner):
+    """Late QA resumes only for the Scheduler owner that admitted the original run."""
+    read = []
+    settled.path._read_qa = lambda task: read.append(task) or settled.qa["outcome"]
+    settled.path._claim["owner"] = claim_owner
+    assert settled.path.after_coding(completion.ASSIGNMENT, completion._proof()) is None
+    assert read == [] and settled.staged == []
+    settled.path._claim["owner"] = completion.CLAIM["owner"]
+    assert settled.path.after_coding(
+        completion.ASSIGNMENT, completion._proof()).state == "awaiting-governed-merge"
+    assert read and len(settled.staged) == 1

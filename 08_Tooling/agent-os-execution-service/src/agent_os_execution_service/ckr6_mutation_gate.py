@@ -791,6 +791,41 @@ def run_gate(
     )
 
 
+def recheck_mutation_boundary(
+    reader: Any, *, repository: str, issue_number: int,
+    pr_number: int | None = None, head_sha: str | None = None,
+    expected: GateDecision,
+) -> bool:
+    """Last-read newest-request recheck after an admitted ``run_gate``.
+
+    A newer applicable owner request posted after the gate's population
+    snapshot must not escape on the superseded admission, so re-read both
+    thread populations and require the identical admitted tuple. Omitting
+    ``head_proposed_at`` is safe only because the earlier full ``run_gate``
+    in the same call already proved this exact request postdates the head
+    observation; identity of request id carries that proof forward.
+    Admission linearizes at this final population read: no finite read
+    sequence excludes a request posted after it.
+    """
+    if pr_number is not None and pr_number == issue_number:
+        issue_comments: Sequence[Mapping[str, object]] = ()
+        pr_comments: Sequence[Mapping[str, object]] = (
+            reader.read_issue_comments(repository, pr_number))
+    else:
+        issue_comments = reader.read_issue_comments(repository, issue_number)
+        pr_comments = (reader.read_issue_comments(repository, pr_number)
+                       if pr_number is not None else ())
+    fresh = evaluate_mutation_boundary(
+        repository=repository, issue_number=issue_number,
+        issue_comments=issue_comments, pr_number=pr_number,
+        pr_comments=pr_comments,
+        head_sha=head_sha if pr_number is not None else None)
+    return (fresh.admitted is True
+            and fresh.operation == expected.operation
+            and fresh.status == expected.status
+            and fresh.request_comment_id == expected.request_comment_id)
+
+
 def _linked_issue_from_pr_body(body: object) -> int:
     """Return one unambiguous linked issue from closing OR non-closing claims.
 

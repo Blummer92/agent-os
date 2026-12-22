@@ -45,6 +45,16 @@ def test_exact_admission_is_a_prerequisite_not_write_authority():
     lambda r: r.update(selector_comment_id=702),
     lambda r: r.update(request_comment_id=None),
     lambda r: r.update(extra="untrusted"),
+    lambda r: r.update(task_digest="f" * 64),
+    lambda r: r.update(request_comment_id=702),
+    lambda r: r.update(request_comment_id=True),
+    lambda r: r.update(producer_result_comment_id=0),
+    lambda r: r.update(producer_result_comment_id=-1),
+    lambda r: r.update(producer_result_comment_id=True),
+    lambda r: r.update(producer_result_comment_id="900"),
+    lambda r: r.update(selector_comment_id=True),
+    lambda r: r.update(head_sha=HEAD.upper()),
+    lambda r: r.update(linked_issue_number=PR),
     lambda r: r.pop("reason"),
 ])
 def test_main_forces_success_mutants_never_pass_receipt_guard(change):

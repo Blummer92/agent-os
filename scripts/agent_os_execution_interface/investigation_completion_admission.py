@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .repository_identity import validate_repository_issue as _validate_identity
+
 TERMINAL_BRANCH_STATES = frozenset(
     {
         "resolved-supported",
@@ -87,9 +89,3 @@ def evaluate_investigation_completion_admission(
         next_action=next_action,
     )
 
-
-def _validate_identity(repository: str, issue_number: int) -> None:
-    if type(repository) is not str or "/" not in repository or not repository.strip():
-        raise ValueError("repository must be non-empty owner/name text")
-    if type(issue_number) is not int or issue_number < 1:
-        raise ValueError("issue_number must be a positive built-in integer")

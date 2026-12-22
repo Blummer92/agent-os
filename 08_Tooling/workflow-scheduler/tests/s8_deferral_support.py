@@ -71,21 +71,28 @@ def request_fields(request):
 
 
 def crash_probe(db, receipt, mode):
-    """Exit the test process at the public claimed-settlement boundary."""
+    """Exit the test process at the public claimed-settlement boundary.
 
-    class CrashRepository(SQLiteRepository):
-        def update_claimed_task(self, task, token, *, approval_request=None):
-            if approval_request is None:
-                return super().update_claimed_task(task, token)
-            Path(receipt).write_text(json.dumps(request_fields(approval_request)), encoding="utf-8")
-            if mode == "before":
-                os._exit(BEFORE)
-            settled = 1 if mode == "truthy" else super().update_claimed_task(
-                task, token, approval_request=approval_request,
-            )
-            os._exit(COMMITTED if settled is True else REFUSED if settled is False else NONBOOL)
+    The Executor certifies a store atomic only while its settlement writers
+    are SQLiteRepository's own (QA #4437 Q-03), so this disposable child
+    process wraps the writer on the class itself instead of subclassing it.
+    """
+    original = SQLiteRepository.update_claimed_task
 
-    with open_cli(db, RecordingAdapter(DEFER), repository_type=CrashRepository) as cli:
+    def update_claimed_task(self, task, token, *, approval_request=None, **options):
+        # F07: forward the atomic transition audit with the settlement.
+        if approval_request is None:
+            return original(self, task, token, **options)
+        Path(receipt).write_text(json.dumps(request_fields(approval_request)), encoding="utf-8")
+        if mode == "before":
+            os._exit(BEFORE)
+        settled = 1 if mode == "truthy" else original(
+            self, task, token, approval_request=approval_request, **options,
+        )
+        os._exit(COMMITTED if settled is True else REFUSED if settled is False else NONBOOL)
+
+    SQLiteRepository.update_claimed_task = update_claimed_task
+    with open_cli(db, RecordingAdapter(DEFER)) as cli:
         cli.run_workflow("wf")
     return MISSED
 

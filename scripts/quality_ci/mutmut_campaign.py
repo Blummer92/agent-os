@@ -15,6 +15,13 @@ import xml.etree.ElementTree as ET
 
 SERVICE = "08_Tooling/agent-os-execution-service"
 PACKAGE = "agent_os_execution_service"
+# Explicit alternate package allowed only for the synthetic PR-history campaign.
+PR_HISTORY_MODULE = "agent_memory_context_manager.pr_history_index"
+PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_ablations"
+PR_HISTORY_PHASE3_MODULE = "agent_memory_context_manager.pr_history_phase3"
+PR_HISTORY_PHASE3_ADAPTER = "workflow_scheduler.adapters.github_readonly_adapter"
+PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
+PR_HISTORY_SCHEDULER = "08_Tooling/workflow-scheduler"
 LANES = {
     "positive": {
         "module": PACKAGE + ".ckr6_card_evidence",
@@ -332,6 +339,175 @@ PR4373_LANES = {
 CAMPAIGNS = {
     "pilot": LANES,
     "ckr6-pr4373": PR4373_LANES,
+    "ckr6-pr4466": {
+        "positive": {
+            "targets": {PACKAGE + ".ckr6_private_github_handoff": [
+                "_canonical", "_digest", "private_path", "build_private_record",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "intent": "exact selected guidance and request/result binding",
+        },
+        "negative": {
+            "targets": {PACKAGE + ".ckr6_private_github_handoff": [
+                "verify_private_record", "github_api", "publish_private_record", "main",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "intent": "reject forged or public lesson disclosure and unsafe publication",
+        },
+    },
+    # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
+    # the new observational read/verified PR-context implementation seams.
+    # Do not add diagnostic (non-gating) mutants: every generated scoped
+    # survivor must remain a blocking QA finding.
+    "ckr6-pr4453": {
+        "positive": {
+            # The source-layout workflow test expects no temporary `mutants/`
+            # directory. It runs in both canonical and isolated baselines;
+            # only the disposable survivor-replay baseline excludes it.
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
+            # Unlike the historical survivor-only replay, audit EVERY claimed
+            # kill through independent pytest XML, including infra/error checks.
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "retrieval_diagnostics_projection",
+                    "_record_diagnostics",
+                    "_execute_with_read_route",
+                    "write_retrieval_diagnostics_summary",
+                    "write_retrieval_diagnostics_artifact",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
+            ],
+            "intent": "successful, insufficient and failed CKR6 reads report actual executor attempts only in bounded observational diagnostics",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_github_bridge": [
+                    "_exportable_retrieval_diagnostics",
+                    "_verified_issue_start_pr_context",
+                    "main",
+                ],
+                PACKAGE + ".ckr6_card_evidence": [
+                    "build_issue_scope_projection",
+                    "_changed_review_targets",
+                    "_changed_definitions",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_retrieval_diagnostics.py",
+                SERVICE + "/tests/test_ckr6_pr4453_mutation_boundaries.py",
+                SERVICE + "/tests/test_ckr6_issue_scope_context.py",
+                SERVICE + "/tests/test_ckr6_github_bridge.py",
+                SERVICE + "/tests/test_issue_start_structural_findings.py",
+                SERVICE + "/tests/test_ckr6_selection_basis.py",
+            ],
+            "replay_pytest_args": ["-k", "not test_workflow_installs_repository_local_agent_os_runtime_graph_before_ckr6"],
+            "verify_killed": True,
+            "intent": "malformed diagnostics, stale heads, incomplete compare evidence and mismatched PR scope fail closed",
+        },
+    },
+    # Exhaustive partition of all ten top-level functions in PR #4454's new
+    # offline-only index. Every mutant is gating; none is diagnostic-only.
+    # PR #4458: phase-2 synthetic-only C-history ablations. All three new
+    # top-level functions are mutated exactly once across the two gating
+    # lanes. No diagnostic / non-gating targets or skips.
+    # Phase 3 entire changed-production surface: 8 history functions and
+    # the Scheduler default-off adapter method, partitioned without omissions.
+    "pr-history-phase3": {
+        "positive": {
+            "targets": {PR_HISTORY_PHASE3_MODULE: [
+                "_stage_digest", "stage_history_pages", "_merged_record",
+                "collect_merged_pr_pages", "discover_history",
+            ]},
+            "tests": ["tests/quality_ci/test_pr_history_phase3_mutation.py",
+                      "tests/quality_ci/test_pr_history_phase3_survivor_contract.py"],
+            "intent": "bounded completed GitHub pages, idempotent incremental stages, exact path discovery and content-free advisory results",
+        },
+        "negative": {
+            "targets": {
+                PR_HISTORY_PHASE3_MODULE: [
+                    "_identity", "_verified_stage", "collect_and_discover",
+                ],
+                PR_HISTORY_PHASE3_ADAPTER: ["GitHubReadOnlyAdapter._action_collect_pr_history"],
+            },
+            "tests": [
+                "tests/quality_ci/test_pr_history_phase3_mutation.py",
+                "tests/quality_ci/test_pr_history_phase3_adapter_mutation.py",
+                "tests/quality_ci/test_pr_history_phase3_survivor_contract.py",
+            ],
+            "intent": "stale, malformed, incomplete, conflicting or tampered evidence and default-off adapter must never authorize or ingest",
+        },
+    },
+    "pr-history-4458": {
+        "positive": {
+            "targets": {PR_HISTORY_ABLATION_MODULE: [
+                "_one_arm", "evaluate_synthetic_history_ablations",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_ablations_mutation.py",
+            ],
+            "intent": "C-path, C-symbol and C-full discovery-only results, determinism, digest receipts, bounded lead counts and ten shuffle parity",
+        },
+        "negative": {
+            "targets": {PR_HISTORY_ABLATION_MODULE: [
+                "_validate_case",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_ablations_mutation.py",
+            ],
+            "intent": "stale heads, malformed or duplicate cases, unauthorized selection, hard-negative discovery without authority and unavailable index aborts",
+        },
+    },
+    "pr-history-4454": {
+        "positive": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_canonical_record", "evidence_digest", "_terms",
+                "build_synthetic_snapshot",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_index_mutation.py",
+            ],
+            "intent": "valid synthetic snapshots, deterministic history indexing, positive exact path/symbol matches and bounded lexical discovery",
+        },
+        "negative": {
+            "targets": {PR_HISTORY_MODULE: [
+                "_path", "_links", "_validate", "_validate_head",
+                "_regular_bytes", "probe_synthetic_snapshot",
+            ]},
+            "tests": [
+                "tests/quality_ci/test_pr_history_index_mutation.py",
+            ],
+            "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
+        },
+    },
+    # PR #4461 Phase 4: every new production function is a gating mutant.
+    "ckr6-phase4-handoff": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".coding_worker_handoff_budget": [
+                "measure_native_argv",
+            ]},
+            "tests": [SERVICE + "/tests/test_coding_worker_handoff_budget.py",
+                      SERVICE + "/tests/test_coding_worker_claude_scheduler_host.py"],
+            "intent": "exact UTF-8 single-arg and cumulative argv budget, text-free prelaunch accounting",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".coding_worker_handoff_budget": [
+                "verify_guided_native_handoff",
+            ]},
+            "tests": [SERVICE + "/tests/test_coding_worker_handoff_budget.py",
+                      SERVICE + "/tests/test_coding_worker_claude_scheduler_host.py"],
+            "intent": "stale, malformed or substituted guided context can never pass native launch preflight",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
@@ -546,6 +722,51 @@ for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
     CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
 del _pr_number
 
+# PR #4374 verified CI debugging re-entry. Registered here (not inline in its
+# workflow) so the campaign stays runnable after merge and shares the harness
+# tests. The two lanes have disjoint function targets.
+CAMPAIGNS["ckr6-pr4374"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_production.debugging": [
+                "invocation_for_failure", "verify_debugging_failure"],
+            PACKAGE + ".ckr6_scheduler_dispatch": ["bind_ci_repair_runner"],
+            PACKAGE + ".ckr6_production.autonomous_service": [
+                "bind_ci_debugging_callback"],
+            PACKAGE + ".ckr6_scoped_publisher": ["published_output_matches"],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_debugging_reentry.py",
+            SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+            SERVICE + "/tests/test_ckr6_production_connection.py",
+            SERVICE + "/tests/test_ckr6_repair_publication.py",
+        ],
+        "intent": "valid verified CI failure yields bound Claude repair and independently verified settled publication evidence",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_production.ci_failure_source": [
+                "TrustedCIFailureSource._observe",
+                "TrustedCIFailureSource.bind_publisher_reader"],
+            PACKAGE + ".ckr6_production.debugging": [
+                "VerifiedDebuggingFailure.validate"],
+            PACKAGE + ".ckr6_production.journal": [
+                "FileTaskRequestJournal.record_ci_repair_once",
+                "FileTaskRequestJournal.read_ci_repair"],
+            PACKAGE + ".ckr6_scoped_publisher": [
+                "publish_verified_repair_result"],
+        },
+        "tests": [
+            SERVICE + "/tests/test_ckr6_ci_failure_source.py",
+            SERVICE + "/tests/test_ckr6_ci_attempt_binding_4374.py",
+            SERVICE + "/tests/test_ckr6_debugging_reentry.py",
+            SERVICE + "/tests/test_ckr6_production_connection.py",
+            SERVICE + "/tests/test_ckr6_repair_publication.py",
+        ],
+        "intent": "stale, unapproved, wrong-run, replayed and unverified repair publication must fail closed",
+    },
+}
+
 # PR #4409 is a follow-up, not a stack layer: it moves the worker
 # staging, spawn/wait, reply parsing, hint parsing and audit lookup the
 # canary and startup caller both duplicated into ckr6_worker_process.
@@ -581,15 +802,75 @@ CAMPAIGNS["ckr6-pr4409"] = {
     },
 }
 
+# PR #4441: protected-runtime startup admission gate and the verified
+# complete-assessment no-match handoff into the existing CKR5 intake.
+# Focused "targets" are the corrected-behavior merge gate: zero focused
+# survivors (report + replay) is required. "diagnostic_targets" are the
+# broad whole-function campaigns retained from the 589b8aa3 run
+# (spawn_worker, verify_producer): they are still mutated in CI and
+# their survivors are reported, replayed and risk-classified in
+# SURVIVOR-CLASSIFICATION.md and the mutation ledger, but they do not
+# gate, because whole-function mutants in code this PR did not correct
+# are not corrected-behavior evidence. Diagnostic survivors are NOT
+# harmless: genuinely behavioral ones are retained findings requiring
+# follow-up triage, never silently deleted.
+# test_ckr6_prewrite_mutation_replay is deliberately NOT a lane test:
+# it builds an exact-source mutant of prewrite_decision, which cannot
+# admit under mutmut-instrumented source, so it breaks mutmut stats
+# collection and fails both lanes before mutation (0ca8c12b evidence).
+# It remains covered by focused QA and the full-suite baseline.
+_PR4441_TESTS = [
+    SERVICE + "/tests/test_ckr6_task_start.py",
+    SERVICE + "/tests/test_ckr6_trusted_host.py",
+    SERVICE + "/tests/test_ckr6_request_composer.py",
+    SERVICE + "/tests/test_ckr6_connector_route_docs.py",
+    SERVICE + "/tests/test_ckr6_learning_lifecycle.py",
+    SERVICE + "/tests/test_ckr6_actions_prewrite.py",
+    SERVICE + "/tests/test_ckr6_production_journal.py",
+    SERVICE + "/tests/test_ckr6_producer_verification.py",
+    SERVICE + "/tests/test_ckr6_mutation_gate.py",
+]
+CAMPAIGNS["ckr6-pr4441"] = {
+    "positive": {
+        "targets": {
+            PACKAGE + ".ckr6_task_start": ["_assessed_no_match", "_no_relevant_signal"],
+            PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.preflight_verdict"],
+            PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
+            PACKAGE + ".ckr6_mutation_gate": ["recheck_mutation_boundary"],
+            PACKAGE + ".ckr6_production.journal": ["FileTaskRequestJournal.release_startup_worker"],
+        },
+        "diagnostic_targets": {
+            PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.spawn_worker"],
+        },
+        "tests": list(_PR4441_TESTS),
+        "intent": "focused gate: an admitted start is GREEN, the prewrite receipt admits after the final recheck, a released startup slot can launch once, and only the canonical admitted no-match is recognized; diagnostic spawn_worker survivors are classified, not gating",
+    },
+    "negative": {
+        "targets": {
+            PACKAGE + ".ckr6_production.host": [
+                "TrustedCoderHost._require_preflight", "TrustedCoderHost._verify_current", "TrustedCoderHost._record_learning",
+            ],
+            PACKAGE + ".ckr6_actions_prewrite": ["prewrite_decision"],
+            PACKAGE + ".ckr6_mutation_gate": ["recheck_mutation_boundary"],
+            PACKAGE + ".ckr6_production.journal": ["FileTaskRequestJournal.release_startup_worker"],
+        },
+        "diagnostic_targets": {
+            PACKAGE + ".ckr6_production.host": ["TrustedCoderHost.spawn_worker"],
+            PACKAGE + ".ckr6_producer_verification": ["verify_producer"],
+        },
+        "tests": list(_PR4441_TESTS),
+        "intent": "focused gate: an unadmitted, superseded, timed-out or unlinked start is BLOCKED, a forged no-match never stages a gap, the final recheck refuses a changed admission, and a burned worker slot is never resurrected; diagnostic spawn_worker/verify_producer survivors are classified, not gating",
+    },
+}
 
-def campaign_targets(config: dict) -> dict[str, list[str]]:
-    """Normalize historical one-module lanes and new multi-module campaigns."""
-    if "targets" in config:
-        targets = config["targets"]
-    else:
-        targets = {config["module"]: config["functions"]}
+
+def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str]]:
     if not isinstance(targets, dict) or not targets or not all(
-        isinstance(module, str) and module.startswith(PACKAGE + ".")
+        isinstance(module, str) and (
+            module.startswith(PACKAGE + ".")
+            or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
+                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER}
+        )
         and isinstance(functions, list) and functions
         and all(
             isinstance(fn, str)
@@ -602,24 +883,98 @@ def campaign_targets(config: dict) -> dict[str, list[str]]:
         )
         for module, functions in targets.items()
     ):
-        raise ValueError("Invalid mutation target manifest")
+        raise ValueError(f"Invalid mutation {label} manifest")
     return targets
+
+
+def campaign_targets(config: dict) -> dict[str, list[str]]:
+    """Focused gating targets; normalize historical one-module lanes.
+
+    A lane may also declare "diagnostic_targets": broad whole-function
+    targets that are still mutated, reported and replayed in CI but do
+    not gate (see diagnostic_targets). Validating them here means every
+    consumer of the focused manifest also rejects an invalid or
+    overlapping diagnostic manifest; lanes without diagnostic targets
+    behave exactly as before.
+    """
+    if "targets" in config:
+        targets = config["targets"]
+    else:
+        targets = {config["module"]: config["functions"]}
+    targets = _validate_target_manifest(targets, "target")
+    diagnostic_targets(config, focused=targets)
+    return targets
+
+
+def diagnostic_targets(
+    config: dict, *, focused: dict[str, list[str]] | None = None,
+) -> dict[str, list[str]]:
+    """Broad non-gating targets, or {} when the lane declares none.
+
+    Present-but-empty is an error (a silently dropped diagnostic
+    campaign must not read as a clean lane), the manifest shape is
+    validated exactly like the focused one, and a module+function may
+    not be both focused and diagnostic: one mutant, one classification.
+    """
+    if "diagnostic_targets" not in config:
+        return {}
+    diagnostic = _validate_target_manifest(
+        config["diagnostic_targets"], "diagnostic target")
+    if focused is None:
+        focused = _validate_target_manifest(
+            config["targets"] if "targets" in config
+            else {config["module"]: config["functions"]}, "target")
+    overlap = sorted(
+        f"{module}.{fn}"
+        for module, functions in diagnostic.items()
+        for fn in functions
+        if fn in focused.get(module, [])
+    )
+    if overlap:
+        raise ValueError(
+            "Focused and diagnostic mutation targets overlap: "
+            + ", ".join(overlap))
+    return diagnostic
+
+
+def all_campaign_targets(config: dict) -> dict[str, list[str]]:
+    """Focused + diagnostic targets: everything mutated in the lane."""
+    merged = {module: list(functions)
+              for module, functions in campaign_targets(config).items()}
+    for module, functions in diagnostic_targets(config).items():
+        merged.setdefault(module, []).extend(functions)
+    return merged
 
 
 def module_source(module: str) -> str:
     return "src/" + module.replace(".", "/") + ".py"
 
 
-def patterns(config: dict) -> list[str]:
+def _target_patterns(targets: dict[str, list[str]]) -> list[str]:
     # Mutmut names top-level mutants "x_<fn>__mutmut_<n>" but method
     # mutants "xǁ<Class>ǁ<method>__mutmut_<n>" (verified in hosted
     # results artifacts, e.g. xǁAppliedEvidenceRecordǁas_dict).
     return [
         f"{module}.xǁ{name.replace('.', 'ǁ')}__mutmut_*"
         if "." in name else f"{module}.x_{name}__mutmut_*"
-        for module, functions in campaign_targets(config).items()
+        for module, functions in targets.items()
         for name in functions
     ]
+
+
+def patterns(config: dict) -> list[str]:
+    """Focused gating mutant patterns (diagnostic targets excluded)."""
+    return _target_patterns(campaign_targets(config))
+
+
+def diagnostic_patterns(config: dict) -> list[str]:
+    """Diagnostic (mutated, reported, non-gating) mutant patterns."""
+    return _target_patterns(diagnostic_targets(config))
+
+
+def all_patterns(config: dict) -> list[str]:
+    """Every mutant pattern the lane runs: focused, then diagnostic."""
+    return patterns(config) + diagnostic_patterns(config)
 
 
 def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[str]]:
@@ -706,14 +1061,27 @@ def _instrumented(module, fn):
     )
 
 
+# Diagnostic targets are baked in by prepare(): the workflow passes only
+# the focused manifest via QA_MUTMUT_TARGETS_JSON, but diagnostic
+# modules must prove instrumentation too, or their survivors could be
+# an uninstrumented-import artifact instead of a coverage finding.
+DIAGNOSTIC_TARGETS = {}
+
+
 def pytest_sessionstart(session):
     targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])
+    for module_name, functions in DIAGNOSTIC_TARGETS.items():
+        targets[module_name] = sorted(
+            set(targets.get(module_name, [])) | set(functions))
     for module_name, functions in targets.items():
         module = importlib.import_module(module_name)
         expected = Path(os.environ["SCRATCH"]) / "mutants" / (
             "src/" + module_name.replace(".", "/") + ".py")
         if Path(module.__file__).resolve() != expected.resolve():
-            raise pytest.UsageError("Uninstrumented mutation import: " + module_name)
+            raise pytest.UsageError(
+                "Uninstrumented mutation import: " + module_name
+                + " actual=" + str(Path(module.__file__).resolve())
+                + " expected=" + str(expected.resolve()))
         if not all(_instrumented(module, fn) for fn in functions):
             raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
 '''
@@ -723,9 +1091,13 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     config = dict(CAMPAIGNS[campaign][lane])
     config["campaign"] = campaign
     targets = campaign_targets(config)
+    diagnostic = diagnostic_targets(config)
+    # Focused and diagnostic targets are both mutated in CI; only the
+    # gating classification differs (report/replay).
+    mutated = all_campaign_targets(config)
     scratch = scratch.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
-    for module in targets:
+    for module in mutated:
         source = module_source(module)
         if not (scratch / source).is_file():
             raise ValueError("Missing mirrored source: " + source)
@@ -740,32 +1112,91 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "\n[tool.mutmut]\n"
     contents += 'source_paths = ["src/"]\n'
     contents += "also_copy = " + json.dumps(extras) + "\n"
-    contents += "only_mutate = " + json.dumps([module_source(m) for m in targets]) + "\n"
+    contents += "only_mutate = " + json.dumps([module_source(m) for m in mutated]) + "\n"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3"}:
+        # Synthetic-only CI diagnostics: print the actual pytest error if the
+        # alternate package import guard or runner fails before mutations.
+        contents += "debug = true\n"
     if campaign in {"ckr6-selection", "ckr6-4351", "ckr6-4351-extended", "ckr6-lesson-delivery"} or campaign.startswith("ckr6-pr"):
         contents += 'process_isolation = "forkserver"\n'
         contents += 'forkserver_warmup = "none"\n'
         contents += 'max_stack_depth = 20\n'
     project.write_text(contents, encoding="utf-8")
-    (scratch / "src/qa_mutation_import_guard.py").write_text(IMPORT_GUARD, encoding="utf-8")
+    guard = IMPORT_GUARD.replace(
+        "DIAGNOSTIC_TARGETS = {}",
+        "DIAGNOSTIC_TARGETS = " + json.dumps(diagnostic, sort_keys=True), 1)
+    (scratch / "src/qa_mutation_import_guard.py").write_text(guard, encoding="utf-8")
     config["targets"] = targets
+    if diagnostic:
+        config["diagnostic_targets"] = diagnostic
     for name, body in {
         "mutmut-pyproject.toml": contents,
         "selection.json": json.dumps(config, indent=2, sort_keys=True),
-        "targets.txt": "\n".join(patterns(config)) + "\n",
+        # Plain patterns only (the workflow feeds each line to mutmut):
+        # focused first, then diagnostic; selection.json carries the
+        # focused/diagnostic classification of each pattern.
+        "targets.txt": "\n".join(all_patterns(config)) + "\n",
         "tests.txt": "\n".join(config["tests"]) + "\n",
     }.items():
         (evidence / name).write_text(body, encoding="utf-8")
+
+
+DIAGNOSTIC_CLASSIFICATION_NOTE = (
+    "states/findings/reported_target_results are the focused "
+    "corrected-behavior gate; diagnostic_states/diagnostic_findings are "
+    "broad whole-function targets still mutated in CI, reported and "
+    "replayed but not gating. Diagnostic survivors are retained "
+    "findings for risk classification and follow-up triage (see "
+    "SURVIVOR-CLASSIFICATION.md / mutation ledger), not harmless and "
+    "not silently deleted."
+)
+
+
+def _sectioned_results(lines: list[str], config: dict) -> str:
+    """results.txt body: raw mutmut output, sectioned when diagnostic.
+
+    Without diagnostic targets the raw output is preserved verbatim.
+    With them, each result line is kept verbatim under a focused /
+    diagnostic / other-generated header so the classification of every
+    scoped mutant is parseable from the artifact alone.
+    """
+    diagnostic = diagnostic_patterns(config)
+    if not diagnostic:
+        return "\n".join(lines) + ("\n" if lines else "")
+    focused = patterns(config)
+    sections: dict[str, list[str]] = {"focused": [], "diagnostic": [], "other": []}
+    for line in lines:
+        mutant = line.strip().partition(": ")[0]
+        scope = ("focused" if any(fnmatchcase(mutant, p) for p in focused)
+                 else "diagnostic" if any(fnmatchcase(mutant, p) for p in diagnostic)
+                 else "other")
+        sections[scope].append(line)
+    return "".join(
+        f"# {scope} targets\n" + "".join(line + "\n" for line in sections[scope])
+        for scope in ("focused", "diagnostic", "other")
+    )
 
 
 def report(directory: Path) -> None:
     config = json.loads((directory / "selection.json").read_text())
     output = subprocess.run(["mutmut", "results", "--all", "true"],
                             capture_output=True, text=True, check=True, timeout=60)
-    (directory / "results.txt").write_text(output.stdout, encoding="utf-8")
+    (directory / "results.txt").write_text(
+        _sectioned_results(output.stdout.splitlines(), config)
+        if diagnostic_targets(config) else output.stdout,
+        encoding="utf-8")
     counts, findings = classify_results(output.stdout.splitlines(), patterns(config))
+    diagnostic = diagnostic_targets(config)
+    # Diagnostic classification fails closed on the same terms as the
+    # focused one (missing mutants, unverified states, zero kills):
+    # a diagnostic campaign that silently produced nothing must not
+    # read as a clean lane. Only survivor gating differs (replay).
+    diagnostic_counts, diagnostic_findings = (
+        classify_results(output.stdout.splitlines(), diagnostic_patterns(config))
+        if diagnostic else ({}, []))
     subprocess.run(["mutmut", "export-cicd-stats"], check=True, timeout=60)
     stats = Path("mutants/mutmut-cicd-stats.json")
     if stats.is_file():
@@ -779,27 +1210,52 @@ def report(directory: Path) -> None:
         "reported_target_results": sum(counts.values()),
         "states": counts,
         "findings": findings,
+        # Do not advertise the replay-baseline layout exclusion as no exclusions.
+        "replay_pytest_args": config.get("replay_pytest_args", []),
+        "kill_replay_required": config.get("verify_killed", False),
     }
+    if diagnostic:
+        result.update({
+            "diagnostic_modules": sorted(diagnostic),
+            "diagnostic_reported_target_results": sum(diagnostic_counts.values()),
+            "diagnostic_states": diagnostic_counts,
+            "diagnostic_findings": diagnostic_findings,
+            "classification": DIAGNOSTIC_CLASSIFICATION_NOTE,
+        })
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
     with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
         # A first-100 truncation silently hid v9 guardrail mutations when
         # legacy parser wording mutants dominated the ordered result list.
         # Export every scoped survivor, with a bounded per-diff excerpt.
-        for name in findings:
+        # With diagnostic targets the header carries the scope
+        # ("=== focused: <mutant> ===" / "=== diagnostic: <mutant> ===");
+        # without them the historical header is unchanged.
+        scoped = [("focused", name) for name in findings]
+        scoped += [("diagnostic", name) for name in diagnostic_findings]
+        for scope, name in scoped:
+            header = f"=== {scope}: {name} ===\n" if diagnostic else f"=== {name} ===\n"
             try:
                 delta = subprocess.run(["mutmut", "show", name], capture_output=True,
                                        text=True, check=True, timeout=10)
-                stream.write("=== " + name + " ===\n" + delta.stdout[:1600] + "\n")
+                stream.write(header + delta.stdout[:1600] + "\n")
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                stream.write("=== " + name + " ===\nDiff unavailable\n")
+                stream.write(header + "Diff unavailable\n")
     location = os.environ.get("GITHUB_STEP_SUMMARY")
     if location:
         with Path(location).open("a", encoding="utf-8") as summary:
             summary.write(f"### {result['lane']} mutation campaign ({str(result['head'])[:12]})\n\n")
             summary.write(f"Target results: {result['reported_target_results']}; tool-reported kills: {counts.get('killed', 0)}; ")
             summary.write(f"survived: {counts.get('survived', 0)}.\n\n")
+            if diagnostic:
+                summary.write(
+                    f"Diagnostic (non-gating, classified) results: "
+                    f"{result['diagnostic_reported_target_results']}; "
+                    f"tool-reported kills: {diagnostic_counts.get('killed', 0)}; "
+                    f"survived: {diagnostic_counts.get('survived', 0)}.\n\n")
             summary.write("Mutmut may count a pytest internal error as a kill. These counts do not prove assertion-only kills.\n\n")
-    print(json.dumps({k: v for k, v in result.items() if k != "findings"}, sort_keys=True))
+    print(json.dumps(
+        {k: v for k, v in result.items()
+         if k not in {"findings", "diagnostic_findings"}}, sort_keys=True))
 
 
 
@@ -822,15 +1278,49 @@ def pytest_sessionstart(session):
 '''
 
 
+def _classify_direct_pytest(returncode: int, log: str, junit: Path) -> str:
+    """Only a pytest test FAILURE is an independently confirmed kill.
+
+    Exit 1 alone is not proof: internal errors, collection/import errors and
+    infrastructure crashes can also yield a nonzero mutmut outcome. Always
+    inspect machine-readable JUnit; fail closed on missing/invalid XML.
+    """
+    if returncode == 0:
+        return "DIRECT_SURVIVED"
+    if any(word in log for word in ("INTERNALERROR", "UsageError", "ImportError")):
+        return "REPLAY_INFRA_FAILURE"
+    try:
+        cases = inventory(junit)
+    except (OSError, ET.ParseError, ValueError):
+        return "REPLAY_INFRA_FAILURE"
+    states = Counter(status for _, _, status in cases)
+    if returncode == 1 and states["fail"] > 0 and states["error"] == 0:
+        return "DIRECT_TEST_FAILURE"
+    if states["error"] or not cases:
+        return "REPLAY_INFRA_FAILURE"
+    return "DIRECT_NON_ASSERTION_FAILURE"
+
+
 def replay(directory: Path, scratch: Path) -> None:
     """Replay survivors independently in a scratch checkout; never patch GITHUB_WORKSPACE.
 
     A clean baseline is mandatory. Mutmut's tool-reported result is retained
-    separately; a non-assertion pytest error is not an assertion kill.
+    separately; PR #4453 independently replays every claimed kill and blocks
+    on internal errors, non-assertion outcomes and incomplete replay.
+
+    Only focused survivors gate: any focused result (or unverified
+    focused replay) raises exactly as before. Diagnostic survivors are
+    replayed and recorded with their scope, but never raise -- they are
+    retained, risk-classified findings, not a merge gate and not
+    harmless. Without diagnostic targets this is unchanged.
     """
     config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
     summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
-    targets = campaign_targets(config)
+    diagnostic = diagnostic_targets(config)
+    # Diagnostic mutants live in diagnostic modules too: apply/restore
+    # and the import guard must cover every mutated module, or a
+    # diagnostic-only module would read as APPLY_NOT_VERIFIED.
+    targets = all_campaign_targets(config)
     tests = config.get("replay_tests", config["tests"])
     replay_pytest_args = config.get("replay_pytest_args", ())
     if (type(replay_pytest_args) not in (list, tuple)
@@ -839,7 +1329,11 @@ def replay(directory: Path, scratch: Path) -> None:
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
-        name: scratch / SERVICE / "src" / Path(module_source(name)).relative_to("src")
+        name: scratch / (
+            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
+            else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
+            else SERVICE
+        ) / "src" / Path(module_source(name)).relative_to("src")
         for name in targets
     }
     originals = {name: path.read_bytes() for name, path in module_files.items()}
@@ -852,6 +1346,8 @@ def replay(directory: Path, scratch: Path) -> None:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["QA_REPLAY_ROOTS"] = os.pathsep.join((
         str(scratch / "src"), str(scratch / SERVICE / "src"),
+        str(scratch / PR_HISTORY_SERVICE / "src"),
+        str(scratch / PR_HISTORY_SCHEDULER / "src"),
     ))
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
@@ -861,48 +1357,94 @@ def replay(directory: Path, scratch: Path) -> None:
         raise ValueError("Disposable direct-replay baseline failed: " +
                          (baseline.stdout + baseline.stderr)[-1000:])
     results = []
-    for mutant in summary["findings"]:
+    scoped_findings = [("focused", name) for name in summary["findings"]]
+    scoped_findings += [("diagnostic", name)
+                        for name in summary.get("diagnostic_findings", [])]
+    if config.get("verify_killed"):
+        # Read the complete raw inventory, not the summary count or mutmut's
+        # 'killed' predicate alone; each focused kill is independently replayed.
+        lines = (directory / "results.txt").read_text(encoding="utf-8").splitlines()
+        counts, _ = classify_results(lines, patterns(config))
+        if counts != summary["states"]:
+            raise ValueError("Tool-reported kill inventory disagrees with summary")
+        killed = []
+        for line in lines:
+            name, sep, status = line.strip().partition(": ")
+            if (sep and status == "killed"
+                    and any(fnmatchcase(name, pattern) for pattern in patterns(config))):
+                killed.append(("kill", name))
+        if len(killed) != counts.get("killed", 0):
+            raise ValueError("Kill inventory count mismatch")
+        scoped_findings += killed
+    for scope, mutant in scoped_findings:
+        # The scope field is additive only for diagnostic lanes; a lane
+        # without diagnostic targets keeps its historical row shape.
+        # A confirmed kill is audited separately and must never be
+        # interpreted as a scoped survivor by the final replay gate.
+        row_scope = {"scope": scope} if (diagnostic or scope == "kill") else {}
+        if scope == "kill":
+            row_scope["classification"] = "kill"
         try:
             applied = subprocess.run(["mutmut", "apply", mutant], cwd=scratch,
                                      capture_output=True, text=True, timeout=20, check=False)
             changed = [name for name, path in module_files.items()
                        if path.read_bytes() != originals[name]]
             if applied.returncode != 0 or not changed:
-                results.append({"name": mutant, "status": "APPLY_NOT_VERIFIED"})
+                results.append({"name": mutant, "status": "APPLY_NOT_VERIFIED",
+                                **row_scope})
                 continue
             for name in changed:
                 service_files[name].write_bytes(module_files[name].read_bytes())
-            run = subprocess.run(command, cwd=scratch, env={
+            junit = directory / "direct-replay-current.xml"
+            junit.unlink(missing_ok=True)
+            run = subprocess.run([*command, "--junitxml=" + str(junit)],
+                                 cwd=scratch, env={
                 **env, "MUTANT_UNDER_TEST": mutant,
             }, capture_output=True, text=True, timeout=180, check=False)
             log = run.stdout + run.stderr
-            if run.returncode == 0:
-                status = "DIRECT_SURVIVED"
-            elif "INTERNALERROR" in log or "UsageError" in log or "ImportError" in log:
-                status = "REPLAY_INFRA_FAILURE"
-            elif "AssertionError" in log or "FAILED " in log:
-                status = "DIRECT_TEST_FAILURE"
-            else:
-                status = "DIRECT_NON_ASSERTION_FAILURE"
+            status = _classify_direct_pytest(run.returncode, log, junit)
             results.append({"name": mutant, "status": status,
-                            "exit_code": run.returncode, "output_tail": log[-1200:]})
+                            "exit_code": run.returncode, "output_tail": log[-1200:],
+                            **row_scope})
         except subprocess.TimeoutExpired:
-            results.append({"name": mutant, "status": "DIRECT_TIMEOUT"})
+            results.append({"name": mutant, "status": "DIRECT_TIMEOUT",
+                            **row_scope})
         finally:
+            (directory / "direct-replay-current.xml").unlink(missing_ok=True)
             for name, content in originals.items():
                 module_files[name].write_bytes(content)
             for name, content in service_originals.items():
                 service_files[name].write_bytes(content)
-    (directory / "direct-survivor-replay.json").write_text(json.dumps({
+    replay_record = {
         "head": os.environ.get("EXPECTED_HEAD"), "campaign": config.get("campaign"),
         "lane": os.environ.get("LANE"), "results": results,
-    }, indent=2, sort_keys=True), encoding="utf-8")
+    }
+    if diagnostic:
+        replay_record["diagnostic_survivors"] = [
+            row["name"] for row in results if row.get("scope") == "diagnostic"]
+        replay_record["classification"] = DIAGNOSTIC_CLASSIFICATION_NOTE
+    (directory / "direct-survivor-replay.json").write_text(
+        json.dumps(replay_record, indent=2, sort_keys=True), encoding="utf-8")
+    if config.get("verify_killed"):
+        audited_kills = [row for row in results if row.get("classification") == "kill"]
+        confirmed = sum(row["status"] == "DIRECT_TEST_FAILURE" for row in audited_kills)
+        summary["independently_verified_assertion_kills"] = confirmed
+        summary["independent_kill_replay_total"] = len(audited_kills)
+        (directory / "summary.json").write_text(
+            json.dumps(summary, sort_keys=True, indent=2), encoding="utf-8")
+        if (len(audited_kills) != summary["states"].get("killed", 0)
+                or confirmed != len(audited_kills)):
+            raise ValueError("Claimed mutation kills include unverified or infrastructure outcomes")
+    focused_results = [row for row in results
+                       if row.get("scope", "focused") == "focused"
+                       and row.get("classification") != "kill"]
     if any(row["status"] in {"REPLAY_INFRA_FAILURE", "DIRECT_TIMEOUT",
                               "APPLY_NOT_VERIFIED", "DIRECT_NON_ASSERTION_FAILURE"}
-           for row in results):
+           for row in focused_results):
         raise ValueError("Replay incomplete: mutation activation or execution not verified")
-    if results:
-        raise ValueError(f"{len(results)} scoped survivors require behavioral triage")
+    if focused_results:
+        raise ValueError(
+            f"{len(focused_results)} scoped survivors require behavioral triage")
 
 
 

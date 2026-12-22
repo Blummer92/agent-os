@@ -47,10 +47,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Literal
+
+from .repository_identity import is_repository_name
 
 from agent_os_execution_service.execution_surface_availability import (
     ExecutionSurfaceAvailabilityOutcome,
@@ -61,7 +62,6 @@ POST_SELECTION_CONTINUATION_SCHEMA_NAME = (
 )
 POST_SELECTION_CONTINUATION_SCHEMA_VERSION = "1.0"
 
-_REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 
 #: The only #1039 outcomes that represent a post-selection limitation. A
 #: selected surface that is available is not this module's concern, and calling
@@ -169,7 +169,7 @@ class ContinuationLineage:
     def __post_init__(self) -> None:
         if (
             type(self.repository) is not str
-            or _REPOSITORY_RE.fullmatch(self.repository) is None
+            or not is_repository_name(self.repository)
         ):
             raise ValueError("repository must be owner/name syntax")
         if type(self.issue_number) is not int or self.issue_number < 1:
@@ -346,8 +346,6 @@ class ContinuationDecision:
                 raise ValueError("only an available alternative continues automatically")
             if self.mutation_permitted:
                 raise ValueError("only an available alternative may mutate")
-        if self.mutation_permitted and not continuing:
-            raise ValueError("mutation requires an available alternative")
         if self.classification is ContinuationClassification.NO_CAPABLE_AUTHORIZED_ROUTE:
             if not self.blocker or not self.clearing_condition:
                 raise ValueError(

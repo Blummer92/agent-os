@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -136,79 +136,174 @@ jobs:
             "${issue_opt[@]}"
 
 
-  execution-service-baseline-diff:
-    name: CKR6 exact-ID full-suite baseline comparison
+  # Speed trial (owner 2026-12-20, target ~1m): the baseline and candidate
+  # full suites used to run serially in one job (8m52s-12m39s). Each
+  # revision is sharded by test file across 8 parallel legs (union of
+  # shards = complete suite, deterministic duration-weighted assignment, empty
+  # shard fails) with pytest-xdist -n 4 inside each leg; xdist is already
+  # declared in requirements-dev.txt. The compare job keeps the original
+  # check name and exact failed-ID semantics: SHA+shard-bound artifacts,
+  # source-sha.txt re-verified per shard, merge fails closed on duplicate
+  # identities or empty shards, then the unchanged comparison runs.
+  execution-service-suite:
+    name: CKR6 full-suite (${{ matrix.revision }} shard ${{ matrix.shard }})
     if: ${{ github.repository == 'Blummer92/agent-os' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
-      - name: Check out exact PR base independently
+      - name: Check out exact ${{ matrix.revision }} revision independently
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: baseline
+          ref: ${{ matrix.revision == 'baseline' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+          path: ${{ matrix.revision }}
           persist-credentials: false
-      - name: Check out exact candidate head independently
+      - name: Check out exact candidate shard script for baseline legs
+        if: ${{ matrix.revision == 'baseline' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate-scripts
+          persist-credentials: false
+      - name: Verify exact ${{ matrix.revision }} checkout
+        env:
+          REVISION: ${{ matrix.revision }}
+          EXPECTED_SHA: ${{ matrix.revision == 'baseline' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C "$REVISION" rev-parse HEAD)" = "$EXPECTED_SHA"
+          mkdir -p "$RUNNER_TEMP/ckr6-suite-$REVISION-shard${{ matrix.shard }}"
+          printf '%s\n' "$EXPECTED_SHA" > "$RUNNER_TEMP/ckr6-suite-$REVISION-shard${{ matrix.shard }}/source-sha.txt"
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ${{ matrix.revision }}/requirements-dev.txt
+      - name: Install independent runtime environment
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pytest 'pytest-xdist>=3.8.0' packaging build
+          python -m pip install --disable-pip-version-check \
+            -e "$REVISION/08_Tooling/reusable-capability-registry" \
+            -e "$REVISION/08_Tooling/agent-memory-context-manager" \
+            -e "$REVISION/08_Tooling/workflow-scheduler" \
+            -e "$REVISION/src" \
+            -e "$REVISION" \
+            -e "$REVISION/08_Tooling/agent-os-execution-service"
+      - name: Run execution-service suite shard without hiding infrastructure errors
+        env:
+          REVISION: ${{ matrix.revision }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [ "$REVISION" = baseline ]; then
+            shard_script="$GITHUB_WORKSPACE/candidate-scripts/scripts/agent_os_ckr6_shard_files.py"
+          else
+            shard_script="$GITHUB_WORKSPACE/candidate/scripts/agent_os_ckr6_shard_files.py"
+          fi
+          mapfile -t shard_files < <(cd "$REVISION" && python "$shard_script" \
+            08_Tooling/agent-os-execution-service/tests "$SHARD" 8)
+          test "${#shard_files[@]}" -gt 0
+          echo "$REVISION shard $SHARD: ${#shard_files[@]} test files"
+          set +e
+          (
+            cd "$REVISION"
+            export PYTHONPATH="$PWD/08_Tooling/agent-os-execution-service/tests:$PWD"
+            python -m pytest -q -n 4 --dist load "${shard_files[@]}" \
+              --junitxml="$RUNNER_TEMP/ckr6-suite-$REVISION-shard$SHARD/$REVISION-shard$SHARD.xml"
+          )
+          result=$?
+          set -e
+          # pytest exit 1 means ordinary failed cases, which the comparison
+          # classifies. Collection, missing tests and internal errors cannot pass.
+          if [ "$result" -ne 0 ] && [ "$result" -ne 1 ]; then
+            echo "$REVISION shard $SHARD pytest could not produce trustworthy comparison (exit $result)" >&2
+            exit "$result"
+          fi
+          test -s "$RUNNER_TEMP/ckr6-suite-$REVISION-shard$SHARD/$REVISION-shard$SHARD.xml"
+      - name: Verify comparison fail-closed behavior on exact candidate
+        if: ${{ matrix.revision == 'candidate' && matrix.shard == 0 }}
+        run: |
+          python -m pytest -q \
+            candidate/tests/test_agent_os_ckr6_compare_junit.py \
+            candidate/tests/test_agent_os_ckr6_shard_merge.py
+      - name: Preserve ${{ matrix.revision }} shard report for exact-ID comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-full-suite-${{ matrix.revision }}-shard${{ matrix.shard }}-${{ matrix.revision == 'baseline' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-suite-${{ matrix.revision }}-shard${{ matrix.shard }}/
+          if-no-files-found: warn
+          retention-days: 7
+
+  execution-service-baseline-diff:
+    name: CKR6 exact-ID full-suite baseline comparison
+    needs: execution-service-suite
+    # Run even when a suite leg failed so this check goes red instead of
+    # skipped; the first step asserts every leg actually succeeded.
+    if: ${{ !cancelled() && github.repository == 'Blummer92/agent-os' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Require all suite legs to have succeeded
+        run: |
+          set -euo pipefail
+          test "${{ needs.execution-service-suite.result }}" = "success"
+      - name: Check out exact candidate head for the comparison scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           path: candidate
           persist-credentials: false
-      - name: Verify exact base and candidate checkouts
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Download exact baseline shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ckr6-full-suite-baseline-shard*-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-baseline-diff/baseline-shards
+      - name: Download exact candidate shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ckr6-full-suite-candidate-shard*-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-baseline-diff/candidate-shards
+      - name: Re-verify shard source SHAs and merge exact-ID reports
         env:
           EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          test "$(git -C candidate rev-parse HEAD)" = "$EXPECTED_HEAD"
-          test "$(git -C baseline rev-parse HEAD)" = "$EXPECTED_BASE"
-      - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: '3.11'
-      - name: Install independent runtime environments
-        run: |
-          set -euo pipefail
           for revision in baseline candidate; do
-            python -m venv "$revision/.ckr6-compare-venv"
-            "$revision/.ckr6-compare-venv/bin/python" -m pip install --disable-pip-version-check pytest packaging build
-            "$revision/.ckr6-compare-venv/bin/python" -m pip install --disable-pip-version-check \
-              -e "$revision/08_Tooling/reusable-capability-registry" \
-              -e "$revision/08_Tooling/agent-memory-context-manager" \
-              -e "$revision/08_Tooling/workflow-scheduler" \
-              -e "$revision/src" \
-              -e "$revision" \
-              -e "$revision/08_Tooling/agent-os-execution-service"
+            if [ "$revision" = baseline ]; then expected="$EXPECTED_BASE"; else expected="$EXPECTED_HEAD"; fi
+            shard_xmls=()
+            for shard in $(seq 0 7); do
+              dir="$RUNNER_TEMP/ckr6-baseline-diff/$revision-shards/ckr6-full-suite-$revision-shard$shard-$expected-${{ github.run_attempt }}"
+              test "$(cat "$dir/source-sha.txt")" = "$expected"
+              test -s "$dir/$revision-shard$shard.xml"
+              shard_xmls+=("$dir/$revision-shard$shard.xml")
+            done
+            python candidate/scripts/agent_os_ckr6_merge_junit.py \
+              "$RUNNER_TEMP/ckr6-baseline-diff/$revision.xml" "${shard_xmls[@]}"
           done
-      - name: Run both complete execution-service suites without hiding infrastructure errors
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ckr6-baseline-diff"
-          for revision in baseline candidate; do
-            set +e
-            (
-              cd "$revision"
-              export PYTHONPATH="$PWD/08_Tooling/agent-os-execution-service/tests:$PWD"
-              ./.ckr6-compare-venv/bin/python -m pytest -q \
-                08_Tooling/agent-os-execution-service/tests \
-                --junitxml="$RUNNER_TEMP/ckr6-baseline-diff/$revision.xml"
-            )
-            result=$?
-            set -e
-            # pytest exit 1 means ordinary failed cases, which the comparison
-            # classifies. Collection, missing tests and internal errors cannot pass.
-            if [ "$result" -ne 0 ] && [ "$result" -ne 1 ]; then
-              echo "$revision pytest could not produce trustworthy comparison (exit $result)" >&2
-              exit "$result"
-            fi
-            test -s "$RUNNER_TEMP/ckr6-baseline-diff/$revision.xml"
-          done
-      - name: Verify comparison fail-closed behavior on exact candidate
-        run: |
-          candidate/.ckr6-compare-venv/bin/python -m pytest -q \
-            candidate/tests/test_agent_os_ckr6_compare_junit.py
       - name: Compare exact failed test IDs and missing coverage
         run: |
           python candidate/scripts/agent_os_ckr6_compare_junit.py \
@@ -218,7 +313,7 @@ jobs:
           cat "$RUNNER_TEMP/ckr6-baseline-diff/comparison.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve source reports for independent review
         if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr6-full-suite-baseline-diff-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ckr6-baseline-diff/
@@ -296,7 +391,7 @@ jobs:
           echo "notion=$notion" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Install existing runtime and test dependencies
@@ -324,6 +419,7 @@ jobs:
             08_Tooling/agent-os-execution-service/tests/test_ckr6_result_consumption.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_scoped_publisher.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_repair_publication.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_actions_protected_host.py \
             tests/agent_os_github_git_objects/test_transport.py
       - name: Run protected Scheduler worker and lease regressions
@@ -341,6 +437,9 @@ jobs:
         run: |
           python -m pytest -q \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_ci_failure_source.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_debugging_reentry.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_gateway.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_e2e.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_production_journal.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \

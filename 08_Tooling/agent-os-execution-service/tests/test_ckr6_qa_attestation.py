@@ -42,7 +42,8 @@ def ports():
     value = signed(evidence())
     store = {"signed": value, "head": SHA}
     run = {"id": 456, "workflow_id": 123, "run_attempt": 1,
-           "head_sha": SHA, "repository": {"full_name": REPO},
+           "head_sha": SHA, "event": "workflow_dispatch",
+           "repository": {"full_name": REPO},
            "head_repository": {"full_name": REPO},
            "status": "completed", "conclusion": "success"}
     job = {"id": 789, "run_id": 456, "head_sha": SHA, "name": "Independent QA",
@@ -60,6 +61,11 @@ def ports():
         read_current_head=lambda _: store["head"],
         read_authorized_task=lambda _: deepcopy(state["authorized"]),
         read_live_linked_issue=lambda _: state["linked_issue"],
+        read_qualified_dispatch_run=lambda *, run_id, pr_number, head_sha: (
+            deepcopy(state["run"])
+            if (run_id, pr_number, head_sha) == (
+                state["run"]["id"], state["authorized"]["pr_number"],
+                state["run"]["head_sha"]) else None),
         qa_key=KEY,
         trusted_workflow_id=123, trusted_job_name="Independent QA",
         expected_repository=REPO,
@@ -128,6 +134,7 @@ def test_producer_secret_and_trusted_ports_are_required():
             read_signed_record=lambda _: {}, read_run=lambda _: {},
             read_job=lambda _: {}, read_current_head=lambda _: SHA,
             read_authorized_task=lambda _: {}, read_live_linked_issue=lambda _: 4267,
+            read_qualified_dispatch_run=lambda **_: {},
             qa_key=b"short", trusted_workflow_id=123,
             trusted_job_name="Independent QA", expected_repository=REPO,
         )

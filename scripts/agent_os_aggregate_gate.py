@@ -227,6 +227,9 @@ def evaluate_aggregate_gate(
     )
 
 
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
+
+
 class TerminalStatus(NamedTuple):
     state: str
     description: str
@@ -252,6 +255,7 @@ def decide_terminal_status(
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
     ckr6_state: str = "not-applicable",
+    aggregate_reused_from_run: str = "",
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -283,6 +287,17 @@ def decide_terminal_status(
             return TerminalStatus("error", "CKR6 evidence rejected for this exact head; no verdict can pass")
         if reused:
             return None
+        if aggregate_reused_from_run:
+            # #3690: this Ready run verified that an exact-head Draft
+            # final-candidate run already passed the aggregate under the same
+            # workflow file; its own plan/frontend/main-health ran fresh. A
+            # malformed source id never becomes success.
+            if aggregate_outcome != "success" or not _RUN_ID.fullmatch(aggregate_reused_from_run):
+                return TerminalStatus("error", "Aggregate reuse evidence is malformed; no verdict can pass")
+            return TerminalStatus(
+                "success",
+                f"Exact-head aggregate reused from Draft run {aggregate_reused_from_run}; Ready checks ran fresh",
+            )
         if aggregate_outcome == "success":
             return TerminalStatus("success", "Authoritative aggregate validation passed on this exact head")
         return TerminalStatus("error", "Aggregate job reported success without a successful aggregate step")
@@ -425,6 +440,7 @@ def status_main() -> int:
         frontend_tested_sha=env("FRONTEND_TESTED_SHA", ""),
         frontend_expected_sha=env("FRONTEND_EXPECTED_SHA", ""),
         ckr6_state=_ckr6_state_from_env(env),
+        aggregate_reused_from_run=env("AGGREGATE_REUSED_FROM_RUN", ""),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))

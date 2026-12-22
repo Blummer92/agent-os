@@ -192,10 +192,87 @@ class GitHubReadOnlyAdapter(TaskAdapter):
         author = author or {}
         return {"sha": data.get("sha"), "message": commit.get("message"), "author": author.get("name"), "date": author.get("date")}
 
+    def _action_collect_pr_history(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Explicit, default-disabled read-only Phase 3 history discovery.
+
+        The memory manager owns all validation and ranking. This adapter
+        reuses its existing GET-only requester, never stores or selects lessons.
+        """
+        if payload.get("history_discovery_enabled") is not True:
+            return {
+                "state": "unscorable",
+                "reason": "history-discovery-disabled",
+                "authoritative": False,
+                "leads": [],
+            }
+        repository = self._require_repository_full_name(payload)
+        from agent_memory_context_manager.pr_history_phase3 import (
+            MAX_DISCOVERY_PATHS, MAX_DISCOVERY_SYMBOLS, collect_and_discover,
+        )
+        from agent_memory_context_manager.pr_history_index import (
+            _REPO, _TIME, _SHA, _path, _NAME,
+        )
+        import re
+
+        def context(field: str, value: Any, limit: int, validator: Callable[[str], bool]) -> tuple[str, ...]:
+            if type(value) not in (list, tuple) or len(value) > limit:
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            if any(type(item) is not str or not validator(item) for item in value):
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            if len(set(value)) != len(value):
+                raise GitHubReadOnlyAdapterError(f"history-{field}-invalid")
+            return tuple(value)
+
+        # Reject invalid JSON input before performing any GitHub GET.
+        head = self._require(payload, "task_head_sha")
+        cutoff = self._require(payload, "updated_since")
+        if type(repository) is not str or _REPO.fullmatch(repository) is None:
+            raise GitHubReadOnlyAdapterError("history-repository-invalid")
+        if type(head) is not str or _SHA.fullmatch(head) is None:
+            raise GitHubReadOnlyAdapterError("task-head-invalid")
+        if type(cutoff) is not str or _TIME.fullmatch(cutoff) is None:
+            raise GitHubReadOnlyAdapterError("history-cutoff-invalid")
+        paths = context("changed-paths", self._require(payload, "changed_paths"),
+                        MAX_DISCOVERY_PATHS, _path)
+        symbols = context("changed-symbols", payload.get("changed_symbols", ()),
+                          MAX_DISCOVERY_SYMBOLS,
+                          lambda name: _NAME.fullmatch(name) is not None)
+        try:
+            stage, probe = collect_and_discover(
+                self._get,
+                repository=repository,
+                task_head_sha=head,
+                updated_since=cutoff,
+                changed_paths=paths,
+                changed_symbols=symbols,
+                enabled=True,
+            )
+        except (ValueError, TypeError) as exc:
+            raise GitHubReadOnlyAdapterError(f"history-collection-refused: {exc}") from exc
+        return {
+            "state": probe.state,
+            "reason": probe.reason,
+            "authoritative": False,
+            "stage_digest": stage.corpus_sha256 if stage is not None else None,
+            "leads": [
+                {
+                    "pr_number": lead.pr_number,
+                    "canonical_url": lead.canonical_url,
+                    "outcome": lead.outcome,
+                    "finding_disposition": lead.finding_disposition,
+                    "matched_paths": list(lead.matched_paths),
+                    "matched_symbols": list(lead.matched_symbols),
+                    "authoritative": False,
+                }
+                for lead in probe.leads
+            ],
+        }
+
     ACTIONS: Dict[str, Callable[["GitHubReadOnlyAdapter", Dict[str, Any]], Dict[str, Any]]] = {
         "get_repo": _action_get_repo,
         "get_pr_info": _action_get_pr_info,
         "list_pr_changed_filenames": _action_list_pr_changed_filenames,
         "list_recent_prs": _action_list_recent_prs,
         "get_commit": _action_get_commit,
+        "collect_pr_history": _action_collect_pr_history,
     }

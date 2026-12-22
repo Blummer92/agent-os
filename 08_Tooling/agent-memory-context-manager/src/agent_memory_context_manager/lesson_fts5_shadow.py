@@ -18,7 +18,8 @@ from .coding_knowledge_selection import (
     CodingKnowledgeRequest, KnowledgeCurrentness,
     _applicability_case_kind,
     _match_candidate,
-    _rank_tied_candidates, required_library_coverage_order,
+    _rank_tied_candidates, _request_applicability_signals,
+    required_library_coverage_order,
 )
 from .lesson_activation_bridge import _bound_relevant_lessons_with_order
 from .lesson_preflight import (
@@ -124,8 +125,11 @@ def compare_fts5_shadow(
         buckets: dict[int, list[LessonRecordEvidence]] = {}
         bucket_by_id: dict[str, int] = {}
         excluded: set[str] = set()
+        signals = _request_applicability_signals(request)
         for row in unique_rows:
-            bucket, reasons = _match_candidate(request, _as_selection_candidate(row))
+            bucket, reasons = _match_candidate(
+                request, _as_selection_candidate(row), _request_signals=signals
+            )
             bucket_by_id[row.lesson_id] = bucket
             if "applicability-exclusion-fired" in reasons:
                 excluded.add(row.lesson_id)
