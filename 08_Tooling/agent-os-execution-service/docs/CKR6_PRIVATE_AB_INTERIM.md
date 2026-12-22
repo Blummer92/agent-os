@@ -77,3 +77,18 @@ python -m agent_os_execution_service.ckr6_private_coder_delivery \
 The original request must itself name this exact PR/head. A non-Draft PR, stale request, missing or forged private file, no selected lesson, failed producer proof, or missing provider request ID stops before claiming delivery. Do not retry a request after a dispatch marker exists; the marker fences uncertain provider outcomes.
 
 **Remaining deployment seam:** This command proves one model request contained the lesson; it is not yet an end-to-end coding agent that edits a workspace. Actual code/test application still needs a separately approved coding host, workspace/claim isolation and independent QA. The matched A/B CLI evaluates independently observed runs; it cannot substitute for that runtime.
+
+
+## Protected Scheduler coding-agent integration (same PR)
+
+The **existing** \`ckr6_actions_protected_host.run_guarded_host\` now accepts an optional owner-installed \`ExecutionBindings.private_guidance_binding\`. It must be a \`PrivateGuidanceReadBinding(repository, token_source, http)\` created by the protected host, **not** from a GitHub comment or PR checkout.
+
+When installed, the host wraps its original \`guided_launcher\` with \`bind_private_guidance_to_coding_worker\`. Immediately before native Claude Code launch, this wrapper:
+1. Re-reads the current Draft PR head, exact owner CKR6 request, and independently authenticated public result/producer.
+2. Fetches the private record using the owner-installed read-only token; verifies repository privacy, file blob and exact record selection/revision/digest.
+3. Compares every private guidance field against the canonical \`GuidanceCarriage\` freshly resolved by the existing Notion selected-lesson reader.
+4. Calls the original Claude coding-worker launcher **only** if all fields match. The Scheduler then checks the native launch prompt, journals guidance identity under the original durable claim, rechecks current admission and authorizes the one-use provider dispatch.
+
+The host must also install its existing \`guidance_reader\`, \`guided_launcher\`, \`provider_invoke\`, \`verify_result\`, \`read_result\`, protected SQLite state, and independent workspace readback. This PR does not provision these protected-host dependencies, turn on a runner or bypass an absent reader. The Claude CLI path proves guidance was bound into the native launch prompt (\`LAUNCH_BOUND\`); it does **not** provide a provider-side receipt for the CLI's internal model calls. The separate one-shot \`ckr6_private_coder_delivery\` command can establish \`PROVIDER_RECEIVED\` on its own model call but does not itself edit code. Do not combine those evidence classes.
+
+**Live acceptance:** real protected-host deployment + owner authorization + applicable lesson + admitted exact PR head + one claimed native coding task + independent workspace/QA receipt. Until those occur, source integration and tests are not runtime proof.
