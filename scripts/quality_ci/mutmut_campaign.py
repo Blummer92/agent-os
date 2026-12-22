@@ -304,6 +304,22 @@ def _pr4379_campaign(scope):
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
     "pilot": LANES,
+    "ckr6-pr4466": {
+        "positive": {
+            "targets": {PACKAGE + ".ckr6_private_github_handoff": [
+                "_canonical", "_digest", "private_path", "build_private_record",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "intent": "exact selected guidance and request/result binding",
+        },
+        "negative": {
+            "targets": {PACKAGE + ".ckr6_private_github_handoff": [
+                "verify_private_record", "github_api", "publish_private_record", "main",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "intent": "reject forged or public lesson disclosure and unsafe publication",
+        },
+    },
     # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
     # the new observational read/verified PR-context implementation seams.
     # Do not add diagnostic (non-gating) mutants: every generated scoped
