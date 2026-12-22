@@ -123,3 +123,27 @@ The host route is undeployed source until a protected host installation is
 separately qualified, and this Actions route stays deployment-gated until
 its runner, enablement variable, Environment and owner-installed host
 bindings are provisioned.
+
+
+## Approved public guidance handoff for ChatGPT (#4340)
+
+The standard CKR6 result is selection/admission evidence, not a private-lesson
+transport. A specific guidance digest may be separately approved by its owner
+for PUBLIC GitHub disclosure using the existing default-off v9 card. The
+host-side consume_approved_public_guidance_comment entry point binds that card
+to the exact owner request and trusted unedited comment, independently proves
+the canonical GitHub Actions producer, and validates lesson IDs, revisions,
+and per-lesson guidance SHA-256 values. It returns next-time instructions
+and guardrails only if the approved card covers ALL selected lessons.
+
+Ordinary cards, incomplete public approval, stale provenance and unproved
+producer receipts must not be used as a way to obtain lesson instructions.
+A ChatGPT GitHub-connector session may use explicitly public-approved v9
+guidance after independent provenance verification. Reading that text is not
+proof of provider delivery or changed coding behavior.
+
+No code in this repository can intercept native ChatGPT GitHub connector
+writes, install a native ChatGPT hook, or make private Notion content readable
+to the current conversation. Private guidance requires a separately approved
+access-controlled delivery surface. Never turn on public card approval merely
+to compensate for a missing private delivery path.

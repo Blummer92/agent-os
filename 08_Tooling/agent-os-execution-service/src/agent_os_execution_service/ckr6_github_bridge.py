@@ -2223,6 +2223,98 @@ def select_ckr6_result_comment(
     )
 
 
+
+def consume_approved_public_guidance_comment(
+    comment: object,
+    *,
+    transport: Any,
+    reader: Any,
+    request_body: str,
+    selector_created: str,
+    expected_request_comment_id: int,
+    expected_request_created_at: str,
+    expected_issue_number: int,
+    expected_repository: str,
+    expected_target_kind: str = "issue",
+) -> dict[str, dict[str, str]]:
+    """Read only public-approved guidance from an independently proven v9 card.
+
+    A selected lesson without a public disclosure approval is never exposed.
+    All selected lessons must have approved text or the read fails closed.
+    Reading guidance is not proof it reached or changed a coding model.
+    """
+    payload = consume_ckr6_result_comment(
+        comment,
+        expected_request_comment_id=expected_request_comment_id,
+        expected_request_created_at=expected_request_created_at,
+        expected_issue_number=expected_issue_number,
+        expected_repository=expected_repository,
+        expected_operation="issue-start",
+        expected_target_kind=expected_target_kind,
+    )
+    if payload.get("status") != "sufficient" or not ckr6_result_admits_boundary(payload):
+        raise ValueError("CKR6 guidance requires an admitted sufficient result")
+
+    body = cast(Mapping[str, Any], comment)["body"]
+    lines = body.splitlines()
+    if len(lines) < 3 or not lines[1].startswith(_CARD_PUBLIC_GUIDANCE_PREFIX):
+        raise ValueError("CKR6 guidance was not approved for public postback")
+    line = lines[2]
+    if not line.startswith(_CARD_PROJECTION_PREFIX) or not line.endswith(_CARD_PAYLOAD_SUFFIX):
+        raise ValueError("CKR6 public guidance projection missing")
+    encoded = line[len(_CARD_PROJECTION_PREFIX):-len(_CARD_PAYLOAD_SUFFIX)]
+    try:
+        projection = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise ValueError("CKR6 public guidance projection invalid") from exc
+
+    from .ckr6_card_evidence import validate_projection
+    from .ckr6_producer_verification import verify_producer
+
+    try:
+        validate_projection(projection, payload)
+    except (TypeError, ValueError, KeyError) as exc:
+        raise ValueError("CKR6 public guidance selection identity invalid") from exc
+    published = projection.get("public_guidance")
+    selected_ids = payload.get("selected_lesson_ids")
+    if (
+        type(published) is not dict or type(selected_ids) is not list
+        or not selected_ids or set(published) != set(selected_ids)
+    ):
+        raise ValueError("CKR6 public guidance does not cover all selected lessons")
+
+    verified_comment_id = verify_producer(
+        transport, reader,
+        thread=expected_issue_number,
+        kind=expected_target_kind,
+        request_id=expected_request_comment_id,
+        request_created=expected_request_created_at,
+        request_body=request_body,
+        selector_created=selector_created,
+        expected_issue=expected_issue_number,
+        expected_result=payload,
+    )
+    if verified_comment_id != cast(Mapping[str, Any], comment)["id"]:
+        raise ValueError("CKR6 guidance producer receipt does not match comment")
+
+    return {
+        lesson_id: {
+            "source_revision": next(
+                item["source_revision"] for item in payload["selected_lessons"]
+                if item["lesson_id"] == lesson_id
+            ),
+            "guidance_sha256": next(
+                item["guidance_sha256"] for item in payload["selected_lessons"]
+                if item["lesson_id"] == lesson_id
+            ),
+            "what_to_do_next_time": published[lesson_id]["what_to_do_next_time"],
+            "guardrail": published[lesson_id]["guardrail"],
+        }
+        for lesson_id in selected_ids
+    }
+
+
+
 def result_proves_complete_assessment(payload: Mapping[str, object]) -> bool:
     """Whether a ``not-needed`` result carries completed-assessment evidence (#4254).
 
