@@ -278,3 +278,91 @@ def test_blocked_response_has_exact_non_authorizing_contract(reason):
         "github_writes_authorized": False, "merge_authorized": False,
         "side_effects_performed": False,
     }
+
+
+@pytest.mark.parametrize("missing", [
+    "GITHUB_TOKEN",
+    "AGENT_OS_CKR6_PRIVATE_REPOSITORY",
+    "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN",
+])
+def test_each_independent_host_credential_is_required(monkeypatch, missing):
+    values = {
+        "GITHUB_TOKEN": "public-read",
+        "AGENT_OS_CKR6_PRIVATE_REPOSITORY": PRIVATE,
+        "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN": "private-read",
+    }
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv(missing)
+    monkeypatch.setattr(subject, "UrllibHttpClient",
+                        lambda **kw: pytest.fail("network client must not be constructed"))
+    assert subject.retrieve_agent_os_verified_guidance_tool(
+        REPO, 4375, 777, "issue") == subject._blocked(
+            "ckr6-host-read-configuration-unavailable")
+
+
+@pytest.mark.parametrize("bad_token", ["bad\nheader", "bad\rheader", "bad token", "bad\x00token"])
+def test_invalid_public_token_fails_before_network(monkeypatch, bad_token):
+    monkeypatch.setenv("GITHUB_TOKEN", bad_token)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
+    monkeypatch.setattr(subject, "UrllibHttpClient",
+                        lambda **kw: pytest.fail("unsafe token reached network"))
+    assert subject.retrieve_agent_os_verified_guidance_tool(
+        REPO, 4375, 777, "issue") == subject._blocked(
+            "ckr6-host-read-configuration-unavailable")
+
+
+def test_host_transport_objects_and_arguments_are_exact(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "public-read")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
+    created = []
+    def http(**kwargs):
+        assert kwargs == {"timeout": 20, "max_response_bytes": 128 * 1024}
+        value = object()
+        created.append(value)
+        return value
+    monkeypatch.setattr(subject, "UrllibHttpClient", http)
+    token_source = lambda: "public-read"
+    monkeypatch.setattr(subject, "env_token_source", lambda: token_source)
+    class Transport:
+        def __init__(self, http, *, repository, token_source: object):
+            assert http is created[0]
+            assert repository == REPO
+            assert token_source is token_source_ref[0]
+        def gate_reader(self):
+            return reader
+    reader = object()
+    token_source_ref = [token_source]
+    monkeypatch.setattr(subject, "GitHubRestTransport", Transport)
+    def verify(**kw):
+        assert kw["repository"] == REPO
+        assert kw["thread"] == 4375
+        assert kw["request_id"] == 777
+        assert kw["kind"] == "pr"
+        assert kw["expected_head_sha"] == HEAD
+        assert isinstance(kw["public_transport"], Transport)
+        assert kw["public_reader"] is reader
+        assert kw["private_http"] is created[1]
+        assert kw["private_repository"] == PRIVATE
+        assert kw["private_token"] == "private-read"
+        return {"status": "verified", "guidance": [{"lesson_id": "LL-103"}]}
+    monkeypatch.setattr(subject, "read_verified_guidance_for_agent", verify)
+    result = subject.retrieve_agent_os_verified_guidance_tool(
+        REPO, 4375, 777, "pr", HEAD)
+    assert result == {"status": "verified", "guidance": [{"lesson_id": "LL-103"}]}
+    assert len(created) == 2
+
+
+def test_host_transport_exception_never_leaks_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "public-read")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
+    def explode(**kw):
+        raise RuntimeError("private-read secret should not escape")
+    monkeypatch.setattr(subject, "UrllibHttpClient", explode)
+    result = subject.retrieve_agent_os_verified_guidance_tool(
+        REPO, 4375, 777, "issue")
+    assert result == subject._blocked("ckr6-host-read-configuration-unavailable")
+    assert "private-read secret" not in str(result)
