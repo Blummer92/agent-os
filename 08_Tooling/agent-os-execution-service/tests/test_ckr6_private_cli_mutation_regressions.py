@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from errno import EBADF
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -328,6 +329,7 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
     tmp_path, capsys, monkeypatch,
 ):
     configure_host(monkeypatch)
+    monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_MODEL", "Synthetic-Model")
     (tmp_path / "task.txt").write_text("Do the bounded coding task.")
     backend_calls, observed = [], []
     class Backend:
@@ -366,9 +368,10 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
     assert backend_calls == [(
         ("api.anthropic.com", 443, "provider-token"),
         {"scheme": "https", "wire": "anthropic-messages",
-         "model": "synthetic-model", "max_tokens": 1024, "timeout": 60},
+         "model": "Synthetic-Model", "max_tokens": 1024, "timeout": 60},
     )]
-    result = json.loads(capsys.readouterr().out)
+    stdout = capsys.readouterr().out
+    result = json.loads(stdout)
     assert result["status"] == "request-bytes-sent-and-http-acknowledged"
     assert result["output_sha256"] == delivery.sha256_text("bounded patch")
     assert result["provider_request_id"] == "provider_request_1234"
@@ -376,7 +379,8 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
     assert result["status"] == "request-bytes-sent-and-http-acknowledged"
     assert (tmp_path / "output.txt").read_text() == "bounded patch"
     assert (tmp_path / "output.txt").stat().st_mode & 0o777 == 0o600
-    assert json.loads((tmp_path / "receipt.json").read_text()) == result
+    assert stdout == json.dumps(result, sort_keys=True) + "\n"
+    assert (tmp_path / "receipt.json").read_text() == stdout.rstrip("\n")
     assert len(observed) == 1
 
 
@@ -634,10 +638,15 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
     (tmp_path / "task.txt").write_text("Synthetic task.")
     original_open = os.open
     seen = []
+    directory_flags = []
+
     def capture(path, flags, *args, **kwargs):
+        descriptor = original_open(path, flags, *args, **kwargs)
         if Path(path).name in {"output.txt", "receipt.json", "receipt.json.complete"}:
-            seen.append((Path(path).name, flags, args))
-        return original_open(path, flags, *args, **kwargs)
+            seen.append((descriptor, flags, args))
+        elif Path(path) == tmp_path:
+            directory_flags.append(flags)
+        return descriptor
     monkeypatch.setattr(delivery.os, "open", capture)
     monkeypatch.setattr(delivery, "deliver_verified_guidance",
                         lambda **kw: ("patch", {
@@ -648,7 +657,7 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
     assert delivery.main(cli_args(tmp_path, "--kind", "issue",
                                   "--live", "--confirm-thread", "4375")) == 0
     assert len(seen) == 3
-    for name, flags, args in seen:
+    for descriptor, flags, args in seen:
         assert (flags & os.O_CREAT) and (flags & os.O_EXCL)
         assert flags & os.O_WRONLY
         if hasattr(os, "O_NOFOLLOW"):
@@ -656,6 +665,12 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
         if hasattr(os, "O_CLOEXEC"):
             assert flags & os.O_CLOEXEC
         assert args == (0o600,)
+        with pytest.raises(OSError) as closed:
+            os.fstat(descriptor)
+        assert closed.value.errno == EBADF
+    assert directory_flags
+    assert all(flags == (os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+               for flags in directory_flags)
     assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
 
 
@@ -800,3 +815,64 @@ def test_mutation_cli_short_writes_never_publish_truncated_receipt(
     assert (tmp_path / "output.txt").read_text() == "bounded patch"
     assert json.loads((tmp_path / "receipt.json").read_text()) == result
     assert not (tmp_path / "receipt.json.complete").exists()
+
+
+@pytest.mark.parametrize("failure", ["backend", "output", "replace"])
+def test_cli_failure_preserves_receipt_and_fences_retry(
+    tmp_path, monkeypatch, capsys, failure,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    receipt_path = tmp_path / "receipt.json"
+    calls = []
+    before_dispatch = []
+    expected_reason = "private-coder-delivery-unavailable"
+    expected_state = "not-attempted" if failure == "backend" else "dispatch-uncertain"
+
+    def backend_failure(*args, **kwargs):
+        before_dispatch.append(receipt_path.read_text())
+        raise RuntimeError("provider-dispatch-uncertain")
+
+    def deliver(**kwargs):
+        calls.append(kwargs)
+        return "bounded patch", {"provider_request_id": "synthetic-request"}
+
+    def replace_failure(source, destination):
+        assert source == tmp_path / "receipt.json.complete"
+        assert destination == receipt_path
+        raise OSError("synthetic replacement failure")
+
+    def output_failure(descriptor, raw):
+        if raw == b"bounded patch":
+            raise OSError("synthetic output failure")
+        return original_write(descriptor, raw)
+
+    original_write = delivery._write_all
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", deliver)
+    if failure == "backend":
+        monkeypatch.setattr(delivery, "HttpProviderBackend", backend_failure)
+    elif failure == "output":
+        monkeypatch.setattr(delivery, "_write_all", output_failure)
+    else:
+        monkeypatch.setattr(delivery.os, "replace", replace_failure)
+
+    argv = cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")
+    assert delivery.main(argv) == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": expected_reason,
+    }
+    expected_receipt = {
+        "status": expected_state, "thread": 4375, "request_id": 777,
+    }
+    if failure != "replace":
+        expected_receipt["reason"] = expected_reason
+    assert json.loads(receipt_path.read_text()) == expected_receipt
+    if failure == "backend":
+        assert before_dispatch == [json.dumps({
+            "status": "not-attempted", "thread": 4375, "request_id": 777,
+        }, sort_keys=True)]
+    assert (tmp_path / "output.txt").read_text() == (
+        "bounded patch" if failure == "replace" else "")
+    assert delivery.main(argv) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "output-path-unavailable"
+    assert len(calls) == (0 if failure == "backend" else 1)
