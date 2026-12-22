@@ -593,3 +593,25 @@ def test_host_loader_receives_copy_not_mutable_admission(monkeypatch):
         host.run_guarded_host(event(), receipt, transport=object(),
                               reader=object(), host=SimpleNamespace(load_admitted_execution=load))
     assert receipt == original
+
+
+@pytest.mark.parametrize(("mode", "reason"), [
+    ("missing", "ckr6-host-input-unavailable"),
+    ("symlink", "ckr6-host-input-symlink"),
+    ("empty", "ckr6-host-input-size-invalid"),
+    ("fifo", "ckr6-host-input-not-regular"),
+])
+def test_mutation_host_file_reasons_are_exact_and_fail_closed(tmp_path, mode, reason):
+    import os
+    path = tmp_path / "input.json"
+    if mode == "symlink":
+        target = tmp_path / "real.json"
+        target.write_text("{}", encoding="utf-8")
+        path.symlink_to(target)
+    elif mode == "empty":
+        path.write_bytes(b"")
+    elif mode == "fifo":
+        os.mkfifo(path)
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host._read_bounded_json(str(path))
+    assert error.value.args == (reason,)
