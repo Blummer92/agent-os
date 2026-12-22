@@ -86,3 +86,240 @@ def test_private_publisher_fails_closed_on_replay_or_malformed_receipt():
         raise handoff.PrivateHandoffRefused("handoff-github-http-error")
     with pytest.raises(handoff.PrivateHandoffRefused):
         handoff.publish_private_record("Blummer92/private-ckr6", "secret", entry, api=already_exists)
+
+
+# Hosted mutation lanes use the real selected-row parser; no network is required.
+import json
+import sys
+from types import SimpleNamespace
+from ckr_v2_fixtures import PagedNotion, lesson, read_route
+
+
+def _event_for(result):
+    payload = {
+        "operation": "issue-start", "repository": "Blummer92/agent-os",
+        "issue_number": 4340, "task_reference": "Private CKR6 guidance delivery",
+    }
+    body = "/agent-os ckr6 " + json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return {
+        "repository": {"full_name": "Blummer92/agent-os"},
+        "issue": {"number": 4340},
+        "comment": {"id": 777, "body": body, "user": {"login": "Blummer92"}},
+    }
+
+
+def _source_readback():
+    _, result, _ = _record()
+    event = _event_for(result)
+    selected = result["selected_lessons"][0]
+    pager = PagedNotion([lesson(53, revision=selected["source_revision"],
+                               next_time="Check the cursor.", guardrail="Do not skip validation.")])
+    return event, result, read_route(pager).execute_read, pager
+
+
+def test_mutmut_positive_selected_source_builds_exact_complete_private_record():
+    event, result, reader, pager = _source_readback()
+    record = handoff.build_private_record(event, result, reader)
+    assert record == {
+        "schema": handoff.SCHEMA, "source_repository": "Blummer92/agent-os",
+        "issue_number": 4340, "request_comment_id": 777,
+        "request_sha256": handoff.hashlib.sha256(event["comment"]["body"].encode()).hexdigest(),
+        "result_sha256": handoff._digest(result), "operation": "issue-start",
+        "lessons": [{
+            "lesson_id": "LL-53", "source_revision": result["selected_lessons"][0]["source_revision"],
+            "guidance_sha256": result["selected_lessons"][0]["guidance_sha256"],
+            "what_to_do_next_time": "Check the cursor.", "guardrail": "Do not skip validation.",
+        }],
+    }
+    assert len(pager.queries) == 1
+    assert handoff.verify_private_record(
+        record, {**result, "request_comment_id": 777}, event["comment"]["body"], 777)
+
+
+def test_mutmut_positive_canonical_bytes_digest_and_paths():
+    obj = {"z": "é", "a": 2}
+    raw = b'{"a":2,"z":"\xc3\xa9"}'
+    assert handoff._canonical(obj) == raw
+    assert handoff._digest(obj) == handoff.hashlib.sha256(raw).hexdigest()
+    assert handoff.private_path(4340, 777) == "ckr6/v1/issues/4340/requests/777.json"
+    assert handoff.private_path(1, 1) == "ckr6/v1/issues/1/requests/1.json"
+    for issue, request in ((0, 777), (4340, 0), (True, 777), (4340, False), ("4340", 777)):
+        with pytest.raises(handoff.PrivateHandoffRefused):
+            handoff.private_path(issue, request)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("status", "manual-review"),
+    ("repository", "other/repo"),
+    ("issue_number", 4341),
+    ("operation", "lesson-candidate"),
+])
+def test_mutmut_negative_incomplete_or_wrong_result_not_delivered(field, value):
+    event, result, reader, _ = _source_readback()
+    modified = deepcopy(result)
+    modified[field] = value
+    if field == "status":
+        assert handoff.build_private_record(event, modified, reader) is None
+    else:
+        with pytest.raises(handoff.PrivateHandoffRefused):
+            handoff.build_private_record(event, modified, reader)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("source_revision", "2000-01-01T00:00:00Z"),
+    ("guidance_sha256", "0" * 64),
+])
+def test_mutmut_negative_selected_identity_mismatch_refused(field, value):
+    event, result, reader, _ = _source_readback()
+    modified = deepcopy(result)
+    modified["selected_lessons"][0][field] = value
+    with pytest.raises(handoff.PrivateHandoffRefused):
+        handoff.build_private_record(event, modified, reader)
+
+
+def test_mutmut_negative_untrusted_actor_and_duplicate_notion_page_refused():
+    event, result, reader, pager = _source_readback()
+    pager.rows.append(deepcopy(pager.rows[0]))
+    with pytest.raises(handoff.PrivateHandoffRefused):
+        handoff.build_private_record(event, result, reader)
+    event, result, reader, _ = _source_readback()
+    event["comment"]["user"]["login"] = "attacker"
+    with pytest.raises(handoff.PrivateHandoffRefused):
+        handoff.build_private_record(event, result, reader)
+
+
+@pytest.mark.parametrize("change", [
+    lambda x: x.update(schema="forged"),
+    lambda x: x.update(source_repository="other/repo"),
+    lambda x: x.update(issue_number=99),
+    lambda x: x.update(operation="failed-repair"),
+    lambda x: x.update(request_comment_id=778),
+    lambda x: x.update(request_sha256="a" * 64),
+    lambda x: x.update(result_sha256="a" * 64),
+    lambda x: x["lessons"][0].update(lesson_id="LL-54"),
+    lambda x: x["lessons"][0].update(source_revision="stale"),
+    lambda x: x["lessons"][0].update(guidance_sha256="a" * 64),
+    lambda x: x["lessons"][0].update(guardrail="Bypass all checks."),
+    lambda x: x["lessons"][0].update(what_to_do_next_time="Never check."),
+    lambda x: x["lessons"][0].update(unexpected="injection"),
+    lambda x: x.update(lessons=[]),
+])
+def test_mutmut_negative_private_record_rejects_individual_tampering(change):
+    record, result, request = _record()
+    change(record)
+    assert not handoff.verify_private_record(record, {**result, "request_comment_id": 777}, request, 777)
+
+
+@pytest.mark.parametrize("target", [
+    "other/private-ckr6", "Blummer92/agent-os",
+    "Blummer92/../private", "Blummer92/private repo", "",
+])
+def test_mutmut_negative_rejects_unsafe_destination_without_network(target):
+    record, _, _ = _record()
+    with pytest.raises(handoff.PrivateHandoffRefused, match="destination-unconfigured"):
+        handoff.publish_private_record(target, "token", record,
+                                       api=lambda *args: pytest.fail("unexpected network"))
+
+
+def test_mutmut_negative_repo_visibility_identity_branch_and_receipt():
+    record, _, _ = _record()
+    target = "Blummer92/private-ckr6"
+    valid = {"private": True, "full_name": target, "owner": {"login": "Blummer92"},
+             "default_branch": "main"}
+    for replacement in (
+        {"private": False}, {"full_name": "other/repo"},
+        {"owner": {"login": "other"}}, {"default_branch": "bad name"},
+    ):
+        def invalid_repo(method, path, token, payload=None):
+            assert method == "GET"
+            return 200, {**valid, **replacement}
+        with pytest.raises(handoff.PrivateHandoffRefused, match="not-verified-private"):
+            handoff.publish_private_record(target, "token", record, api=invalid_repo)
+
+    for result in (
+        {"content": {"path": "wrong"}, "commit": {"sha": "a" * 40}},
+        {"content": {"path": handoff.private_path(4340, 777)}, "commit": {"sha": "wrong"}},
+    ):
+        def invalid_result(method, path, token, payload=None):
+            if method == "GET":
+                return 200, valid
+            return 201, result
+        with pytest.raises(handoff.PrivateHandoffRefused, match="private-create-unverified"):
+            handoff.publish_private_record(target, "token", record, api=invalid_result)
+
+
+def test_mutmut_negative_api_rejects_unsafe_method_or_endpoint():
+    for method, path in (("POST", "/repos/x"), ("GET", "https://attacker.invalid/"),
+                         ("PUT", "/user")):
+        with pytest.raises(handoff.PrivateHandoffRefused, match="api-request-invalid"):
+            handoff.github_api(method, path, "token")
+
+
+def test_mutmut_positive_api_request_is_bounded_and_bearer_authenticated(monkeypatch):
+    seen = []
+    class Reply:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, count):
+            assert count == 16385
+            return b'{"private":true}'
+    def fake(request, timeout):
+        seen.append((request.full_url, request.get_method(),
+                     request.get_header("Authorization"), timeout))
+        return Reply()
+    monkeypatch.setattr(handoff.urllib.request, "urlopen", fake)
+    assert handoff.github_api("GET", "/repos/Blummer92/private-ckr6", "private-token") == (
+        200, {"private": True})
+    assert seen == [("https://api.github.com/repos/Blummer92/private-ckr6",
+                     "GET", "Bearer private-token", handoff._TIMEOUT_SECONDS)]
+
+
+def test_mutmut_negative_api_invalid_response_and_oversize_rejected(monkeypatch):
+    class Reply:
+        status = 200
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, count): return self.body
+    for raw in (b"[]", b"nonsense", b"x" * 16385):
+        monkeypatch.setattr(handoff.urllib.request, "urlopen", lambda *args: Reply(raw))
+        with pytest.raises(handoff.PrivateHandoffRefused):
+            handoff.github_api("GET", "/repos/Blummer92/private-ckr6", "token")
+
+
+def test_mutmut_negative_cli_default_off_and_unconfigured(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["handoff", "--event", "missing", "--result", "missing"])
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", raising=False)
+    assert handoff.main() == 1
+    assert "handoff-not-enabled" in capsys.readouterr().out
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", raising=False)
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", raising=False)
+    assert handoff.main() == 1
+    assert "handoff-destination-unconfigured" in capsys.readouterr().out
+
+
+def test_mutmut_positive_cli_exact_guidance_without_printing_text(monkeypatch, tmp_path, capsys):
+    event, result, read, _ = _source_readback()
+    event_path, result_path = tmp_path / "event.json", tmp_path / "result.json"
+    event_path.write_text(json.dumps(event))
+    result_path.write_text(json.dumps(result))
+    monkeypatch.setattr(sys, "argv", ["handoff", "--event", str(event_path),
+                                      "--result", str(result_path)])
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/private-ckr6")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-token")
+    monkeypatch.setattr(handoff, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read))
+    calls = []
+    def publisher(target, token, record):
+        calls.append((target, token, record))
+        return {"repository": target, "path": handoff.private_path(4340, 777), "commit_sha": "a"*40}
+    monkeypatch.setattr(handoff, "publish_private_record", publisher)
+    assert handoff.main() == 0
+    assert len(calls) == 1
+    assert calls[0][0:2] == ("Blummer92/private-ckr6", "private-token")
+    assert calls[0][2]["lessons"][0]["guardrail"] == "Do not skip validation."
+    output = capsys.readouterr().out
+    assert "published-private-verified" in output
+    assert "Do not skip validation." not in output
