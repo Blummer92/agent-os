@@ -387,3 +387,69 @@ def test_host_transport_exception_never_leaks_token(monkeypatch):
         REPO, 4375, 777, "issue")
     assert result == subject._blocked("ckr6-host-read-configuration-unavailable")
     assert "private-read secret" not in str(result)
+
+
+@pytest.mark.parametrize("phase,invalid", [
+    (0, {"state": "closed", "draft": True, "head": {"sha": HEAD}}),
+    (0, {"state": "open", "draft": False, "head": {"sha": HEAD}}),
+    (0, {"state": "open", "draft": True, "head": None}),
+    (1, {"state": "closed", "draft": True, "head": {"sha": HEAD}}),
+    (1, {"state": "open", "draft": False, "head": {"sha": HEAD}}),
+    (1, {"state": "open", "draft": True, "head": None}),
+    (1, {"state": "open", "draft": True, "head": {"sha": "b" * 40}}),
+    (1, None),
+])
+def test_pr_pre_and_post_verification_rechecks_fail_closed(
+        monkeypatch, phase, invalid):
+    reads = []
+    valid = {"state": "open", "draft": True, "head": {"sha": HEAD}}
+    def read_pull(number):
+        reads.append(number)
+        return invalid if len(reads) - 1 == phase else valid
+    resolutions = []
+    def resolve(**kwargs):
+        resolutions.append(kwargs)
+        return guidance(), {
+            "producer_comment_id": 888,
+            "guidance_identity_sha256": "f" * 64,
+        }
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
+    result = invoke(
+        kind="pr", expected_head_sha=HEAD,
+        public_transport=SimpleNamespace(read_pull=read_pull))
+    assert result == subject._blocked("ckr6-pr-head-stale") or (
+        invalid is None and result ==
+        subject._blocked("ckr6-verified-guidance-read-unavailable"))
+    assert len(reads) == phase + 1
+    assert len(resolutions) == phase
+
+
+def test_pr_expected_head_is_passed_to_verified_resolver(monkeypatch):
+    public = SimpleNamespace(read_pull=lambda number: {
+        "state": "open", "draft": True, "head": {"sha": HEAD}})
+    seen = []
+    def resolve(**kwargs):
+        seen.append(kwargs)
+        return guidance(), {
+            "producer_comment_id": 888,
+            "guidance_identity_sha256": "f" * 64,
+        }
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
+    result = invoke(kind="pr", expected_head_sha=HEAD, public_transport=public)
+    assert result["status"] == "verified"
+    assert seen[0]["expected_head"] == HEAD
+
+
+def test_private_refusal_unlisted_reason_never_escapes(monkeypatch):
+    from agent_os_execution_service.ckr6_private_coder_delivery import PrivateCoderDeliveryRefused
+    def resolve(**kwargs):
+        raise PrivateCoderDeliveryRefused("synthetic-private-secret")
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
+    result = invoke()
+    assert result == subject._blocked("ckr6-verified-guidance-read-unavailable")
+    assert "synthetic-private-secret" not in str(result)
+
+
+def test_attestation_unconfigured_has_exact_safe_reason():
+    result = invoke(attestation=None)
+    assert result == subject._blocked("private-record-attestation-unconfigured")
