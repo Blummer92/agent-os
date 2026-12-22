@@ -147,9 +147,11 @@ def read_private_guidance_record(*, repository: str, token: str, thread: int,
         _refuse("private-record-content-invalid")
     try:
         encoded = file["content"].replace("\n", "")
-        # Canonical re-encode below rejects every non-canonical encoding.
+        # Re-encoding requires canonical RFC 4648 base64. This also
+        # rejects ignored junk and alternate pad bits, so validate=True
+        # would duplicate the exact same observable check.
         raw = base64.b64decode(encoded)
-        if base64.b64encode(raw).decode() != encoded:
+        if base64.b64encode(raw) != encoded.encode():
             _refuse("private-record-content-invalid")
         if len(raw) > _MAX_BODY_BYTES:
             _refuse("private-record-oversize")
@@ -402,9 +404,10 @@ def deliver_verified_guidance(*, guidance, host_instructions: str,
         _refuse("provider-dispatch-uncertain")
     if type(delivery) is not ProviderDelivery:
         _refuse("provider-receipt-unsupported")
-    if (type(delivery.received_prompt) is not str
-            or delivery.received_prompt != context
-            or type(delivery.request_body_sha256) is not str
+    # verify_guidance_delivery below already enforces a single exact
+    # claimed-context hash match and the prompt type; do not duplicate
+    # that authority or imply this is an independent provider receipt.
+    if (type(delivery.request_body_sha256) is not str
             or not _SHA256.fullmatch(delivery.request_body_sha256)
             or type(delivery.provider_request_id) is not str
             or not PROVIDER_REQUEST_ID.fullmatch(delivery.provider_request_id)):
