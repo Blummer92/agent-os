@@ -133,7 +133,7 @@ def verify_private_record(
                 or record.get("request_comment_id") != request_id
                 or record.get("issue_number") != trusted_result.get("issue_number")
                 or record.get("operation") != trusted_result.get("operation")
-                or record.get("request_sha256") != hashlib.sha256(request_body.encode("utf-8")).hexdigest()):
+                or record.get("request_sha256") != hashlib.sha256(request_body.encode()).hexdigest()):
             return False
         result_without_request = {k: v for k, v in trusted_result.items() if k != "request_comment_id"}
         if record.get("result_sha256") != _digest(result_without_request):
@@ -225,7 +225,7 @@ def publish_private_record(
     path = private_path(record.get("issue_number"), record.get("request_comment_id"))
     request = {
         "message": "Store CKR6 verified private guidance for approved GitHub connector read",
-        "content": base64.b64encode(raw).decode("ascii"),
+        "content": base64.b64encode(raw).decode(),
         "branch": branch,
     }
     created, receipt = api("PUT", f"/repos/{target_repository}/contents/{path}", token, request)
@@ -247,12 +247,12 @@ def main() -> int:
     try:
         if os.environ.get("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED") != "enabled":
             raise PrivateHandoffRefused("handoff-not-enabled")
-        target = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "")
-        token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "")
+        target = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY")
+        token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN")
         if not token or not target:
             raise PrivateHandoffRefused("handoff-destination-unconfigured")
-        event = json.loads(Path(args.event).read_text(encoding="utf-8"))
-        result = json.loads(Path(args.result).read_text(encoding="utf-8"))
+        event = json.loads(Path(args.event).read_bytes())
+        result = json.loads(Path(args.result).read_bytes())
         if type(event) is not dict or type(result) is not dict:
             raise PrivateHandoffRefused("handoff-input-invalid")
         if result.get("status") != "sufficient":
@@ -263,7 +263,7 @@ def main() -> int:
             raise PrivateHandoffRefused("handoff-notion-reader-unavailable")
         record = build_private_record(event, result, route.execute_read)
         if record is None:
-            return 0
+            raise PrivateHandoffRefused("handoff-guidance-unverifiable")
         receipt = publish_private_record(target, token, record)
         # Public Actions logs may show only the outcome; no private path,
         # lesson identity, text, source link, provider data or token.
