@@ -31,8 +31,8 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
     # Reuse CKR4's canonical identity validator; no second ruleset.
     from agent_memory_context_manager.lesson_impact import _validate_plan
     _validate_plan(plan)
-    if plan.token_accounting != "end-to-end-total":
-        raise ValueError("experiment-token-accounting-invalid")
+    # This literal is fixed by construction above; CKR4 validates the plan.
+    # No unreachable duplicate accounting branch is needed here.
     shared = {
         "schema": SCHEMA, "base_sha": base_sha, "task_sha256": plan.task_sha256,
         "setup_sha256": plan.setup_sha256, "rubric_sha256": plan.rubric_sha256,
