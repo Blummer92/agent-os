@@ -57,7 +57,7 @@ def test_ab_compare_cli_emits_untrusted_noncausal_result(tmp_path, capsys):
 
 def cli_args(tmp_path, *extra):
     return [
-        "--thread", "4375", "--request-id", "777", "--kind", "issue",
+        "--thread", "4375", "--request-id", "777",
         "--task-file", str(tmp_path / "task.txt"),
         "--output", str(tmp_path / "output.txt"),
         "--receipt", str(tmp_path / "receipt.json"), *extra,
@@ -72,7 +72,7 @@ def test_delivery_cli_refuses_without_explicit_live_authorization(tmp_path, caps
         "AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "AGENT_OS_CKR6_PROVIDER_MODEL",
     ):
         monkeypatch.delenv(key, raising=False)
-    assert delivery.main(cli_args(tmp_path)) == 1
+    assert delivery.main(cli_args(tmp_path, "--kind", "issue")) == 1
     assert json.loads(capsys.readouterr().out) == {
         "status": "blocked", "reason": "explicit-live-authorization-required"}
     assert not (tmp_path / "receipt.json").exists()
@@ -85,7 +85,7 @@ def test_delivery_cli_missing_credentials_refuses_without_network(tmp_path, caps
     for key in ("GITHUB_TOKEN", "AGENT_OS_CKR6_PRIVATE_REPOSITORY",
                 "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "AGENT_OS_CKR6_PROVIDER_MODEL"):
         monkeypatch.setenv(key, "synthetic-value")
-    assert delivery.main(cli_args(tmp_path, "--live", "--confirm-thread", "4375")) == 1
+    assert delivery.main(cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")) == 1
     assert json.loads(capsys.readouterr().out) == {
         "status": "blocked", "reason": "host-credentials-unconfigured"}
     assert not (tmp_path / "receipt.json").exists()
@@ -130,7 +130,7 @@ def test_delivery_cli_one_shot_writes_private_receipt_and_output(tmp_path, capsy
             "context_sha256": "c" * 64,
         }
     monkeypatch.setattr(delivery, "deliver_verified_guidance", fake_delivery)
-    args = cli_args(tmp_path, "--live", "--confirm-thread", "4375")
+    args = cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")
     assert delivery.main(args) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "provider-received-verified"
@@ -161,7 +161,7 @@ def test_delivery_cli_invalid_pr_head_blocks_before_model(tmp_path, capsys, monk
 def test_delivery_cli_invalid_task_never_dispatches(tmp_path, capsys, monkeypatch, task):
     configure_host(monkeypatch)
     (tmp_path / "task.txt").write_text(task)
-    assert delivery.main(cli_args(tmp_path, "--live", "--confirm-thread", "4375")) == 2
+    assert delivery.main(cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")) == 2
     assert json.loads(capsys.readouterr().out)["reason"] == "coding-task-invalid"
     assert not (tmp_path / "receipt.json").exists()
 
