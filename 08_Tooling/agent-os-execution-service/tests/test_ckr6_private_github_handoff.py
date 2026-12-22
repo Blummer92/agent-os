@@ -549,7 +549,8 @@ def test_mutmut_negative_verify_refuses_oversize_but_accepts_exact_byte_limit(mo
     max_entry = deepcopy(entry)
     max_entry["lessons"][0]["guardrail"] += "x" * permitted
     max_result = deepcopy(trusted)
-    max_result["selected_lessons"][0]["guidance_sha256"] = handoff.guidance_digest(
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    max_result["selected_lessons"][0]["guidance_sha256"] = guidance_digest(
         "LL-53", result["selected_lessons"][0]["source_revision"],
         max_entry["lessons"][0]["what_to_do_next_time"], max_entry["lessons"][0]["guardrail"])
     max_entry["lessons"][0]["guidance_sha256"] = max_result["selected_lessons"][0]["guidance_sha256"]
