@@ -946,3 +946,17 @@ def test_strict_json_exercises_escaped_delimiters_and_deep_nested_keys():
         from agent_os_execution_service.ckr6_model_gateway.provider import ProviderError
         with pytest.raises(ProviderError, match="^provider-response-invalid$"):
             HttpProviderBackend._json(raw)
+
+
+def test_strict_json_inner_refusals_share_one_public_error_contract():
+    """Parser internals must not create separate externally observable reasons."""
+    for raw in (
+        b'{"a":1,"a":2}', b'{"n":NaN}', b'{"n":Infinity}',
+        b'{"n":-Infinity}', b'{"n":1e999}',
+        b'{"n":' + b"9" * 65 + b"}",
+        b'{"n":' + b"9" * 65 + b".0}",
+        b'{"nested":{"a":1,"a":2}}',
+    ):
+        with pytest.raises(ValueError) as exc:
+            handoff.strict_json_loads(raw, max_bytes=len(raw))
+        assert exc.value.args == ("strict-json-invalid",)
