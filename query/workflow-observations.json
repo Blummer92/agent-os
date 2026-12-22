@@ -1,8 +1,8 @@
 {
- "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
+ "commit": "a5975c4790f7088fe8f5ae4640a73edcced1ee38",
  "evidence_class": "workflow-observed",
  "meaning": "GitHub reported these runs and job results. A successful or skipped job proves only that GitHub ran or skipped it; it never proves that Coder executed, received a lesson or contacted ModelGateway.",
- "observed_at": "2026-12-22T11:04:24Z",
+ "observed_at": "2026-12-22T13:44:45Z",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
  "workflows": [

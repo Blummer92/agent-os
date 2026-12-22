@@ -1,5 +1,5 @@
 {
- "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
+ "commit": "a5975c4790f7088fe8f5ae4640a73edcced1ee38",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -874,6 +874,13 @@
    [
     "agent_os_execution_service.ckr6_actions_prewrite.PrewriteBlocked",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite.py.json",
+    "class"
+   ]
+  ],
+  "PrivateHandoffRefused": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.PrivateHandoffRefused",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
     "class"
    ]
   ],
@@ -2147,6 +2154,11 @@
   ],
   "_canonical": [
    [
+    "agent_os_execution_service.ckr6_private_github_handoff._canonical",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_production.autonomous_producer._canonical",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_producer.py.json",
     "function"
@@ -2647,6 +2659,11 @@
    ]
   ],
   "_digest": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff._digest",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ],
    [
     "agent_os_execution_service.coding_worker_contract._digest",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json",
@@ -6285,6 +6302,13 @@
     "function"
    ]
   ],
+  "build_private_record": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.build_private_record",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ]
+  ],
   "build_production_ckr6_service": [
    [
     "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
@@ -6513,6 +6537,13 @@
    [
     "agent_os_execution_service.ckr6_mutation_gate",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_mutation_gate.py.json",
+    "module"
+   ]
+  ],
+  "ckr6_private_github_handoff": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
     "module"
    ]
   ],
@@ -7471,6 +7502,13 @@
     "function"
    ]
   ],
+  "github_api": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.github_api",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ]
+  ],
   "github_app_minter": [
    [
     "agent_os_execution_service.ckr6_production.github_app_minter",
@@ -7948,6 +7986,11 @@
     "function"
    ],
    [
+    "agent_os_execution_service.ckr6_private_github_handoff.main",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_producer_attestation.main",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_producer_attestation.py.json",
     "function"
@@ -8317,6 +8360,13 @@
     "function"
    ]
   ],
+  "private_path": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.private_path",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ]
+  ],
   "produce": [
    [
     "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService.produce",
@@ -8453,6 +8503,13 @@
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.publish_active",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__protected_state.py.json",
     "method"
+   ]
+  ],
+  "publish_private_record": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.publish_private_record",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
    ]
   ],
   "publish_scoped_result": [
@@ -10358,6 +10415,13 @@
    [
     "agent_os_execution_service.ckr_guidance_delivery.verify_launch_guidance",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr_guidance_delivery.py.json",
+    "function"
+   ]
+  ],
+  "verify_private_record": [
+   [
+    "agent_os_execution_service.ckr6_private_github_handoff.verify_private_record",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
     "function"
    ]
   ],
