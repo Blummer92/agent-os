@@ -92,7 +92,7 @@ def read_private_guidance_record(*, repository: str, token: str, thread: int,
             or file.get("encoding") != "base64" or type(file.get("content")) is not str):
         _refuse("private-record-content-invalid")
     try:
-        raw = base64.b64decode(file["content"], validate=True)
+        raw = base64.b64decode("".join(file["content"].split()), validate=True)
         if len(raw) > _MAX_BODY_BYTES:
             _refuse("private-record-oversize")
         # GitHub Contents API supplies the Git blob ID for the exact bytes.
@@ -266,7 +266,7 @@ def main(argv=None) -> int:
                 _refuse("pr-head-changed")
         receipt_path = Path(args.receipt)
         output_path = Path(args.output)
-        if receipt_path == output_path or output_path.exists():
+        if receipt_path == output_path or output_path.exists() or receipt_path.exists():
             _refuse("output-path-unavailable")
         # Exclusive marker BEFORE the provider call fences retries after any
         # unknown network/process outcome. Never automatically delete it.
