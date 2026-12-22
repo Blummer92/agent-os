@@ -369,6 +369,7 @@ CAMPAIGNS = {
                 ],
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "_refuse", "_json_response", "_pr_is_current_open_draft",
+                    "_owner_request_envelope", "_owner_pr_reference_exact",
                     "resolve_verified_private_guidance",
                     "bind_private_guidance_to_coding_worker", "main",
                 ],
