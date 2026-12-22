@@ -887,3 +887,23 @@ def test_mutmut_disabled_feature_has_exact_refusal(monkeypatch, capsys):
     monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", raising=False)
     assert handoff.main() == 1
     assert capsys.readouterr().out == "ckr6-private-handoff: handoff-not-enabled\n"
+
+
+def test_mutmut_cli_sufficient_but_missing_selected_record_is_exact_refusal(monkeypatch, tmp_path, capsys):
+    """Protect the last fail-closed branch even when the reader returns None."""
+    event, result, reader, _ = _source_readback()
+    event_path, result_path = tmp_path / "event.json", tmp_path / "result.json"
+    event_path.write_text(json.dumps(event))
+    result_path.write_text(json.dumps(result))
+    monkeypatch.setattr(sys, "argv", ["handoff", "--event", str(event_path),
+                                      "--result", str(result_path)])
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/private-ckr6")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "token")
+    monkeypatch.setattr(handoff, "resolve_lesson_read_route",
+                        lambda: SimpleNamespace(execute_read=reader))
+    monkeypatch.setattr(handoff, "build_private_record", lambda *args: None)
+    monkeypatch.setattr(handoff, "publish_private_record",
+                        lambda *args: pytest.fail("missing guidance must not be published"))
+    assert handoff.main() == 1
+    assert capsys.readouterr().out == "ckr6-private-handoff: handoff-guidance-unverifiable\n"
