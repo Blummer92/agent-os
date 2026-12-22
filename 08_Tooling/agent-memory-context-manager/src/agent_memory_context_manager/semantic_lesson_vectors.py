@@ -144,6 +144,10 @@ class LoopbackOllamaEmbeddings:
             raise SemanticVectorUnavailable("vector-input-invalid") from None
         if len(payload) > MAX_REQUEST_BYTES:
             raise SemanticVectorUnavailable("vector-request-oversized")
+        # Enforce custody at the actual data-egress boundary, not only in
+        # find_real_lesson_vectors. Direct callers may never bypass approval.
+        # This is intentionally before socket creation or any HTTP request.
+        _require_owner_approval(self, self.dimensions)
         conn = http.client.HTTPConnection("127.0.0.1", self.port,
                                           timeout=self.timeout_seconds)
         raw = None
