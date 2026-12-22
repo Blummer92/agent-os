@@ -486,3 +486,110 @@ def test_late_qa_recovery_requires_the_original_scheduler_owner(settled, claim_o
     assert settled.path.after_coding(
         completion.ASSIGNMENT, completion._proof()).state == "awaiting-governed-merge"
     assert read and len(settled.staged) == 1
+
+
+# Non-executing security probes: synthetic records and fake ports only.
+@pytest.mark.parametrize("raw", [
+    b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}',
+    b'{"a":-Infinity}', b'{"a":' + b'9' * 80 + b'}',
+    b'[' * 1500 + b'0' + b']' * 1500, b'{',
+])
+def test_host_strict_json_rejects_ambiguous_or_deep_inputs(tmp_path, raw):
+    target = tmp_path / "receipt.json"
+    target.write_bytes(raw)
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-input-json-invalid"):
+        host._read_bounded_json(str(target))
+
+
+def test_host_strict_json_accepts_synthetic_record(tmp_path):
+    target = tmp_path / "receipt.json"
+    target.write_bytes(b'{"admitted":true,"id":1}')
+    assert host._read_bounded_json(str(target)) == {"admitted": True, "id": 1}
+
+
+def test_host_json_refuses_parent_symlink(tmp_path):
+    actual = tmp_path / "real"
+    actual.mkdir()
+    (actual / "receipt.json").write_text("{}")
+    alias = tmp_path / "alias"
+    alias.symlink_to(actual, target_is_directory=True)
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-input-symlink"):
+        host._read_bounded_json(str(alias / "receipt.json"))
+
+
+@pytest.mark.parametrize("bad", [b"", b"x" * (host._MAX_JSON_BYTES + 1)])
+def test_host_json_exact_size_refusal(tmp_path, bad):
+    target = tmp_path / "receipt.json"
+    target.write_bytes(bad)
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-input-size-invalid"):
+        host._read_bounded_json(str(target))
+
+
+def test_host_json_maximum_size_is_valid_when_json_valid(tmp_path):
+    # Exactly one MiB, all synthetic spaces around an empty JSON object.
+    target = tmp_path / "receipt.json"
+    target.write_bytes(b'{}' + b' ' * (host._MAX_JSON_BYTES - 2))
+    assert host._read_bounded_json(str(target)) == {}
+
+
+def test_arbitrary_owner_module_path_is_never_accepted(tmp_path):
+    source = tmp_path / "owner.py"
+    source.write_text("raise RuntimeError('must not import')")
+    source.chmod(0o600)
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-installation-untrusted"):
+        host.load_owner_installed_module(source)
+
+
+def test_owner_module_requires_private_file_even_if_owner_matches(monkeypatch, tmp_path):
+    root = tmp_path / "host"
+    root.mkdir()
+    root.chmod(0o700)
+    source = root / "bindings.py"
+    source.write_text("x = 1")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    for mode in (0o640, 0o604, 0o700, 0o660, 0o666):
+        source.chmod(mode)
+        with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-installation-untrusted"):
+            host.require_owner_installed(source)
+
+
+def test_owner_module_hardlink_rejected(monkeypatch, tmp_path):
+    root = tmp_path / "host"
+    root.mkdir(mode=0o700)
+    root.chmod(0o700)
+    source = root / "bindings.py"
+    source.write_text("x = 1")
+    source.chmod(0o600)
+    alias = root / "other.py"
+    import os
+    os.link(source, alias)
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-installation-untrusted"):
+        host.require_owner_installed(source)
+
+
+def test_invalid_admission_blocks_before_host_load_and_dispatch(monkeypatch):
+    calls = []
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_kw:
+                        calls.append("canonical") or {"admitted": False})
+    fake = SimpleNamespace(load_admitted_execution=lambda *_:
+                           calls.append("host-load"))
+    monkeypatch.setattr(host, "run_admitted_coding_stage",
+                        lambda *_a, **_kw: calls.append("dispatch"))
+    with pytest.raises(host.ProtectedHostBlocked, match="ckr6-host-current-admission-refused"):
+        host.run_guarded_host(event(), admitting_receipt(),
+                              transport=object(), reader=object(), host=fake)
+    assert calls == ["canonical"]
+
+
+def test_host_loader_receives_copy_not_mutable_admission(monkeypatch):
+    receipt = admitting_receipt()
+    original = json.loads(json.dumps(receipt))
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_kw: original)
+    def load(copy):
+        copy["admitted"] = False
+        raise host.ProtectedHostBlocked("synthetic-loader-blocked")
+    with pytest.raises(host.ProtectedHostBlocked, match="synthetic-loader-blocked"):
+        host.run_guarded_host(event(), receipt, transport=object(),
+                              reader=object(), host=SimpleNamespace(load_admitted_execution=load))
+    assert receipt == original
