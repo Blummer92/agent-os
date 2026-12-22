@@ -269,3 +269,36 @@ def test_wrapped_github_base64_is_accepted_without_interstitial_bytes(monkeypatc
     calls, run = read_record(monkeypatch, raw, content=wrapped)
     assert run() == payload
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("content", [
+    "e31=",  # non-canonical unused pad bits: decodes to the same b"{}"
+    "e32=",
+    "e3/=",
+])
+def test_private_record_rejects_noncanonical_base64_even_when_decodable(monkeypatch, content):
+    raw = b"{}"
+    assert base64.b64decode(content) != raw or base64.b64encode(raw).decode() != content
+    calls, run = read_record(monkeypatch, raw, content=content)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-content-invalid$"):
+        run()
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("tamper", ["suffix", "unrelated", "wrong-type"])
+def test_delivery_verifier_refuses_altered_receipt_prompt(tamper):
+    items = guidance()
+    class Backend:
+        def complete_with_receipt(self, context):
+            received = (context + " unexpected" if tamper == "suffix"
+                        else "unrelated" if tamper == "unrelated"
+                        else None)
+            receipt = ProviderDelivery(context, sha256_text(context), "provider_1234")
+            object.__setattr__(receipt, "received_prompt", received)
+            return "synthetic patch", receipt
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^provider-delivery-not-proven$"):
+        delivery.deliver_verified_guidance(
+            guidance=items, host_instructions="Host rules.",
+            coding_task="Patch this.", backend=Backend())
