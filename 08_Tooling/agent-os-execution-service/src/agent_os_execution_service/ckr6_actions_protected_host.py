@@ -47,6 +47,8 @@ class ExecutionBindings:
     guided_launcher: Callable[..., Any] | None = None
     # Host-owned read-only provider receipt used for original-claim recovery.
     read_result: Callable[..., Any] | None = None
+    # Explicit owner-installed private GitHub guidance binding, never from PR data.
+    private_guidance_binding: Any | None = None
 
 
 def run_guarded_host(
@@ -77,6 +79,19 @@ def run_guarded_host(
             or not callable(bindings.provider_invoke)
             or not callable(bindings.verify_result)):
         raise ProtectedHostBlocked("ckr6-host-bindings-invalid")
+    launcher = bindings.guided_launcher
+    if bindings.private_guidance_binding is not None:
+        from .ckr6_private_coder_delivery import (
+            PrivateGuidanceReadBinding, bind_private_guidance_to_coding_worker,
+        )
+        if (type(bindings.private_guidance_binding) is not PrivateGuidanceReadBinding
+                or not callable(launcher) or not callable(bindings.guidance_reader)):
+            raise ProtectedHostBlocked("ckr6-private-guidance-bindings-invalid")
+        launcher = bind_private_guidance_to_coding_worker(
+            event=event, public_transport=transport, public_reader=reader,
+            private_binding=bindings.private_guidance_binding,
+            guided_launcher=launcher,
+        )
     # Coding only. The original assignment resumes through its own completion
     # sweep (``AssignmentCompletion``) when independent QA arrives.
     return run_admitted_coding_stage(
@@ -86,7 +101,7 @@ def run_guarded_host(
         provider_invoke=bindings.provider_invoke,
         verify_result=bindings.verify_result,
         guidance_reader=bindings.guidance_reader,
-        guided_launcher=bindings.guided_launcher,
+        guided_launcher=launcher,
         read_result=bindings.read_result,
     )
 
