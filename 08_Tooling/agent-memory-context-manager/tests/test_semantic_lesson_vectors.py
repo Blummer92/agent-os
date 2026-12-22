@@ -124,6 +124,8 @@ def test_all_records_are_embedded_without_lexical_prefilter():
         return tuple((1.0, 0.0) for _ in batch)
     leads = find_real_lesson_vectors(
         request(), rows, complete_snapshot=True, embed_local=observe, dimensions=2)
+    # All 33 documents are identical except the title, so query + 33
+    # unique documents retain the original three 16-row batches.
     assert len(batches) == 3
     assert sum(len(b) for b in batches) == 34
     assert len(leads) == 5
