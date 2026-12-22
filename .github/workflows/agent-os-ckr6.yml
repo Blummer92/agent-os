@@ -171,6 +171,24 @@ jobs:
             --retrieval-required true \
             --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]+"${evidence[@]}"}"
 
+      # Separate, owner-controlled cross-repo delivery. No source code here
+      # can supply the private token or turn this feature on. The target
+      # must be a verified PRIVATE repository before any content write.
+      # Never upload the private record to this public repo's artifacts.
+      - name: Deliver selected CKR6 guidance to private GitHub connector inbox
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
+        env:
+          AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED: ${{ vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED }}
+          AGENT_OS_CKR6_PRIVATE_REPOSITORY: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
+          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          python -m agent_os_execution_service.ckr6_private_github_handoff \
+            --event "$GITHUB_EVENT_PATH" \
+            --result "$RUNNER_TEMP/agent-os-ckr6/result.json"
+
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
         run: |

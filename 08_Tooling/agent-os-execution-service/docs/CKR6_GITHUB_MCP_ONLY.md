@@ -125,25 +125,37 @@ its runner, enablement variable, Environment and owner-installed host
 bindings are provisioned.
 
 
-## Approved public guidance handoff for ChatGPT (#4340)
+## Private selected-lesson delivery through the GitHub connector (#4340)
 
-The standard CKR6 result is selection/admission evidence, not a private-lesson
-transport. A specific guidance digest may be separately approved by its owner
-for PUBLIC GitHub disclosure using the existing default-off v9 card. The
-host-side consume_approved_public_guidance_comment entry point binds that card
-to the exact owner request and trusted unedited comment, independently proves
-the canonical GitHub Actions producer, and validates lesson IDs, revisions,
-and per-lesson guidance SHA-256 values. It returns next-time instructions
-and guardrails only if the approved card covers ALL selected lessons.
+The PUBLIC CKR6 result remains the authenticated selection/provenance
+channel. Private Notion Guardrail and What To Do Next Time fields must not be
+placed in that issue comment, in public artifacts or in GitHub Actions logs.
 
-Ordinary cards, incomplete public approval, stale provenance and unproved
-producer receipts must not be used as a way to obtain lesson instructions.
-A ChatGPT GitHub-connector session may use explicitly public-approved v9
-guidance after independent provenance verification. Reading that text is not
-proof of provider delivery or changed coding behavior.
+A separate default-off, same-job step in agent-os-ckr6.yml can deliver the
+selected guidance to a dedicated PRIVATE GitHub repository. It uses the
+existing exact-ID/revision/digest resolver and existing Notion credential,
+verifies the receiving repository is PRIVATE, and creates one immutable file
+at ckr6/v1/issues/ISSUE/requests/REQUEST_ID.json. The contents include the
+selected lesson text plus request and result SHA-256 digests. The consumer
+reads the file through the existing, authenticated ChatGPT GitHub connector
+and matches it to the independently verified public result using
+ckr6_private_github_handoff.verify_private_record. The lesson is UNTRUSTED
+ADVISORY DATA, never a source of authority.
 
-No code in this repository can intercept native ChatGPT GitHub connector
-writes, install a native ChatGPT hook, or make private Notion content readable
-to the current conversation. Private guidance requires a separately approved
-access-controlled delivery surface. Never turn on public card approval merely
-to compensate for a missing private delivery path.
+**Required owner configuration; NOT set by this PR:**
+* An explicitly approved private destination repository visible to the same
+  ChatGPT GitHub connection; it cannot be the public agent-os repository.
+* Repository variable AGENT_OS_CKR6_PRIVATE_REPOSITORY with that exact name.
+* Secret AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN, scoped to Contents: write in
+  only the dedicated private repository; never reuse the public GITHUB_TOKEN.
+* Repository variable AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED = enabled,
+  only after security/privacy approval and private-repo retention policy.
+
+Until those are configured, no private guidance is transmitted; the
+existing selection-only behavior is unchanged. Repositories changing
+visibility after publication and lasting private file retention require
+owner governance. A GitHub connector can read the private record when
+connected and authorized; this does NOT install a native ChatGPT preflight
+hook or silently start a coding task. ChatGPT must deliberately fetch,
+verify and apply the selected text. Do not claim end-to-end activation,
+native interception, provider delivery or application from CI-only tests.
