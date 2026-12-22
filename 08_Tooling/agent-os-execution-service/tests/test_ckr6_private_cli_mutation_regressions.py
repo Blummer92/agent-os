@@ -469,3 +469,191 @@ def test_pr_head_change_after_private_verification_blocks_provider(
     assert state["reads"] == 2
     assert json.loads(capsys.readouterr().out)["reason"] == "pr-head-changed"
     assert not (tmp_path / "receipt.json").exists()
+
+
+# Exact-host dependency contract: a test double must reject mutated timeout,
+# size, routing, credentials and identity instead of ignoring extra kwargs.
+@pytest.mark.parametrize("kind", ["issue", "pr"])
+def test_one_shot_cli_forwards_exact_transport_limits_and_attestation(
+    tmp_path, capsys, monkeypatch, kind,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    transports, clients, selection = [], [], []
+    class Http:
+        def __init__(self, *, timeout, max_response_bytes):
+            clients.append((timeout, max_response_bytes, self))
+    class Public:
+        def __init__(self, client, *, repository, token_source):
+            assert client is clients[0][2]
+            assert repository == "Blummer92/agent-os"
+            assert token_source is source
+            transports.append(self)
+        def gate_reader(self):
+            return "canonical-gate-reader"
+        def read_pull(self, number):
+            assert number == 4375
+            return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
+        def read_comment(self, number):
+            assert number == 777
+            return canonical_comment("PR #4375 " + "a" * 40)
+    source = object()
+    monkeypatch.setattr(delivery, "UrllibHttpClient", Http)
+    monkeypatch.setattr(delivery, "GitHubRestTransport", Public)
+    monkeypatch.setattr(delivery, "env_token_source", lambda: source)
+    def select(**kw):
+        selection.append(kw)
+        assert kw["public_transport"] is transports[0]
+        assert kw["public_reader"] == "canonical-gate-reader"
+        assert kw["private_http"] is clients[1][2]
+        assert kw["private_repository"] == "Blummer92/private-lessons"
+        assert kw["private_token"] == "private-token"
+        assert kw["thread"] == 4375
+        assert kw["request_id"] == 777
+        assert kw["kind"] == kind
+        assert kw["expected_head"] == ("a" * 40 if kind == "pr" else None)
+        pin = kw["attestation"]
+        assert pin.repository == "Blummer92/private-lessons"
+        assert pin.repository_id == 424242
+        assert pin.owner_id == 32861845
+        assert pin.commit_sha == "c" * 40
+        assert pin.blob_sha == "d" * 40
+        return guidance(), {
+            "thread": 4375, "request_comment_id": 777,
+            "guidance_identity_sha256": "b" * 64,
+        }
+    monkeypatch.setattr(delivery, "resolve_verified_private_guidance", select)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance",
+                        lambda **kw: ("bounded patch", {
+                            "classification": "request-bytes-sent-and-http-acknowledged",
+                            "provider_request_id": "provider_request_1234",
+                            "context_sha256": "c" * 64,
+                        }))
+    args = cli_args(tmp_path, "--kind", kind)
+    if kind == "pr":
+        args.extend(["--head", "a" * 40])
+    args.extend(["--live", "--confirm-thread", "4375"])
+    assert delivery.main(args) == 0
+    assert [(time, limit) for time, limit, _ in clients] == [
+        (20, 8 * 1024 * 1024), (20, delivery._MAX_PRIVATE_RESPONSE)]
+    assert len(selection) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
+
+
+@pytest.mark.parametrize("defect", [
+    "wrong-id", "missing-user", "wrong-user-login", "wrong-user-id",
+    "edited", "wrong-issue-url", "wrong-operation", "wrong-repository",
+    "wrong-issue", "wrong-head", "wrong-pr", "wrong-body-type",
+    "missing-body", "wrong-comment-type",
+])
+def test_pr_cli_independently_refuses_each_untrusted_owner_request_field(
+    tmp_path, capsys, monkeypatch, defect,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Synthetic coding task.")
+    event = canonical_comment("PR #4375 " + "a" * 40)
+    if defect == "wrong-id":
+        event["id"] = 778
+    elif defect == "missing-user":
+        event["user"] = None
+    elif defect == "wrong-user-login":
+        event["user"]["login"] = "other"
+    elif defect == "wrong-user-id":
+        event["user"]["id"] = 999
+    elif defect == "edited":
+        event["updated_at"] = "2026-12-22T12:01:00Z"
+    elif defect == "wrong-issue-url":
+        event["issue_url"] = "https://api.github.com/repos/other/repo/issues/4375"
+    elif defect in ("wrong-operation", "wrong-repository", "wrong-issue"):
+        body = json.loads(event["body"][len("/agent-os ckr6 "):])
+        body[{"wrong-operation": "operation",
+              "wrong-repository": "repository",
+              "wrong-issue": "issue_number"}[defect]] = {
+                  "wrong-operation": "failed-repair",
+                  "wrong-repository": "other/repo",
+                  "wrong-issue": 4374,
+              }[defect]
+        event["body"] = "/agent-os ckr6 " + json.dumps(body, sort_keys=True,
+                                                        separators=(",", ":"))
+    elif defect == "wrong-head":
+        event = canonical_comment("PR #4375 " + "f" * 40)
+    elif defect == "wrong-pr":
+        event = canonical_comment("PR #4374 " + "a" * 40)
+    elif defect == "wrong-body-type":
+        event["body"] = 7
+    elif defect == "missing-body":
+        event.pop("body")
+    elif defect == "wrong-comment-type":
+        event = None
+    class Public:
+        def __init__(self, *args, **kwargs):
+            pass
+        def gate_reader(self):
+            return object()
+        def read_pull(self, number):
+            return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
+        def read_comment(self, number):
+            return event
+    monkeypatch.setattr(delivery, "GitHubRestTransport", Public)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance",
+                        lambda **kw: pytest.fail("forged request reached provider"))
+    assert delivery.main(cli_args(tmp_path, "--kind", "pr", "--head", "a" * 40,
+                                  "--live", "--confirm-thread", "4375")) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "pr-request-not-exact-head"
+    assert not (tmp_path / "receipt.json").exists()
+
+
+@pytest.mark.parametrize(("thread", "request", "code"), [
+    ("0", "777", "public-target-invalid"),
+    ("4375", "0", "public-target-invalid"),
+    ("1", "777", None),
+    ("4375", "1", None),
+])
+def test_cli_positive_identity_boundary_before_private_read(
+    tmp_path, capsys, monkeypatch, thread, request, code,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Synthetic task.")
+    monkeypatch.setattr(delivery, "resolve_verified_private_guidance",
+                        lambda **kw: (_ for _ in ()).throw(RuntimeError("blocked-private-read")))
+    args = cli_args(tmp_path, "--kind", "issue", "--live",
+                    "--confirm-thread", thread)
+    args[args.index("--thread") + 1] = thread
+    args[args.index("--request-id") + 1] = request
+    result = delivery.main(args)
+    assert result == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == (
+        code if code is not None else "private-coder-delivery-unavailable")
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
+    tmp_path, capsys, monkeypatch,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Synthetic task.")
+    original_open = os.open
+    seen = []
+    def capture(path, flags, *args, **kwargs):
+        if Path(path).name in {"output.txt", "receipt.json", "receipt.json.complete"}:
+            seen.append((Path(path).name, flags, args))
+        return original_open(path, flags, *args, **kwargs)
+    monkeypatch.setattr(delivery.os, "open", capture)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance",
+                        lambda **kw: ("patch", {
+                            "classification": "request-bytes-sent-and-http-acknowledged",
+                            "provider_request_id": "provider_request_1234",
+                            "context_sha256": "c" * 64,
+                        }))
+    assert delivery.main(cli_args(tmp_path, "--kind", "issue",
+                                  "--live", "--confirm-thread", "4375")) == 0
+    assert len(seen) == 3
+    for name, flags, args in seen:
+        assert (flags & os.O_CREAT) and (flags & os.O_EXCL)
+        assert flags & os.O_WRONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            assert flags & os.O_NOFOLLOW
+        if hasattr(os, "O_CLOEXEC"):
+            assert flags & os.O_CLOEXEC
+        assert args == (0o600,)
+    assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
