@@ -1,5 +1,9 @@
 """SC-11: Ready host gates exposed as MCP tools in the publication profile.
 
+H-1 strengthening: verify recomputes the expected receipt from the
+caller-supplied fresh snapshot (closure-style), so a self-minted,
+self-consistent receipt is refused.
+
 `verify_ready_admission_receipt` and
 `evaluate_provisional_ready_reconciliation` were designed host-side gates
 with no callable MCP surface (unlike the closure analogue), so a host had
@@ -58,6 +62,18 @@ def _receipt(**snapshot_overrides: object) -> dict[str, object]:
     return ra.evaluate_ready_admission(transport, repository=REPO, provider=Provider())
 
 
+def _snapshot_dict(**overrides: object) -> dict[str, object]:
+    snap: dict[str, object] = {
+        "repository": REPO, "pr_number": PR, "state": "open", "draft": True,
+        "merged": False, "head_sha": HEAD, "title": "#3446: ready",
+        "body": BODY, "requested_changes": False, "blocking_unresolved": 0,
+        "focused_status": "success", "aggregate_status": "skipped",
+        "validation_head_sha": HEAD,
+    }
+    snap.update(overrides)
+    return snap
+
+
 def _verify(receipt: object, **overrides: object) -> dict[str, object]:
     kwargs: dict[str, object] = {
         "repository": REPO,
@@ -66,6 +82,7 @@ def _verify(receipt: object, **overrides: object) -> dict[str, object]:
         "expected_trigger_id": TRIGGER_ID,
         "current_head_sha": HEAD,
         "current_body": BODY,
+        "fresh_snapshot": _snapshot_dict(),
     }
     kwargs.update(overrides)
     return verify_agent_os_ready_admission_receipt_tool(**kwargs)
@@ -148,24 +165,12 @@ def test_verify_tool_malformed_receipt_shapes_refuse_not_crash() -> None:
     for receipt in (circular, {"x": {1, 2}}, {1: "a", "b": 2}):
         result = _verify(receipt)
         assert result["verified"] is False
-        assert result["reason_codes"] == ["receipt-malformed"]
+        assert "receipt-malformed" in result["reason_codes"]
     assert _verify(_receipt(), current_body=123)["reason_codes"] == ["receipt-malformed"]
 
 
-def test_verify_tool_receipt_id_is_unkeyed_provenance_is_external() -> None:
-    # Documented limitation (SC-11 review H-1): the receipt id is an
-    # unkeyed hash, so a self-minted, self-consistent receipt verifies.
-    # Provenance comes from the host retrieving the receipt from the
-    # Actions artifact/log surface (#3446), never from this tool; the
-    # tool docstring and facade doc state this explicitly. Strengthening
-    # to closure-style recompute-from-evidence is a separate owner call.
-    receipt = _receipt()
-    minted = dict(
-        receipt,
-        focused_status="failure",
-        aggregate_status="failure",
-        reason_codes=["self-minted"],
-    )
+def _remint(receipt: dict[str, object], **changes: object) -> dict[str, object]:
+    minted = dict(receipt, **changes)
     core = {
         k: v for k, v in minted.items()
         if k not in {
@@ -178,7 +183,67 @@ def test_verify_tool_receipt_id_is_unkeyed_provenance_is_external() -> None:
     minted["receipt_id"] = "ready-admission-receipt:" + hashlib.sha256(
         json.dumps(core, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-    assert _verify(minted)["verified"] is True
+    return minted
+
+
+def test_verify_tool_recompute_refuses_self_minted_receipt() -> None:
+    # SC-11 H-1 regression (was: documented limitation, minted receipt
+    # verified). Closure-style recompute from fresh evidence now refuses
+    # every self-consistent receipt the canonical evaluator would not
+    # emit from that evidence.
+    receipt = _receipt()
+    assert _verify(receipt)["verified"] is True
+    for changes in (
+        {"focused_status": "failure", "aggregate_status": "failure",
+         "reason_codes": ["self-minted"]},
+        {"aggregate_status": "success", "provisional_ready": False,
+         "rollback_to_draft_required": False,
+         "reason_codes": ["draft-final-candidate-ready-converged"],
+         "next_action": "perform-ready-for-review-at-exact-head"},
+        {"next_action": "perform-ready-for-review-at-exact-head"},
+    ):
+        result = _verify(_remint(receipt, **changes))
+        assert result["verified"] is False, changes
+        assert result["may_mark_ready"] is False, changes
+        assert "receipt-recompute-mismatch" in result["reason_codes"], changes
+        assert "receipt-forged" not in result["reason_codes"], changes
+        assert result["host_dispatch_contract"] is None, changes
+        _assert_non_authorizing(result)
+
+
+def test_verify_tool_recompute_refuses_drifted_evidence_and_bad_snapshot() -> None:
+    receipt = _receipt()
+    for snap in (
+        _snapshot_dict(requested_changes=True),
+        _snapshot_dict(blocking_unresolved=2),
+        _snapshot_dict(draft=False),
+        _snapshot_dict(title="Closes #2880"),
+        _snapshot_dict(focused_status="failure"),
+        _snapshot_dict(aggregate_status="success"),  # progression = drift
+    ):
+        result = _verify(receipt, fresh_snapshot=snap)
+        assert result["verified"] is False, snap
+        assert "receipt-recompute-mismatch" in result["reason_codes"], snap
+    blocked = _verify(receipt, fresh_snapshot=_snapshot_dict(requested_changes=True))
+    assert "receipt-evidence-not-admitting" in blocked["reason_codes"]
+    for snap in (
+        None, {}, _snapshot_dict(extra="x"),
+        {k: v for k, v in _snapshot_dict().items() if k != "title"},
+        _snapshot_dict(draft=1), _snapshot_dict(blocking_unresolved=True),
+        _snapshot_dict(pr_number=PR + 1), _snapshot_dict(head_sha="b" * 40),
+    ):
+        result = _verify(receipt, fresh_snapshot=snap)
+        assert result["verified"] is False, snap
+        assert result["reason_codes"] == ["receipt-evidence-invalid"], snap
+
+
+def test_verify_tool_refuses_empty_trigger_id() -> None:
+    # Review F-1: an empty expected_trigger_id is a binding the producer
+    # never emits; a minted receipt carrying it must not verify.
+    minted = _remint(_receipt(), logical_trigger_id="")
+    result = _verify(minted, expected_trigger_id="")
+    assert result["verified"] is False
+    assert result["reason_codes"] == ["receipt-evidence-invalid"]
 
 
 def _reconcile(**overrides: object) -> dict[str, object]:

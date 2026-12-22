@@ -172,7 +172,7 @@ TRIGGER_ID = transport()["logical_trigger_id_or_none"]
 
 def verify(receipt, **overrides):
     kwargs = dict(repository=REPO, pr_number=PR, expected_trigger_id=TRIGGER_ID,
-                  current_head_sha=HEAD, current_body=BODY)
+                  current_head_sha=HEAD, current_body=BODY, fresh_snapshot=snapshot())
     kwargs.update(overrides)
     return ra.verify_ready_admission_receipt(receipt, **kwargs)
 
@@ -214,6 +214,104 @@ def test_host_rejects_non_admitting_receipt_with_only_receipt_not_admitting():
     non_admitting["receipt_id"] = "ready-admission-receipt:" + hashlib.sha256(
         json.dumps(core, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert verify(non_admitting) == (False, ("receipt-not-admitting",))
+
+
+def _remint(receipt, **changes):
+    minted = dict(receipt, **changes)
+    core = {k: minted[k] for k in minted
+            if k not in {"receipt_id", "ready_for_review_authorized", "merge_authorized",
+                         "issue_closure_authorized", "workflow_authorized",
+                         "protected_setting_authorized", "production_authorized",
+                         "external_system_write_authorized", "side_effects_performed"}}
+    minted["receipt_id"] = "ready-admission-receipt:" + hashlib.sha256(
+        json.dumps(core, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return minted
+
+
+def test_host_recompute_refuses_self_minted_self_consistent_receipt():
+    # SC-11 H-1 regression: the receipt id is an unkeyed hash, so a caller
+    # can mint a self-consistent admitting receipt. Closure-style recompute
+    # from fresh evidence must refuse every field the canonical evaluator
+    # would not emit from that evidence.
+    receipt = run()
+    assert verify(receipt) == (True, ())
+    for changes in (
+        {"focused_status": "failure", "aggregate_status": "failure",
+         "reason_codes": ["self-minted"]},
+        {"aggregate_status": "success", "provisional_ready": False,
+         "rollback_to_draft_required": False,
+         "reason_codes": ["draft-final-candidate-ready-converged"],
+         "next_action": "perform-ready-for-review-at-exact-head"},
+        {"reason_codes": ["provisional-ready-aggregate-trigger-admitted", "extra"]},
+        {"next_action": "perform-ready-for-review-at-exact-head"},
+        {"provisional_ready": False, "rollback_to_draft_required": False},
+    ):
+        ok, reasons = verify(_remint(receipt, **changes))
+        assert ok is False, changes
+        assert "receipt-recompute-mismatch" in reasons, changes
+        assert "receipt-forged" not in reasons, changes  # hash is self-consistent
+
+
+def test_host_recompute_refuses_extra_key_and_missing_evidence():
+    receipt = run()
+    extra = _remint(receipt, host_note="trust me")
+    ok, reasons = verify(extra)
+    assert ok is False and "receipt-malformed" in reasons
+    ok, reasons = verify(receipt, fresh_snapshot=None)
+    assert (ok, reasons) == (False, ("receipt-evidence-invalid",))
+    ok, reasons = verify(receipt, fresh_snapshot=snapshot(pr_number=PR + 1))
+    assert ok is False and "receipt-evidence-invalid" in reasons
+    ok, reasons = verify(receipt, fresh_snapshot=snapshot(blocking_unresolved=True))
+    assert ok is False and "receipt-evidence-invalid" in reasons
+
+
+def test_host_recompute_refuses_when_fresh_evidence_no_longer_admits():
+    # Genuine receipt, drifted evidence: each blocker that appeared after
+    # production must refuse, including title closing references the old
+    # self-consistency gate never rechecked.
+    receipt = run()
+    for snap in (
+        snapshot(requested_changes=True),
+        snapshot(blocking_unresolved=1),
+        snapshot(draft=False),
+        snapshot(merged=True, state="closed"),
+        snapshot(title="Closes #2880"),
+        snapshot(focused_status="failure"),
+        snapshot(aggregate_status="failure"),
+        snapshot(validation_head_sha="b" * 40),
+    ):
+        ok, reasons = verify(receipt, fresh_snapshot=snap)
+        assert ok is False, snap
+        assert "receipt-evidence-not-admitting" in reasons, snap
+        assert "receipt-recompute-mismatch" in reasons, snap
+
+
+def test_host_recompute_refuses_invalid_binding_inputs():
+    # Review F-1: binding forms parse_trigger would never accept (empty or
+    # non-string trigger id, malformed repository/head) must not verify
+    # even with a matching minted receipt and honest admitting evidence.
+    receipt = run()
+    for overrides in (
+        {"expected_trigger_id": ""},
+        {"expected_trigger_id": None},
+        {"expected_trigger_id": 123},
+        {"repository": "a/b/c"},
+        {"repository": "a /b"},
+        {"repository": 5},
+        {"current_head_sha": "A" * 40},
+        {"pr_number": True},
+    ):
+        ok, reasons = verify(_remint(receipt), **overrides)
+        assert ok is False, overrides
+        assert reasons == ("receipt-evidence-invalid",), overrides
+
+
+def test_host_recompute_genuine_final_candidate_receipt_accepts():
+    receipt = run(snap=snapshot(aggregate_status="success"))
+    assert verify(receipt, fresh_snapshot=snapshot(aggregate_status="success")) == (True, ())
+    # Status progression since production is drift: re-request, never guess.
+    ok, reasons = verify(run(), fresh_snapshot=snapshot(aggregate_status="success"))
+    assert ok is False and "receipt-recompute-mismatch" in reasons
 
 
 def test_provisional_ready_failure_requires_rollback_to_draft():

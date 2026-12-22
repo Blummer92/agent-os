@@ -41,6 +41,7 @@ from scripts.agent_os_issue_acceptance.lifecycle_mutation_authorization import (
     LifecycleOwnerDecision,
 )
 from scripts.agent_os_issue_labels.ready_admission_actions import (
+    PullRequestReadySnapshot,
     verify_ready_admission_receipt,
 )
 from scripts.agent_os_issue_labels.ready_for_review_admission import (
@@ -1091,6 +1092,37 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     }
 
 
+
+_READY_SNAPSHOT_FIELDS = frozenset({
+    "repository", "pr_number", "state", "draft", "merged", "head_sha",
+    "title", "body", "requested_changes", "blocking_unresolved",
+    "focused_status", "aggregate_status", "validation_head_sha",
+})
+
+
+def _ready_snapshot(item: object) -> PullRequestReadySnapshot:
+    """Reconstruct canonical Ready evidence from the host's fresh readback.
+
+    Exact field set and exact built-in types; anything else raises and the
+    verify tool fails closed. Semantic admission (statuses, lifecycle,
+    closing references) is judged by the canonical recompute, not here.
+    """
+    if type(item) is not dict or set(item) != _READY_SNAPSHOT_FIELDS:
+        raise ValueError("fresh_snapshot must carry exactly the Ready evidence fields")
+    for field in ("repository", "state", "head_sha", "title", "body",
+                  "focused_status", "aggregate_status", "validation_head_sha"):
+        if type(item[field]) is not str:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in string")
+    for field in ("draft", "merged", "requested_changes"):
+        if type(item[field]) is not bool:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in bool")
+    if type(item["pr_number"]) is not int or item["pr_number"] < 1:
+        raise ValueError("fresh_snapshot.pr_number must be a positive built-in integer")
+    if type(item["blocking_unresolved"]) is not int or item["blocking_unresolved"] < 0:
+        raise ValueError("fresh_snapshot.blocking_unresolved must be a non-negative built-in integer")
+    return PullRequestReadySnapshot(**item)
+
+
 @mcp.tool()
 def verify_agent_os_ready_admission_receipt_tool(
     repository: str,
@@ -1099,28 +1131,38 @@ def verify_agent_os_ready_admission_receipt_tool(
     expected_trigger_id: str,
     current_head_sha: str,
     current_body: str | None,
+    fresh_snapshot: dict[str, object],
     consumed_receipt_ids: list[str] | None = None,
 ) -> dict[str, object]:
-    """Verify a Ready-admission receipt against a fresh PR readback (#3446).
+    """Verify a Ready-admission receipt by closure-style recompute (#3446).
 
     The caller-bound host gate, the Ready analogue of
     `verify_agent_os_issue_closure_admission_tool`: it delegates to the
-    canonical `verify_ready_admission_receipt`, which fails closed on a
-    missing, malformed, duplicate, identity/trigger-mismatched,
-    stale-head/body, or non-admitting receipt, and on a receipt whose
-    content hash does not match its core. The receipt id is an unkeyed
-    hash a caller can recompute, so verified=True proves only
-    self-consistency plus current head/body/trigger binding — NOT
-    provenance. The host must supply the receipt it retrieved from the
-    Actions artifact/log surface (#3446 host contract), never a receipt it
-    constructed itself, must pass every previously consumed receipt id in
-    `consumed_receipt_ids` (omitting it disables the duplicate check),
-    and must confirm from its fresh readback that the PR is still an open
-    Draft before dispatch. This tool performs no GitHub write and
-    grants no Ready, merge, closure, workflow, protected-setting,
-    production, or external-write authority. Only after verified=True may
-    the host perform the fixed dispatch contract: its native GitHub
-    Mark Ready operation, followed by canonical readback of `draft=false`.
+    canonical `verify_ready_admission_receipt`, which recomputes the
+    expected receipt from `fresh_snapshot` — the PR evidence the host
+    reacquired independently of the receipt (repository, PR, state,
+    draft, merged, head, title, body, requested changes, blocking
+    unresolved threads, focused/aggregate statuses, validation head) —
+    bound to `expected_trigger_id`, `current_head_sha`, and
+    `current_body`, and accepts only an exact match. The receipt id is an
+    unkeyed hash a caller can recompute, so self-consistency alone proves
+    nothing: a self-minted receipt whose statuses, reason codes, next
+    action, or provisional/rollback flags the canonical evaluator would
+    not emit from the fresh evidence fails closed
+    (`receipt-recompute-mismatch`), as do missing/malformed/duplicate/
+    identity/trigger-mismatched/stale/non-admitting receipts and fresh
+    evidence that no longer admits (`receipt-evidence-not-admitting`).
+    Residual: the gate binds receipt to evidence; it cannot authenticate
+    the evidence or trigger id themselves, so the host must reacquire both
+    independently and never copy them from the receipt, must pass every
+    previously consumed receipt id in `consumed_receipt_ids` (omitting it
+    disables the duplicate check), and must supply the receipt retrieved
+    from the Actions artifact/log surface (#3446 host contract). This
+    tool performs no GitHub write and grants no Ready, merge, closure,
+    workflow, protected-setting, production, or external-write authority.
+    Only after verified=True may the host perform the fixed dispatch
+    contract: its native GitHub Mark Ready operation, followed by
+    canonical readback of `draft=false`.
     """
     _github_target_entry_guard(
         repository=repository, pr_number=pr_number, operation="review-pull-request"
@@ -1132,17 +1174,23 @@ def verify_agent_os_ready_admission_receipt_tool(
         verified, reason_codes = False, ("consumed-receipt-ids-invalid",)
     else:
         try:
-            verified, reason_codes = verify_ready_admission_receipt(
-                receipt,
-                repository=repository,
-                pr_number=pr_number,
-                expected_trigger_id=expected_trigger_id,
-                current_head_sha=current_head_sha,
-                current_body=current_body,
-                consumed_receipt_ids=frozenset(consumed_receipt_ids or ()),
-            )
-        except (TypeError, ValueError, AttributeError, RecursionError):
-            verified, reason_codes = False, ("receipt-malformed",)
+            snapshot = _ready_snapshot(fresh_snapshot)
+        except (TypeError, ValueError):
+            verified, reason_codes = False, ("receipt-evidence-invalid",)
+        else:
+            try:
+                verified, reason_codes = verify_ready_admission_receipt(
+                    receipt,
+                    repository=repository,
+                    pr_number=pr_number,
+                    expected_trigger_id=expected_trigger_id,
+                    current_head_sha=current_head_sha,
+                    current_body=current_body,
+                    fresh_snapshot=snapshot,
+                    consumed_receipt_ids=frozenset(consumed_receipt_ids or ()),
+                )
+            except (TypeError, ValueError, AttributeError, RecursionError):
+                verified, reason_codes = False, ("receipt-malformed",)
     receipt_id = receipt.get("receipt_id") if isinstance(receipt, dict) else None
     return {
         "repository": repository,
