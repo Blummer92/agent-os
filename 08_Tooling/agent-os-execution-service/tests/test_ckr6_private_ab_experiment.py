@@ -87,3 +87,14 @@ def test_negative_controls_fail_closed(change):
     change(control, lesson)
     with pytest.raises(ValueError):
         compare_observations(control, lesson)
+
+
+def test_private_record_reference_error_is_exact():
+    with pytest.raises(ValueError) as exc:
+        prepare(
+            base_sha="a" * 40, task="bounded task",
+            setup="same model", rubric="blinded independent QA",
+            lesson_id="LL-103", lesson_revision="2026-12-11T15:11:00.000Z",
+            guidance_sha256="b" * 64, private_record_path="",
+        )
+    assert str(exc.value) == "private-record-reference-required"
