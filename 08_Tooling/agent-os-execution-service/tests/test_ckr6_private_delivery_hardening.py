@@ -684,3 +684,115 @@ def test_base64_noncanonical_exact_reason_both_branches():
         with pytest.raises(delivery.PrivateCoderDeliveryRefused,
                            match="^private-record-content-invalid$"):
             _read(api, attestation_for(raw))
+
+
+# --- direct wire/parser and owner-installation regression boundaries ---------
+# These tests intentionally call the real implementation (no provider or
+# network). Previously HttpProviderBackend._json had no executed mutation tests.
+
+@pytest.mark.parametrize(("body", "expected"), [
+    (b'{"text":"response","items":[1,2.5,true,null]}',
+     {"text": "response", "items": [1, 2.5, True, None]}),
+    (json.dumps({"text": 'quoted "{[ ]}" and backslash \\ and unicode \u2603'},
+                ensure_ascii=False).encode("utf-8"),
+     {"text": 'quoted "{[ ]}" and backslash \\ and unicode \u2603'}),
+    (b"[" * 64 + b"0" + b"]" * 64,
+     None),
+    (b'{"one":{"two":[{"three":3}]}}',
+     {"one": {"two": [{"three": 3}]}}),
+])
+def test_http_provider_json_accepts_exact_valid_payload(body, expected):
+    value = HttpProviderBackend._json(body)
+    if expected is None:
+        for _ in range(64):
+            assert type(value) is list and len(value) == 1
+            value = value[0]
+        assert value == 0
+    else:
+        assert value == expected
+
+
+@pytest.mark.parametrize("body", [
+    b'{"text":"a","text":"b"}',
+    b'{"nested":{"x":1,"x":2}}',
+    b'{"text":NaN}',
+    b'{"text":Infinity}',
+    b'{"text":-Infinity}',
+    b"[" * 65 + b"0" + b"]" * 65,
+    b"{" * 65 + b'"x":0' + b"}" * 65,
+    b'{"unterminated":',
+    b'{"x":1} trailing',
+    b"\xff",
+    b"",
+    b'}{"x":0',
+])
+def test_http_provider_json_refuses_ambiguous_or_invalid_payload(body):
+    from agent_os_execution_service.ckr6_model_gateway.provider import ProviderError
+    with pytest.raises(ProviderError, match="^provider-response-invalid$") as caught:
+        HttpProviderBackend._json(body)
+    assert caught.value.reason == "provider-response-invalid"
+
+
+@pytest.mark.parametrize("fault", [
+    "wrong_file_owner", "wrong_dir_owner", "file_symlink",
+    "file_hardlink", "file_world_read", "file_group_write",
+    "file_not_regular", "parent_world_writable", "parent_not_directory",
+])
+def test_owner_module_real_permission_predicates_are_independent(monkeypatch, fault):
+    from pathlib import Path
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    source = Path("/opt/synthetic-ckr6/host_bindings.py")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+
+    def lstat(path):
+        is_file = path == source
+        mode = ((stat.S_IFREG | 0o600) if is_file
+                else (stat.S_IFDIR | 0o755))
+        uid, links = 1000, 1
+        if is_file:
+            if fault == "wrong_file_owner":
+                uid = 2000
+            elif fault == "file_symlink":
+                mode = stat.S_IFLNK | 0o600
+            elif fault == "file_hardlink":
+                links = 2
+            elif fault == "file_world_read":
+                mode = stat.S_IFREG | 0o604
+            elif fault == "file_group_write":
+                mode = stat.S_IFREG | 0o620
+            elif fault == "file_not_regular":
+                mode = stat.S_IFDIR | 0o600
+        elif path == source.parent:
+            if fault == "wrong_dir_owner":
+                uid = 2000
+            elif fault == "parent_world_writable":
+                mode = stat.S_IFDIR | 0o757
+            elif fault == "parent_not_directory":
+                mode = stat.S_IFREG | 0o755
+        return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links)
+
+    monkeypatch.setattr(host.os, "lstat", lstat)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed(source)
+
+
+def test_owner_module_accepts_fixed_secure_regular_file_and_private_ancestors(
+        monkeypatch):
+    from pathlib import Path
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    source = Path("/opt/synthetic-ckr6/host_bindings.py")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+
+    def lstat(path):
+        return SimpleNamespace(
+            st_mode=(stat.S_IFREG | 0o600) if path == source
+                    else (stat.S_IFDIR | 0o700),
+            st_uid=1000, st_nlink=1)
+
+    monkeypatch.setattr(host.os, "lstat", lstat)
+    assert host.require_owner_installed(source) is None
