@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
 
 from .ckr6_private_coder_delivery import (
-    PrivateCoderDeliveryRefused, resolve_verified_private_guidance,
+    PrivateCoderDeliveryRefused, _pr_is_current_open_draft,
+    resolve_verified_private_guidance,
 )
 from .ckr6_private_github_handoff import (
     SOURCE_REPOSITORY, _PRIVATE_REPO, PrivateRecordAttestation,
@@ -72,11 +72,8 @@ def read_verified_guidance_for_agent(
         return _blocked("private-record-attestation-unconfigured")
     try:
         if kind == "pr":
-            pull = public_transport.read_pull(thread)
-            if (not isinstance(pull, Mapping) or pull.get("state") != "open"
-                    or pull.get("draft") is not True
-                    or not isinstance(pull.get("head"), Mapping)
-                    or pull["head"].get("sha") != expected_head_sha):
+            if not _pr_is_current_open_draft(
+                    public_transport.read_pull(thread), expected_head_sha):
                 return _blocked("ckr6-pr-head-stale")
         lessons, evidence = resolve_verified_private_guidance(
             public_transport=public_transport, public_reader=public_reader,
@@ -88,11 +85,8 @@ def read_verified_guidance_for_agent(
         if kind == "pr":
             # Reads can outlive PR state: recheck head and draft before
             # returning any private guidance text.
-            pull = public_transport.read_pull(thread)
-            if (not isinstance(pull, Mapping) or pull.get("state") != "open"
-                    or pull.get("draft") is not True
-                    or not isinstance(pull.get("head"), Mapping)
-                    or pull["head"].get("sha") != expected_head_sha):
+            if not _pr_is_current_open_draft(
+                    public_transport.read_pull(thread), expected_head_sha):
                 return _blocked("ckr6-pr-head-stale")
         if not lessons:
             return _blocked("ckr6-no-selected-guidance")

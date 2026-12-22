@@ -7,7 +7,6 @@ arguments; command-line text is visible to the local process environment.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +17,7 @@ from agent_memory_context_manager.lesson_impact import (
     ImpactPlan, ImpactRun, compare_lesson_pair, _validate_plan,
 )
 
+from .ckr6_model_gateway.contract import sha256_text
 from .ckr6_private_github_handoff import (
     read_bounded_regular_file, strict_json_loads,
 )
@@ -50,10 +50,6 @@ _SAFE_REASONS = frozenset({
 })
 
 
-def _hash_text(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
 def _private_ref_valid(value: object) -> bool:
     return type(value) is str and _PRIVATE_REF.fullmatch(value) is not None
 
@@ -69,8 +65,8 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
         raise ValueError("private-record-reference-required")
     # Hash exact UTF-8 bytes. Unicode normalization, whitespace and CRLF
     # conversion would change the identity and are intentionally NOT applied.
-    plan = ImpactPlan(base_sha, _hash_text(task), _hash_text(setup),
-                      _hash_text(rubric), lesson_id, lesson_revision,
+    plan = ImpactPlan(base_sha, sha256_text(task), sha256_text(setup),
+                      sha256_text(rubric), lesson_id, lesson_revision,
                       guidance_sha256, "end-to-end-total")
     _validate_plan(plan)  # CKR4 canonical identity validator; no second selector.
     shared = {

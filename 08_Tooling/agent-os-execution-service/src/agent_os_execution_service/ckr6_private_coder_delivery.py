@@ -80,6 +80,14 @@ def _refuse(code: str):
         code if code in _SAFE_REASONS else "private-coder-delivery-unavailable")
 
 
+def _pr_is_current_open_draft(pull: object, expected_head: str) -> bool:
+    """Pure exact-head check; each caller still performs its own fresh read."""
+    return (isinstance(pull, Mapping) and pull.get("state") == "open"
+            and pull.get("draft") is True
+            and isinstance(pull.get("head"), Mapping)
+            and pull["head"].get("sha") == expected_head)
+
+
 def _json_response(http, *, path: str, token: str) -> Mapping[str, Any]:
     if not valid_credential(token):
         _refuse("private-token-unavailable")
@@ -343,11 +351,7 @@ def bind_private_guidance_to_coding_worker(*, event: Mapping[str, Any],
                 attestation=private_binding.attestation)
             # Resolution reads can outlive the PR state: recheck exact
             # head and draft immediately before the guided launcher.
-            pull = public_transport.read_pull(pr)
-            if (not isinstance(pull, Mapping) or pull.get("state") != "open"
-                    or pull.get("draft") is not True
-                    or not isinstance(pull.get("head"), Mapping)
-                    or pull["head"].get("sha") != head):
+            if not _pr_is_current_open_draft(public_transport.read_pull(pr), head):
                 _refuse("private-coding-pr-head-stale")
             context = advisory_context(guidance)
             if (tuple(guidance) != tuple(carriage.guidance)
@@ -517,11 +521,7 @@ def main(argv=None) -> int:
                                      token_source=env_token_source())
 
         def check_pr_current(*, changed: bool) -> None:
-            pull = public.read_pull(args.thread)
-            if (not isinstance(pull, Mapping) or pull.get("state") != "open"
-                    or pull.get("draft") is not True
-                    or not isinstance(pull.get("head"), Mapping)
-                    or pull["head"].get("sha") != args.head):
+            if not _pr_is_current_open_draft(public.read_pull(args.thread), args.head):
                 _refuse("pr-head-changed" if changed else "pr-head-stale-or-not-draft")
 
         if args.kind == "pr":
