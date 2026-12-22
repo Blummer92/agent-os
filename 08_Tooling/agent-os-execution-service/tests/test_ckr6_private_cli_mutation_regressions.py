@@ -27,14 +27,15 @@ def test_ab_prepare_cli_writes_distinct_frozen_manifests(tmp_path, capsys):
         "--private-record-path", "ckr6/v1/issues/4375/requests/123.json",
         "--output-dir", str(output),
     ]
-    assert ab.main(argv) is None
+    assert ab.main(argv) == 0
     result = json.loads(capsys.readouterr().out)
     assert result == {"status": "prepared-not-executed", "arms": ["control", "lesson"]}
     expected = pair()
     assert json.loads((output / "control.json").read_text()) == expected["control"]
     assert json.loads((output / "lesson.json").read_text()) == expected["lesson"]
-    with pytest.raises(ValueError, match="experiment-manifest-exists"):
-        ab.main(argv)
+    assert ab.main(argv) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "experiment-manifest-exists"}
 
 
 def test_ab_compare_cli_emits_untrusted_noncausal_result(tmp_path, capsys):
@@ -42,7 +43,7 @@ def test_ab_compare_cli_emits_untrusted_noncausal_result(tmp_path, capsys):
     a, b = tmp_path / "control.json", tmp_path / "lesson.json"
     a.write_text(json.dumps(control))
     b.write_text(json.dumps(lesson))
-    assert ab.main(["compare", "--control", str(a), "--lesson", str(b)]) is None
+    assert ab.main(["compare", "--control", str(a), "--lesson", str(b)]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["schema"] == ab.SCHEMA
     assert result["classification"] == "untrusted-observation-comparison"
@@ -51,8 +52,9 @@ def test_ab_compare_cli_emits_untrusted_noncausal_result(tmp_path, capsys):
     assert result["quality"] == "improved"
     lesson["base_sha"] = "f" * 40
     b.write_text(json.dumps(lesson))
-    with pytest.raises(ValueError, match="experiment-plan-mismatch"):
-        ab.main(["compare", "--control", str(a), "--lesson", str(b)])
+    assert ab.main(["compare", "--control", str(a), "--lesson", str(b)]) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "experiment-plan-mismatch"}
 
 
 def cli_args(tmp_path, *extra):
@@ -91,12 +93,31 @@ def test_delivery_cli_missing_credentials_refuses_without_network(tmp_path, caps
     assert not (tmp_path / "receipt.json").exists()
 
 
+def canonical_comment(task_reference, *, thread=4375, request_id=777):
+    body = "/agent-os ckr6 " + json.dumps({
+        "issue_number": thread, "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "task_reference": task_reference,
+    }, sort_keys=True, separators=(",", ":"))
+    return {
+        "id": request_id, "body": body,
+        "user": {"login": "Blummer92", "id": 32861845},
+        "created_at": "2026-12-22T12:00:00Z",
+        "updated_at": "2026-12-22T12:00:00Z",
+        "issue_url": f"https://api.github.com/repos/Blummer92/agent-os/issues/{thread}",
+    }
+
+
 def configure_host(monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "public-token")
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/private-lessons")
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-token")
     monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "provider-token")
     monkeypatch.setenv("AGENT_OS_CKR6_PROVIDER_MODEL", "synthetic-model")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID", "424242")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_OWNER_ID", "32861845")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA", "c" * 40)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA", "d" * 40)
     class Transport:
         def __init__(self, *args, **kwargs):
             pass
@@ -105,7 +126,7 @@ def configure_host(monkeypatch):
         def read_pull(self, number):
             return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
         def read_comment(self, number):
-            return {"body": "PR #4375 " + "a" * 40}
+            return canonical_comment("PR #4375 " + "a" * 40)
     monkeypatch.setattr(delivery, "GitHubRestTransport", Transport)
     monkeypatch.setattr(delivery, "UrllibHttpClient", lambda *args, **kw: object())
     monkeypatch.setattr(delivery, "env_token_source", lambda: object())
@@ -125,7 +146,7 @@ def test_delivery_cli_one_shot_writes_private_receipt_and_output(tmp_path, capsy
     def fake_delivery(**kw):
         calls.append(kw)
         return "proposed patch", {
-            "classification": "provider-received-verified",
+            "classification": "request-bytes-sent-and-http-acknowledged",
             "provider_request_id": "provider_request_1234",
             "context_sha256": "c" * 64,
         }
@@ -133,7 +154,7 @@ def test_delivery_cli_one_shot_writes_private_receipt_and_output(tmp_path, capsy
     args = cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")
     assert delivery.main(args) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == "provider-received-verified"
+    assert result["status"] == "request-bytes-sent-and-http-acknowledged"
     assert result["output_sha256"] == delivery.sha256_text("proposed patch")
     assert result["provider_request_id"] == "provider_request_1234"
     assert (tmp_path / "output.txt").read_text() == "proposed patch"
@@ -241,7 +262,7 @@ def test_one_shot_host_passes_exact_public_and_private_dependencies(
     monkeypatch.setattr(delivery, "resolve_verified_private_guidance", verify)
     monkeypatch.setattr(delivery, "deliver_verified_guidance", lambda **kwargs: (
         "proposed patch", {
-            "classification": "provider-received-verified",
+            "classification": "request-bytes-sent-and-http-acknowledged",
             "provider_request_id": "provider_request_1234",
             "context_sha256": "c" * 64,
         }))
@@ -249,7 +270,7 @@ def test_one_shot_host_passes_exact_public_and_private_dependencies(
         tmp_path, "--kind", "issue", "--live",
         "--confirm-thread", "4375")) == 0
     assert len(seen) == 1
-    assert json.loads(capsys.readouterr().out)["status"] == "provider-received-verified"
+    assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
 
 
 @pytest.mark.parametrize("bad", ["bad\nheader", "bad\rheader"])
@@ -299,8 +320,8 @@ def test_provider_cli_help_describes_privileged_one_use_boundaries(capsys):
     help_text = capsys.readouterr().out
     assert "Verified private CKR6 record" in help_text
     assert "required for PR; exact current head SHA" in help_text
-    assert "private output file, created mode 0600" in help_text
-    assert "one-use private receipt file, created before dispatch" in help_text
+    assert "private output file, reserved mode 0600" in help_text
+    assert "one-use private receipt file, reserved before dispatch" in help_text
 
 
 def test_private_provider_configuration_and_one_use_reservation_exact(
@@ -326,13 +347,15 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
         )
         reservation = json.loads((tmp_path / "receipt.json").read_text())
         assert reservation == {
-            "status": "dispatch-reserved", "thread": 4375,
+            "status": "dispatch-uncertain", "thread": 4375,
             "request_id": 777,
         }
         assert (tmp_path / "receipt.json").stat().st_mode & 0o777 == 0o600
-        assert not (tmp_path / "output.txt").exists()
+        # Output is reserved (empty, 0600) before provider invocation.
+        assert (tmp_path / "output.txt").read_text() == ""
+        assert (tmp_path / "output.txt").stat().st_mode & 0o777 == 0o600
         return "bounded patch", {
-            "classification": "provider-received-verified",
+            "classification": "request-bytes-sent-and-http-acknowledged",
             "provider_request_id": "provider_request_1234",
             "context_sha256": "c" * 64,
         }
@@ -346,11 +369,11 @@ def test_private_provider_configuration_and_one_use_reservation_exact(
          "model": "synthetic-model", "max_tokens": 1024, "timeout": 60},
     )]
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == "provider-received-verified"
+    assert result["status"] == "request-bytes-sent-and-http-acknowledged"
     assert result["output_sha256"] == delivery.sha256_text("bounded patch")
     assert result["provider_request_id"] == "provider_request_1234"
     assert result["context_sha256"] == "c" * 64
-    assert result["status"] == "provider-received-verified"
+    assert result["status"] == "request-bytes-sent-and-http-acknowledged"
     assert (tmp_path / "output.txt").read_text() == "bounded patch"
     assert (tmp_path / "output.txt").stat().st_mode & 0o777 == 0o600
     assert json.loads((tmp_path / "receipt.json").read_text()) == result
@@ -376,11 +399,11 @@ def test_pr_one_shot_rechecks_head_and_request_before_provider(
         def read_comment(self, number):
             assert number == 777
             calls.append("comment")
-            return {"body": "Authorized PR #4375 " + "a" * 40}
+            return canonical_comment("PR #4375 " + "a" * 40)
     monkeypatch.setattr(delivery, "GitHubRestTransport", Public)
     monkeypatch.setattr(delivery, "deliver_verified_guidance",
                         lambda **kwargs: ("bounded patch", {
-                            "classification": "provider-received-verified",
+                            "classification": "request-bytes-sent-and-http-acknowledged",
                             "provider_request_id": "provider_request_1234",
                             "context_sha256": "c" * 64,
                         }))
@@ -388,7 +411,7 @@ def test_pr_one_shot_rechecks_head_and_request_before_provider(
         tmp_path, "--kind", "pr", "--head", "a" * 40,
         "--live", "--confirm-thread", "4375")) == 0
     assert calls == ["pull", "comment", "pull"]
-    assert json.loads(capsys.readouterr().out)["status"] == "provider-received-verified"
+    assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
 
 
 @pytest.mark.parametrize("request_text", [
@@ -409,7 +432,7 @@ def test_pr_one_shot_rejects_mismatched_owner_request(
         def read_pull(self, number):
             return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
         def read_comment(self, number):
-            return {"body": request_text}
+            return canonical_comment(request_text)
     monkeypatch.setattr(delivery, "GitHubRestTransport", Public)
     monkeypatch.setattr(delivery, "deliver_verified_guidance",
                         lambda **kwargs: pytest.fail("bad request reached model"))
@@ -436,7 +459,7 @@ def test_pr_head_change_after_private_verification_blocks_provider(
             sha = "a" * 40 if state["reads"] == 1 else "f" * 40
             return {"state": "open", "draft": True, "head": {"sha": sha}}
         def read_comment(self, number):
-            return {"body": "Authorized PR #4375 " + "a" * 40}
+            return canonical_comment("PR #4375 " + "a" * 40)
     monkeypatch.setattr(delivery, "GitHubRestTransport", Public)
     monkeypatch.setattr(delivery, "deliver_verified_guidance",
                         lambda **kwargs: pytest.fail("stale PR reached model"))

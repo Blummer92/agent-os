@@ -17,6 +17,7 @@ from agent_os_execution_service.ckr_guidance_delivery import advisory_context
 from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
 from test_ckr6_private_guided_worker_binding import carriage, guidance
 from test_ckr6_actions_prewrite import event
+from test_ckr6_private_coder_delivery import synthetic_attestation
 from _scheduler_coding_worker_fixtures import worker_request
 
 
@@ -36,7 +37,7 @@ def _owner_config(monkeypatch, *, head="a" * 40, state="open", draft=True,
     public = SimpleNamespace(read_pull=lambda pr: {
         "state": state, "draft": draft, "head": {"sha": head}})
     binding = private.PrivateGuidanceReadBinding(
-        "Blummer92/private-lessons", lambda: "read-token", object())
+        "Blummer92/private-lessons", lambda: "read-token", object(), attestation=synthetic_attestation(thread=4376))
     return public, binding, seen
 
 
@@ -154,7 +155,7 @@ def test_unqualified_selector_cannot_return_a_launcher(monkeypatch, fault):
 
 
 def _admitted_host(monkeypatch, *, private_binding=None, guided_launcher=None):
-    proof = {"event": event(), "receipt": object(),
+    proof = {"event": event(), "receipt": {"receipt_id": 1},
              "transport": object(), "reader": object()}
     admitted = []
     def admission(event_value, *, transport, reader):
@@ -194,8 +195,12 @@ def test_exact_protected_scheduler_arguments_are_not_dropped(monkeypatch):
     assert len(dispatch) == 1
     receipt, ev, kw = dispatch[0]
     assert receipt is proof["receipt"] and ev is proof["event"]
+    # scheduler_claim is defensively copied: equal, never the same object,
+    # so Scheduler-side mutation cannot rewrite the host binding.
+    assert kw["scheduler_claim"] == binding.scheduler_claim
+    assert kw["scheduler_claim"] is not binding.scheduler_claim
     for name in (
-        "scheduler_claim", "worker_request", "repository",
+        "worker_request", "repository",
         "provider_invoke", "verify_result", "guidance_reader",
         "guided_launcher", "read_result",
     ):
@@ -208,7 +213,7 @@ def test_exact_protected_scheduler_arguments_are_not_dropped(monkeypatch):
 def test_private_reader_is_wrapped_before_real_scheduler_receives_launcher(monkeypatch):
     own_guided_launcher = lambda *args: ("actual prompt", lambda: None)
     pb = private.PrivateGuidanceReadBinding("Blummer92/private-lessons",
-                                            lambda: "read-token", object())
+                                            lambda: "read-token", object(), attestation=synthetic_attestation(thread=4376))
     proof, binding, installed, admission, dispatch = _admitted_host(
         monkeypatch, private_binding=pb, guided_launcher=own_guided_launcher)
     wrapped_launcher = object()
@@ -231,7 +236,7 @@ def test_private_reader_is_wrapped_before_real_scheduler_receives_launcher(monke
 @pytest.mark.parametrize("flaw", ["bad-binding", "missing-reader", "missing-launcher"])
 def test_misconfigured_private_host_fails_before_scheduler(monkeypatch, flaw):
     pb = private.PrivateGuidanceReadBinding("Blummer92/private-lessons",
-                                            lambda: "read-token", object())
+                                            lambda: "read-token", object(), attestation=synthetic_attestation(thread=4376))
     proof, binding, installed, admission, dispatch = _admitted_host(
         monkeypatch, private_binding=pb, guided_launcher=lambda *a: a)
     if flaw == "bad-binding":
@@ -279,7 +284,7 @@ def test_owner_selector_forwards_every_frozen_field_to_existing_scope(monkeypatc
     public = object()
     reader = object()
     binding = private.PrivateGuidanceReadBinding(
-        "Blummer92/private-lessons", lambda: "read-token", object())
+        "Blummer92/private-lessons", lambda: "read-token", object(), attestation=synthetic_attestation(thread=4376))
     called = []
     def identify(value):
         assert value is current_event
@@ -318,14 +323,15 @@ def test_private_worker_exact_head_and_verifier_dependency_forwarding(monkeypatc
     public = Public()
     reader, private_http = object(), object()
     binding = private.PrivateGuidanceReadBinding(
-        "Blummer92/private-lessons", lambda: "read-token", private_http)
+        "Blummer92/private-lessons", lambda: "read-token", private_http, attestation=synthetic_attestation(thread=4376))
     def verified(**kwargs):
         assert kwargs == {
             "public_transport": public, "public_reader": reader,
             "private_http": private_http,
             "private_repository": "Blummer92/private-lessons",
             "private_token": "read-token", "thread": 4376,
-            "request_id": 777, "kind": "pr",
+            "request_id": 777, "kind": "pr", "expected_head": "a" * 40,
+            "attestation": synthetic_attestation(thread=4376),
         }
         seen.append(("verified", kwargs))
         return guidance(), {
@@ -344,7 +350,7 @@ def test_private_worker_exact_head_and_verifier_dependency_forwarding(monkeypatc
     assert prompt == "original verified prompt"
     assert execute() == "one-use completed"
     assert calls == [(request, selected)]
-    assert [x[0] for x in seen] == ["head", "verified"]
+    assert [x[0] for x in seen] == ["head", "verified", "head"]
 
 
 @pytest.mark.parametrize("flaw", [
@@ -371,7 +377,9 @@ def test_protected_host_rejects_broken_execution_bindings_exactly(
             transport=proof["transport"], reader=proof["reader"],
             host=installed)
     assert str(exc.value) == "ckr6-host-bindings-invalid"
+    # The loader receives a defensive copy, never the checked receipt.
     assert received == [proof["receipt"]]
+    assert received[0] is not proof["receipt"]
     assert dispatch == []
 
 

@@ -15,6 +15,7 @@ from agent_os_execution_service.ckr_guidance_delivery import (
 from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
 from test_ckr6_actions_prewrite import event
+from test_ckr6_private_coder_delivery import synthetic_attestation
 from test_ckr6_actions_receipt_guard import admitting_receipt
 
 
@@ -50,7 +51,7 @@ def test_positive_private_binding_passes_exact_verified_carriage_to_native_launc
     from agent_os_execution_service import ckr6_actions_prewrite as prewrite
     monkeypatch.setattr(prewrite, "_event_identity", lambda ev: (4376, "a" * 40, 4375, 777, "b" * 64))
     monkeypatch.setattr(prewrite, "_request_scope", lambda *args, **kwargs: (4376, "pr", "", ""))
-    reader = private.PrivateGuidanceReadBinding("Blummer92/private-lessons", lambda: "private-token", object())
+    reader = private.PrivateGuidanceReadBinding("Blummer92/private-lessons", lambda: "private-token", object(), attestation=synthetic_attestation(thread=4376))
     def native(bound, current):
         observed.append((bound, current))
         return "prompt", lambda: "native result"
@@ -71,7 +72,7 @@ def test_negative_private_record_mismatch_blocks_native_launcher(monkeypatch):
     monkeypatch.setattr(prewrite, "_request_scope", lambda *args, **kwargs: (4376, "pr", "", ""))
     monkeypatch.setattr(private, "resolve_verified_private_guidance", lambda **kw: (
         guidance(), {"guidance_identity_sha256": "0" * 64}))
-    reader = private.PrivateGuidanceReadBinding("Blummer92/private-lessons", lambda: "private-token", object())
+    reader = private.PrivateGuidanceReadBinding("Blummer92/private-lessons", lambda: "private-token", object(), attestation=synthetic_attestation(thread=4376))
     invoked = []
     wrapped = private.bind_private_guidance_to_coding_worker(
         event=event(), public_transport=_transport(), public_reader=object(),
@@ -113,7 +114,7 @@ def test_positive_exact_worker_receives_private_verified_guidance_before_native_
         calls.append((bound, selected))
         return "verified launch prompt", lambda: "native execution"
     binding = private.PrivateGuidanceReadBinding(
-        "Blummer92/private-lessons", lambda: "private-token", object())
+        "Blummer92/private-lessons", lambda: "private-token", object(), attestation=synthetic_attestation(thread=4376))
     wrapped = private.bind_private_guidance_to_coding_worker(
         event=event(), public_transport=_transport(), public_reader=object(),
         private_binding=binding, guided_launcher=native)
@@ -137,7 +138,7 @@ def test_negative_changed_private_guidance_refuses_typed_worker_before_native_la
         guidance(), {"guidance_identity_sha256": "0" * 64}))
     calls = []
     binding = private.PrivateGuidanceReadBinding(
-        "Blummer92/private-lessons", lambda: "private-token", object())
+        "Blummer92/private-lessons", lambda: "private-token", object(), attestation=synthetic_attestation(thread=4376))
     wrapped = private.bind_private_guidance_to_coding_worker(
         event=event(), public_transport=_transport(), public_reader=object(),
         private_binding=binding, guided_launcher=lambda *args: calls.append(args))

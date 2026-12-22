@@ -1,0 +1,597 @@
+"""Adversarial synthetic regressions for the PR #4467 hardening findings.
+
+Fake transports/readers/providers and temporary files only: no private
+lesson data, credentials, provider, worker, or network is reachable.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import stat
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service import ckr6_private_coder_delivery as delivery
+from agent_os_execution_service import ckr6_private_github_handoff as handoff
+from agent_os_execution_service.ckr6_model_gateway.provider import (
+    HttpProviderBackend, ProviderDelivery,
+)
+from test_ckr6_private_cli_mutation_regressions import canonical_comment, cli_args, configure_host
+from test_ckr6_private_coder_delivery import (
+    COMMIT_SHA, REPOSITORY_ID, attestation_for, guidance, synthetic_attestation,
+)
+
+REPO = "Blummer92/private-lessons"
+HEAD = "a" * 40
+
+
+# --- credential shape -------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [
+    "", None, 7, b"token", "has space", "tab\ttoken", "ctl\x01token",
+    "del\x7ftoken", "new\nline", "carriage\rreturn", "nul\x00token",
+    "padded ", " padded", "non-ascii-é", "x" * 513,
+])
+def test_credential_shape_rejects_controls_padding_and_oversize(bad):
+    assert handoff.valid_credential(bad) is False
+
+
+@pytest.mark.parametrize("good", ["a", "private-token", "ghp_ABC-123.xyz", "x" * 512])
+def test_credential_shape_accepts_bounded_visible_ascii(good):
+    assert handoff.valid_credential(good) is True
+
+
+# --- strict JSON ------------------------------------------------------------
+
+@pytest.mark.parametrize("raw", [
+    b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}', b'{"a":-Infinity}',
+    b'{"a":' + b"9" * 65 + b"}", b'{"a":1e999}', b'{"a":' + b"1" * 65 + b".0}",
+    b"[" * 65 + b"0" + b"]" * 65, b'{"a":"\\ud800"}', b"\xff{}", b"",
+    b"{}", b'{"a":1} trailing', b'{"a":01}',
+])
+def test_strict_json_rejects_ambiguous_or_unbounded(raw):
+    limit = 2 if raw == b"{}" else 4096
+    if raw == b"{}":
+        assert handoff.strict_json_loads(raw, max_bytes=2) == {}
+        with pytest.raises(ValueError, match="^strict-json-invalid$"):
+            handoff.strict_json_loads(raw, max_bytes=1)
+        return
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(raw, max_bytes=limit)
+
+
+def test_strict_json_accepts_bounded_depth_and_exact_types():
+    raw = b'{"a":[1,2.5,true,null,"x{y[z]"],"b":{"c":"d"}}'
+    assert handoff.strict_json_loads(raw, max_bytes=len(raw)) == {
+        "a": [1, 2.5, True, None, "x{y[z]"], "b": {"c": "d"}}
+    deep = b"[" * 64 + b"0" + b"]" * 64
+    value = handoff.strict_json_loads(deep, max_bytes=4096)
+    for _ in range(64):
+        value = value[0]
+    assert value == 0
+    assert handoff.strict_json_loads('{"a":1}', max_bytes=16) == {"a": 1}
+    with pytest.raises(ValueError):
+        handoff.strict_json_loads(123, max_bytes=16)
+
+
+# --- bounded regular files --------------------------------------------------
+
+def test_bounded_file_rejects_symlink_dangling_fifo_and_oversize(tmp_path):
+    target = tmp_path / "task.txt"
+    target.write_text("synthetic")
+    alias = tmp_path / "alias.txt"
+    alias.symlink_to(target)
+    dangling = tmp_path / "dangling.txt"
+    dangling.symlink_to(tmp_path / "absent.txt")
+    for path, code in ((alias, "bounded-file-symlink"),
+                       (dangling, "bounded-file-symlink"),
+                       (tmp_path / "absent.txt", "bounded-file-unavailable")):
+        with pytest.raises(ValueError, match="^" + code + "$"):
+            handoff.read_bounded_regular_file(str(path), max_bytes=64)
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
+        handoff.read_bounded_regular_file(str(fifo), max_bytes=64)
+    with pytest.raises(ValueError, match="^bounded-file-size-invalid$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=4)
+    assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
+    hard = tmp_path / "hard.txt"
+    os.link(target, hard)
+    with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=64)
+    for bad in ("", None, 7):
+        with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+            handoff.read_bounded_regular_file(bad, max_bytes=64)
+
+
+def test_bounded_file_rejects_parent_symlink(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "task.txt").write_text("synthetic")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError, match="^bounded-file-symlink$"):
+        handoff.read_bounded_regular_file(str(alias / "task.txt"), max_bytes=64)
+
+
+# --- attestation pin --------------------------------------------------------
+
+def _env(**changes):
+    env = {
+        "AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": str(REPOSITORY_ID),
+        "AGENT_OS_CKR6_PRIVATE_OWNER_ID": "32861845",
+        "AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA": COMMIT_SHA,
+        "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": "d" * 40,
+    }
+    env.update(changes)
+    return env
+
+
+def test_attestation_from_env_exact_and_fail_closed():
+    pin = handoff.private_attestation_from_env(
+        _env(), repository=REPO, thread=4375, request_id=777)
+    assert pin == synthetic_attestation()
+    for changes in (
+        {"AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": "0424242"},
+        {"AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": " 424242"},
+        {"AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": "+424242"},
+        {"AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": "9" * 20},
+        {"AGENT_OS_CKR6_PRIVATE_OWNER_ID": "1"},
+        {"AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA": "C" * 40},
+        {"AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": "d" * 39},
+        {"AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": ""},
+    ):
+        assert handoff.private_attestation_from_env(
+            _env(**changes), repository=REPO, thread=4375,
+            request_id=777) is None
+    assert handoff.private_attestation_from_env(
+        {}, repository=REPO, thread=4375, request_id=777) is None
+    assert handoff.private_attestation_from_env(
+        _env(), repository="Blummer92/agent-os", thread=4375,
+        request_id=777) is None
+
+
+def test_attestation_matches_rejects_substitution():
+    pin = synthetic_attestation()
+    args = dict(repository=REPO, thread=4375, request_id=777)
+    assert handoff.attestation_matches(pin, **args) is True
+    # Shape-valid pins with substituted numeric IDs still "match" here;
+    # the live repository identity check is what refuses them (covered
+    # by test_private_read_rejects_repo_identity_substitution).
+    assert handoff.attestation_matches(replace(pin, repository_id=1), **args) is True
+    for changed in (
+        replace(pin, owner_id=1),
+        replace(pin, path="ckr6/v1/issues/1/requests/777.json"),
+        replace(pin, commit_sha="C" * 40),
+        replace(pin, blob_sha="d" * 39),
+        replace(pin, repository="Blummer92/other-private"),
+        None, "pin",
+    ):
+        assert handoff.attestation_matches(changed, **args) is False
+    assert handoff.attestation_matches(pin, **{**args, "thread": 4376}) is False
+    assert handoff.attestation_matches(pin, **{**args, "request_id": 778}) is False
+    assert handoff.attestation_matches(
+        pin, **{**args, "repository": "Blummer92/other-private"}) is False
+
+
+# --- private record provenance ----------------------------------------------
+
+class _PrivateAPI:
+    def __init__(self, record, *, repo_changes=None, file_changes=None):
+        self.record = record
+        self.repo_changes = repo_changes or {}
+        self.file_changes = file_changes or {}
+        self.calls = []
+
+    def request(self, method, url, *, headers):
+        self.calls.append(url)
+        if url.endswith("/repos/" + REPO):
+            info = {"id": REPOSITORY_ID, "private": True, "archived": False,
+                    "full_name": REPO,
+                    "owner": {"login": "Blummer92", "id": 32861845}}
+            info.update(self.repo_changes)
+            return SimpleNamespace(status=200, body=json.dumps(info).encode())
+        raw = json.dumps(self.record).encode()
+        blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
+        payload = {"type": "file",
+                   "path": "ckr6/v1/issues/4375/requests/777.json",
+                   "encoding": "base64",
+                   "content": base64.b64encode(raw).decode(),
+                   "size": len(raw),
+                   "sha": hashlib.sha1(blob).hexdigest()}
+        payload.update(self.file_changes)
+        return SimpleNamespace(status=200, body=json.dumps(payload).encode())
+
+
+def _read(api, pin):
+    return delivery.read_private_guidance_record(
+        repository=REPO, token="private-token", thread=4375,
+        request_id=777, http=api, attestation=pin)
+
+
+def test_private_read_requires_pin_before_any_http():
+    api = _PrivateAPI({"schema": "synthetic"})
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-attestation-unconfigured$"):
+        _read(api, None)
+    assert api.calls == []
+
+
+@pytest.mark.parametrize("changes", [
+    {"id": 999}, {"id": str(REPOSITORY_ID)}, {"archived": True},
+    {"archived": None}, {"full_name": "blummer92/private-lessons"},
+    {"owner": {"login": "Blummer92", "id": 1}},
+    {"owner": {"login": "blummer92", "id": 32861845}},
+    {"private": False},
+])
+def test_private_read_rejects_repo_identity_substitution(changes):
+    record = {"schema": "synthetic"}
+    api = _PrivateAPI(record, repo_changes=changes)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-destination-not-private$"):
+        _read(api, attestation_for(json.dumps(record).encode()))
+    assert len(api.calls) == 1
+
+
+def test_private_read_pinned_ref_and_swapped_record_refused():
+    record = {"schema": "synthetic"}
+    raw = json.dumps(record).encode()
+    api = _PrivateAPI(record)
+    assert _read(api, attestation_for(raw)) == record
+    assert api.calls[1].endswith(
+        "/contents/ckr6/v1/issues/4375/requests/777.json?ref=" + COMMIT_SHA)
+    # Same path, different bytes after producer verification: blob pin bites.
+    swapped = _PrivateAPI({"schema": "swapped"})
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-blob-mismatch$"):
+        _read(swapped, attestation_for(raw))
+    for changes in ({"size": len(raw) + 1}, {"size": str(len(raw))},
+                    {"content": base64.b64encode(raw).decode() + " "},
+                    {"content": base64.b64encode(raw).decode().replace("=", "")}):
+        api = _PrivateAPI(record, file_changes=changes)
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused):
+            _read(api, attestation_for(raw))
+
+
+# --- canonical request authorization ----------------------------------------
+
+def _resolve(monkeypatch, *, body, kind="pr", head=HEAD, select_result=None):
+    record = canonical_comment(body, thread=4375) if not body.startswith("/agent-os") else {
+        "id": 777, "body": body,
+        "user": {"login": "Blummer92", "id": 32861845},
+        "created_at": "2026-12-22T12:00:00Z",
+        "updated_at": "2026-12-22T12:00:00Z",
+        "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4375",
+    }
+    transport = SimpleNamespace(get_issue_comment=lambda repo, rid: record)
+    monkeypatch.setattr(
+        delivery, "select_ckr6_result_comment",
+        (lambda *a, **kw: select_result) if select_result is not None
+        else (lambda *a, **kw: pytest.fail("selection reached")))
+    return delivery.resolve_verified_private_guidance(
+        public_transport=transport,
+        public_reader=SimpleNamespace(read_issue_comments=lambda repo, thread: []),
+        private_http=object(), private_repository=REPO,
+        private_token="private-token", thread=4375, request_id=777,
+        kind=kind, expected_head=head, attestation=synthetic_attestation())
+
+
+@pytest.mark.parametrize("reference", [
+    "Quoted stale approval: PR #4375 " + HEAD,
+    "PR #4375 and PR #4376 " + HEAD,
+    "PR #4376 " + HEAD,
+    "PR #4375 " + "f" * 40,
+    "PR #4375 " + HEAD + " " + "f" * 40,
+    "PR #4375 " + HEAD.upper(),
+    "PR #4375",
+    HEAD,
+])
+def test_quoted_or_ambiguous_pr_reference_never_authorizes(monkeypatch, reference):
+    # "Quoted stale..." still names exactly one PR/head in task_reference;
+    # the canonical gate contract accepts that form, so only the truly
+    # ambiguous/mismatched references must refuse here.
+    if reference.startswith("Quoted"):
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                           match="^public-selection-not-sufficient$"):
+            _resolve(monkeypatch, body=reference,
+                     select_result={"status": "insufficient"})
+        return
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^pr-request-not-exact-head$"):
+        _resolve(monkeypatch, body=reference)
+
+
+@pytest.mark.parametrize("body", [
+    "/agent-os ckr6 not-json",
+    '/agent-os ckr6 {"issue_number":4376,"operation":"issue-start",'
+    '"repository":"Blummer92/agent-os","task_reference":"PR #4375 ' + HEAD + '"}',
+    '/agent-os ckr6 {"issue_number":4375,"operation":"failed-repair",'
+    '"repository":"Blummer92/agent-os","task_reference":"PR #4375 ' + HEAD + '",'
+    '"attempt_id":"a","failed_hypothesis":"b","result_summary":"c"}',
+])
+def test_noncanonical_request_envelope_refused(monkeypatch, body):
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^public-request-not-owner-verified$"):
+        _resolve(monkeypatch, body=body)
+
+
+def test_issue_kind_with_head_and_pr_without_head_refused(monkeypatch):
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^public-target-invalid$"):
+        _resolve(monkeypatch, body="synthetic", kind="issue", head=HEAD)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^pr-head-required$"):
+        _resolve(monkeypatch, body="synthetic", kind="pr", head=None)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^pr-head-required$"):
+        _resolve(monkeypatch, body="synthetic", kind="pr", head=HEAD.upper())
+
+
+# --- provider evidence -------------------------------------------------------
+
+def test_provider_delivery_invariants_at_construction():
+    good = ProviderDelivery("prompt", "a" * 64, "provider_1234")
+    assert good.provider_request_id == "provider_1234"
+    assert ProviderDelivery("prompt", "a" * 64, None).provider_request_id is None
+    for args in ((None, "a" * 64, "provider_1234"),
+                 ("prompt", "A" * 64, "provider_1234"),
+                 ("prompt", "a" * 63, "provider_1234"),
+                 ("prompt", "a" * 64, "bad id!"),
+                 ("prompt", "a" * 64, 7)):
+        with pytest.raises(ValueError, match="^provider-delivery-invalid$"):
+            ProviderDelivery(*args)
+
+
+def test_backend_credential_and_model_shape():
+    for credential in ("bad\ttoken", "has space", "x" * 513, ""):
+        with pytest.raises(ValueError):
+            HttpProviderBackend("api.anthropic.com", 443, credential,
+                                wire="anthropic-messages", model="synthetic-model")
+    with pytest.raises(ValueError):
+        HttpProviderBackend("api.anthropic.com", 443, "provider-token",
+                            wire="anthropic-messages", model="bad model")
+    backend = HttpProviderBackend("api.anthropic.com", 443, "provider-token",
+                                  wire="anthropic-messages", model="synthetic-model")
+    assert "provider-token" not in repr(backend)
+
+
+@pytest.mark.parametrize("mutation", [
+    "bad-digest", "bad-request-id", "wrong-model", "backend-raises",
+    "duplicate-guidance", "oversize-output",
+])
+def test_deliver_refuses_unproven_or_uncertain_provider_evidence(mutation):
+    calls = []
+
+    class Backend:
+        _model = "other-model" if mutation == "wrong-model" else "synthetic-model"
+
+        def complete_with_receipt(self, prompt):
+            calls.append(prompt)
+            if mutation == "backend-raises":
+                raise RuntimeError("secret provider detail")
+            from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+            receipt = ProviderDelivery(
+                prompt,
+                "b" * 64 if mutation == "bad-digest" else sha256_text(prompt),
+                "provider_1234")
+            if mutation == "bad-request-id":
+                object.__setattr__(receipt, "provider_request_id", "bad id!")
+            if mutation == "bad-digest":
+                object.__setattr__(receipt, "request_body_sha256", "not-hex")
+            output = "x" * (1024 * 1024 + 1) if mutation == "oversize-output" else "patch"
+            return output, receipt
+
+    items = guidance() * 2 if mutation == "duplicate-guidance" else guidance()
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
+        delivery.deliver_verified_guidance(
+            guidance=items, host_instructions="Host.", coding_task="Task.",
+            backend=Backend(), expected_model="synthetic-model")
+    assert "secret" not in str(exc.value)
+    assert calls == [] if mutation in ("wrong-model", "duplicate-guidance") else len(calls) == 1
+
+
+# --- CLI crash-safe reservation ----------------------------------------------
+
+def _cli(tmp_path, capsys, monkeypatch, *, deliver):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", deliver)
+    code = delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375"))
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_cli_provider_failure_preserves_uncertain_receipt_no_retry(
+        tmp_path, capsys, monkeypatch):
+    calls = []
+
+    def fail(**kwargs):
+        calls.append(kwargs)
+        raise delivery.PrivateCoderDeliveryRefused("provider-dispatch-uncertain")
+
+    code, result = _cli(tmp_path, capsys, monkeypatch, deliver=fail)
+    assert code == 2
+    assert result == {"status": "blocked", "reason": "provider-dispatch-uncertain"}
+    receipt = json.loads((tmp_path / "receipt.json").read_text())
+    assert receipt == {"status": "dispatch-uncertain", "thread": 4375,
+                       "request_id": 777, "reason": "provider-dispatch-uncertain"}
+    assert (tmp_path / "output.txt").read_text() == ""
+    assert (tmp_path / "receipt.json").stat().st_mode & 0o777 == 0o600
+    # Second launch refuses before provider: reserved paths fence retries.
+    code, result = _cli(tmp_path, capsys, monkeypatch, deliver=fail)
+    assert code == 2 and result["reason"] == "output-path-unavailable"
+    assert len(calls) == 1
+
+
+def test_cli_reserves_output_and_temp_before_provider(tmp_path, capsys, monkeypatch):
+    observed = {}
+
+    def deliver(**kwargs):
+        observed["receipt"] = json.loads((tmp_path / "receipt.json").read_text())
+        observed["output_mode"] = (tmp_path / "output.txt").stat().st_mode & 0o777
+        observed["temp_exists"] = (tmp_path / "receipt.json.complete").exists()
+        observed["expected_model"] = kwargs["expected_model"]
+        return "patch", {"classification": "request-bytes-sent-and-http-acknowledged",
+                         "provider_request_id": "provider_1234",
+                         "context_sha256": "c" * 64}
+
+    code, result = _cli(tmp_path, capsys, monkeypatch, deliver=deliver)
+    assert code == 0
+    assert observed == {
+        "receipt": {"status": "dispatch-uncertain", "thread": 4375,
+                    "request_id": 777},
+        "output_mode": 0o600, "temp_exists": True,
+        "expected_model": "synthetic-model",
+    }
+    assert result["status"] == "request-bytes-sent-and-http-acknowledged"
+    assert not (tmp_path / "receipt.json.complete").exists()
+    assert json.loads((tmp_path / "receipt.json").read_text()) == result
+
+
+@pytest.mark.parametrize("alias", ["same", "dangling", "task-alias", "parent-symlink"])
+def test_cli_destination_aliases_refused_before_provider(
+        tmp_path, capsys, monkeypatch, alias):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    monkeypatch.setattr(
+        delivery, "deliver_verified_guidance",
+        lambda **kw: pytest.fail("alias reached provider"))
+    args = cli_args(tmp_path, "--kind", "issue", "--live",
+                    "--confirm-thread", "4375")
+    if alias == "same":
+        args[args.index("--output") + 1] = str(tmp_path / "receipt.json")
+    elif alias == "dangling":
+        (tmp_path / "output.txt").symlink_to(tmp_path / "absent.txt")
+    elif alias == "task-alias":
+        args[args.index("--output") + 1] = str(tmp_path / "task.txt")
+    else:
+        real = tmp_path / "real"
+        real.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(real, target_is_directory=True)
+        args[args.index("--output") + 1] = str(link / "output.txt")
+        args[args.index("--receipt") + 1] = str(real / "receipt.json")
+    assert delivery.main(args) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "output-path-unavailable"
+
+
+def test_cli_issue_kind_with_head_and_symlink_task_refused(
+        tmp_path, capsys, monkeypatch):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    monkeypatch.setattr(
+        delivery, "deliver_verified_guidance",
+        lambda **kw: pytest.fail("invalid CLI reached provider"))
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--head", HEAD,
+        "--live", "--confirm-thread", "4375")) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "public-target-invalid"
+    alias = tmp_path / "task-alias.txt"
+    alias.symlink_to(tmp_path / "task.txt")
+    args = cli_args(tmp_path, "--kind", "issue", "--live",
+                    "--confirm-thread", "4375")
+    args[args.index("--task-file") + 1] = str(alias)
+    assert delivery.main(args) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "coding-task-invalid"
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_cli_unconfigured_attestation_fails_closed(tmp_path, capsys, monkeypatch):
+    configure_host(monkeypatch)
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA")
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    monkeypatch.setattr(
+        delivery, "deliver_verified_guidance",
+        lambda **kw: pytest.fail("unpinned record reached provider"))
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", "4375")) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == (
+        "private-record-attestation-unconfigured")
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_safe_reason_allowlist_never_echoes_arbitrary_refusal():
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
+        delivery._refuse("secret-lesson-text")
+    assert str(exc.value) == "private-coder-delivery-unavailable"
+    assert stat.S_ISREG(os.stat(__file__).st_mode)
+
+
+def test_deliver_exact_refusal_reasons_and_boundary_output(monkeypatch):
+    from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+    class Backend:
+        _model = "synthetic-model"
+
+        def __init__(self, mode="ok"):
+            self.mode = mode
+            self.calls = []
+
+        def complete_with_receipt(self, prompt):
+            self.calls.append(prompt)
+            if self.mode == "raise":
+                raise RuntimeError("secret")
+            received = prompt + "x" if self.mode == "wrong-prompt" else prompt
+            output = "x" * (1024 * 1024) if self.mode == "exact-limit" else "patch"
+            receipt = ProviderDelivery(received, sha256_text(prompt),
+                                       "provider_1234")
+            if self.mode == "str-subclass":
+                object.__setattr__(
+                    receipt, "received_prompt",
+                    type("S", (str,), {})(prompt))
+            return output, receipt
+
+    def deliver(backend, items=None, **kw):
+        return delivery.deliver_verified_guidance(
+            guidance=guidance() if items is None else items,
+            host_instructions="Host.", coding_task="Task.",
+            backend=backend, **kw)
+
+    # Wrong container type with a valid item, bad digest with callable
+    # backend, and a backend lacking the receipt method all refuse exactly.
+    for items, backend in ((set(guidance()), Backend()),
+                           ([replace(guidance()[0], digest="not-hex")], Backend()),
+                           (guidance(), object())):
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                           match="^verified-guidance-required$"):
+            deliver(backend, items)
+    # Backend without _model and wrong model: exact reason, no AttributeError.
+    bare = Backend()
+    bare.__class__ = type("Bare", (), {
+        "complete_with_receipt": Backend.complete_with_receipt,
+        "calls": []})
+    for backend in (bare, Backend()):
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                           match="^provider-delivery-not-proven$"):
+            deliver(backend, expected_model="other-model")
+    for mode, reason in (("raise", "provider-dispatch-uncertain"),
+                         ("wrong-prompt", "provider-delivery-not-proven"),
+                         ("str-subclass", "provider-delivery-not-proven")):
+        backend = Backend(mode)
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                           match="^" + reason + "$"):
+            deliver(backend)
+        assert len(backend.calls) == 1
+    # Guidance-delivery verification failure is honoured with exact reason.
+    seen = []
+    monkeypatch.setattr(
+        delivery, "verify_guidance_delivery",
+        lambda claim, received, items: seen.append((claim, received, items))
+        or "digest-mismatch")
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^provider-delivery-not-proven$"):
+        deliver(Backend())
+    assert len(seen) == 1
+    assert seen[0][1][0].endswith("Task.") or "Task." in seen[0][1][0]
+    assert seen[0][2] == guidance()
+    monkeypatch.undo()
+    # Output exactly at the 1 MiB limit is allowed.
+    output, evidence = deliver(Backend("exact-limit"))
+    assert len(output) == 1024 * 1024
+    assert evidence["classification"] == (
+        "request-bytes-sent-and-http-acknowledged")

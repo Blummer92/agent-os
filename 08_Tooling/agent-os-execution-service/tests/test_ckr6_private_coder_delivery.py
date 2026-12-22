@@ -15,6 +15,32 @@ from agent_os_execution_service.ckr_guidance_delivery import (
 from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
 from agent_os_execution_service.ckr6_model_gateway.provider import ProviderDelivery
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+from agent_os_execution_service.ckr6_private_github_handoff import (
+    PrivateRecordAttestation,
+)
+
+REPOSITORY_ID = 424242
+COMMIT_SHA = "c" * 40
+
+
+def attestation_for(raw, *, thread=4375, request_id=777,
+                    repository="Blummer92/private-lessons"):
+    blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
+    return PrivateRecordAttestation(
+        repository=repository, repository_id=REPOSITORY_ID,
+        owner_id=32861845,
+        path=f"ckr6/v1/issues/{thread}/requests/{request_id}.json",
+        commit_sha=COMMIT_SHA, blob_sha=hashlib.sha1(blob).hexdigest())
+
+
+def synthetic_attestation(*, thread=4375, request_id=777,
+                          repository="Blummer92/private-lessons"):
+    """Owner pin for mocked-resolver tests (no private read occurs)."""
+    return PrivateRecordAttestation(
+        repository=repository, repository_id=REPOSITORY_ID,
+        owner_id=32861845,
+        path=f"ckr6/v1/issues/{thread}/requests/{request_id}.json",
+        commit_sha=COMMIT_SHA, blob_sha="d" * 40)
 
 
 def guidance():
@@ -44,7 +70,9 @@ def test_positive_real_provider_boundary_checks_exact_sent_prompt():
         guidance=guidance(), host_instructions="Follow the bounded coding assignment.",
         coding_task="Write a minimal patch.", backend=backend)
     assert output == "proposed patch"
-    assert evidence["classification"] == "provider-received-verified"
+    assert evidence["classification"] == "request-bytes-sent-and-http-acknowledged"
+    assert evidence["provider_consumption_verified"] is False
+    assert evidence["guidance_application_verified"] is False
     assert evidence["provider_request_id"] == "provider_request_1234"
     assert evidence["code_applied"] is False
     assert backend.calls == 1
@@ -97,16 +125,18 @@ class PrivateAPI:
         self.calls.append(url)
         if url.endswith("/repos/Blummer92/private-lessons"):
             return Response(200, json.dumps({
-                "private": self.private, "full_name": "Blummer92/private-lessons",
-                "owner": {"login": "Blummer92"},
+                "id": REPOSITORY_ID, "private": self.private,
+                "archived": False, "full_name": "Blummer92/private-lessons",
+                "owner": {"login": "Blummer92", "id": 32861845},
             }).encode())
-        if url.endswith("/contents/ckr6/v1/issues/4375/requests/777.json"):
+        if url.endswith("/contents/ckr6/v1/issues/4375/requests/777.json?ref=" + COMMIT_SHA):
             raw = json.dumps(self.record).encode()
             blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
             sha = hashlib.sha1(blob).hexdigest()
             return Response(200, json.dumps({
                 "type": "file", "path": "ckr6/v1/issues/4375/requests/777.json",
                 "encoding": "base64", "content": base64.encodebytes(raw).decode(),
+                "size": len(raw),
                 "sha": "0" * 40 if self.corrupt else sha,
             }).encode())
         pytest.fail("unexpected private GitHub path")
@@ -116,17 +146,20 @@ def test_positive_private_github_record_read_checks_visibility_and_blob():
     api = PrivateAPI()
     record = bridge.read_private_guidance_record(
         repository="Blummer92/private-lessons", token="private-read-token",
-        thread=4375, request_id=777, http=api)
+        thread=4375, request_id=777, http=api,
+        attestation=attestation_for(json.dumps(api.record).encode()))
     assert record == api.record
     assert len(api.calls) == 2
 
 
 @pytest.mark.parametrize("private,corrupt", [(False, False), (True, True)])
 def test_negative_private_visibility_and_blob_are_refused(private, corrupt):
+    api = PrivateAPI(private=private, corrupt=corrupt)
     with pytest.raises(bridge.PrivateCoderDeliveryRefused):
         bridge.read_private_guidance_record(
             repository="Blummer92/private-lessons", token="private-read-token",
-            thread=4375, request_id=777, http=PrivateAPI(private=private, corrupt=corrupt))
+            thread=4375, request_id=777, http=api,
+            attestation=attestation_for(json.dumps(api.record).encode()))
 
 
 def test_negative_public_destination_refused_without_http():

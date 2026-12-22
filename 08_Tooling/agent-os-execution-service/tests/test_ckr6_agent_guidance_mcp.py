@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service import ckr6_agent_guidance_mcp as subject
-from test_ckr6_private_coder_delivery import guidance
+from test_ckr6_private_coder_delivery import guidance, synthetic_attestation
 
 
 REPO = "Blummer92/agent-os"
@@ -22,8 +22,13 @@ def invoke(**overrides):
         public_transport=SimpleNamespace(),
         public_reader=object(), private_http=object(),
         private_repository=PRIVATE, private_token="private-read",
+        attestation=synthetic_attestation(),
     )
     kw.update(overrides)
+    if "attestation" not in overrides:
+        kw["attestation"] = synthetic_attestation(
+            thread=kw["thread"] if type(kw["thread"]) is int and kw["thread"] > 0 else 4375,
+            request_id=kw["request_id"] if type(kw["request_id"]) is int and kw["request_id"] > 0 else 777)
     return subject.read_verified_guidance_for_agent(**kw)
 
 
@@ -96,14 +101,14 @@ def test_stale_pr_head_refuses_before_private_read(monkeypatch, state, head):
     monkeypatch.setattr(subject, "resolve_verified_private_guidance",
                         lambda **kw: pytest.fail("private read on stale head"))
     public = SimpleNamespace(read_pull=lambda n: {
-        "state": state, "head": {"sha": head}})
+        "state": state, "draft": True, "head": {"sha": head}})
     result = invoke(kind="pr", expected_head_sha=HEAD, public_transport=public)
     assert result["reason_code"] == "ckr6-pr-head-stale"
 
 
 def test_current_pr_head_can_retrieve_verified_guidance(monkeypatch):
     public = SimpleNamespace(read_pull=lambda n: {
-        "state": "open", "head": {"sha": HEAD}})
+        "state": "open", "draft": True, "head": {"sha": HEAD}})
     monkeypatch.setattr(subject, "resolve_verified_private_guidance",
                         lambda **kw: (guidance(), {
                             "producer_comment_id": 888,
@@ -151,7 +156,15 @@ def test_missing_host_configuration_blocks_before_network(monkeypatch):
     assert result["reason_code"] == "ckr6-host-read-configuration-unavailable"
 
 
+def _pin_env(monkeypatch):
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID", "424242")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_OWNER_ID", "32861845")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA", "c" * 40)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA", "d" * 40)
+
+
 def test_configured_host_delegates_to_existing_transport(monkeypatch):
+    _pin_env(monkeypatch)
     monkeypatch.setenv("GITHUB_TOKEN", "public-read")
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
@@ -197,7 +210,7 @@ def test_exact_current_pr_number_is_forwarded_to_public_transport(monkeypatch):
     def read_pull(number):
         seen.append(number)
         assert number == 4375
-        return {"state": "open", "head": {"sha": HEAD}}
+        return {"state": "open", "draft": True, "head": {"sha": HEAD}}
     monkeypatch.setattr(subject, "resolve_verified_private_guidance",
                         lambda **kw: (guidance(), {
                             "producer_comment_id": 888,
@@ -205,7 +218,7 @@ def test_exact_current_pr_number_is_forwarded_to_public_transport(monkeypatch):
     result = invoke(kind="pr", expected_head_sha=HEAD,
                     public_transport=SimpleNamespace(read_pull=read_pull))
     assert result["status"] == "verified"
-    assert seen == [4375]
+    assert seen == [4375, 4375]  # before and after private resolution
 
 
 def test_all_private_verification_dependencies_forwarded_exactly(monkeypatch):
@@ -222,6 +235,8 @@ def test_all_private_verification_dependencies_forwarded_exactly(monkeypatch):
             "thread": 4375,
             "request_id": 777,
             "kind": "issue",
+            "expected_head": None,
+            "attestation": synthetic_attestation(),
         }
         return guidance(), {
             "producer_comment_id": 888,
@@ -238,8 +253,8 @@ def test_all_private_verification_dependencies_forwarded_exactly(monkeypatch):
 def test_private_read_token_with_no_header_control_chars_is_not_rewritten(
     monkeypatch, value,
 ):
-    # The current contract only excludes space, CR, LF and NUL; the reader
-    # must receive the original token, never a sanitized or altered variant.
+    # Visible-ASCII tokens reach the reader unaltered; HTAB is a control
+    # character and is refused before any private read.
     observed = []
     def resolve(**kwargs):
         observed.append(kwargs["private_token"])
@@ -249,8 +264,12 @@ def test_private_read_token_with_no_header_control_chars_is_not_rewritten(
         }
     monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
     result = invoke(private_token=value)
-    assert result["status"] == "verified"
-    assert observed == [value]
+    if "\t" in value:
+        assert result["reason_code"] == "ckr6-private-read-token-unavailable"
+        assert observed == []
+    else:
+        assert result["status"] == "verified"
+        assert observed == [value]
 
 
 def test_mcp_registration_uses_actual_tool_callback():
@@ -314,6 +333,7 @@ def test_invalid_public_token_fails_before_network(monkeypatch, bad_token):
 
 
 def test_host_transport_objects_and_arguments_are_exact(monkeypatch):
+    _pin_env(monkeypatch)
     monkeypatch.setenv("GITHUB_TOKEN", "public-read")
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
@@ -356,6 +376,7 @@ def test_host_transport_objects_and_arguments_are_exact(monkeypatch):
 
 
 def test_host_transport_exception_never_leaks_token(monkeypatch):
+    _pin_env(monkeypatch)
     monkeypatch.setenv("GITHUB_TOKEN", "public-read")
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")

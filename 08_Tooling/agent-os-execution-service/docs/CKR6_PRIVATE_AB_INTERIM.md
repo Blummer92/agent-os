@@ -76,7 +76,7 @@ python -m agent_os_execution_service.ckr6_private_coder_delivery \
 
 The original request must itself name this exact PR/head. A non-Draft PR, stale request, missing or forged private file, no selected lesson, failed producer proof, or missing provider request ID stops before claiming delivery. Do not retry a request after a dispatch marker exists; the marker fences uncertain provider outcomes.
 
-**Remaining deployment seam:** This command proves one model request contained the lesson; it is not yet an end-to-end coding agent that edits a workspace. Actual code/test application still needs a separately approved coding host, workspace/claim isolation and independent QA. The matched A/B CLI evaluates independently observed runs; it cannot substitute for that runtime.
+**Remaining deployment seam:** This command proves only that request bytes containing the lesson were sent and the provider returned an HTTP acknowledgment (`request-bytes-sent-and-http-acknowledged`); it does not independently verify provider consumption or guidance application, and it is not yet an end-to-end coding agent that edits a workspace. Actual code/test application still needs a separately approved coding host, workspace/claim isolation and independent QA. The matched A/B CLI evaluates independently observed runs; it cannot substitute for that runtime.
 
 
 ## Protected Scheduler coding-agent integration (same PR)
@@ -89,7 +89,7 @@ When installed, the host wraps its original \`guided_launcher\` with \`bind_priv
 3. Compares every private guidance field against the canonical \`GuidanceCarriage\` freshly resolved by the existing Notion selected-lesson reader.
 4. Calls the original Claude coding-worker launcher **only** if all fields match. The Scheduler then checks the native launch prompt, journals guidance identity under the original durable claim, rechecks current admission and authorizes the one-use provider dispatch.
 
-The host must also install its existing \`guidance_reader\`, \`guided_launcher\`, \`provider_invoke\`, \`verify_result\`, \`read_result\`, protected SQLite state, and independent workspace readback. This PR does not provision these protected-host dependencies, turn on a runner or bypass an absent reader. The Claude CLI path proves guidance was bound into the native launch prompt (\`LAUNCH_BOUND\`); it does **not** provide a provider-side receipt for the CLI's internal model calls. The separate one-shot \`ckr6_private_coder_delivery\` command can establish \`PROVIDER_RECEIVED\` on its own model call but does not itself edit code. Do not combine those evidence classes.
+The host must also install its existing \`guidance_reader\`, \`guided_launcher\`, \`provider_invoke\`, \`verify_result\`, \`read_result\`, protected SQLite state, and independent workspace readback. This PR does not provision these protected-host dependencies, turn on a runner or bypass an absent reader. The Claude CLI path proves guidance was bound into the native launch prompt (\`LAUNCH_BOUND\`); it does **not** provide a provider-side receipt for the CLI's internal model calls. The separate one-shot \`ckr6_private_coder_delivery\` command can establish only `request-bytes-sent-and-http-acknowledged` evidence on its own model call but does not itself edit code. Do not combine those evidence classes.
 
 **Live acceptance:** real protected-host deployment + owner authorization + applicable lesson + admitted exact PR head + one claimed native coding task + independent workspace/QA receipt. Until those occur, source integration and tests are not runtime proof.
 
@@ -138,3 +138,49 @@ Focused regression suite:
 python -m pytest -q 08_Tooling/agent-os-execution-service/tests/test_ckr6_agent_guidance_mcp.py
 
 No live client delivery or mutation success is claimed by adding tests alone.
+
+
+## Private-record attestation pin (fail-closed deployment seam)
+
+No authenticated channel today binds the private record's repository ID,
+exact path, and immutable commit/blob to the CKR6 producer attestation
+(producer attestation v2 carries no private-record fields, and the
+publisher receipt is not persisted by the workflow). The reader therefore
+requires an **owner-installed pin** on the trusted host, provisioned by the
+owner through a trusted channel from the publisher receipt
+(`publish_private_record` returns the text-free repository ID, owner ID,
+path, commit SHA, and blob SHA). Caller-supplied values, PR/comment data,
+and local JSON are never authority.
+
+Required trusted-host environment (in addition to the tokens above):
+
+- `AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID` — numeric private repository ID
+- `AGENT_OS_CKR6_PRIVATE_OWNER_ID` — numeric owner ID (`32861845`)
+- `AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA` — immutable 40-hex commit
+- `AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA` — immutable 40-hex blob
+
+If the pin is absent or malformed, the private read, MCP tool, and delivery
+CLI refuse with `private-record-attestation-unconfigured` before any
+network or provider call. When configured, the reader verifies the live
+repository is private, unarchived, exactly named, and ID/owner-ID matched,
+fetches the record pinned to `?ref=<commit_sha>`, and requires the returned
+and recomputed blob SHA to equal the pin. Closing this seam fully still
+requires workflow/attestation-v3 work (persist the publisher receipt and
+bind it into producer attestation); that is deployment work, not claimed
+here. Do not print pin values to public Actions logs.
+
+## Crash-safe delivery states
+
+The delivery CLI reserves the receipt, output, and receipt-completion
+files (exclusive, no-follow, mode 0600, pairwise non-aliasing, distinct
+from the task file) **before** provider invocation and fsyncs each state
+transition: `not-attempted` -> `dispatch-uncertain` ->
+`request-bytes-sent-and-http-acknowledged`. A provider failure or process
+crash after dispatch leaves `dispatch-uncertain` and the reserved files in
+place; a second launch refuses (`output-path-unavailable`) rather than
+silently retrying. Reserved files require owner reconciliation and must
+not be auto-deleted. Provider evidence remains request-bytes-sent plus
+HTTP acknowledgment only: `provider_consumption_verified=false`,
+`guidance_application_verified=false`, `code_applied=false`. The direct
+`deliver_verified_guidance` seam is trusted-host-only and does not itself
+authenticate selection or Scheduler admission.

@@ -308,15 +308,24 @@ CAMPAIGNS = {
         "positive": {
             "targets": {PACKAGE + ".ckr6_private_github_handoff": [
                 "_canonical", "_digest", "private_path", "build_private_record",
+                "private_attestation_from_env",
             ]},
-            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+            ],
             "intent": "exact selected guidance and request/result binding",
         },
         "negative": {
             "targets": {PACKAGE + ".ckr6_private_github_handoff": [
                 "verify_private_record", "github_api", "publish_private_record", "main",
+                "valid_credential", "strict_json_loads",
+                "read_bounded_regular_file", "attestation_matches",
             ]},
-            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+            ],
             "intent": "reject forged or public lesson disclosure and unsafe publication",
         },
     },
@@ -333,6 +342,9 @@ CAMPAIGNS = {
                 PACKAGE + ".ckr6_agent_guidance_mcp": [
                     "read_verified_guidance_for_agent",
                 ],
+                PACKAGE + ".ckr6_private_github_handoff": [
+                    "private_attestation_from_env",
+                ],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
@@ -345,13 +357,15 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
             ],
             "intent": "matched lesson experiment identity and verified private GitHub guidance reach the exact model receiving boundary",
         },
         "negative": {
             "targets": {
                 PACKAGE + ".ckr6_private_ab_experiment": [
-                    "compare_observations", "main",
+                    "compare_observations", "main", "_read_json_file",
                 ],
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "_refuse", "_json_response", "resolve_verified_private_guidance",
@@ -361,7 +375,20 @@ CAMPAIGNS = {
                     "_blocked", "retrieve_agent_os_verified_guidance_tool",
                     "register_verified_guidance_tool",
                 ],
-                PACKAGE + ".ckr6_actions_protected_host": ["run_guarded_host"],
+                PACKAGE + ".ckr6_actions_protected_host": [
+                    "run_guarded_host", "_read_bounded_json",
+                    "require_owner_installed",
+                ],
+                PACKAGE + ".ckr6_private_github_handoff": [
+                    "valid_credential", "strict_json_loads",
+                    "read_bounded_regular_file", "attestation_matches",
+                    "verify_private_record", "github_api",
+                    "publish_private_record", "main",
+                ],
+                PACKAGE + ".ckr6_model_gateway.provider": [
+                    "ProviderDelivery.__post_init__",
+                    "HttpProviderBackend._json",
+                ],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
@@ -374,6 +401,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
                 SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
             ],
             "intent": "stale or forged records, missing approval, invalid guidance and fake execution evidence fail closed before native Coder launches",
         },

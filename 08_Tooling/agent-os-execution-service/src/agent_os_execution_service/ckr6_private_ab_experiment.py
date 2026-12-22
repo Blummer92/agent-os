@@ -18,6 +18,10 @@ from agent_memory_context_manager.lesson_impact import (
     ImpactPlan, ImpactRun, compare_lesson_pair, _validate_plan,
 )
 
+from .ckr6_private_github_handoff import (
+    read_bounded_regular_file, strict_json_loads,
+)
+
 SCHEMA = "agent-os-ckr6-private-ab/v1"
 MAX_JSON_BYTES = 1024 * 1024
 _PRIVATE_REF = re.compile(r"ckr6/v1/issues/[1-9][0-9]*/requests/[1-9][0-9]*[.]json\Z")
@@ -137,9 +141,11 @@ def _project(record: dict, plan: ImpactPlan) -> ImpactRun:
 def compare_observations(control, lesson):
     """Describe one matched pair; never verify delivery, QA, or causality."""
     plan = _manifest_pair(control, lesson)
+    # Missing/None observation fields keep their precise finite reason;
+    # only the canonical pair comparison itself is comparison-invalid.
+    projected = (_project(control, plan), _project(lesson, plan))
     try:
-        result = compare_lesson_pair(_project(control, plan),
-                                     _project(lesson, plan))
+        result = compare_lesson_pair(*projected)
     except (TypeError, ValueError, KeyError, OverflowError):
         raise ValueError("experiment-comparison-invalid") from None
     # Explicit public identity permits provenance audits without exposing
@@ -165,50 +171,13 @@ def compare_observations(control, lesson):
 
 
 def _read_json_file(path: str) -> object:
-    file = Path(path)
     try:
-        if any(stat.S_ISLNK(os.lstat(parent).st_mode)
-               for parent in (file, *file.parents)):
-            raise ValueError("symlink")
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        fd = os.open(file, flags)
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError("not regular")
-            if not 0 < info.st_size <= MAX_JSON_BYTES:
-                raise ValueError("size")
-            with os.fdopen(fd, "rb") as source:
-                fd = -1
-                raw = source.read(MAX_JSON_BYTES + 1)
-        finally:
-            if fd >= 0:
-                os.close(fd)
-        if not 0 < len(raw) <= MAX_JSON_BYTES:
-            raise ValueError("size")
-    except (OSError, ValueError):
+        raw = read_bounded_regular_file(path, max_bytes=MAX_JSON_BYTES)
+    except ValueError:
         raise ValueError("experiment-file-read-failed") from None
-
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate key")
-            result[key] = value
-        return result
-
-    def integer(text):
-        if len(text) > 64:
-            raise ValueError("integer oversized")
-        return int(text)
-
-    def reject_constant(_text):
-        raise ValueError("non-finite constant")
-
     try:
-        return json.loads(raw, object_pairs_hook=pairs,
-                          parse_int=integer, parse_constant=reject_constant)
-    except (ValueError, UnicodeError, RecursionError, OverflowError):
+        return strict_json_loads(raw, max_bytes=MAX_JSON_BYTES)
+    except ValueError:
         raise ValueError("experiment-json-invalid") from None
 
 
@@ -251,6 +220,13 @@ def _write_pair(directory: Path, manifests: dict) -> None:
                 output.write(json.dumps(manifests[arm], indent=2,
                                         sort_keys=True, ensure_ascii=False,
                                         allow_nan=False) + "\n")
+                output.flush()
+                os.fsync(output.fileno())
+        dir_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except (OSError, ValueError):
         for path in created:
             try:

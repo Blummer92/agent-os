@@ -14,7 +14,10 @@ from agent_os_execution_service.ckr6_model_gateway.provider import ProviderDeliv
 from agent_os_execution_service.ckr_guidance_delivery import (
     advisory_context, guidance_identity_sha256, compose_context,
 )
-from test_ckr6_private_coder_delivery import guidance, Response
+from test_ckr6_private_coder_delivery import (
+    COMMIT_SHA, REPOSITORY_ID, attestation_for, guidance, Response,
+    synthetic_attestation,
+)
 
 
 REPO = "Blummer92/private-lessons"
@@ -28,20 +31,24 @@ def read_record(monkeypatch, raw, *, thread=4375, request=777, blob_sha=None,
     record = {
         "type": type_, "path": PATH, "encoding": encoding,
         "content": base64.b64encode(raw).decode() if content is None else content,
+        "size": len(raw),
         "sha": hashlib.sha1(blob).hexdigest() if blob_sha is None else blob_sha,
     }
     def fetch(http, *, path, token):
         observed.append((path, token))
         if len(observed) == 1:
             assert path == "/repos/" + REPO
-            return {"private": True, "full_name": REPO, "owner": {"login": "Blummer92"}}
+            return {"id": REPOSITORY_ID, "private": True, "archived": False,
+                    "full_name": REPO,
+                    "owner": {"login": "Blummer92", "id": 32861845}}
         assert len(observed) == 2
-        assert path == "/repos/" + REPO + "/contents/" + PATH
+        assert path == "/repos/" + REPO + "/contents/" + PATH + "?ref=" + COMMIT_SHA
         return record
     monkeypatch.setattr(delivery, "_json_response", fetch)
     return observed, lambda: delivery.read_private_guidance_record(
         repository=REPO, token="private-read", thread=thread,
-        request_id=request, http=object())
+        request_id=request, http=object(),
+        attestation=attestation_for(raw, thread=thread, request_id=request))
 
 
 @pytest.mark.parametrize("thread,request_id", [
@@ -108,19 +115,22 @@ def test_bad_private_file_metadata_returns_exact_reason(monkeypatch, change, rea
     raw = b'{}'
     blob = b"blob " + str(len(raw)).encode() + b"\x00" + raw
     payload = {"type": "file", "path": PATH, "encoding": "base64",
-               "content": base64.b64encode(raw).decode(),
+               "content": base64.b64encode(raw).decode(), "size": len(raw),
                "sha": hashlib.sha1(blob).hexdigest()}
     payload.update(change)
     calls = []
     def fetch(http, *, path, token):
         calls.append(path)
-        return ({"private": True, "full_name": REPO, "owner": {"login": "Blummer92"}}
+        return ({"id": REPOSITORY_ID, "private": True, "archived": False,
+                 "full_name": REPO,
+                 "owner": {"login": "Blummer92", "id": 32861845}}
                 if len(calls) == 1 else payload)
     monkeypatch.setattr(delivery, "_json_response", fetch)
     with pytest.raises(delivery.PrivateCoderDeliveryRefused, match="^" + reason + "$"):
         delivery.read_private_guidance_record(
             repository=REPO, token="private-read",
-            thread=4375, request_id=777, http=object())
+            thread=4375, request_id=777, http=object(),
+            attestation=attestation_for(raw))
     assert len(calls) == 2
 
 
@@ -198,7 +208,10 @@ def test_provider_delivery_returns_complete_exact_audit_fields():
     assert backend.calls == [context]
     assert output == "a patch"
     assert observed == {
-        "classification": "provider-received-verified",
+        "classification": "request-bytes-sent-and-http-acknowledged",
+        "evidence_class": "request-bytes-sent-and-http-acknowledged",
+        "provider_consumption_verified": False,
+        "guidance_application_verified": False,
         "provider_request_id": "provider_1234",
         "request_body_sha256": sha256_text(context),
         "context_sha256": sha256_text(context),
@@ -234,7 +247,8 @@ def test_exact_non_private_repository_refusal_before_file_read(monkeypatch):
     with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
         delivery.read_private_guidance_record(
             repository=REPO, token="private-read",
-            thread=4375, request_id=777, http=object())
+            thread=4375, request_id=777, http=object(),
+            attestation=synthetic_attestation())
     assert str(exc.value) == "private-destination-not-private"
     assert calls == ["/repos/" + REPO]
 

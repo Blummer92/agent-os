@@ -25,6 +25,9 @@ from .ckr6_actions_prewrite import (
 from .ckr6_actions_receipt_guard import receipt_is_admitted
 from .ckr6_scheduler_dispatch import run_admitted_coding_stage
 from .ckr6_mutation_gate import PaginatedIssueCommentReader, _EnvTokenProvider
+from .ckr6_private_github_handoff import (
+    read_bounded_regular_file, strict_json_loads, valid_credential,
+)
 
 _MAX_JSON_BYTES = 1024 * 1024
 _MAX_HOST_SOURCE_BYTES = 64 * 1024
@@ -113,60 +116,25 @@ def run_guarded_host(
 
 def _strict_input_json(raw: bytes) -> object:
     """Reject duplicate keys, non-finite numbers, huge integers and deep JSON."""
-    def object_pairs(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise ValueError("duplicate key")
-            value[key] = item
-        return value
-
-    def integer(text: str) -> int:
-        if len(text) > 64:
-            raise ValueError("oversized integer")
-        return int(text)
-
-    def constant(_text: str) -> None:
-        raise ValueError("non-finite constant")
-
     try:
-        return json.loads(raw, object_pairs_hook=object_pairs,
-                          parse_int=integer, parse_constant=constant)
-    except (ValueError, UnicodeError, RecursionError, OverflowError):
+        return strict_json_loads(raw, max_bytes=_MAX_JSON_BYTES)
+    except ValueError:
         raise ProtectedHostBlocked("ckr6-host-input-json-invalid") from None
 
 
 def _read_bounded_json(path: str) -> object:
-    file = Path(path)
-    # lstat every component: no parent directory may redirect reads through
-    # a symlink, including paths below RUNNER_TEMP or GITHUB_EVENT_PATH.
-    for parent in (file, *file.parents):
-        try:
-            if stat.S_ISLNK(os.lstat(parent).st_mode):
-                raise ProtectedHostBlocked("ckr6-host-input-symlink")
-        except OSError:
-            raise ProtectedHostBlocked("ckr6-host-input-unavailable") from None
-    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     try:
-        fd = os.open(file, flags)
-    except OSError:
+        raw = read_bounded_regular_file(path, max_bytes=_MAX_JSON_BYTES)
+    except ValueError as exc:
+        code = str(exc)
+        if code == "bounded-file-symlink":
+            raise ProtectedHostBlocked("ckr6-host-input-symlink") from None
+        if code == "bounded-file-size-invalid":
+            raise ProtectedHostBlocked("ckr6-host-input-size-invalid") from None
+        if code == "bounded-file-not-regular":
+            raise ProtectedHostBlocked("ckr6-host-input-not-regular") from None
         raise ProtectedHostBlocked("ckr6-host-input-unavailable") from None
-    try:
-        observed = os.fstat(fd)
-        if not stat.S_ISREG(observed.st_mode):
-            raise ProtectedHostBlocked("ckr6-host-input-not-regular")
-        if not 0 < observed.st_size <= _MAX_JSON_BYTES:
-            raise ProtectedHostBlocked("ckr6-host-input-size-invalid")
-        with os.fdopen(fd, "rb") as stream:
-            fd = -1
-            raw = stream.read(_MAX_JSON_BYTES + 1)
-        if not 0 < len(raw) <= _MAX_JSON_BYTES:
-            raise ProtectedHostBlocked("ckr6-host-input-size-invalid")
-        return _strict_input_json(raw)
-    finally:
-        if fd >= 0:
-            os.close(fd)
+    return _strict_input_json(raw)
 
 
 def _load_protected_host() -> Any:
@@ -180,7 +148,7 @@ def require_owner_installed(path: Path) -> None:
     Files with group/other read or execute permission are refused. A file
     owned by the worker process does NOT prove that process isolation exists.
     """
-    if type(path) is not Path or path != _HOST_BINDINGS_FILE or not path.is_absolute():
+    if not isinstance(path, Path) or path != _HOST_BINDINGS_FILE or not path.is_absolute():
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
     try:
         file = os.lstat(path)
@@ -256,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         event = _read_bounded_json(args.event)
         receipt = _read_bounded_json(args.receipt)
         token = os.environ.get("GITHUB_TOKEN", "")
-        if not token:
+        if not valid_credential(token):
             raise ProtectedHostBlocked("ckr6-host-github-read-token-missing")
         transport = GitHubRestTransport(
             UrllibHttpClient(timeout=15, max_response_bytes=4 * 1024 * 1024),

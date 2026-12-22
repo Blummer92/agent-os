@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -9,6 +10,18 @@ import pytest
 
 from agent_os_execution_service import ckr6_private_github_handoff as handoff
 from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+
+
+def _blob_sha(record):
+    raw = handoff._canonical(record)
+    return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+
+
+def _repo(target="Blummer92/private-ckr6"):
+    return {"id": 424242, "private": True, "archived": False,
+            "full_name": target,
+            "owner": {"login": "Blummer92", "id": 32861845},
+            "default_branch": "main"}
 
 
 def _record():
@@ -47,7 +60,7 @@ def test_private_publisher_rejects_public_or_misdirected_repo_before_put():
     def public(method, path, token, payload=None):
         sent.append(method)
         return 200, {"full_name": "Blummer92/private-ckr6", "private": False,
-                     "owner": {"login": "Blummer92"}, "default_branch": "main"}
+                     "owner": {"login": "Blummer92", "id": 32861845}, "default_branch": "main"}
     with pytest.raises(handoff.PrivateHandoffRefused, match="not-verified-private"):
         handoff.publish_private_record("Blummer92/private-ckr6", "secret", entry, api=public)
     assert sent == ["GET"]
@@ -63,13 +76,15 @@ def test_private_publisher_creates_exact_file_only_on_private_target():
     def private(method, path, token, payload=None):
         calls.append((method, path, payload))
         if method == "GET":
-            return 200, {"full_name": "Blummer92/private-ckr6", "private": True,
-                         "owner": {"login": "Blummer92"}, "default_branch": "main"}
-        return 201, {"content": {"path": handoff.private_path(4340, 777)},
+            return 200, {"id": 424242, "archived": False, "full_name": "Blummer92/private-ckr6", "private": True,
+                         "owner": {"login": "Blummer92", "id": 32861845}, "default_branch": "main"}
+        return 201, {"content": {"path": handoff.private_path(4340, 777), "sha": _blob_sha(entry)},
                      "commit": {"sha": "a" * 40}}
     receipt = handoff.publish_private_record("Blummer92/private-ckr6", "secret", entry, api=private)
     assert receipt == {"repository": "Blummer92/private-ckr6",
-                       "path": "ckr6/v1/issues/4340/requests/777.json", "commit_sha": "a" * 40}
+                       "repository_id": 424242, "owner_id": 32861845,
+                       "path": "ckr6/v1/issues/4340/requests/777.json",
+                       "commit_sha": "a" * 40, "blob_sha": _blob_sha(entry)}
     assert [c[0] for c in calls] == ["GET", "PUT"]
     data = calls[1][2]
     assert "sha" not in data
@@ -81,8 +96,8 @@ def test_private_publisher_fails_closed_on_replay_or_malformed_receipt():
     entry, _, _ = _record()
     def already_exists(method, path, token, payload=None):
         if method == "GET":
-            return 200, {"full_name": "Blummer92/private-ckr6", "private": True,
-                         "owner": {"login": "Blummer92"}, "default_branch": "main"}
+            return 200, {"id": 424242, "archived": False, "full_name": "Blummer92/private-ckr6", "private": True,
+                         "owner": {"login": "Blummer92", "id": 32861845}, "default_branch": "main"}
         raise handoff.PrivateHandoffRefused("handoff-github-http-error")
     with pytest.raises(handoff.PrivateHandoffRefused):
         handoff.publish_private_record("Blummer92/private-ckr6", "secret", entry, api=already_exists)
@@ -104,7 +119,7 @@ def _event_for(result):
     return {
         "repository": {"full_name": "Blummer92/agent-os"},
         "issue": {"number": 4340},
-        "comment": {"id": 777, "body": body, "user": {"login": "Blummer92"}},
+        "comment": {"id": 777, "body": body, "user": {"login": "Blummer92", "id": 32861845}},
     }
 
 
@@ -224,7 +239,7 @@ def test_mutmut_negative_rejects_unsafe_destination_without_network(target):
 def test_mutmut_negative_repo_visibility_identity_branch_and_receipt():
     record, _, _ = _record()
     target = "Blummer92/private-ckr6"
-    valid = {"private": True, "full_name": target, "owner": {"login": "Blummer92"},
+    valid = {"id": 424242, "private": True, "archived": False, "full_name": target, "owner": {"login": "Blummer92", "id": 32861845},
              "default_branch": "main"}
     for replacement in (
         {"private": False}, {"full_name": "other/repo"},
@@ -238,7 +253,7 @@ def test_mutmut_negative_repo_visibility_identity_branch_and_receipt():
 
     for result in (
         {"content": {"path": "wrong"}, "commit": {"sha": "a" * 40}},
-        {"content": {"path": handoff.private_path(4340, 777)}, "commit": {"sha": "wrong"}},
+        {"content": {"path": handoff.private_path(4340, 777), "sha": _blob_sha(record)}, "commit": {"sha": "wrong"}},
     ):
         def invalid_result(method, path, token, payload=None):
             if method == "GET":
@@ -637,11 +652,11 @@ def test_mutmut_negative_publish_exact_arguments_and_receipt_reason():
     def mock(method,path,token,payload=None):
         calls.append((method,path,token,payload))
         if method=="GET":
-            return 200, {"full_name":target,"private":True,
-                         "owner":{"login":"Blummer92"},"default_branch":"main"}
-        return 201, {"content":{"path":expected_path},"commit":{"sha":"a"*40}}
+            return 200, {"id":424242,"archived":False,"full_name":target,"private":True,
+                         "owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
+        return 201, {"content":{"path":expected_path,"sha":_blob_sha(rec)},"commit":{"sha":"a"*40}}
     out=handoff.publish_private_record(target,"private-token",rec,api=mock)
-    assert out=={"repository":target,"path":expected_path,"commit_sha":"a"*40}
+    assert out=={"repository":target,"repository_id":424242,"owner_id":32861845,"path":expected_path,"commit_sha":"a"*40,"blob_sha":_blob_sha(rec)}
     assert calls==[
         ("GET",f"/repos/{target}","private-token",None),
         ("PUT",f"/repos/{target}/contents/{expected_path}","private-token",{
@@ -651,8 +666,8 @@ def test_mutmut_negative_publish_exact_arguments_and_receipt_reason():
         }),
     ]
     def fail_api(method,path,token,payload=None):
-        if method=="GET":return 200,{"full_name":target,"private":True,
-                                      "owner":{"login":"Blummer92"},"default_branch":"main"}
+        if method=="GET":return 200,{"id":424242,"archived":False,"full_name":target,"private":True,
+                                      "owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
         return 200,{}
     with pytest.raises(handoff.PrivateHandoffRefused) as exc:
         handoff.publish_private_record(target,"token",rec,api=fail_api)
@@ -675,8 +690,8 @@ def test_mutmut_negative_publish_rejects_malformed_and_max_boundary(monkeypatch)
     # Tighten budget to the exact valid record size, then one below.
     monkeypatch.setattr(handoff,"_MAX_BODY_BYTES",length)
     def good(method,path,token,payload=None):
-        if method=="GET":return 200,{"full_name":target,"private":True,"owner":{"login":"Blummer92"},"default_branch":"main"}
-        return 201,{"content":{"path":handoff.private_path(4340,777)},"commit":{"sha":"a"*40}}
+        if method=="GET":return 200,{"id":424242,"archived":False,"full_name":target,"private":True,"owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
+        return 201,{"content":{"path":handoff.private_path(4340,777),"sha":_blob_sha(entry)},"commit":{"sha":"a"*40}}
     assert handoff.publish_private_record(target,"token",entry,api=good)["repository"]==target
     monkeypatch.setattr(handoff,"_MAX_BODY_BYTES",length-1)
     with pytest.raises(handoff.PrivateHandoffRefused) as exc:
@@ -824,8 +839,8 @@ def test_mutmut_publisher_refuses_nonstring_token_and_bad_commit_type():
     def malformed(method,path,token,payload=None):
         calls.append(method)
         if method=="GET":
-            return 200,{"private":True,"full_name":"Blummer92/private-ckr6",
-                        "owner":{"login":"Blummer92"},"default_branch":"main"}
+            return 200,{"id":424242,"private":True,"archived":False,"full_name":"Blummer92/private-ckr6",
+                        "owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
         return 201,{"content":{"path":handoff.private_path(4340,777)},"commit":None}
     with pytest.raises(handoff.PrivateHandoffRefused) as exc:
         handoff.publish_private_record("Blummer92/private-ckr6","token",entry,api=malformed)
@@ -849,8 +864,8 @@ def test_mutmut_publisher_created_status_must_be_201():
     target="Blummer92/private-ckr6"
     def transport(method,path,token,payload=None):
         if method=="GET":
-            return 200,{"private":True,"full_name":target,
-                        "owner":{"login":"Blummer92"},"default_branch":"main"}
+            return 200,{"id":424242,"private":True,"archived":False,"full_name":target,
+                        "owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
         return 200,{"content":{"path":handoff.private_path(4340,777)},
                     "commit":{"sha":"a"*40}}
     with pytest.raises(handoff.PrivateHandoffRefused) as exc:
@@ -875,7 +890,7 @@ def test_mutmut_private_destination_refusal_has_exact_stable_code():
     def public_repository(method, path, token, payload=None):
         assert method == "GET"
         return 200, {"private": False, "full_name": "Blummer92/private-ckr6",
-                     "owner": {"login": "Blummer92"}, "default_branch": "main"}
+                     "owner": {"login": "Blummer92", "id": 32861845}, "default_branch": "main"}
     with pytest.raises(handoff.PrivateHandoffRefused) as error:
         handoff.publish_private_record("Blummer92/private-ckr6",
                                        "token", record, api=public_repository)

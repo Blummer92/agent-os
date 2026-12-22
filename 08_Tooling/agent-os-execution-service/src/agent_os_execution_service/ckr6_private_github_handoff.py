@@ -14,8 +14,10 @@ import hashlib
 import json
 import os
 import re
+import stat
 import urllib.error
 import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -35,6 +37,244 @@ _TIMEOUT_SECONDS = 20
 
 class PrivateHandoffRefused(ValueError):
     """Finite refusal; never includes private lesson text or credentials."""
+
+
+_SAFE_HANDOFF_REASONS = frozenset({
+    "handoff-identity-invalid", "handoff-request-result-mismatch",
+    "handoff-attempt-mismatch", "handoff-selection-bounds",
+    "handoff-selection-mismatch", "handoff-record-oversize",
+    "handoff-guidance-unverifiable", "handoff-api-request-invalid",
+    "handoff-credential-invalid", "handoff-api-response-oversize",
+    "handoff-api-response-invalid", "handoff-github-http-error",
+    "handoff-github-unavailable", "handoff-destination-unconfigured",
+    "handoff-record-invalid", "handoff-destination-not-verified-private",
+    "handoff-private-create-unverified", "handoff-not-enabled",
+    "handoff-input-invalid", "handoff-notion-reader-unavailable",
+})
+
+_MAX_CREDENTIAL_CHARS = 512
+_MAX_JSON_DEPTH = 64
+_OWNER_ID = 32861845
+_RECORD_FIELDS = frozenset({
+    "schema", "source_repository", "issue_number", "request_comment_id",
+    "request_sha256", "result_sha256", "operation", "lessons",
+})
+
+
+def valid_credential(value: object) -> bool:
+    """One finite credential shape: bounded visible ASCII, never echoed.
+
+    Rejects every ASCII control (including HTAB), space padding, DEL,
+    non-ASCII, wrong types and oversized values at every boundary that
+    accepts a token, so a malformed credential cannot reach a header.
+    """
+    return (type(value) is str and 1 <= len(value) <= _MAX_CREDENTIAL_CHARS
+            and all(33 <= ord(char) <= 126 for char in value))
+
+
+def strict_json_loads(raw: object, *, max_bytes: int) -> object:
+    """Parse bounded strict JSON or raise ValueError with a finite code.
+
+    Duplicate keys, NaN/Infinity, oversized integers/floats, nesting past
+    64 levels, lone surrogates and oversized/non-UTF-8 input are refused
+    before any caller can act on an ambiguous value.
+    """
+    if type(raw) is str:
+        try:
+            raw = raw.encode("utf-8")
+        except UnicodeError:
+            raise ValueError("strict-json-invalid") from None
+    if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
+        raise ValueError("strict-json-invalid")
+    depth = 0
+    in_string = False
+    escaped = False
+    for byte in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 0x5C:  # backslash
+                escaped = True
+            elif byte == 0x22:  # quote
+                in_string = False
+            continue
+        if byte == 0x22:
+            in_string = True
+        elif byte in (0x7B, 0x5B):  # { [
+            depth += 1
+            if depth > _MAX_JSON_DEPTH:
+                raise ValueError("strict-json-invalid")
+        elif byte in (0x7D, 0x5D):  # } ]
+            depth -= 1
+            if depth < 0:
+                raise ValueError("strict-json-invalid")
+
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+
+    def integer(text):
+        if len(text) > 64:
+            raise ValueError("integer oversized")
+        return int(text)
+
+    def floating(text):
+        if len(text) > 64:
+            raise ValueError("float oversized")
+        value = float(text)
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("non-finite float")
+        return value
+
+    def constant(_text):
+        raise ValueError("non-finite constant")
+
+    try:
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                           parse_int=integer, parse_float=floating,
+                           parse_constant=constant)
+    except (ValueError, UnicodeError, RecursionError, OverflowError):
+        raise ValueError("strict-json-invalid") from None
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if type(item) is str:
+            try:
+                item.encode("utf-8")
+            except UnicodeError:
+                raise ValueError("strict-json-invalid") from None
+        elif type(item) is dict:
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif type(item) is list:
+            stack.extend(item)
+    return value
+
+
+def read_bounded_regular_file(path: object, *, max_bytes: int) -> bytes:
+    """Read one bounded regular file without following any symlink.
+
+    Every path component is lstat-checked, the opened descriptor is
+    fstat-checked (regular, single-link, size-bounded) before reading,
+    and at most ``max_bytes + 1`` bytes are ever read. Raises ValueError
+    with a finite ``bounded-file-*`` code; callers map it to their own
+    safe reason vocabulary.
+    """
+    if type(path) is str:
+        if not path:
+            raise ValueError("bounded-file-unavailable")
+        file = Path(path)
+    elif isinstance(path, Path):
+        file = path
+    else:
+        raise ValueError("bounded-file-unavailable")
+    for parent in (file, *file.parents):
+        try:
+            mode = os.lstat(parent).st_mode
+        except OSError:
+            raise ValueError("bounded-file-unavailable") from None
+        if stat.S_ISLNK(mode):
+            raise ValueError("bounded-file-symlink")
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        fd = os.open(file, flags)
+    except OSError:
+        raise ValueError("bounded-file-unavailable") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("bounded-file-not-regular")
+        if not 0 < info.st_size <= max_bytes:
+            raise ValueError("bounded-file-size-invalid")
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1
+            raw = stream.read(max_bytes + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if not 0 < len(raw) <= max_bytes:
+        raise ValueError("bounded-file-size-invalid")
+    return raw
+
+
+@dataclass(frozen=True, slots=True)
+class PrivateRecordAttestation:
+    """Owner-installed provenance pin for one private guidance record.
+
+    This is trusted-host configuration, never caller/PR/comment data: it
+    binds the private repository identity (canonical name plus numeric
+    repository/owner IDs), the exact record path, and the immutable
+    commit/blob the producer created. Without it the private read fails
+    closed; a caller-supplied blob SHA alone grants nothing.
+    """
+
+    repository: str
+    repository_id: int
+    owner_id: int
+    path: str
+    commit_sha: str
+    blob_sha: str = field(repr=False)
+
+
+def attestation_matches(attestation: object, *, repository: object,
+                        thread: object, request_id: object) -> bool:
+    """True only for a well-formed pin naming this exact record."""
+    if type(attestation) is not PrivateRecordAttestation:
+        return False
+    try:
+        expected_path = private_path(thread, request_id)  # type: ignore[arg-type]
+    except PrivateHandoffRefused:
+        return False
+    return (
+        attestation.repository == repository
+        and type(repository) is str
+        and _PRIVATE_REPO.fullmatch(repository) is not None
+        and repository != SOURCE_REPOSITORY
+        and type(attestation.repository_id) is int
+        and attestation.repository_id > 0
+        and attestation.owner_id == _OWNER_ID
+        and attestation.path == expected_path
+        and type(attestation.commit_sha) is str
+        and _SHA.fullmatch(attestation.commit_sha) is not None
+        and type(attestation.blob_sha) is str
+        and _SHA.fullmatch(attestation.blob_sha) is not None
+    )
+
+
+def private_attestation_from_env(env: Mapping[str, str], *,
+                                 repository: str, thread: int,
+                                 request_id: int) -> PrivateRecordAttestation | None:
+    """Build the owner-installed pin from trusted-host environment only.
+
+    Returns None (fail closed at the caller) unless every pin field is
+    present and well-formed. Values are configuration, not credentials,
+    and are never printed by callers.
+    """
+    raw_ids = (env.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID", ""),
+               env.get("AGENT_OS_CKR6_PRIVATE_OWNER_ID", ""))
+    if any(type(value) is not str or not value.isdigit()
+           or len(value) > 19 or value.startswith("0") for value in raw_ids):
+        return None
+    try:
+        repository_id = int(raw_ids[0])
+        owner_id = int(raw_ids[1])
+        attestation = PrivateRecordAttestation(
+            repository=repository, repository_id=repository_id,
+            owner_id=owner_id, path=private_path(thread, request_id),
+            commit_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA", ""),
+            blob_sha=env.get("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA", ""),
+        )
+    except (TypeError, ValueError, PrivateHandoffRefused):
+        return None
+    if not attestation_matches(attestation, repository=repository,
+                               thread=thread, request_id=request_id):
+        return None
+    return attestation
 
 
 def _canonical(value: object) -> bytes:
@@ -128,7 +368,10 @@ def verify_private_record(
     supplied by a caller and does not establish provider receipt.
     """
     try:
-        if (record.get("schema") != SCHEMA
+        if (type(record) is not dict
+                or set(record) not in (_RECORD_FIELDS,
+                                       _RECORD_FIELDS | {"attempt_id"})
+                or record.get("schema") != SCHEMA
                 or record.get("source_repository") != SOURCE_REPOSITORY
                 or record.get("request_comment_id") != request_id
                 or record.get("issue_number") != trusted_result.get("issue_number")
@@ -167,6 +410,8 @@ def github_api(method: str, path: str, token: str, payload: Mapping[str, Any] | 
     """Fixed GitHub API host; return only a bounded JSON object."""
     if method not in ("GET", "PUT") or not path.startswith("/repos/"):
         raise PrivateHandoffRefused("handoff-api-request-invalid")
+    if not valid_credential(token):
+        raise PrivateHandoffRefused("handoff-credential-invalid")
     request = urllib.request.Request(
         "https://api.github.com" + path, method=method,
         data=_canonical(payload) if payload is not None else None,
@@ -183,7 +428,7 @@ def github_api(method: str, path: str, token: str, payload: Mapping[str, Any] | 
             raw = response.read(16384 + 1)
             if len(raw) > 16384:
                 raise PrivateHandoffRefused("handoff-api-response-oversize")
-            data = json.loads(raw)
+            data = strict_json_loads(raw, max_bytes=16384)
             if type(data) is not dict:
                 raise PrivateHandoffRefused("handoff-api-response-invalid")
             return response.status, data
@@ -207,7 +452,7 @@ def publish_private_record(
     if (type(target_repository) is not str
             or _PRIVATE_REPO.fullmatch(target_repository) is None
             or target_repository == SOURCE_REPOSITORY
-            or type(token) is not str or not token.strip()):
+            or not valid_credential(token)):
         raise PrivateHandoffRefused("handoff-destination-unconfigured")
     if type(record) is not dict or record.get("schema") != SCHEMA:
         raise PrivateHandoffRefused("handoff-record-invalid")
@@ -216,10 +461,14 @@ def publish_private_record(
         raise PrivateHandoffRefused("handoff-record-oversize")
     status, repo = api("GET", f"/repos/{target_repository}", token)
     branch = repo.get("default_branch")
+    owner = repo.get("owner")
     if (status != 200 or repo.get("private") is not True
+            or repo.get("archived") is not False
             or repo.get("full_name") != target_repository
-            or not isinstance(repo.get("owner"), dict)
-            or repo["owner"].get("login") != "Blummer92"
+            or type(repo.get("id")) is not int or repo["id"] <= 0
+            or not isinstance(owner, dict)
+            or owner.get("login") != "Blummer92"
+            or owner.get("id") != _OWNER_ID
             or type(branch) is not str or _BRANCH.fullmatch(branch) is None):
         raise PrivateHandoffRefused("handoff-destination-not-verified-private")
     path = private_path(record.get("issue_number"), record.get("request_comment_id"))
@@ -231,12 +480,19 @@ def publish_private_record(
     created, receipt = api("PUT", f"/repos/{target_repository}/contents/{path}", token, request)
     c = receipt.get("content")
     commit = receipt.get("commit")
+    expected_blob = hashlib.sha1(
+        b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
     if (created != 201 or not isinstance(c, dict) or c.get("path") != path
+            or c.get("sha") != expected_blob
             or not isinstance(commit, dict)
             or type(commit.get("sha")) is not str
             or _SHA.fullmatch(commit["sha"]) is None):
         raise PrivateHandoffRefused("handoff-private-create-unverified")
-    return {"repository": target_repository, "path": path, "commit_sha": commit["sha"]}
+    # Text-free provenance receipt: the owner installs these exact values
+    # as the reader's attestation pin; the receipt itself grants nothing.
+    return {"repository": target_repository, "repository_id": repo["id"],
+            "owner_id": _OWNER_ID, "path": path,
+            "commit_sha": commit["sha"], "blob_sha": expected_blob}
 
 
 def main() -> int:
@@ -249,10 +505,14 @@ def main() -> int:
             raise PrivateHandoffRefused("handoff-not-enabled")
         target = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY")
         token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN")
-        if not token or not target:
+        if not valid_credential(token) or not target:
             raise PrivateHandoffRefused("handoff-destination-unconfigured")
-        event = json.loads(Path(args.event).read_bytes())
-        result = json.loads(Path(args.result).read_bytes())
+        event = strict_json_loads(
+            read_bounded_regular_file(args.event, max_bytes=1024 * 1024),
+            max_bytes=1024 * 1024)
+        result = strict_json_loads(
+            read_bounded_regular_file(args.result, max_bytes=1024 * 1024),
+            max_bytes=1024 * 1024)
         if type(event) is not dict or type(result) is not dict:
             raise PrivateHandoffRefused("handoff-input-invalid")
         if result.get("status") != "sufficient":
@@ -271,7 +531,9 @@ def main() -> int:
         return 0
     except Exception as exc:
         # Avoid tracing exceptions that could contain private lesson text.
-        reason = str(exc) if isinstance(exc, PrivateHandoffRefused) else "handoff-unavailable"
+        reason = (str(exc) if isinstance(exc, PrivateHandoffRefused)
+                  and str(exc) in _SAFE_HANDOFF_REASONS
+                  else "handoff-unavailable")
         print("ckr6-private-handoff: " + reason)
         return 1
 

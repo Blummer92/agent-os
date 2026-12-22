@@ -16,12 +16,16 @@ import pytest
 
 from agent_os_execution_service import ckr6_private_coder_delivery as subject
 from agent_os_execution_service.ckr_guidance_delivery import guidance_identity_sha256
-from test_ckr6_private_coder_delivery import guidance, Response
+from test_ckr6_private_coder_delivery import (
+    REPOSITORY_ID, attestation_for, guidance, Response, synthetic_attestation,
+)
 
 
 THREAD, REQUEST = 4375, 777
 REPOSITORY = "Blummer92/private-lessons"
-BODY = '/agent-os ckr6 {"operation":"issue-start"}'
+BODY = ('/agent-os ckr6 {"issue_number":4375,"operation":"issue-start",'
+        '"repository":"Blummer92/agent-os",'
+        '"task_reference":"Synthetic private guidance delivery"}')
 CREATED = "2026-12-22T12:00:00Z"
 API = "https://api.github.com"
 
@@ -117,7 +121,7 @@ def resolve(**kwargs):
         public_reader=kwargs.pop("public_reader", Reader()),
         private_http=object(), private_repository=REPOSITORY,
         private_token="private-token", thread=THREAD, request_id=REQUEST,
-        kind="issue", **kwargs,
+        kind="issue", attestation=synthetic_attestation(), **kwargs,
     )
 
 
@@ -132,6 +136,10 @@ def test_positive_producer_and_private_record_chain_is_exact(monkeypatch):
         "guidance_identity_sha256": guidance_identity_sha256([
             (item.lesson_id, item.source_revision, item.digest) for item in guidance()
         ]),
+        "private_repository_id": REPOSITORY_ID,
+        "private_record_path": "ckr6/v1/issues/4375/requests/777.json",
+        "private_record_commit_sha": "c" * 40,
+        "private_record_blob_sha": "d" * 40,
     }
 
 
@@ -248,7 +256,9 @@ def test_private_response_size_is_bounded():
     {"owner": None}, {"owner": {"login": "Other"}},
 ])
 def test_private_repository_identity_exacts(monkeypatch, record_change):
-    base = {"private": True, "full_name": REPOSITORY, "owner": {"login": "Blummer92"}}
+    base = {"id": REPOSITORY_ID, "private": True, "archived": False,
+            "full_name": REPOSITORY,
+            "owner": {"login": "Blummer92", "id": 32861845}}
     base.update(record_change)
     called = []
     def stub(http, *, path, token):
@@ -260,7 +270,8 @@ def test_private_repository_identity_exacts(monkeypatch, record_change):
     with pytest.raises(subject.PrivateCoderDeliveryRefused, match="private-destination-not-private"):
         subject.read_private_guidance_record(
             repository=REPOSITORY, token="private-token",
-            thread=THREAD, request_id=REQUEST, http=object())
+            thread=THREAD, request_id=REQUEST, http=object(),
+            attestation=synthetic_attestation())
     assert called == ["/repos/" + REPOSITORY]
 
 
@@ -281,7 +292,7 @@ def test_private_content_type_and_blob_are_checked(monkeypatch):
     blob = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
     good = {
         "type": "file", "path": path, "encoding": "base64",
-        "content": base64.b64encode(raw).decode(),
+        "content": base64.b64encode(raw).decode(), "size": len(raw),
         "sha": hashlib.sha1(blob).hexdigest(),
     }
     for bad in (
@@ -293,13 +304,16 @@ def test_private_content_type_and_blob_are_checked(monkeypatch):
         payload = {**good, **bad}
         def fake(http, *, path, token):
             if path == "/repos/" + REPOSITORY:
-                return {"private": True, "full_name": REPOSITORY, "owner": {"login": "Blummer92"}}
+                return {"id": REPOSITORY_ID, "private": True, "archived": False,
+                        "full_name": REPOSITORY,
+                        "owner": {"login": "Blummer92", "id": 32861845}}
             return payload
         monkeypatch.setattr(subject, "_json_response", fake)
         with pytest.raises(subject.PrivateCoderDeliveryRefused):
             subject.read_private_guidance_record(
                 repository=REPOSITORY, token="private-token",
-                thread=THREAD, request_id=REQUEST, http=object())
+                thread=THREAD, request_id=REQUEST, http=object(),
+                attestation=attestation_for(raw))
 
 
 def test_private_record_rejects_non_object_even_with_valid_blob(monkeypatch):
@@ -307,15 +321,18 @@ def test_private_record_rejects_non_object_even_with_valid_blob(monkeypatch):
     blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
     def fake(http, *, path, token):
         if path == "/repos/" + REPOSITORY:
-            return {"private": True, "full_name": REPOSITORY, "owner": {"login": "Blummer92"}}
+            return {"id": REPOSITORY_ID, "private": True, "archived": False,
+                    "full_name": REPOSITORY,
+                    "owner": {"login": "Blummer92", "id": 32861845}}
         return {"type": "file", "path": "ckr6/v1/issues/4375/requests/777.json",
                 "encoding": "base64", "content": base64.b64encode(raw).decode(),
-                "sha": hashlib.sha1(blob).hexdigest()}
+                "size": len(raw), "sha": hashlib.sha1(blob).hexdigest()}
     monkeypatch.setattr(subject, "_json_response", fake)
     with pytest.raises(subject.PrivateCoderDeliveryRefused, match="private-record-content-invalid"):
         subject.read_private_guidance_record(
             repository=REPOSITORY, token="private-token", thread=THREAD,
-            request_id=REQUEST, http=object())
+            request_id=REQUEST, http=object(),
+            attestation=attestation_for(raw))
 
 
 @pytest.mark.parametrize("token,reason", [
@@ -421,7 +438,7 @@ def test_private_selector_forwards_exact_owner_request_and_producer_fields(monke
         public_transport=RecordingPublic(), public_reader=RecordingReader(),
         private_http=object(), private_repository=REPOSITORY,
         private_token="private-token", thread=THREAD, request_id=REQUEST,
-        kind="issue", now=now,
+        kind="issue", now=now, attestation=synthetic_attestation(),
     )
     assert lessons == guidance()
     assert seen == {
