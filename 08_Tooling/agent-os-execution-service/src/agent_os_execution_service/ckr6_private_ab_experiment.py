@@ -26,10 +26,11 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
     if not isinstance(private_record_path, str) or not private_record_path.strip():
         raise ValueError("private-record-reference-required")
     digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
-    # CKR4 owns the default end-to-end token-accounting mode. Do not
-    # redundantly pass its default: omission is behaviorally identical.
+    # CKR4's default is component accounting, NOT end-to-end accounting.
+    # Freeze the selected accounting mode into both manifests and validate
+    # its use at comparison time so dropping this argument is observable.
     plan = ImpactPlan(base_sha, digest(task), digest(setup), digest(rubric),
-                      lesson_id, lesson_revision, guidance_sha256)
+                      lesson_id, lesson_revision, guidance_sha256, "end-to-end-total")
     # Reuse CKR4's canonical identity validator; no second ruleset.
     from agent_memory_context_manager.lesson_impact import _validate_plan
     _validate_plan(plan)
@@ -41,6 +42,7 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
         "lesson_id": lesson_id, "lesson_revision": lesson_revision,
         "guidance_sha256": guidance_sha256,
         "private_record_path": private_record_path,
+        "token_accounting": plan.token_accounting,
         "execution_authorized": False, "provider_received": False,
     }
     return {
@@ -53,6 +55,10 @@ def compare_observations(control, lesson):
     """Describe one pair, not independently authenticate its receipts."""
     if control.get("schema") != SCHEMA or lesson.get("schema") != SCHEMA:
         raise ValueError("experiment-schema-mismatch")
+    # Accounted totals must stay bound to the same frozen manifest mode.
+    if (control.get("token_accounting") != "end-to-end-total"
+            or lesson.get("token_accounting") != "end-to-end-total"):
+        raise ValueError("experiment-token-accounting-mismatch")
     keys = ("base_sha", "task_sha256", "setup_sha256", "rubric_sha256",
             "lesson_id", "lesson_revision", "guidance_sha256")
     if any(control.get(k) != lesson.get(k) for k in keys):
