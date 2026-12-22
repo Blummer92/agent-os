@@ -752,3 +752,51 @@ def test_shared_owner_request_validation_accepts_only_exact_pr_head():
     for thread, head in ((4374, "a" * 40), (4375, "b" * 40)):
         assert not delivery._owner_pr_reference_exact(
             envelope, thread=thread, head=head)
+
+
+def test_mutation_private_write_retries_short_writes_and_rejects_stalls(
+    tmp_path, monkeypatch,
+):
+    path = tmp_path / "receipt"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+    actual_write = os.write
+    calls = []
+    def partial(descriptor, data):
+        calls.append(len(data))
+        return actual_write(descriptor, data[:max(1, len(data) // 3)])
+    try:
+        monkeypatch.setattr(delivery.os, "write", partial)
+        delivery._write_all(fd, b"private receipt completeness matters")
+        os.lseek(fd, 0, os.SEEK_SET)
+        assert os.read(fd, 200) == b"private receipt completeness matters"
+        assert len(calls) > 1
+        monkeypatch.setattr(delivery.os, "write", lambda descriptor, data: 0)
+        with pytest.raises(OSError, match="private-file-write-stalled"):
+            delivery._write_all(fd, b"must not spin forever")
+    finally:
+        os.close(fd)
+
+
+def test_mutation_cli_short_writes_never_publish_truncated_receipt(
+    tmp_path, monkeypatch, capsys,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    actual_write = os.write
+    def partial(descriptor, data):
+        return actual_write(descriptor, data[:max(1, len(data) // 4)])
+    monkeypatch.setattr(delivery.os, "write", partial)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance",
+                        lambda **kwargs: ("bounded patch", {
+                            "classification": "request-bytes-sent-and-http-acknowledged",
+                            "provider_request_id": "provider_request_1234",
+                            "context_sha256": "c" * 64,
+                        }))
+    args = cli_args(tmp_path, "--kind", "issue",
+                    "--live", "--confirm-thread", "4375")
+    assert delivery.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "request-bytes-sent-and-http-acknowledged"
+    assert (tmp_path / "output.txt").read_text() == "bounded patch"
+    assert json.loads((tmp_path / "receipt.json").read_text()) == result
+    assert not (tmp_path / "receipt.json.complete").exists()
