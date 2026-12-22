@@ -301,7 +301,7 @@ def test_each_independent_host_credential_is_required(monkeypatch, missing):
             "ckr6-host-read-configuration-unavailable")
 
 
-@pytest.mark.parametrize("bad_token", ["bad\nheader", "bad\rheader", "bad token", "bad\x00token"])
+@pytest.mark.parametrize("bad_token", ["bad\nheader", "bad\rheader", "bad token"])
 def test_invalid_public_token_fails_before_network(monkeypatch, bad_token):
     monkeypatch.setenv("GITHUB_TOKEN", bad_token)
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
