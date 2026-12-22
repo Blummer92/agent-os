@@ -1260,6 +1260,50 @@ def _sectioned_results(lines: list[str], config: dict) -> str:
     )
 
 
+def capture_mutation_triage(directory: Path, lines: list[str], config: dict) -> None:
+    """Retain complete survivor evidence even when the strict gate refuses.
+
+    This is diagnostic only. It cannot turn timeouts, skips or survivors into
+    kills and does not publish a passing summary for an incomplete campaign.
+    """
+    focused = patterns(config)
+    diagnostic = diagnostic_patterns(config)
+    triage: dict[str, list] = {
+        "focused_survivors": [], "diagnostic_survivors": [], "unverified": [],
+    }
+    scoped_survivors: list[tuple[str, str]] = []
+    for line in lines:
+        mutant, sep, status = line.strip().partition(": ")
+        if not sep or "__mutmut_" not in mutant:
+            continue
+        scope = ("focused" if any(fnmatchcase(mutant, p) for p in focused)
+                 else "diagnostic" if any(fnmatchcase(mutant, p) for p in diagnostic)
+                 else None)
+        if scope is None:
+            continue
+        if status == "survived":
+            triage[f"{scope}_survivors"].append(mutant)
+            scoped_survivors.append((scope, mutant))
+        elif status != "killed":
+            triage["unverified"].append({
+                "scope": scope, "mutant": mutant, "state": status,
+            })
+    (directory / "mutation-triage.json").write_text(
+        json.dumps(triage, sort_keys=True, indent=2), encoding="utf-8")
+    with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
+        # Export every scoped survivor, not a first-100 sample. Preserve
+        # diagnostic/focused labels exactly as in the complete report.
+        for scope, name in scoped_survivors:
+            header = (f"=== {scope}: {name} ===\n" if diagnostic
+                      else f"=== {name} ===\n")
+            try:
+                delta = subprocess.run(["mutmut", "show", name], capture_output=True,
+                                       text=True, check=True, timeout=10)
+                stream.write(header + delta.stdout[:1600] + "\n")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                stream.write(header + "Diff unavailable\n")
+
+
 def report(directory: Path) -> None:
     config = json.loads((directory / "selection.json").read_text())
     output = subprocess.run(["mutmut", "results", "--all", "true"],
@@ -1268,6 +1312,7 @@ def report(directory: Path) -> None:
         _sectioned_results(output.stdout.splitlines(), config)
         if diagnostic_targets(config) else output.stdout,
         encoding="utf-8")
+    capture_mutation_triage(directory, output.stdout.splitlines(), config)
     counts, findings = classify_results(output.stdout.splitlines(), patterns(config))
     diagnostic = diagnostic_targets(config)
     # Diagnostic classification fails closed on the same terms as the
@@ -1307,23 +1352,6 @@ def report(directory: Path) -> None:
             "classification": DIAGNOSTIC_CLASSIFICATION_NOTE,
         })
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
-    with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
-        # A first-100 truncation silently hid v9 guardrail mutations when
-        # legacy parser wording mutants dominated the ordered result list.
-        # Export every scoped survivor, with a bounded per-diff excerpt.
-        # With diagnostic targets the header carries the scope
-        # ("=== focused: <mutant> ===" / "=== diagnostic: <mutant> ===");
-        # without them the historical header is unchanged.
-        scoped = [("focused", name) for name in findings]
-        scoped += [("diagnostic", name) for name in diagnostic_findings]
-        for scope, name in scoped:
-            header = f"=== {scope}: {name} ===\n" if diagnostic else f"=== {name} ===\n"
-            try:
-                delta = subprocess.run(["mutmut", "show", name], capture_output=True,
-                                       text=True, check=True, timeout=10)
-                stream.write(header + delta.stdout[:1600] + "\n")
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                stream.write(header + "Diff unavailable\n")
     location = os.environ.get("GITHUB_STEP_SUMMARY")
     if location:
         with Path(location).open("a", encoding="utf-8") as summary:
