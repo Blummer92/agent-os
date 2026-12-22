@@ -673,3 +673,14 @@ def test_provider_receipt_rejects_independent_field_mutations(mutation):
         delivery.deliver_verified_guidance(
             guidance=guidance(), host_instructions="Host.",
             coding_task="Task.", backend=Backend())
+
+
+def test_base64_noncanonical_exact_reason_both_branches():
+    record = {"schema": "synthetic"}
+    raw = json.dumps(record).encode()
+    encoded = base64.b64encode(raw).decode()
+    for content in (encoded + " ", encoded[:-2], encoded.replace("=", "A")):
+        api = _PrivateAPI(record, file_changes={"content": content})
+        with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                           match="^private-record-content-invalid$"):
+            _read(api, attestation_for(raw))
