@@ -14,6 +14,8 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from typing import Callable
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -175,6 +177,85 @@ def resolve_verified_private_guidance(*, public_transport, public_reader,
             [(g.lesson_id, g.source_revision, g.digest) for g in guidance]),
     }
 
+
+
+@dataclass(frozen=True, slots=True)
+class PrivateGuidanceReadBinding:
+    """Owner-installed PRIVATE GitHub reader; never constructed from PR data.
+
+    The token source and HTTP transport stay on the protected host. The
+    separate coding worker receives only the verified advisory launch prompt.
+    """
+    repository: str
+    token_source: Callable[[], str] = field(repr=False)
+    http: Any = field(repr=False)
+
+
+def bind_private_guidance_to_coding_worker(*, event: Mapping[str, Any],
+                                           public_transport, public_reader,
+                                           private_binding: PrivateGuidanceReadBinding,
+                                           guided_launcher: Callable):
+    """Bind exact private CKR6 guidance to the existing claimed Claude worker.
+
+    This wraps ONLY the existing guided_launcher. The canonical Scheduler
+    continues to own the prewrite admission, held claim, exact-head rechecks,
+    prompt verification, launch-binding journal and one-use provider dispatch.
+    The private record must match its *independently resolved* live carriage;
+    private content never authorizes coding or changes the selected lessons.
+    """
+    from .ckr6_actions_prewrite import _event_identity, _request_scope
+    from .ckr6_scheduler_dispatch import GuidanceCarriage
+    from .coding_worker_contract import CodingWorkerRequest
+    from .ckr_guidance_delivery import advisory_context
+
+    if (type(private_binding) is not PrivateGuidanceReadBinding
+            or not callable(private_binding.token_source)
+            or not callable(guided_launcher)
+            or not isinstance(event, Mapping)):
+        _refuse("private-coding-bindings-invalid")
+    try:
+        pr, head, issue, request_id, task_hash = _event_identity(event)
+        thread, kind, _, _ = _request_scope(
+            public_transport, pr=pr, head=head, issue=issue,
+            request_id=request_id, task_hash=task_hash,
+            selector_at=event["comment"]["created_at"])
+    except Exception:
+        _refuse("private-coding-selector-unverified")
+
+    def launch(bound, carriage):
+        if (type(bound) is not CodingWorkerRequest
+                or type(carriage) is not GuidanceCarriage
+                or carriage.status != "sufficient" or not carriage.guidance
+                or bound.repository != GITHUB_REPOSITORY):
+            _refuse("private-coding-worker-not-bound")
+        try:
+            pull = public_transport.read_pull(pr)
+            if (pull.get("state") != "open" or pull.get("draft") is not True
+                    or not isinstance(pull.get("head"), Mapping)
+                    or pull["head"].get("sha") != head):
+                _refuse("private-coding-pr-head-stale")
+            guidance, source = resolve_verified_private_guidance(
+                public_transport=public_transport, public_reader=public_reader,
+                private_http=private_binding.http,
+                private_repository=private_binding.repository,
+                private_token=private_binding.token_source(),
+                thread=thread, request_id=request_id, kind=kind)
+            context = advisory_context(guidance)
+            if (tuple(guidance) != tuple(carriage.guidance)
+                    or carriage.context != context
+                    or carriage.context_sha256 != sha256_text(context)
+                    or source["guidance_identity_sha256"] != carriage.identity_sha256):
+                _refuse("private-coding-guidance-mismatch")
+        except PrivateCoderDeliveryRefused:
+            raise
+        except Exception:
+            _refuse("private-coding-guidance-unavailable")
+        # The original canonical launcher includes carriage.context in
+        # the native coding prompt. Scheduler checks that exact launch prompt
+        # AFTER this function and BEFORE its durable single-use dispatch.
+        return guided_launcher(bound, carriage)
+
+    return launch
 
 def deliver_verified_guidance(*, guidance, host_instructions: str,
                               coding_task: str, backend):
