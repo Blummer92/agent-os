@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import hashlib
+import json
+import math
 
 import pytest
 
@@ -144,6 +147,7 @@ def test_comparison_retains_exact_observed_counters():
     result = compare_observations(control, lesson)
     assert set(result) == {
         "schema", "classification", "independent_qa",
+        "pair_identity",
         "causal_application_proven", "quality",
         "token_reduction", "elapsed_reduction", "retry_reduction",
     }
@@ -173,3 +177,178 @@ def test_each_metric_uses_observed_values(field, control_value, lesson_value):
         "end_to_end_tokens": "token_reduction",
     }[field]
     assert result[key] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize("field", [
+    "base_sha", "task_sha256", "setup_sha256", "rubric_sha256",
+    "lesson_id", "lesson_revision", "guidance_sha256",
+])
+def test_equal_malformed_frozen_plan_identity_refused(field):
+    control, lesson = observed_pair()
+    control[field] = lesson[field] = "malformed"
+    with pytest.raises(ValueError, match="^experiment-plan-mismatch$"):
+        compare_observations(control, lesson)
+
+
+@pytest.mark.parametrize("field", [
+    "private_record_path", "guidance_policy", "execution_authorized",
+    "provider_received", "arm",
+])
+def test_manifest_policy_and_private_reference_are_bound(field):
+    control, lesson = observed_pair()
+    lesson[field] = "forged" if field not in ("execution_authorized", "provider_received") else True
+    with pytest.raises(ValueError, match="^experiment-manifest-invalid$"):
+        compare_observations(control, lesson)
+
+
+@pytest.mark.parametrize("bad", [
+    "", " ", " ckr6/v1/issues/1/requests/2.json",
+    "ckr6/v1/issues/1/requests/2.json ",
+    "https://example.org/secret",
+    "../ckr6/v1/issues/1/requests/2.json",
+    "public/ckr6/v1/issues/1/requests/2.json",
+])
+def test_private_reference_is_exact_opaque_record_path(bad):
+    kw = dict(base_sha="a"*40, task="task", setup="setup", rubric="rubric",
+              lesson_id="LL-103", lesson_revision="2026-12-11T15:11:00.000Z",
+              guidance_sha256="b"*64, private_record_path=bad)
+    with pytest.raises(ValueError, match="^private-record-reference-required$"):
+        prepare(**kw)
+
+
+@pytest.mark.parametrize("field", ["task", "setup", "rubric"])
+@pytest.mark.parametrize("bad", ["", " \n ", None, False, 7])
+def test_prepare_rejects_empty_or_wrong_type_text(field, bad):
+    kw = dict(base_sha="a"*40, task="task", setup="setup", rubric="rubric",
+              lesson_id="LL-103", lesson_revision="2026-12-11T15:11:00.000Z",
+              guidance_sha256="b"*64,
+              private_record_path="ckr6/v1/issues/1/requests/2.json")
+    kw[field] = bad
+    with pytest.raises(ValueError, match="^" + (
+        "task-empty" if field == "task" else "experiment-input-invalid") + "$"):
+        prepare(**kw)
+
+
+@pytest.mark.parametrize("text", [
+    "Café", "Cafe\u0301", "text\n", "text\r\n", "text ", "text",
+])
+def test_prepare_hashes_exact_utf8_bytes_without_normalizing(text):
+    kw = dict(base_sha="a"*40, task=text, setup=text, rubric=text,
+              lesson_id="LL-103", lesson_revision="2026-12-11T15:11:00.000Z",
+              guidance_sha256="b"*64,
+              private_record_path="ckr6/v1/issues/1/requests/2.json")
+    manifest = prepare(**kw)["lesson"]
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    assert [manifest[field] for field in
+            ("task_sha256", "setup_sha256", "rubric_sha256")] == [digest]*3
+
+
+@pytest.mark.parametrize("field", [
+    "run_id", "isolation_id", "guidance_observed",
+    "delivered_guidance_sha256", "correct", "safe",
+    "end_to_end_tokens", "end_to_end_ms", "retries",
+])
+def test_missing_observation_field_refused(field):
+    control, lesson = observed_pair()
+    lesson.pop(field)
+    with pytest.raises(ValueError, match="^experiment-observation-invalid$"):
+        compare_observations(control, lesson)
+
+
+@pytest.mark.parametrize("field", ["correct", "safe"])
+@pytest.mark.parametrize("bad", [None, 1, "true", 0.5])
+def test_graded_fields_require_exact_boolean(field, bad):
+    control, lesson = observed_pair()
+    lesson[field] = bad
+    with pytest.raises(ValueError, match="^experiment-comparison-invalid$"):
+        compare_observations(control, lesson)
+
+
+@pytest.mark.parametrize("field", [
+    "end_to_end_tokens", "end_to_end_ms", "retries",
+])
+@pytest.mark.parametrize("bad", [True, -1, 1.5, "3"])
+def test_measurement_counters_refuse_wrong_types(field, bad):
+    control, lesson = observed_pair()
+    lesson[field] = bad
+    with pytest.raises(ValueError, match="^experiment-comparison-invalid$"):
+        compare_observations(control, lesson)
+
+
+def test_result_has_exact_pair_identity_and_no_authority():
+    control, lesson = observed_pair()
+    result = compare_observations(control, lesson)
+    assert result["pair_identity"] == {
+        **{k: control[k] for k in (
+            "base_sha", "task_sha256", "setup_sha256", "rubric_sha256",
+            "lesson_id", "lesson_revision", "guidance_sha256")},
+        "control_run_id": "run-control", "lesson_run_id": "run-lesson",
+        "control_isolation_id": "isolated-control",
+        "lesson_isolation_id": "isolated-lesson",
+        "token_accounting": "end-to-end-total",
+    }
+    assert "private_record_path" not in result["pair_identity"]
+    assert result["classification"] == "untrusted-observation-comparison"
+    assert result["independent_qa"] == "not-verified"
+    assert result["causal_application_proven"] is False
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}',
+    b'{"a":' + b'9'*80 + b'}',
+    b'['*1500 + b'0' + b']'*1500, b'{',
+])
+def test_cli_rejects_ambiguous_or_deep_json(tmp_path, raw):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    file = tmp_path / "control.json"
+    file.write_bytes(raw)
+    with pytest.raises(ValueError, match="^experiment-json-invalid$"):
+        ab._read_json_file(str(file))
+
+
+def test_cli_rejects_input_symlink_and_oversized(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    file = tmp_path / "control.json"
+    file.write_text("{}")
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(file)
+    with pytest.raises(ValueError, match="^experiment-file-read-failed$"):
+        ab._read_json_file(str(alias))
+    file.write_bytes(b"x"*(ab.MAX_JSON_BYTES+1))
+    with pytest.raises(ValueError, match="^experiment-file-read-failed$"):
+        ab._read_json_file(str(file))
+
+
+def test_cli_manifest_files_private_sorted_and_newline(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    ab._write_pair(ab._safe_output_dir(str(directory)), pair())
+    for arm in ("control", "lesson"):
+        file = directory / (arm + ".json")
+        assert file.stat().st_mode & 0o777 == 0o600
+        raw = file.read_text()
+        assert raw.endswith("\n")
+        assert raw == json.dumps(pair()[arm], indent=2, sort_keys=True,
+                                 ensure_ascii=False, allow_nan=False) + "\n"
+
+
+def test_cli_failure_after_first_manifest_rolls_back(tmp_path, monkeypatch):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    real_open = ab.os.open
+    calls = []
+    def fail_second(path, flags, *args):
+        calls.append(path)
+        if len(calls) == 2:
+            raise PermissionError("synthetic denial")
+        return real_open(path, flags, *args)
+    monkeypatch.setattr(ab.os, "open", fail_second)
+    with pytest.raises(ValueError, match="^experiment-manifest-write-failed$"):
+        ab._write_pair(directory, pair())
+    assert not (directory / "control.json").exists()
+    assert not (directory / "lesson.json").exists()
