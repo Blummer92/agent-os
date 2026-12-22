@@ -342,16 +342,16 @@ def test_private_http_rejects_unsafe_token_before_request(token, reason):
 ])
 def test_private_http_exact_headers_and_failure_reasons(status, data, reason):
     calls = []
-    class API:
+    class FakeAPI:
         def request(self, method, url, *, headers):
             calls.append((method, url, headers))
             return Response(status, data)
     with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
-        subject._json_response(API(), path="/repos/" + REPOSITORY,
+        subject._json_response(FakeAPI(), path="/repos/" + REPOSITORY,
                                token="private-token")
     assert str(exc.value) == reason
     assert calls == [(
-        "GET", API_BASE + "/repos/" + REPOSITORY,
+        "GET", API + "/repos/" + REPOSITORY,
         {
             "Accept": "application/vnd.github+json",
             "Authorization": "Bearer private-token",
@@ -363,15 +363,15 @@ def test_private_http_exact_headers_and_failure_reasons(status, data, reason):
 
 def test_private_http_exact_success_headers_and_json_mapping():
     calls = []
-    class API:
+    class FakeAPI:
         def request(self, method, url, *, headers):
             calls.append((method, url, headers))
             return Response(200, b'{"ok":true}')
     assert subject._json_response(
-        API(), path="/repos/" + REPOSITORY,
+        FakeAPI(), path="/repos/" + REPOSITORY,
         token="private-token") == {"ok": True}
     assert calls == [(
-        "GET", API_BASE + "/repos/" + REPOSITORY,
+        "GET", API + "/repos/" + REPOSITORY,
         {
             "Accept": "application/vnd.github+json",
             "Authorization": "Bearer private-token",
