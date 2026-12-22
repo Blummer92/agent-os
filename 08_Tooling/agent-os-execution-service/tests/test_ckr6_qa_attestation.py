@@ -326,3 +326,133 @@ def test_producer_refuses_missing_or_ambiguous_verdict(assessment_change):
             read_live_linked_issue=lambda _: state["linked_issue"],
             signing_key=KEY,
         )
+
+
+# --- R07 (QA infrastructure audit 2026-12-20): reader-level snapshot ---------
+# The reader used the store's own record object after the MAC check. A store
+# that hands out an aliased record, and a port that mutates it in place while
+# the reader is still checking (here during read_run), made the reader return
+# a candidate the MAC never covered. #4391 added a deepcopy snapshot; these
+# probes pin that at the reader alone, for every port the reader calls after
+# the MAC check, without any caller-side snapshot wrapper.
+
+def _aliased_ports(mutate, *, port="read_run"):
+    """Ports whose store returns ONE shared object, mutated by ``port``."""
+    _, state = ports()
+    shared = state["store"]["signed"]
+    calls = {"n": 0}
+
+    def maybe_mutate(kind):
+        if kind == port:
+            calls["n"] += 1
+            mutate(shared)
+
+    def readback(kind):
+        def read(_):
+            maybe_mutate(kind)
+            return deepcopy(state[kind[5:]])
+        return read
+
+    def head(_):
+        maybe_mutate("read_current_head")
+        return SHA
+
+    def dispatch(*, run_id, pr_number, head_sha):
+        maybe_mutate("read_qualified_dispatch_run")
+        return deepcopy(state["run"])
+
+    reader = AuthenticatedQAOutcomeReader(
+        read_signed_record=lambda _: shared,
+        read_run=readback("read_run"),
+        read_job=readback("read_job"),
+        read_current_head=head,
+        read_authorized_task=lambda _: deepcopy(state["authorized"]),
+        read_live_linked_issue=lambda _: state["linked_issue"],
+        read_qualified_dispatch_run=dispatch,
+        qa_key=KEY, trusted_workflow_id=123, trusted_job_name="Independent QA",
+        expected_repository=REPO,
+    )
+    return reader, shared, calls
+
+
+def _grant_reuse(record):
+    record["payload"]["candidate"]["reusable_rule_proven"] = True
+
+
+def _flip_verdict(record):
+    record["payload"]["verdict"] = "fail"
+
+
+def _swap_candidate(record):
+    record["payload"]["candidate"] = {"evidence_refs": [REF], "reusable_rule_proven": True,
+                                      "injected": "after-mac"}
+
+
+@pytest.mark.parametrize("mutate", [_grant_reuse, _flip_verdict, _swap_candidate])
+@pytest.mark.parametrize("port", ["read_current_head", "read_qualified_dispatch_run", "read_run", "read_job"])
+def test_r07_record_mutated_in_place_during_a_readback_is_refused(mutate, port):
+    reader, shared, calls = _aliased_ports(mutate, port=port)
+    assert reader(TASK) is None
+    assert calls["n"] >= 1  # the mutation really happened inside the reader
+
+
+def test_r07_unmutated_aliased_record_is_still_accepted_and_detached():
+    reader, shared, _ = _aliased_ports(lambda record: None)
+    outcome = reader(TASK)
+    assert outcome is not None and outcome.qa_verdict == "pass"
+    assert outcome.candidate == {"evidence_refs": [REF], "reusable_rule_proven": False}
+    # The returned candidate is the reader's own copy: changing the store's
+    # object afterwards cannot change evidence already handed to the caller.
+    shared["payload"]["candidate"]["reusable_rule_proven"] = True
+    assert outcome.candidate["reusable_rule_proven"] is False
+    outcome.candidate["reusable_rule_proven"] = True
+    assert shared["payload"]["candidate"]["evidence_refs"] == [REF]
+    again = reader(TASK)
+    assert again is None  # the store record now differs from its own MAC
+
+
+def test_r07_returned_candidate_is_not_shared_between_reads():
+    reader, _ = ports()
+    first, second = reader(TASK), reader(TASK)
+    assert first == second
+    first.candidate["reusable_rule_proven"] = True
+    assert second.candidate["reusable_rule_proven"] is False
+
+
+
+def test_r07_checks_use_the_signed_values_even_if_the_record_changes_and_reverts():
+    # A store object changed during the first head read and restored before
+    # the final re-read must not redirect which run/job the reader checks:
+    # every check uses the MAC-covered snapshot, so the original evidence is
+    # still the evidence returned.
+    _, state = ports()
+    shared = state["store"]["signed"]
+    original_job = shared["payload"]["qa_job_id"]
+    heads = {"n": 0}
+
+    def head(_):
+        heads["n"] += 1
+        if heads["n"] == 1:
+            shared["payload"]["qa_job_id"] = 999
+        else:
+            shared["payload"]["qa_job_id"] = original_job
+        return SHA
+
+    def read_job(job_id):
+        return deepcopy(state["job"]) if job_id == original_job else {**state["job"], "id": job_id,
+                                                                       "conclusion": "failure"}
+
+    reader = AuthenticatedQAOutcomeReader(
+        read_signed_record=lambda _: shared,
+        read_run=lambda _: deepcopy(state["run"]),
+        read_job=read_job,
+        read_current_head=head,
+        read_authorized_task=lambda _: deepcopy(state["authorized"]),
+        read_live_linked_issue=lambda _: state["linked_issue"],
+        read_qualified_dispatch_run=lambda **_: deepcopy(state["run"]),
+        qa_key=KEY, trusted_workflow_id=123, trusted_job_name="Independent QA",
+        expected_repository=REPO,
+    )
+    outcome = reader(TASK)
+    assert heads["n"] >= 2
+    assert outcome is not None and outcome.qa_evidence_id == f"qa-run:456.1:{original_job}"

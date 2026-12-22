@@ -122,11 +122,55 @@ def test_bootstrap_checks_runtime_before_import_and_prioritizes_registry(
         assert outcome.returncode == 0, output
         assert "1 passed" in output
     else:
-        assert outcome.returncode == pytest.ExitCode.NO_TESTS_COLLECTED, output
-        assert "1 skipped" in output
+        # F-07: a mismatched runtime stops the run; it never skips every module.
+        assert outcome.returncode == pytest.ExitCode.USAGE_ERROR, output
+        assert "skipped" not in output and "passed" not in output
+        assert "execution-service test environment:" in output
         if not runtime_installed:
             assert "example-one is not installed" in output
             assert "example-two is not installed" in output
         if registry_version == "0.2.0":
             assert "agent-os-navigation-registry 0.2.0 does not satisfy" in output
         assert "shadow registry" not in output
+
+
+def test_runtime_mismatch_cannot_hide_behind_a_passing_sibling_suite(tmp_path):
+    """F-07 regression: run beside a green suite, the old skip-all exited 0.
+
+    The audit saw the execution-service suite collect nothing (exit 5 alone,
+    "1 skipped") while a combined run still looked near-green. Run together
+    with a passing sibling directory, a mismatched runtime must fail the
+    whole invocation instead of contributing a quiet skip.
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    repository = tmp_path / "checkout"
+    package = repository / "execution-service"
+    suite = package / "tests"
+    suite.mkdir(parents=True)
+    (repository / "pyproject.toml").write_text(
+        '[project]\nname = "agent-os-navigation-registry"\nversion = "0.1.0"\n'
+    )
+    (repository / "src/navigation_registry").mkdir(parents=True)
+    (repository / "src/navigation_registry/__init__.py").write_text("OWNER = 'canonical'\n")
+    shutil.copyfile(PROJECT_FILE.with_name("runtime_dependency_preflight.py"), package / "runtime_dependency_preflight.py")
+    shutil.copyfile(Path(__file__).with_name("conftest.py"), suite / "conftest.py")
+    (package / "pyproject.toml").write_text('[project]\ndependencies = ["example-missing==1"]\n')
+    (suite / "test_service.py").write_text("def test_service():\n    assert True\n")
+    sibling = repository / "sibling"
+    sibling.mkdir()
+    (sibling / "test_green.py").write_text("def test_green():\n    assert True\n")
+
+    outcome = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-rs", str(sibling), str(suite)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+    output = outcome.stdout + outcome.stderr
+    assert outcome.returncode == pytest.ExitCode.USAGE_ERROR, output
+    assert "example-missing is not installed" in output
+    assert "1 passed" not in output and "skipped" not in output
