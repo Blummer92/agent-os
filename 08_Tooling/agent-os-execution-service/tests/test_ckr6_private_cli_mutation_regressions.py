@@ -701,3 +701,54 @@ def test_ab_cli_rejects_missing_command_before_side_effects(tmp_path):
         ab.main([])
     assert failure.value.code == 2
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("fault", [
+    "id", "owner", "login", "owner_id", "created", "edited",
+    "issue_url", "body", "prefix", "repository", "operation", "issue_number",
+])
+def test_shared_owner_request_validation_refuses_each_independent_fault(fault):
+    event = canonical_comment("PR #4375 " + "a" * 40)
+    if fault == "id":
+        event["id"] = 778
+    elif fault == "owner":
+        event["user"] = None
+    elif fault == "login":
+        event["user"]["login"] = "other"
+    elif fault == "owner_id":
+        event["user"]["id"] = 1
+    elif fault == "created":
+        event["created_at"] = None
+        event["updated_at"] = None
+    elif fault == "edited":
+        event["updated_at"] = "2026-12-22T12:01:00Z"
+    elif fault == "issue_url":
+        event["issue_url"] = "https://api.github.com/repos/other/repo/issues/4375"
+    elif fault == "body":
+        event["body"] = None
+    elif fault == "prefix":
+        event["body"] = "not-a-command"
+    else:
+        data = json.loads(event["body"][len("/agent-os ckr6 "):])
+        if fault == "repository":
+            data["repository"] = "other/repo"
+        elif fault == "operation":
+            data["operation"] = "failed-repair"
+        else:
+            data["issue_number"] = 4374
+        event["body"] = "/agent-os ckr6 " + json.dumps(
+            data, sort_keys=True, separators=(",", ":"))
+    assert delivery._owner_request_envelope(
+        event, thread=4375, request_id=777) is None
+
+
+def test_shared_owner_request_validation_accepts_only_exact_pr_head():
+    event = canonical_comment("PR #4375 " + "a" * 40)
+    envelope = delivery._owner_request_envelope(
+        event, thread=4375, request_id=777)
+    assert envelope is not None
+    assert delivery._owner_pr_reference_exact(
+        envelope, thread=4375, head="a" * 40)
+    for thread, head in ((4374, "a" * 40), (4375, "b" * 40)):
+        assert not delivery._owner_pr_reference_exact(
+            envelope, thread=thread, head=head)
