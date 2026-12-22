@@ -866,3 +866,83 @@ def test_credential_predicate_matches_visible_ascii_exhaustively():
     assert handoff.valid_credential("!" * 513) is False
     credential_subclass = type("CredentialSubclass", (str,), {})
     assert handoff.valid_credential(credential_subclass("safe")) is False
+
+
+# Independent deterministic JSON corpus: the producer handoff and the
+# provider response parser must agree on fully-formed, finite wire data.
+# Keep every case synthetic; no provider, credential or network is touched.
+def test_private_and_provider_json_accept_diverse_finite_wire_corpus():
+    import random
+    rng = random.Random(4467)
+    tokens = ("", "a", "\"", "\\", "[]", "{}", "é", "☃", "a\nb", "\t", "😀")
+    scalar_values = [None, True, False, 0, -1, 1, 1.25, -0.0,
+                     1e308, 1e-300, "{}", "[[]]", "a\\\"b", "é☃"]
+    def value(depth):
+        if depth >= 4:
+            return rng.choice(scalar_values + list(tokens))
+        tag = rng.randrange(5)
+        if tag == 0:
+            return rng.choice(scalar_values)
+        if tag == 1:
+            return [value(depth + 1) for _ in range(rng.randrange(5))]
+        if tag == 2:
+            return {f"k{i} {rng.choice(tokens)}": value(depth + 1)
+                    for i in range(rng.randrange(5))}
+        if tag == 3:
+            return "".join(rng.choice(tokens) for _ in range(rng.randrange(8)))
+        return rng.randint(-10**12, 10**12)
+    for _ in range(200):
+        original = value(0)
+        raw = json.dumps(original, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        expected = json.loads(raw)
+        assert handoff.strict_json_loads(raw, max_bytes=len(raw)) == expected
+        assert HttpProviderBackend._json(raw) == expected
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"x":1,"x":2}',
+    b'{"x":{"y":1,"y":2}}',
+    b'{"x":[{"z":1,"z":2}]}',
+    b'{"x":NaN}', b'{"x":Infinity}', b'{"x":-Infinity}',
+    b'{"x":1e999}', b'{"x":-1e999}',
+    b'{"x":"\\ud800"}', b'{"\\udfff":1}',
+    b'{"x":0} trailing',
+    b'\x00{"x":1}', b'{"x":1}\x00',
+    b'{"x":0}{"y":1}',
+    b'{"x":]',
+    b'{"x":[1,2}',
+    b'{["x"]:1}',
+    b'{"x":1,}',
+    b'{"x":01}',
+    b'\xff',
+])
+def test_private_and_provider_json_refuse_ambiguous_wires(raw):
+    from agent_os_execution_service.ckr6_model_gateway.provider import ProviderError
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(raw, max_bytes=max(len(raw), 1))
+    with pytest.raises(ProviderError, match="^provider-response-invalid$"):
+        HttpProviderBackend._json(raw)
+
+
+def test_strict_json_exercises_escaped_delimiters_and_deep_nested_keys():
+    # Brackets inside a JSON string never increment the structural depth.
+    content = ("[{" * 31) + "end" + ("}]" * 31)
+    wire = json.dumps({"text": content, "payload": [{"key": "\\\"[{]}"}]},
+                      ensure_ascii=False).encode("utf-8")
+    expected = json.loads(wire)
+    assert handoff.strict_json_loads(wire, max_bytes=len(wire)) == expected
+    assert HttpProviderBackend._json(wire) == expected
+    for depth in (1, 2, 16, 32, 63, 64):
+        raw = b"[" * depth + b"0" + b"]" * depth
+        expected = 0
+        for _ in range(depth):
+            expected = [expected]
+        assert handoff.strict_json_loads(raw, max_bytes=len(raw)) == expected
+        assert HttpProviderBackend._json(raw) == expected
+    for depth in (65, 66):
+        raw = b"[" * depth + b"0" + b"]" * depth
+        with pytest.raises(ValueError, match="^strict-json-invalid$"):
+            handoff.strict_json_loads(raw, max_bytes=len(raw))
+        from agent_os_execution_service.ckr6_model_gateway.provider import ProviderError
+        with pytest.raises(ProviderError, match="^provider-response-invalid$"):
+            HttpProviderBackend._json(raw)
