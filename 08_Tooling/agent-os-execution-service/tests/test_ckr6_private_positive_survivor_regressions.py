@@ -206,3 +206,51 @@ def test_provider_delivery_returns_complete_exact_audit_fields():
         "code_applied": False,
         "independent_qa": "not-verified",
     }
+
+
+def test_exact_invalid_private_repository_refusal_without_network(monkeypatch):
+    calls = []
+    def fail(http, *, path, token):
+        calls.append(path)
+        raise AssertionError("invalid repository must not reach GitHub")
+    monkeypatch.setattr(delivery, "_json_response", fail)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
+        delivery.read_private_guidance_record(
+            repository="Blummer92/agent-os", token="private-read",
+            thread=4375, request_id=777, http=object())
+    assert str(exc.value) == "private-destination-invalid"
+    assert calls == []
+
+
+def test_exact_non_private_repository_refusal_before_file_read(monkeypatch):
+    calls = []
+    def fake(http, *, path, token):
+        calls.append(path)
+        assert len(calls) == 1
+        return {"private": False, "full_name": REPO,
+                "owner": {"login": "Blummer92"}}
+    monkeypatch.setattr(delivery, "_json_response", fake)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
+        delivery.read_private_guidance_record(
+            repository=REPO, token="private-read",
+            thread=4375, request_id=777, http=object())
+    assert str(exc.value) == "private-destination-not-private"
+    assert calls == ["/repos/" + REPO]
+
+
+def test_exact_nonobject_private_record_refusal(monkeypatch):
+    calls, run = read_record(monkeypatch, b'[]')
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused) as exc:
+        run()
+    assert str(exc.value) == "private-record-content-invalid"
+    assert len(calls) == 2
+
+
+def test_wrapped_github_base64_is_accepted_without_interstitial_bytes(monkeypatch):
+    payload = {"long": "x" * 300}
+    raw = json.dumps(payload).encode()
+    wrapped = base64.encodebytes(raw).decode()
+    assert len(wrapped.splitlines()) > 2
+    calls, run = read_record(monkeypatch, raw, content=wrapped)
+    assert run() == payload
+    assert len(calls) == 2
