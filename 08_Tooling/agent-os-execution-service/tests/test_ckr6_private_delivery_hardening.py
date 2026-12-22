@@ -801,3 +801,68 @@ def test_owner_module_accepts_fixed_secure_regular_file_and_private_ancestors(
 
     monkeypatch.setattr(host.os, "lstat", lstat)
     assert host.require_owner_installed(source) is None
+
+
+# These assertions exercise the same parser that guards private GitHub handoff.
+# Keep valid and invalid wire values independent: a mutant must not pass just
+# because every invocation is expected to raise.
+@pytest.mark.parametrize(("wire", "expected"), [
+    (b'{"n":0,"flag":false,"none":null}', {"n": 0, "flag": False, "none": None}),
+    (b'{"n":-12345678901234567890}', {"n": -12345678901234567890}),
+    (b'{"f":1e308,"tiny":1e-999,"negative":-0.5}',
+     {"f": 1e308, "tiny": 0.0, "negative": -0.5}),
+    (b'{"escaped":"quote\\\" and brace } bracket ]","child":[{"x":2}]}',
+     {"escaped": 'quote" and brace } bracket ]', "child": [{"x": 2}]}),
+    (b'{"unicode":"\\u2603"}', {"unicode": "\u2603"}),
+    (b'{"n":' + b"9" * 64 + b"}", {"n": int("9" * 64)}),
+])
+def test_strict_json_wire_boundaries_preserve_values(wire, expected):
+    actual = handoff.strict_json_loads(wire, max_bytes=len(wire))
+    assert actual == expected
+    assert type(actual) is type(expected)
+
+
+@pytest.mark.parametrize("wire", [
+    b'{"outer":[{"x":1,"x":2}]}',
+    b'{"outer":{"x":1,"x":2}}',
+    b'{"array":[0,NaN]}',
+    b'{"array":[Infinity]}',
+    b'{"array":[-Infinity]}',
+    b'{"nested":{"f":1e309}}',
+    b'{"nested":{"f":-1e309}}',
+    b'{"n":' + b"9" * 65 + b"}",
+    b'{"f":' + b"9" * 65 + b".0}",
+    b'{"\\ud800":1}',
+    b'{"array":["\\udfff"]}',
+    b'{"end":0}\x00',
+    b'{"broken":0',
+])
+def test_strict_json_wire_boundaries_cover_nested_ambiguity(wire):
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(wire, max_bytes=4096)
+
+
+def test_strict_json_wire_size_is_closed_interval_and_types_are_exact():
+    wire = b'{"a":[{"b":true}]}'
+    assert handoff.strict_json_loads(wire, max_bytes=len(wire)) == {
+        "a": [{"b": True}]}
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(wire, max_bytes=len(wire) - 1)
+    for invalid in (bytearray(wire), memoryview(wire), None, 3):
+        with pytest.raises(ValueError, match="^strict-json-invalid$"):
+            handoff.strict_json_loads(invalid, max_bytes=len(wire))
+    bytes_subclass = type("SubBytes", (bytes,), {})
+    str_subclass = type("SubStr", (str,), {})
+    for invalid in (bytes_subclass(wire), str_subclass(wire.decode("utf-8"))):
+        with pytest.raises(ValueError, match="^strict-json-invalid$"):
+            handoff.strict_json_loads(invalid, max_bytes=len(wire))
+
+
+def test_credential_predicate_matches_visible_ascii_exhaustively():
+    for value in range(128):
+        token = chr(value)
+        assert handoff.valid_credential(token) is (33 <= value <= 126)
+    assert handoff.valid_credential("!" * 512) is True
+    assert handoff.valid_credential("!" * 513) is False
+    credential_subclass = type("CredentialSubclass", (str,), {})
+    assert handoff.valid_credential(credential_subclass("safe")) is False
