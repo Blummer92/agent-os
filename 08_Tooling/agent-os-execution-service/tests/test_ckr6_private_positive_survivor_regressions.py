@@ -148,6 +148,7 @@ def test_prepare_manifest_fields_are_contractual():
         "lesson_revision": "2026-12-11T15:11:00.000Z",
         "guidance_sha256": "b" * 64,
         "private_record_path": PATH,
+        "token_accounting": "end-to-end-total",
         "execution_authorized": False,
         "provider_received": False,
     }
