@@ -98,3 +98,78 @@ def test_private_record_reference_error_is_exact():
             guidance_sha256="b" * 64, private_record_path="",
         )
     assert str(exc.value) == "private-record-reference-required"
+
+
+def test_end_to_end_accounting_is_frozen_in_both_manifests():
+    arms = pair()
+    assert arms["control"]["token_accounting"] == "end-to-end-total"
+    assert arms["lesson"]["token_accounting"] == "end-to-end-total"
+
+
+@pytest.mark.parametrize("arm", ["control", "lesson"])
+@pytest.mark.parametrize("value", [None, "disjoint-agent-and-retrieval", "END-TO-END-TOTAL"])
+def test_compare_rejects_missing_or_altered_token_accounting(arm, value):
+    control, lesson = observed_pair()
+    target = control if arm == "control" else lesson
+    target["token_accounting"] = value
+    with pytest.raises(ValueError) as exc:
+        compare_observations(control, lesson)
+    assert str(exc.value) == "experiment-token-accounting-mismatch"
+
+
+@pytest.mark.parametrize("arm", ["control", "lesson"])
+def test_each_arm_must_match_frozen_schema(arm):
+    control, lesson = observed_pair()
+    target = control if arm == "control" else lesson
+    target["schema"] = "forged-schema"
+    with pytest.raises(ValueError) as exc:
+        compare_observations(control, lesson)
+    assert str(exc.value) == "experiment-schema-mismatch"
+
+
+@pytest.mark.parametrize("field", [
+    "base_sha", "task_sha256", "setup_sha256", "rubric_sha256",
+    "lesson_id", "lesson_revision", "guidance_sha256",
+])
+def test_every_frozen_plan_field_must_match(field):
+    control, lesson = observed_pair()
+    lesson[field] = "changed"
+    with pytest.raises(ValueError) as exc:
+        compare_observations(control, lesson)
+    assert str(exc.value) == "experiment-plan-mismatch"
+
+
+def test_comparison_retains_exact_observed_counters():
+    control, lesson = observed_pair()
+    result = compare_observations(control, lesson)
+    assert set(result) == {
+        "schema", "classification", "independent_qa",
+        "causal_application_proven", "quality",
+        "token_reduction", "elapsed_reduction", "retry_reduction",
+    }
+    assert result["schema"] == SCHEMA
+    assert result["classification"] == "untrusted-observation-comparison"
+    assert result["independent_qa"] == "not-verified"
+    assert result["causal_application_proven"] is False
+    assert result["quality"] == "improved"
+    assert result["token_reduction"] == pytest.approx(1 / 6)
+    assert result["elapsed_reduction"] == pytest.approx(1 / 6)
+    assert result["retry_reduction"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("field,control_value,lesson_value", [
+    ("end_to_end_ms", 3000, 1000),
+    ("retries", 4, 1),
+    ("end_to_end_tokens", 200, 50),
+])
+def test_each_metric_uses_observed_values(field, control_value, lesson_value):
+    control, lesson = observed_pair()
+    control[field] = control_value
+    lesson[field] = lesson_value
+    result = compare_observations(control, lesson)
+    key = {
+        "end_to_end_ms": "elapsed_reduction",
+        "retries": "retry_reduction",
+        "end_to_end_tokens": "token_reduction",
+    }[field]
+    assert result[key] == pytest.approx(0.75)
