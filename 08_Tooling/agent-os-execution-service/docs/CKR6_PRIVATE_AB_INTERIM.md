@@ -56,3 +56,24 @@ python -m pytest 08_Tooling/agent-os-execution-service/tests/test_ckr6_private_a
 ```
 
 Pass requires a genuine selected lesson, private source readback, verified model exposure and absence control, two real isolated code/test outcomes, and independent blinded QA. A successful scaffold test alone is **not** a successful A/B experiment. Current deployment status remains **not configured / not run**.
+
+
+## New verified-private-guidance -> provider delivery command (PR #4467)
+
+The \`ckr6_private_coder_delivery\` module now implements the **receiving-boundary connection**. On an independently authorized trusted host, it reads the owner-authored request and canonical producer attestation from GitHub, checks the exact private record against the verified public selection, composes the existing advisory guidance, makes one live \`HttpProviderBackend.complete_with_receipt\` call, and refuses unless the provider request ID and transmitted guidance are corroborated. Output and one-use receipt are private files (0600); only text-free status is printed. It does not alter GitHub, launch the separate Coder Dot/Claude CLI, or claim a patch was applied.
+
+Required host configuration: \`GITHUB_TOKEN\` (read-only public provenance), \`AGENT_OS_CKR6_PRIVATE_REPOSITORY\` (approved private inbox), \`AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN\` (private repo contents read), \`AGENT_OS_CKR6_PROVIDER_CREDENTIAL\` (dedicated provider key), \`AGENT_OS_CKR6_PROVIDER_MODEL\` (approved Anthropic model). Keep all credentials outside GitHub comments, the repository and untrusted worker environment. This is an explicit, billed model invocation; no automatic dispatch is enabled.
+
+\`\`\`sh
+python -m agent_os_execution_service.ckr6_private_coder_delivery \
+  --live --thread <PR_NUMBER> --confirm-thread <PR_NUMBER> \
+  --kind pr --head <CURRENT_40_HEX_DRAFT_PR_HEAD> \
+  --request-id <VERIFIED_CKR6_REQUEST_COMMENT_ID> \
+  --task-file /private/ckr6-ab/coding-task.txt \
+  --output /private/ckr6-ab/model-output.txt \
+  --receipt /private/ckr6-ab/provider-receipt.json
+\`\`\`
+
+The original request must itself name this exact PR/head. A non-Draft PR, stale request, missing or forged private file, no selected lesson, failed producer proof, or missing provider request ID stops before claiming delivery. Do not retry a request after a dispatch marker exists; the marker fences uncertain provider outcomes.
+
+**Remaining deployment seam:** This command proves one model request contained the lesson; it is not yet an end-to-end coding agent that edits a workspace. Actual code/test application still needs a separately approved coding host, workspace/claim isolation and independent QA. The matched A/B CLI evaluates independently observed runs; it cannot substitute for that runtime.
