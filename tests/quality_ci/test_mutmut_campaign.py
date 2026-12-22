@@ -853,3 +853,57 @@ def test_pr4466_mutation_scope_exhausts_private_handoff_module():
         found.update(funcs)
         assert len(c.patterns(config)) == len(funcs)
     assert found == expected, (sorted(found - expected), sorted(expected - found))
+
+
+def test_incomplete_mutation_triage_preserves_survivors_and_timeouts(tmp_path, monkeypatch):
+    """A failed gate must still emit complete, correctly scoped evidence."""
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    beta = c.PACKAGE + ".beta.x_broad_fn__mutmut_"
+    lines = [
+        f"{alpha}1: killed",
+        f"{alpha}2: survived",
+        f"{alpha}3: timeout",
+        f"{alpha}4: not checked",
+        f"{beta}1: survived",
+        f"{beta}2: skipped",
+        "other.x_unscoped__mutmut_1: not checked",
+    ]
+    seen = []
+    def fake_show(command, **kwargs):
+        assert command[:2] == ["mutmut", "show"]
+        seen.append(command[2])
+        return types.SimpleNamespace(stdout=f"diff for {command[2]}\n")
+    monkeypatch.setattr(c.subprocess, "run", fake_show)
+    c.capture_mutation_triage(tmp_path, lines, _DIAGNOSTIC_CONFIG)
+    result = json.loads((tmp_path / "mutation-triage.json").read_text())
+    assert result["focused_survivors"] == [alpha + "2"]
+    assert result["diagnostic_survivors"] == [beta + "1"]
+    assert result["unverified"] == [
+        {"scope": "focused", "mutant": alpha + "3", "state": "timeout"},
+        {"scope": "focused", "mutant": alpha + "4", "state": "not checked"},
+        {"scope": "diagnostic", "mutant": beta + "2", "state": "skipped"},
+    ]
+    assert seen == [alpha + "2", beta + "1"]
+    diffs = (tmp_path / "finding-diffs.txt").read_text()
+    assert f"=== focused: {alpha}2 ===" in diffs
+    assert f"=== diagnostic: {beta}1 ===" in diffs
+    with pytest.raises(ValueError, match="unverified state"):
+        c.classify_results(lines, c.patterns(_DIAGNOSTIC_CONFIG))
+
+
+def test_incomplete_report_emits_triage_without_success_summary(tmp_path, monkeypatch):
+    config = {key: value for key, value in _DIAGNOSTIC_CONFIG.items()
+              if key != "diagnostic_targets"}
+    (tmp_path / "selection.json").write_text(json.dumps(config))
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    results = f"{alpha}1: killed\n{alpha}2: survived\n{alpha}3: timeout\n"
+    monkeypatch.setattr(c.subprocess, "run", _fake_report_run(results))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="unverified state"):
+        c.report(tmp_path)
+    triage = json.loads((tmp_path / "mutation-triage.json").read_text())
+    assert triage["focused_survivors"] == [alpha + "2"]
+    assert triage["unverified"] == [
+        {"scope": "focused", "mutant": alpha + "3", "state": "timeout"}]
+    assert not (tmp_path / "summary.json").exists()
+    assert f"=== {alpha}2 ===" in (tmp_path / "finding-diffs.txt").read_text()
