@@ -6,19 +6,12 @@ import json
 import os
 from pathlib import Path
 
-# Only known developer-authored admission reasons may reach public receipts.
-_ADMISSION_REASONS = frozenset({
-    "event-byte-bound-exceeded", "event-invalid-structure",
-    "event-invalid-json", "event-invalid-encoding",
-    "untrusted-execution-context", "created-comment-required",
-    "repository-mismatch", "ordinary-issue-request-required",
-    "explicit-owner-request-required", "comment-identity-required",
-    "edited-comment-refused", "finite-request-required",
-    "update-binding-not-applicable", "exact-update-binding-required",
-    "reviewed-target-lesson-mismatch", "canonical-owner-request-unavailable",
-    "canonical-comment-target-mismatch", "canonical-owner-request-changed",
-    "lesson-pr-not-merged", "lesson-approval-missing", "lesson-approval-stale",
-})
+# Only known developer-authored reasons may reach public receipts. Share the
+# sanitizer's complete finite vocabulary (single owner, no dual maintenance)
+# so known admission / lesson-approval / live-construction refusals raised
+# outside writer.execute() survive instead of collapsing to
+# "bounded-request-unavailable"; unknown codes still fail closed to it.
+from .sanitize_receipt import REASONS as _ADMISSION_REASONS
 
 
 def _bounded_reason(exc: WriteBlocked) -> str:
@@ -84,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         result["request_id"] = request.request_id
         if args.phase == "admit":
             result.update(status="admitted", reason_code="explicit-bounded-owner-request",
-                          comment_id=request.comment_id)
+                          comment_id=request.comment_id, stage="admission")
         else:
             phase = "current-request"
             verify_current_request(event, request, context=context)
@@ -106,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             # invoking the writer; never fall back to "admitted, zero writes".
             result.update(status="uncertain", reason_code="execution-incomplete",
                           comment_id=request.comment_id, write_attempts=1,
-                          readback_verified=False)
+                          readback_verified=False, stage="current-request")
             if not _save_receipt(args.output, result):
                 return 1  # No write if the provisional receipt cannot be stored.
             phase = "execution"
@@ -114,18 +107,22 @@ def main(argv: list[str] | None = None) -> int:
             if type(candidate) is not dict:
                 raise RuntimeError("invalid writer result")
             result = candidate
+            result["stage"] = "execution"
     except WriteBlocked as exc:
         result["reason_code"] = _bounded_reason(exc)
+        result["stage"] = phase
         if phase == "execution":
             result.update(status="uncertain", write_attempts=1, readback_verified=False)
         admitted_request_id = None
     except OSError:
         result["reason_code"] = "event-unreadable" if phase == "transport" else "bounded-request-unavailable"
+        result["stage"] = phase
         if phase == "execution":
             result.update(status="uncertain", write_attempts=1, readback_verified=False)
         admitted_request_id = None
     except Exception:
         result["reason_code"] = "bounded-request-unavailable"
+        result["stage"] = phase
         if phase == "execution":
             result.update(status="uncertain", write_attempts=1, readback_verified=False)
         admitted_request_id = None
@@ -155,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                 if result.get("status") in ("persisted", "unchanged")
                 else "writer-did-not-confirm-persistence"
             )
+    result.setdefault("stage", phase)
     if verification is not None and not _save_receipt(args.output.with_name("verification.json"), verification):
         return 1
     if not _save_receipt(args.output, result):
