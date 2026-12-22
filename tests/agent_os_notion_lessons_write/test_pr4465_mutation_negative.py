@@ -98,3 +98,39 @@ def test_unknown_reason_and_private_page_fields_never_escape(tmp_path):
     assert "private-secret" not in json.dumps(result)
     assert result["reason_code"] == "other"
     assert result["safe_to_retry"] is False
+
+
+@pytest.mark.parametrize("reason", [
+    "writer-did-not-confirm-persistence",
+    "writer-request-binding-mismatch",
+    "independent-verifier-unavailable",
+])
+def test_unverified_receipt_exact_fail_closed_contract(reason):
+    assert runner._unverified(reason) == {
+        "status": "unverified",
+        "reason_code": reason,
+        "independent_readback_verified": False,
+        "persisted_state_verified": False,
+        "write_causality_established": False,
+        "read_performed": False,
+        "verification_write_performed": False,
+        "publication_authorized": False,
+        "activation_authorized": False,
+    }
+
+
+def test_execution_refusal_has_exact_verification_receipt(tmp_path, monkeypatch):
+    def reject(*args, **kwargs):
+        raise WriteBlocked("lesson-approval-missing")
+
+    monkeypatch.setattr(runner, "admit", reject)
+    args, output = args_for(tmp_path)
+    assert runner.main(args) == 1
+    assert json.loads((tmp_path / "verification.json").read_text()) == (
+        runner._unverified("writer-did-not-confirm-persistence")
+    )
+    result = json.loads(output.read_text())
+    assert result["status"] == "blocked"
+    assert result["reason_code"] == "lesson-approval-missing"
+    assert result["stage"] == "admission"
+    assert result["write_attempts"] == 0
