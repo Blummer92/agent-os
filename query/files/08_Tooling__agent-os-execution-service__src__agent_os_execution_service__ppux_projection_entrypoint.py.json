@@ -1,9 +1,9 @@
 {
- "commit": "79fb313144f27ea1a243564f706346ddcf56bc90",
+ "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 213,
    "outgoing": [
     {
-     "commit": "79fb313144f27ea1a243564f706346ddcf56bc90",
+     "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.ppux_projection_entrypoint._canonical_projection_shape_valid",
      "target": "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
     },
     {
-     "commit": "79fb313144f27ea1a243564f706346ddcf56bc90",
+     "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -35,10 +35,10 @@
      "source": "agent_os_execution_service.ppux_projection_entrypoint._canonical_projection_shape_valid",
      "target": "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
     },
     {
-     "commit": "79fb313144f27ea1a243564f706346ddcf56bc90",
+     "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -46,10 +46,10 @@
      "source": "agent_os_execution_service.ppux_projection_entrypoint._canonical_projection_shape_valid",
      "target": "agent_os_execution_service.ckr6_task_start.TaskRequestJournal.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
     },
     {
-     "commit": "79fb313144f27ea1a243564f706346ddcf56bc90",
+     "commit": "42d3c83317faabebbe72ec1deae2e3261e32ee7e",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 314,
@@ -57,14 +57,14 @@
      "source": "agent_os_execution_service.ppux_projection_entrypoint._canonical_projection_shape_valid",
      "target": "agent_os_execution_service.invocation_completion_receipt.InvocationCompletionStore.claim",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
+     "url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L314"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/79fb313144f27ea1a243564f706346ddcf56bc90/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L213"
+   "url": "https://github.com/Blummer92/agent-os/blob/42d3c83317faabebbe72ec1deae2e3261e32ee7e/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ppux_projection_entrypoint.py#L213"
   }
  ]
 }
