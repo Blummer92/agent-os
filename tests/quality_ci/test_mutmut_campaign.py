@@ -510,6 +510,20 @@ def _fake_report_run(results):
     def run(command, **kwargs):
         if command[:2] == ["mutmut", "results"]:
             return types.SimpleNamespace(returncode=0, stdout=results, stderr="")
+        if command[:2] == ["mutmut", "export-cicd-stats"]:
+            # Mimic the exporter as well as the textual inventory. The report
+            # intentionally rejects missing or truncated generated statistics.
+            statuses = [
+                line.strip().partition(": ")[2]
+                for line in results.splitlines() if "__mutmut_" in line
+            ]
+            stats_file = Path("mutants/mutmut-cicd-stats.json")
+            stats_file.parent.mkdir(parents=True, exist_ok=True)
+            stats_file.write_text(json.dumps({
+                "total": len(statuses),
+                "killed": statuses.count("killed"),
+                "survived": statuses.count("survived"),
+            }), encoding="utf-8")
         if command[:2] == ["mutmut", "show"]:
             return types.SimpleNamespace(
                 returncode=0, stdout=f"diff for {command[2]}\n", stderr="")
