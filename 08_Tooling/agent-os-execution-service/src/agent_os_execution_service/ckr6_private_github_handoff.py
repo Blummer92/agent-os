@@ -12,6 +12,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -113,25 +114,25 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
         result = {}
         for key, value in items:
             if key in result:
-                raise ValueError("duplicate key")
+                raise ValueError
             result[key] = value
         return result
 
     def integer(text):
         if len(text) > 64:
-            raise ValueError("integer oversized")
+            raise ValueError
         return int(text)
 
     def floating(text):
         if len(text) > 64:
-            raise ValueError("float oversized")
+            raise ValueError
         value = float(text)
-        if value != value or value in (float("inf"), float("-inf")):
-            raise ValueError("non-finite float")
+        if not math.isfinite(value):
+            raise ValueError
         return value
 
     def constant(_text):
-        raise ValueError("non-finite constant")
+        raise ValueError
 
     try:
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
