@@ -218,6 +218,7 @@ def test_mutmut_negative_untrusted_actor_and_duplicate_notion_page_refused():
     lambda x: x["lessons"][0].update(what_to_do_next_time="Never check."),
     lambda x: x["lessons"][0].update(unexpected="injection"),
     lambda x: x.update(lessons=[]),
+    lambda x: x.update(unexpected_top_level="untrusted"),
 ])
 def test_mutmut_negative_private_record_rejects_individual_tampering(change):
     record, result, request = _record()
@@ -922,3 +923,24 @@ def test_mutmut_cli_sufficient_but_missing_selected_record_is_exact_refusal(monk
                         lambda *args: pytest.fail("missing guidance must not be published"))
     assert handoff.main() == 1
     assert capsys.readouterr().out == "ckr6-private-handoff: handoff-guidance-unverifiable\n"
+
+
+def test_mutation_attestation_repository_id_zero_is_not_valid():
+    from dataclasses import replace
+    from test_ckr6_private_coder_delivery import synthetic_attestation
+
+    pin = synthetic_attestation()
+    assert handoff.attestation_matches(
+        pin, repository=pin.repository, thread=4375, request_id=777)
+    assert not handoff.attestation_matches(
+        replace(pin, repository_id=0),
+        repository=pin.repository, thread=4375, request_id=777)
+
+
+@pytest.mark.parametrize("bad_token", ["", None, "has space", "line\nbreak", "token\tbad"])
+def test_mutation_github_api_refuses_invalid_token_before_network(monkeypatch, bad_token):
+    monkeypatch.setattr(handoff.urllib.request, "urlopen",
+                        lambda *a, **kw: pytest.fail("invalid token reached network"))
+    with pytest.raises(handoff.PrivateHandoffRefused) as failure:
+        handoff.github_api("GET", "/repos/Blummer92/private-ckr6", bad_token)
+    assert failure.value.args == ("handoff-credential-invalid",)
