@@ -182,3 +182,86 @@ def test_delivery_cli_pr_head_bound_and_stale_refusal(tmp_path, capsys, monkeypa
         "--live", "--confirm-thread", "4375")) == 2
     assert json.loads(capsys.readouterr().out)["reason"] == "pr-head-stale-or-not-draft"
     assert not (tmp_path / "receipt.json").exists()
+
+
+@pytest.mark.parametrize("missing", [
+    "GITHUB_TOKEN", "AGENT_OS_CKR6_PRIVATE_REPOSITORY",
+    "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN",
+    "AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "AGENT_OS_CKR6_PROVIDER_MODEL",
+])
+def test_each_missing_provider_credential_refuses_before_network(
+    tmp_path, capsys, monkeypatch, missing,
+):
+    configure_host(monkeypatch)
+    monkeypatch.delenv(missing)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", "4375")) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "host-credentials-unconfigured"}
+    assert not (tmp_path / "receipt.json").exists()
+    assert not (tmp_path / "output.txt").exists()
+
+
+@pytest.mark.parametrize("confirm", ["4374", "4376"])
+def test_wrong_confirm_thread_refuses_without_network(
+    tmp_path, capsys, monkeypatch, confirm,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", confirm)) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "explicit-live-authorization-required"}
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_one_shot_host_passes_exact_public_and_private_dependencies(
+    tmp_path, capsys, monkeypatch,
+):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    seen = []
+    def verify(**kwargs):
+        seen.append(kwargs)
+        assert kwargs["private_repository"] == "Blummer92/private-lessons"
+        assert kwargs["private_token"] == "private-token"
+        assert kwargs["thread"] == 4375
+        assert kwargs["request_id"] == 777
+        assert kwargs["kind"] == "issue"
+        assert kwargs["public_transport"] is not None
+        assert kwargs["public_reader"] is not None
+        assert kwargs["private_http"] is not None
+        return guidance(), {
+            "thread": 4375, "request_comment_id": 777,
+            "guidance_identity_sha256": "b" * 64,
+        }
+    monkeypatch.setattr(delivery, "resolve_verified_private_guidance", verify)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", lambda **kwargs: (
+        "proposed patch", {
+            "classification": "provider-received-verified",
+            "provider_request_id": "provider_request_1234",
+            "context_sha256": "c" * 64,
+        }))
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", "4375")) == 0
+    assert len(seen) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "provider-received-verified"
+
+
+@pytest.mark.parametrize("bad", ["bad\nheader", "bad\rheader"])
+def test_public_github_token_with_header_control_characters_is_refused(
+    tmp_path, capsys, monkeypatch, bad,
+):
+    configure_host(monkeypatch)
+    monkeypatch.setenv("GITHUB_TOKEN", bad)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    # The one-shot provider CLI currently validates presence only; this
+    # regression documents the desired fail-closed pre-network behavior.
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", "4375")) == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "host-credentials-unconfigured"
