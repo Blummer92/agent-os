@@ -185,6 +185,7 @@ class World:
         event = {"action": "created", "repository": {"full_name": REPOSITORY, "id": REPOSITORY_ID},
                  "issue": {"number": 3417, "state": "open"}, "comment": self.request}
         (tmp_path / "event.json").write_text(json.dumps(event))
+        (tmp_path / "execution-started").touch()  # workflow marker before execute
         env = {"GITHUB_EVENT_NAME": "issue_comment", "GITHUB_REF": "refs/heads/main",
                "GITHUB_WORKFLOW_REF": WORKFLOW_REF, "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "d" * 40,
                "GITHUB_TOKEN": "synthetic-github", "NOTION_TOKEN": "synthetic-notion",

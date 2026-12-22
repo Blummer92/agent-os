@@ -36,6 +36,7 @@ def verify_persisted_write(
     expected_request_id: str | None = None,
     require_dormant: bool = False,
     require_reader_compatible: bool = False,
+    require_independent_read: bool = False,
     active_source_id: str | None = None,
     expected_source_id: str | None = None,
     include_dormant_binding: bool = False,
@@ -45,7 +46,10 @@ def verify_persisted_write(
     """Verify current state after an authorized, reported write attempt.
 
     No client is created for invalid receipts, or for unchanged receipts unless
-    the caller demands a dormant or reader-compatible state. Only finite codes
+    the caller demands a dormant or reader-compatible state, or an
+    independent read (``require_independent_read``: the same exact-page GET
+    and reused-state confirmation, without imposing the dormant or
+    reader-compatible gates an unchanged lesson may not satisfy). Only finite codes
     are returned, never raw Notion properties, credentials or provider errors.
     An opt-in active check additionally requires the canonical source ID and
     reviewed request ID from trusted configuration, a persisted receipt for the
@@ -85,7 +89,8 @@ def verify_persisted_write(
         if not (type(writer_result.get("write_attempts")) is int and writer_result["write_attempts"] == 0
                 and writer_result.get("readback_verified") is True):
             return _outcome("unverified", "invalid-unchanged-receipt")
-        if not (require_dormant or require_reader_compatible):
+        if not (require_dormant or require_reader_compatible
+                or require_independent_read):
             return _outcome("no-new-write", "writer-confirmed-unchanged")
     elif status != "persisted":
         return _outcome("unverified", "writer-did-not-confirm-persistence")
@@ -151,6 +156,19 @@ def verify_persisted_write(
         # an advisory duplicate-title heuristic cannot settle a lost receipt.
         if verified_novel_draft is not None:
             matches = _values(current, expected) == expected
+        elif reused and require_independent_read and not (
+                require_dormant or require_reader_compatible):
+            # Runner-forced independent read of an unchanged receipt must
+            # use the writer's own unchanged semantics: identical-content
+            # updates compare only the reviewed lesson fields (partial
+            # updates may omit Source Link; legacy Supporting Cases map
+            # to empty), while duplicate reuse keeps the direct-duplicate
+            # source-link rule that declared it reusable.
+            if writer_result.get("reason_code") == "direct-duplicate-reused":
+                matches = _direct_duplicate(current, expected)
+            else:
+                matches = _values(
+                    current, expected, allow_old_cases=True) == expected
         else:
             matches = (_direct_duplicate(current, expected) if reused
                        else _values(current, expected) == expected)

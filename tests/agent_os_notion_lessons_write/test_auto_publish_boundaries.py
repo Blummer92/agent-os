@@ -313,7 +313,8 @@ def test_replay_of_original_push_needs_no_new_comment_or_authority(monkeypatch, 
 
 
 def test_failed_final_receipt_replace_keeps_conservative_provisional(monkeypatch, repo):
-    original = Path.replace
+    import os
+    original = os.replace
     replaces = []
 
     def replace(source, target):
@@ -323,7 +324,7 @@ def test_failed_final_receipt_replace_keeps_conservative_provisional(monkeypatch
                 raise OSError("synthetic final receipt replacement failure")
         return original(source, target)
 
-    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(os, "replace", replace)
     code, receipt, transport, refs = invoke(monkeypatch, repo, None)
     assert code == 1
     assert receipt == {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
