@@ -102,6 +102,8 @@ def read_private_guidance_record(*, repository: str, token: str, thread: int,
         if file.get("sha") != hashlib.sha1(blob).hexdigest():
             _refuse("private-record-blob-mismatch")
         record = json.loads(raw.decode("utf-8"))
+    except PrivateCoderDeliveryRefused:
+        raise
     except (ValueError, UnicodeError):
         _refuse("private-record-content-invalid")
     if type(record) is not dict:
