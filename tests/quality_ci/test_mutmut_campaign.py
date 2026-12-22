@@ -510,6 +510,20 @@ def _fake_report_run(results):
     def run(command, **kwargs):
         if command[:2] == ["mutmut", "results"]:
             return types.SimpleNamespace(returncode=0, stdout=results, stderr="")
+        if command[:2] == ["mutmut", "export-cicd-stats"]:
+            # Mimic the exporter as well as the textual inventory. The report
+            # intentionally rejects missing or truncated generated statistics.
+            statuses = [
+                line.strip().partition(": ")[2]
+                for line in results.splitlines() if "__mutmut_" in line
+            ]
+            stats_file = Path("mutants/mutmut-cicd-stats.json")
+            stats_file.parent.mkdir(parents=True, exist_ok=True)
+            stats_file.write_text(json.dumps({
+                "total": len(statuses),
+                "killed": statuses.count("killed"),
+                "survived": statuses.count("survived"),
+            }), encoding="utf-8")
         if command[:2] == ["mutmut", "show"]:
             return types.SimpleNamespace(
                 returncode=0, stdout=f"diff for {command[2]}\n", stderr="")
@@ -800,6 +814,24 @@ def test_phase2_pr4454_mutation_gate_rejects_survivors_and_unverified_status():
         with pytest.raises(ValueError, match="unverified state"):
             c.classify_results([killed + ": killed", survived + ": " + message], [first])
 
+
+
+def test_generated_mutant_inventory_rejects_truncation_duplicates_and_unknown_states():
+    import pytest
+    from scripts.quality_ci import mutmut_campaign as campaign
+
+    prefix = "agent_memory_context_manager.semantic_discovery_shadow.x__validate_hint__mutmut_"
+    valid = [prefix + "1: killed", prefix + "2: not checked"]
+    assert campaign.verify_complete_mutant_inventory(valid, {"total": 2, "killed": 1}) == 2
+    for invalid, stats in (
+        (valid[:1], {"total": 2}),
+        (valid + [valid[0]], {"total": 3}),
+        ([prefix + "1: suspiciously green"], {"total": 1}),
+        (valid, {"total": 0}),
+        (valid, {"total": 2, "killed": 3}),
+    ):
+        with pytest.raises(ValueError, match="Campaign incomplete"):
+            campaign.verify_complete_mutant_inventory(invalid, stats)
 
 
 def test_pr4466_mutation_scope_exhausts_private_handoff_module():

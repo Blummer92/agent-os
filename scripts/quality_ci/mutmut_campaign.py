@@ -510,6 +510,25 @@ CAMPAIGNS = {
             "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
         },
     },
+    # PR #4462 Phase 5: synthetic-only, all new functions are gating.
+    "semantic-phase5-shadow": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
+                "evaluate_synthetic_semantic_discovery",
+            ]},
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
+            "intent": "deterministic local synthetic semantic discovery and text-free unqualified ranking",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
+                "_validate_hint", "_vector",
+            ]},
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
+            "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
@@ -871,7 +890,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
         isinstance(module, str) and (
             module.startswith(PACKAGE + ".")
             or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
-                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER}
+                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER,
+                          "agent_memory_context_manager.semantic_discovery_shadow"}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -1010,6 +1030,35 @@ def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[s
     return dict(states), findings
 
 
+def verify_complete_mutant_inventory(lines: list[str], stats: dict) -> int:
+    """Reject truncated/malformed mutmut results before reporting any gate."""
+    generated = stats.get("total")
+    if type(generated) is not int or generated <= 0:
+        raise ValueError("Campaign incomplete: missing generated mutant count")
+    known = {"killed", "survived", "not checked", "skipped", "suspicious",
+             "timeout", "no tests", "segfault"}
+    seen: set[str] = set()
+    for line in lines:
+        name, sep, status = line.strip().partition(": ")
+        if not sep or "__mutmut_" not in name:
+            raise ValueError("Campaign incomplete: malformed mutant inventory")
+        if name in seen or status not in known:
+            raise ValueError("Campaign incomplete: duplicate or unknown mutant result")
+        seen.add(name)
+    if len(seen) != generated:
+        raise ValueError("Campaign incomplete: truncated generated mutant inventory")
+    # Exported totals may include mutants not run in the focused lane.
+    for state in ("killed", "survived", "no_tests", "skipped", "suspicious",
+                  "timeout", "segfault"):
+        value = stats.get(state, 0)
+        if type(value) is not int or value < 0:
+            raise ValueError("Campaign incomplete: invalid exported mutant counts")
+    if sum(stats.get(k, 0) for k in ("killed", "survived", "no_tests",
+                                   "skipped", "suspicious", "timeout", "segfault")) > generated:
+        raise ValueError("Campaign incomplete: impossible exported mutant counts")
+    return generated
+
+
 def inventory(path: Path) -> list[tuple[str, str, str]]:
     root = ET.parse(path).getroot()
     cases = []
@@ -1118,7 +1167,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3"}:
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1201,8 +1250,11 @@ def report(directory: Path) -> None:
         if diagnostic else ({}, []))
     subprocess.run(["mutmut", "export-cicd-stats"], check=True, timeout=60)
     stats = Path("mutants/mutmut-cicd-stats.json")
-    if stats.is_file():
-        (directory / "all-generated-stats.json").write_bytes(stats.read_bytes())
+    if not stats.is_file():
+        raise ValueError("Campaign incomplete: missing generated mutant statistics")
+    generated_count = verify_complete_mutant_inventory(
+        output.stdout.splitlines(), json.loads(stats.read_text(encoding="utf-8")))
+    (directory / "all-generated-stats.json").write_bytes(stats.read_bytes())
     result = {
         "head": os.environ.get("EXPECTED_HEAD"),
         "lane": os.environ.get("LANE"),
@@ -1210,6 +1262,7 @@ def report(directory: Path) -> None:
         "campaign": config.get("campaign", "pilot"),
         "intent": config["intent"],
         "reported_target_results": sum(counts.values()),
+        "generated_mutant_inventory": generated_count,
         "states": counts,
         "findings": findings,
         # Do not advertise the replay-baseline layout exclusion as no exclusions.
