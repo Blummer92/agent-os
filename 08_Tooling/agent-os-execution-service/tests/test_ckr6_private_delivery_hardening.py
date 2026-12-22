@@ -651,3 +651,25 @@ def test_attestation_env_missing_values_and_19_digit_limit():
         env = _env(**{field: "9" * 20})
         assert handoff.private_attestation_from_env(
             env, repository=REPO, thread=4375, request_id=777) is None
+
+
+@pytest.mark.parametrize("mutation", ["prompt-mismatch", "digest-subclass"])
+def test_provider_receipt_rejects_independent_field_mutations(mutation):
+    from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+
+    class Backend:
+        def complete_with_receipt(self, prompt):
+            receipt = ProviderDelivery(prompt, sha256_text(prompt), "provider_1234")
+            if mutation == "prompt-mismatch":
+                object.__setattr__(receipt, "received_prompt", prompt + "!")
+            else:
+                subclass = type("DigestSubclass", (str,), {})
+                object.__setattr__(
+                    receipt, "request_body_sha256", subclass(sha256_text(prompt)))
+            return "synthetic patch", receipt
+
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^provider-delivery-not-proven$"):
+        delivery.deliver_verified_guidance(
+            guidance=guidance(), host_instructions="Host.",
+            coding_task="Task.", backend=Backend())
