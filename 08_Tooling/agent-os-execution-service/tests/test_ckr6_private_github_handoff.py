@@ -283,7 +283,7 @@ def test_mutmut_negative_api_invalid_response_and_oversize_rejected(monkeypatch)
         def __exit__(self, *args): return False
         def read(self, count): return self.body
     for raw in (b"[]", b"nonsense", b"x" * 16385):
-        monkeypatch.setattr(handoff.urllib.request, "urlopen", lambda *args: Reply(raw))
+        monkeypatch.setattr(handoff.urllib.request, "urlopen", lambda *args, **kwargs: Reply(raw))
         with pytest.raises(handoff.PrivateHandoffRefused):
             handoff.github_api("GET", "/repos/Blummer92/private-ckr6", "token")
 
