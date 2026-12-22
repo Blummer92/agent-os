@@ -944,3 +944,72 @@ def test_mutation_github_api_refuses_invalid_token_before_network(monkeypatch, b
     with pytest.raises(handoff.PrivateHandoffRefused) as failure:
         handoff.github_api("GET", "/repos/Blummer92/private-ckr6", bad_token)
     assert failure.value.args == ("handoff-credential-invalid",)
+
+
+@pytest.mark.parametrize("change", [
+    {"id": None}, {"id": "424242"}, {"id": True}, {"id": 0},
+    {"owner": None}, {"owner": {}},
+    {"owner": {"login": "Blummer92", "id": 0}},
+    {"owner": {"login": "Blummer92", "id": "32861845"}},
+    {"owner": {"login": "blummer92", "id": 32861845}},
+    {"default_branch": 7}, {"default_branch": ""},
+])
+def test_mutation_private_publisher_refuses_each_bad_repo_field_before_put(change):
+    """The ledger requires all privacy, owner and identity predicates independently."""
+    record, _, _ = _record()
+    calls = []
+    def api(method, path, token, payload=None):
+        calls.append(method)
+        assert method == "GET", "unverified private destination reached PUT"
+        return 200, {**_repo(), **change}
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.publish_private_record("Blummer92/private-ckr6", "token",
+                                       record, api=api)
+    assert error.value.args == ("handoff-destination-not-verified-private",)
+    assert calls == ["GET"]
+
+
+def test_mutation_private_publisher_accepts_first_positive_numeric_repo_id():
+    """GitHub IDs are strictly positive, not accidentally required to exceed one."""
+    record, _, _ = _record()
+    raw_path = handoff.private_path(4340, 777)
+    def api(method, path, token, payload=None):
+        if method == "GET":
+            return 200, {**_repo(), "id": 1}
+        assert method == "PUT"
+        return 201, {"content": {"path": raw_path, "sha": _blob_sha(record)},
+                     "commit": {"sha": "a" * 40}}
+    result = handoff.publish_private_record(
+        "Blummer92/private-ckr6", "token", record, api=api)
+    assert result["repository_id"] == 1
+    assert result["blob_sha"] == _blob_sha(record)
+
+
+@pytest.mark.parametrize(("response_code", "change"), [
+    (200, {}),
+    (201, {"content": None}),
+    (201, {"content": 7}),
+    (201, {"content": {}}),
+    (201, {"commit": None}),
+    (201, {"commit": 7}),
+    (201, {"commit": {}}),
+    (201, {"commit": {"sha": 3}}),
+    (201, {"commit": {"sha": "a" * 39}}),
+])
+def test_mutation_private_publisher_requires_every_create_receipt_field(
+    response_code, change,
+):
+    record, _, _ = _record()
+    valid = {
+        "content": {"path": handoff.private_path(4340, 777),
+                    "sha": _blob_sha(record)},
+        "commit": {"sha": "a" * 40},
+    }
+    def api(method, path, token, payload=None):
+        if method == "GET":
+            return 200, _repo()
+        return response_code, {**valid, **change}
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.publish_private_record("Blummer92/private-ckr6", "token",
+                                       record, api=api)
+    assert error.value.args == ("handoff-private-create-unverified",)
