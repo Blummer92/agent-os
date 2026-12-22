@@ -603,14 +603,14 @@ def test_pr_cli_independently_refuses_each_untrusted_owner_request_field(
     assert not (tmp_path / "receipt.json").exists()
 
 
-@pytest.mark.parametrize(("thread", "request", "code"), [
+@pytest.mark.parametrize(("thread", "request_id", "code"), [
     ("0", "777", "public-target-invalid"),
     ("4375", "0", "public-target-invalid"),
     ("1", "777", None),
     ("4375", "1", None),
 ])
 def test_cli_positive_identity_boundary_before_private_read(
-    tmp_path, capsys, monkeypatch, thread, request, code,
+    tmp_path, capsys, monkeypatch, thread, request_id, code,
 ):
     configure_host(monkeypatch)
     (tmp_path / "task.txt").write_text("Synthetic task.")
@@ -619,7 +619,7 @@ def test_cli_positive_identity_boundary_before_private_read(
     args = cli_args(tmp_path, "--kind", "issue", "--live",
                     "--confirm-thread", thread)
     args[args.index("--thread") + 1] = thread
-    args[args.index("--request-id") + 1] = request
+    args[args.index("--request-id") + 1] = request_id
     result = delivery.main(args)
     assert result == 2
     assert json.loads(capsys.readouterr().out)["reason"] == (
