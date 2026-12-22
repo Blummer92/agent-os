@@ -20,6 +20,9 @@ RUN_ID = 901
 WORKFLOW_ID = 134
 PR = 4321
 SOURCE = b"name: Agent OS Independent QA\non:\n  workflow_dispatch:\n"
+OWNER = "Blummer92"
+ACTORS = frozenset({OWNER})
+BASE = "c" * 40
 
 
 class GitHub:
@@ -31,14 +34,16 @@ class GitHub:
             "status": "completed", "conclusion": "success",
             "repository": {"full_name": REPO},
             "head_repository": {"full_name": REPO},
+            "actor": {"login": OWNER}, "triggering_actor": {"login": OWNER},
         }
         self.pull = {
             "number": PR, "state": "open",
             "head": {"sha": HEAD, "ref": "approved-pr",
                      "repo": {"full_name": REPO}},
-            "base": {"ref": "main"},
+            "base": {"ref": "main", "sha": BASE, "repo": {"full_name": REPO}},
         }
         self.main = MAIN
+        self.comparison = {"status": "ahead"}
         self.blobs = {MAIN: SOURCE, HEAD: SOURCE}
         self.contents_override = {}
         self.reads = []
@@ -57,6 +62,11 @@ class GitHub:
         self.reads.append("main")
         assert branch == "main"
         return self.main
+
+    def read_base_comparison(self, base_sha, head_sha):
+        self.reads.append("compare")
+        assert (base_sha, head_sha) == (self.pull["base"]["sha"], self.main)
+        return deepcopy(self.comparison)
 
     def read_json(self, path, params):
         self.reads.append("source")
@@ -82,6 +92,7 @@ def inspect(github, **kw):
         workflow_id=kw.get("workflow_id", WORKFLOW_ID),
         pr_number=kw.get("pr", PR),
         expected_head=kw.get("head", HEAD),
+        trusted_actors=kw.get("actors", ACTORS),
         allow_merged_pr=kw.get("allow_merged_pr", False),
     )
 
@@ -93,6 +104,7 @@ def test_positive_protected_workflow_matches_immutable_pr_commit(github):
     assert github.reads.count("run") == 2
     assert github.reads.count("pull") == 2
     assert github.reads.count("source") == 4
+    assert github.reads.count("compare") == 1
 
 
 @pytest.mark.parametrize(("group", "field", "wrong"), [
@@ -107,7 +119,15 @@ def test_positive_protected_workflow_matches_immutable_pr_commit(github):
     ("pull", "state", "closed"),
     ("pull", "head", None),
     ("pull", "base", None),
-    ("pull", "base", {"ref": "release"}),
+    ("pull", "base", {"ref": "release", "sha": BASE, "repo": {"full_name": REPO}}),
+    # Audit core probes: a base bound by ref name only accepted a fork base
+    # repository and an unusable base SHA.
+    ("pull", "base", {"ref": "main", "sha": BASE, "repo": {"full_name": "rogue/repo"}}),
+    ("pull", "base", {"ref": "main", "sha": BASE}),
+    ("pull", "base", {"ref": "main", "sha": BASE, "repo": None}),
+    ("pull", "base", {"ref": "main", "repo": {"full_name": REPO}}),
+    ("pull", "base", {"ref": "main", "sha": "z" * 40, "repo": {"full_name": REPO}}),
+    ("pull", "base", {"ref": "main", "sha": BASE.upper(), "repo": {"full_name": REPO}}),
     ("pull", "head", {"sha": HEAD, "ref": "approved-pr", "repo": None}),
     ("pull", "head", {"sha": HEAD, "ref": "approved-pr", "repo": {"full_name": "rogue/repo"}}),
 ])
@@ -229,7 +249,7 @@ def test_negative_a_merged_pr_is_refused_when_the_flag_is_left_out(github):
     github.pull.update(state="closed", merged=True)
     with pytest.raises(ValueError, match="^independent-qa-dispatch-source-mismatch$"):
         proof.qualified_dispatch_run(github, run_id=RUN_ID, workflow_id=WORKFLOW_ID,
-                                     pr_number=PR, expected_head=HEAD)
+                                     pr_number=PR, expected_head=HEAD, trusted_actors=ACTORS)
 
 
 def test_positive_the_smallest_run_and_workflow_ids_are_accepted(github):
@@ -327,3 +347,95 @@ def test_negative_a_size_that_does_not_match_the_content_is_refused(github, delt
     github.contents_override = {"size": len(SOURCE) + delta}
     with pytest.raises(ValueError, match="^independent-qa-workflow-source-unverified$"):
         inspect(github)
+
+
+# --- dispatch actor and base binding (QA infrastructure audit core probes) ---
+# At #4425/#4391 the provenance gate accepted a run started or re-run by any
+# account with dispatch permission, and a PR base bound by ref name only.
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("actor", {"login": "mallory"}),
+    ("triggering_actor", {"login": "mallory"}),
+    ("actor", None),
+    ("triggering_actor", None),
+    ("actor", {"login": ""}),
+    ("actor", {"login": OWNER + " "}),
+    ("triggering_actor", {"login": ["Blummer92"]}),
+    ("actor", "Blummer92"),
+])
+def test_negative_an_untrusted_or_missing_dispatch_actor_is_refused(github, field, value):
+    github.run[field] = value
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-actor-untrusted$"):
+        inspect(github)
+
+
+def test_negative_a_run_without_actor_fields_is_refused(github):
+    del github.run["actor"], github.run["triggering_actor"]
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-actor-untrusted$"):
+        inspect(github)
+
+
+def test_positive_a_trusted_rerun_by_another_trusted_login_is_accepted(github):
+    github.run["triggering_actor"] = {"login": "qa-dispatcher[bot]"}
+    assert inspect(github, actors=frozenset({OWNER, "qa-dispatcher[bot]"}))["id"] == RUN_ID
+
+
+def test_positive_logins_compare_without_case(github):
+    github.run["actor"] = {"login": "blummer92"}
+    assert inspect(github)["id"] == RUN_ID
+
+
+@pytest.mark.parametrize("actors", [
+    frozenset(), set(ACTORS), {OWNER: True}, (OWNER,), frozenset({""}),
+    frozenset({"has space"}), frozenset({"-leading"}), frozenset({"x" * 40}),
+    frozenset({f"user{i}" for i in range(11)}), frozenset({OWNER, 7}),
+])
+def test_negative_an_invalid_trusted_actor_set_is_refused_before_any_read(github, actors):
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-invalid$"):
+        inspect(github, actors=actors)
+    assert github.reads == []
+
+
+def test_positive_ten_trusted_actors_is_the_edge(github):
+    actors = frozenset({OWNER} | {f"user{i}" for i in range(9)})
+    assert len(actors) == 10 and inspect(github, actors=actors)["id"] == RUN_ID
+
+
+@pytest.mark.parametrize("comparison", [
+    {"status": "behind"}, {"status": "diverged"}, {"status": None}, {}, None, ["ahead"],
+])
+def test_negative_a_base_sha_not_contained_in_protected_main_is_refused(github, comparison):
+    github.comparison = comparison
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-base-not-on-main$"):
+        inspect(github)
+
+
+def test_positive_a_base_equal_to_protected_main_is_accepted(github):
+    github.comparison = {"status": "identical"}
+    assert inspect(github)["id"] == RUN_ID
+
+
+def test_negative_an_actor_change_between_run_reads_is_drift(github):
+    original = github.read_workflow_run
+    times = 0
+
+    def moving(run):
+        nonlocal times
+        times += 1
+        value = original(run)
+        if times == 2:
+            value["triggering_actor"] = {"login": "mallory"}
+        return value
+
+    github.read_workflow_run = moving
+    with pytest.raises(ValueError, match="^independent-qa-dispatch-source-drift$"):
+        inspect(github)
+
+
+def test_valid_dispatch_actor_vocabulary():
+    assert proof.valid_dispatch_actor(OWNER)
+    assert proof.valid_dispatch_actor("agent-os-qa-approver[bot]")
+    assert proof.valid_dispatch_actor("a" * 39)
+    for bad in ("", "a" * 40, "-x", "x y", "x[bot]x", None, 1, b"x"):
+        assert not proof.valid_dispatch_actor(bad)

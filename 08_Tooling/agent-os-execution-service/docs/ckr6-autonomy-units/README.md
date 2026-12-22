@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `agent-os-ckr6-reconcile` | `reconcile` | Producer dispatch, CKR6 commit status, Scheduler claim, one worker launch, private learning journal | `GITHUB_TOKEN` (read, Actions dispatch), `AGENT_OS_CKR6_STATUS_TOKEN`, status-writer identity, `AGENT_OS_QA_*` (to check signed records), settings for the learning host |
 | `agent-os-ckr6-publish-result` | `publish-result` | One commit on the approved PR branch | `GITHUB_TOKEN` (read), `AGENT_OS_CKR6_PUBLISH_TOKEN` (contents write) |
-| `agent-os-ckr6-qa-sweep` | `qa-sweep` | The private store of signed QA records | `GITHUB_TOKEN` (read), `AGENT_OS_QA_SIGNING_KEY_FILE`, `AGENT_OS_QA_WORKFLOW_ID`, `AGENT_OS_QA_JOB_NAME` |
+| `agent-os-ckr6-qa-sweep` | `qa-sweep` | The private store of signed QA records | `GITHUB_TOKEN` (read), `AGENT_OS_QA_SIGNING_KEY_FILE`, `AGENT_OS_QA_WORKFLOW_ID`, `AGENT_OS_QA_JOB_NAME`, `AGENT_OS_QA_DISPATCH_ACTORS` |
 | `agent-os-learning-publisher.timer` | Runs the [publisher service](../../../../docs/4269-protected-learning-notion-connection.md#supervisor-reference-default-off-not-deployed) | At most one dormant Notion page per reservation | Publisher-owned; a different user |
 
 All three services also need `AGENT_OS_CKR6_STATE_DIR`, `AGENT_OS_CKR6_WITNESS_FILE`, `AGENT_OS_CKR6_APPROVAL_KEY_FILE`, `AGENT_OS_CKR6_RECEIPT_KEY_FILE`, `AGENT_OS_CKR6_STATUS_WRITER` and `AGENT_OS_CKR6_STATUS_WRITER_ID`. Leave `AGENT_OS_CKR6_CONTINUATION` unset for the last two.
@@ -107,7 +107,7 @@ The service user can read the signing keys, so the worker must never run without
 Still needed from outside this repository:
 
 - **A publication grant issuer.** The grant is an exact record plus a Git ref, `refs/heads/agent-os/ckr6-grants/<sha256 of the request id>`. GitHub compares that ref in the same atomic update that moves the PR branch, so deleting or advancing it revokes the grant.
-- **Permission for the independent QA workflow to run.** `.github/workflows/agent-os-independent-qa.yml` is the workflow to pin: put its numeric ID in `AGENT_OS_QA_WORKFLOW_ID` and `Independent QA` in `AGENT_OS_QA_JOB_NAME`. It uses `pull_request_target`, because only that event records the PR head and takes the definition from `main`. GitHub blocks the event in public repositories, and every PR then shows a failed start, until the owner adds an Actions policy (Settings, Actions, Policies) that allows it. Target only this workflow file.
+- **Permission for the independent QA workflow to run.** `.github/workflows/agent-os-independent-qa.yml` is the workflow to pin: put its numeric ID in `AGENT_OS_QA_WORKFLOW_ID` and `Independent QA` in `AGENT_OS_QA_JOB_NAME`. Put the logins allowed to start and re-run its dispatch (the owner, or a dedicated dispatcher App's bot login), comma-separated, in `AGENT_OS_QA_DISPATCH_ACTORS`; a run started or re-run by anyone else is never attested or read back. It uses `pull_request_target`, because only that event records the PR head and takes the definition from `main`. GitHub blocks the event in public repositories, and every PR then shows a failed start, until the owner adds an Actions policy (Settings, Actions, Policies) that allows it. Target only this workflow file.
 - **A Scheduler claim, checkout and `assignment.json` for each assignment.** One connection serves one assignment.
 
 ## Limits to know first
