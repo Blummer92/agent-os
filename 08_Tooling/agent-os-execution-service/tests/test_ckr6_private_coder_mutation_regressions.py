@@ -408,17 +408,17 @@ def test_private_selector_forwards_exact_owner_request_and_producer_fields(monke
     seen = {}
     selections, producer, privacy, verified = configure_selection(monkeypatch)
     owner = owner_record()
-    class Public(Public):
+    class RecordingPublic(Public):
         def get_issue_comment(self, repository, request_id):
             seen["owner_lookup"] = (repository, request_id)
             return owner
-    class Reader(Reader):
+    class RecordingReader(Reader):
         def read_issue_comments(self, repository, thread):
             seen["comments"] = (repository, thread)
             return [{"id": 888, "body": "canonical synthetic result"}]
     now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
     lessons, evidence = subject.resolve_verified_private_guidance(
-        public_transport=Public(), public_reader=Reader(),
+        public_transport=RecordingPublic(), public_reader=RecordingReader(),
         private_http=object(), private_repository=REPOSITORY,
         private_token="private-token", thread=THREAD, request_id=REQUEST,
         kind="issue", now=now,
