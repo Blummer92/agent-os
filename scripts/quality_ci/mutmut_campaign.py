@@ -330,6 +330,9 @@ CAMPAIGNS = {
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "read_private_guidance_record", "deliver_verified_guidance",
                 ],
+                PACKAGE + ".ckr6_agent_guidance_mcp": [
+                    "read_verified_guidance_for_agent",
+                ],
             },
             "tests": [
                 SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
@@ -338,6 +341,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_private_cli_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_positive_survivor_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_negative_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_agent_guidance_mcp.py",
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
@@ -353,6 +357,10 @@ CAMPAIGNS = {
                     "_refuse", "_json_response", "resolve_verified_private_guidance",
                     "bind_private_guidance_to_coding_worker", "main",
                 ],
+                PACKAGE + ".ckr6_agent_guidance_mcp": [
+                    "_blocked", "retrieve_agent_os_verified_guidance_tool",
+                    "register_verified_guidance_tool",
+                ],
                 PACKAGE + ".ckr6_actions_protected_host": ["run_guarded_host"],
             },
             "tests": [
@@ -361,6 +369,7 @@ CAMPAIGNS = {
                 SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_cli_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_negative_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_agent_guidance_mcp.py",
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
