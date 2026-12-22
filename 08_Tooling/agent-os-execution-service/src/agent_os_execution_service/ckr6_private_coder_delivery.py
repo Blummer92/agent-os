@@ -88,6 +88,46 @@ def _pr_is_current_open_draft(pull: object, expected_head: str) -> bool:
             and pull["head"].get("sha") == expected_head)
 
 
+def _owner_request_envelope(record: object, *, thread: int, request_id: int):
+    """Check the original owner request, without granting authorization.
+
+    Both the initial resolver and the just-before-dispatch CLI recheck use
+    this predicate on independently fetched comments; it does not cache or
+    substitute for either fresh transport read.
+    """
+    owner = record.get("user") if isinstance(record, Mapping) else None
+    if (not isinstance(record, Mapping)
+            or record.get("id") != request_id
+            or not isinstance(owner, Mapping)
+            or owner.get("login") != "Blummer92"
+            or owner.get("id") != _OWNER_ID
+            or type(record.get("created_at")) is not str
+            or record.get("created_at") != record.get("updated_at")
+            or record.get("issue_url") != f"{_API}/repos/{GITHUB_REPOSITORY}/issues/{thread}"
+            or type(record.get("body")) is not str
+            or not record["body"].startswith(COMMAND_PREFIX)):
+        return None
+    try:
+        envelope = parse_envelope(
+            _command_payload(record["body"][len(COMMAND_PREFIX):]))
+    except (TypeError, ValueError):
+        return None
+    if (envelope.repository != GITHUB_REPOSITORY
+            or envelope.operation != "issue-start"
+            or envelope.issue_number != thread):
+        return None
+    return envelope
+
+
+def _owner_pr_reference_exact(envelope, *, thread: int, head: str) -> bool:
+    """The approved task must name only this PR and this exact full SHA."""
+    return (
+        _target_pr_numbers(envelope.task_reference) == {thread}
+        and {match.group(0) for match in
+             _HEAD_REFERENCE_RE.finditer(envelope.task_reference)} == {head}
+    )
+
+
 def _json_response(http, *, path: str, token: str) -> Mapping[str, Any]:
     if not valid_credential(token):
         _refuse("private-token-unavailable")
@@ -205,31 +245,13 @@ def resolve_verified_private_guidance(*, public_transport, public_reader,
     elif expected_head is not None:
         _refuse("public-target-invalid")
     req = public_transport.get_issue_comment(GITHUB_REPOSITORY, request_id)
-    owner = req.get("user") if isinstance(req, Mapping) else None
-    if (not isinstance(req, Mapping) or req.get("id") != request_id
-            or not isinstance(owner, Mapping)
-            or owner.get("login") != "Blummer92" or owner.get("id") != _OWNER_ID
-            or req.get("created_at") != req.get("updated_at")
-            or type(req.get("created_at")) is not str
-            or req.get("issue_url") != f"{_API}/repos/{GITHUB_REPOSITORY}/issues/{thread}"
-            or type(req.get("body")) is not str
-            or not req["body"].startswith(COMMAND_PREFIX)):
+    envelope = _owner_request_envelope(req, thread=thread, request_id=request_id)
+    if envelope is None:
         _refuse("public-request-not-owner-verified")
     created, body = req["created_at"], req["body"]
-    try:
-        envelope = parse_envelope(_command_payload(body[len(COMMAND_PREFIX):]))
-    except (TypeError, ValueError):
-        _refuse("public-request-not-owner-verified")
-    if (envelope.repository != GITHUB_REPOSITORY
-            or envelope.operation != "issue-start"
-            or envelope.issue_number != thread):
-        _refuse("public-request-not-owner-verified")
-    if kind == "pr":
-        heads = {match.group(0) for match in _HEAD_REFERENCE_RE.finditer(
-            envelope.task_reference)}
-        if (_target_pr_numbers(envelope.task_reference) != {thread}
-                or heads != {expected_head}):
-            _refuse("pr-request-not-exact-head")
+    if kind == "pr" and not _owner_pr_reference_exact(
+            envelope, thread=thread, head=expected_head):
+        _refuse("pr-request-not-exact-head")
     if now is None:
         now = datetime.now(timezone.utc)
     observed = now.isoformat().replace("+00:00", "Z")
@@ -539,31 +561,10 @@ def main(argv=None) -> int:
             # the unedited canonical envelope binding this PR and head,
             # and the PR must still be open, draft, at the exact head.
             record = public.read_comment(args.request_id)
-            owner = record.get("user") if isinstance(record, Mapping) else None
-            body = record.get("body") if isinstance(record, Mapping) else None
-            try:
-                envelope = parse_envelope(
-                    _command_payload(body[len(COMMAND_PREFIX):])
-                    if type(body) is str and body.startswith(COMMAND_PREFIX)
-                    else None)
-            except (TypeError, ValueError):
-                envelope = None
-            heads = ({match.group(0) for match in _HEAD_REFERENCE_RE.finditer(
-                envelope.task_reference)} if envelope is not None else set())
-            if (not isinstance(record, Mapping)
-                    or record.get("id") != args.request_id
-                    or not isinstance(owner, Mapping)
-                    or owner.get("login") != "Blummer92"
-                    or owner.get("id") != _OWNER_ID
-                    or record.get("created_at") != record.get("updated_at")
-                    or record.get("issue_url") != (
-                        f"{_API}/repos/{GITHUB_REPOSITORY}/issues/{args.thread}")
-                    or envelope is None
-                    or envelope.repository != GITHUB_REPOSITORY
-                    or envelope.operation != "issue-start"
-                    or envelope.issue_number != args.thread
-                    or _target_pr_numbers(envelope.task_reference) != {args.thread}
-                    or heads != {args.head}):
+            envelope = _owner_request_envelope(
+                record, thread=args.thread, request_id=args.request_id)
+            if envelope is None or not _owner_pr_reference_exact(
+                    envelope, thread=args.thread, head=args.head):
                 _refuse("pr-request-not-exact-head")
             check_pr_current(changed=True)
         # Reserve receipt + output + completion temp before provider use.
