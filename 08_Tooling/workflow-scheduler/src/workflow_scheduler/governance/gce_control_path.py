@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Literal, Mapping, Protocol, runtime_checkable
+from ..canonical import canonical_bytes as _canonical_bytes
 
 CONTROL_PATH_SCHEMA_NAME = "agent-os-gce-control-path"
 CONTROL_PATH_SCHEMA_VERSION = "1.0"
@@ -191,16 +192,6 @@ class GceShutdownVerificationAdapter(Protocol):
     """Additional contract required only after a stop request is accepted."""
 
     def wait_until_stopped(self, resource: GceResourceTuple) -> VmState: ...
-
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def _result_payload(result: GceControlPathResult) -> dict[str, object]:
