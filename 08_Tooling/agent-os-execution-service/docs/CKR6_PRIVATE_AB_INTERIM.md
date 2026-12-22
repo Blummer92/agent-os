@@ -92,3 +92,49 @@ When installed, the host wraps its original \`guided_launcher\` with \`bind_priv
 The host must also install its existing \`guidance_reader\`, \`guided_launcher\`, \`provider_invoke\`, \`verify_result\`, \`read_result\`, protected SQLite state, and independent workspace readback. This PR does not provision these protected-host dependencies, turn on a runner or bypass an absent reader. The Claude CLI path proves guidance was bound into the native launch prompt (\`LAUNCH_BOUND\`); it does **not** provide a provider-side receipt for the CLI's internal model calls. The separate one-shot \`ckr6_private_coder_delivery\` command can establish \`PROVIDER_RECEIVED\` on its own model call but does not itself edit code. Do not combine those evidence classes.
 
 **Live acceptance:** real protected-host deployment + owner authorization + applicable lesson + admitted exact PR head + one claimed native coding task + independent workspace/QA receipt. Until those occur, source integration and tests are not runtime proof.
+
+
+## Shared Agent OS MCP interface (no additional coding runner)
+
+The existing Agent OS MCP server now has a distinct, explicitly opt-in
+AGENT_OS_MCP_TOOL_PROFILE=ckr6-verified-guidance profile. It publishes exactly
+one read-only tool:
+retrieve_agent_os_verified_guidance_tool(repository, thread, request_id, kind,
+expected_head_sha=None).
+
+The tool reuses the canonical CKR6 public producer verification and private
+GitHub record reader already used by the protected-worker path. It returns
+the verified lesson ID, revision, digest, what_to_do_next_time, and guardrail
+to an authorized client. It does not grant execution or GitHub write authority.
+A blocked result contains no guidance.
+
+Host setup: an approved MCP server process with GITHUB_TOKEN (public read),
+AGENT_OS_CKR6_PRIVATE_REPOSITORY (approved private inbox) and
+AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN (private contents read). The existing
+GitHub Actions producer separately needs the private handoff enabled and its
+scoped write token to populate the inbox. No token belongs in tool arguments,
+repository source, PR comments, or public logs.
+
+The MCP tool consumes an already completed owner-authored CKR6 request.
+It requires the exact request comment ID and, for PRs, the current 40-hex
+head. An insufficient result, missing private record, stale head, or unavailable
+host returns blocked. The client must not treat a blocked result as delivery.
+
+This is the shared read-only transport contract for ChatGPT, Coder and other
+clients able to connect to the Agent OS MCP service. The official GitHub
+connector does NOT automatically install or expose this custom MCP service.
+Each client must connect to the opt-in MCP endpoint using supported app
+configuration. A repository commit cannot change another ChatGPT Dot's
+configuration or register its plugins.
+
+A verified-tool-result-returned classification proves only a tool boundary
+response, not that the model applied the lesson or edited code. End-to-end
+acceptance requires a live connected client call, guidance readback and
+independent coding outcome. No new self-hosted CODING runner is required for
+this read-only MCP interface, but an approved service host is still needed
+to serve MCP requests.
+
+Focused regression suite:
+python -m pytest -q 08_Tooling/agent-os-execution-service/tests/test_ckr6_agent_guidance_mcp.py
+
+No live client delivery or mutation success is claimed by adding tests alone.
