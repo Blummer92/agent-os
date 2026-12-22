@@ -700,6 +700,8 @@ def test_base64_noncanonical_exact_reason_both_branches():
      None),
     (b'{"one":{"two":[{"three":3}]}}',
      {"one": {"two": [{"three": 3}]}}),
+    (b'{"finite":[1e308,1e-999,-2.5]}',
+     {"finite": [1e308, 0.0, -2.5]}),
 ])
 def test_http_provider_json_accepts_exact_valid_payload(body, expected):
     value = HttpProviderBackend._json(body)
@@ -718,6 +720,9 @@ def test_http_provider_json_accepts_exact_valid_payload(body, expected):
     b'{"text":NaN}',
     b'{"text":Infinity}',
     b'{"text":-Infinity}',
+    b'{"text":1e999}',
+    b'{"text":-1e999}',
+    b'{"text":[1,{"nested":1e999}]}',
     b"[" * 65 + b"0" + b"]" * 65,
     b"{" * 65 + b'"x":0' + b"}" * 65,
     b'{"unterminated":',

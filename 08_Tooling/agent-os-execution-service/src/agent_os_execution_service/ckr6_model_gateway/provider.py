@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import re
 import socket
 import ssl
@@ -214,6 +215,12 @@ class HttpProviderBackend:
         def constant(_text):
             raise ValueError("non-finite constant")
 
+        def finite_float(text):
+            value = float(text)
+            if not math.isfinite(value):
+                raise ValueError("non-finite float")
+            return value
+
         try:
             depth = 0
             in_string = escaped = False
@@ -235,7 +242,7 @@ class HttpProviderBackend:
                 elif byte in (0x7D, 0x5D):
                     depth -= 1
             return json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
-                              parse_constant=constant)
+                              parse_float=finite_float, parse_constant=constant)
         except (UnicodeDecodeError, ValueError, RecursionError):
             raise ProviderError("provider-response-invalid") from None
 
