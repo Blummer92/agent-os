@@ -40,8 +40,9 @@ def test_synthetic_ranking_is_deterministic_and_advisory_only():
         "session", list(reversed(FIXTURES)),
         embed_local=local_embed, enabled=True)
     assert a == b
+    # Zero-similarity results must not be promoted into advisory leads.
     assert [x.identity for x in a.unqualified_semantic_leads] == [
-        "SYN-1", "SYN-2", "SYN-3"]
+        "SYN-1", "SYN-2"]
     assert a.unqualified_semantic_leads[0].cosine_similarity == 1.0
     assert len(a.unqualified_semantic_leads) == 2
     assert all(lead.authoritative is False
