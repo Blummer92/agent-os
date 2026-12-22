@@ -334,6 +334,7 @@ CAMPAIGNS = {
             "tests": [
                 SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
                 SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
@@ -354,6 +355,7 @@ CAMPAIGNS = {
             "tests": [
                 SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
                 SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
                 SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
                 SERVICE + "/tests/test_ckr6_actions_protected_host.py",
                 SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
