@@ -856,3 +856,34 @@ def test_mutmut_publisher_created_status_must_be_201():
     with pytest.raises(handoff.PrivateHandoffRefused) as exc:
         handoff.publish_private_record(target,"token",entry,api=transport)
     assert exc.value.args == ("handoff-private-create-unverified",)
+
+
+def test_mutmut_negative_verification_exception_refuses_without_authority(monkeypatch):
+    record, result, request = _record()
+    original = handoff._canonical
+    def broken(value):
+        if value is record:
+            raise RuntimeError("canonical private JSON unavailable")
+        return original(value)
+    monkeypatch.setattr(handoff, "_canonical", broken)
+    assert handoff.verify_private_record(
+        record, {**result, "request_comment_id": 777}, request, 777) is False
+
+
+def test_mutmut_private_destination_refusal_has_exact_stable_code():
+    record, _, _ = _record()
+    def public_repository(method, path, token, payload=None):
+        assert method == "GET"
+        return 200, {"private": False, "full_name": "Blummer92/private-ckr6",
+                     "owner": {"login": "Blummer92"}, "default_branch": "main"}
+    with pytest.raises(handoff.PrivateHandoffRefused) as error:
+        handoff.publish_private_record("Blummer92/private-ckr6",
+                                       "token", record, api=public_repository)
+    assert error.value.args == ("handoff-destination-not-verified-private",)
+
+
+def test_mutmut_disabled_feature_has_exact_refusal(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["handoff", "--event", "none", "--result", "none"])
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", raising=False)
+    assert handoff.main() == 1
+    assert capsys.readouterr().out == "ckr6-private-handoff: handoff-not-enabled\n"
