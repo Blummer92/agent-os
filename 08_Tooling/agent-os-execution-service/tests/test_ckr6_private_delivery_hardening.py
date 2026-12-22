@@ -960,3 +960,30 @@ def test_strict_json_inner_refusals_share_one_public_error_contract():
         with pytest.raises(ValueError) as exc:
             handoff.strict_json_loads(raw, max_bytes=len(raw))
         assert exc.value.args == ("strict-json-invalid",)
+
+
+@pytest.mark.parametrize("container", ["array", "object", "alternating"])
+def test_strict_json_parsed_container_depth_is_exact(container):
+    """The ledger's canonical parser invariant applies to actual JSON nesting."""
+    for depth in (1, 32, 63, 64, 65):
+        raw = b"0"
+        for i in range(depth):
+            kind = container if container != "alternating" else (
+                "array" if i % 2 else "object")
+            raw = b"[" + raw + b"]" if kind == "array" else (
+                b'{"key":' + raw + b"}")
+        if depth <= 64:
+            parsed = handoff.strict_json_loads(raw, max_bytes=len(raw))
+            for i in range(depth - 1, -1, -1):
+                kind = container if container != "alternating" else (
+                    "array" if i % 2 else "object")
+                parsed = parsed[0] if kind == "array" else parsed["key"]
+            assert parsed == 0
+        else:
+            with pytest.raises(ValueError, match="^strict-json-invalid$"):
+                handoff.strict_json_loads(raw, max_bytes=len(raw))
+
+
+def test_strict_json_escaped_brackets_do_not_count_as_depth():
+    raw = json.dumps({"content": ('"\\\\[{]}' * 200), "items": [1]}).encode("utf-8")
+    assert handoff.strict_json_loads(raw, max_bytes=len(raw)) == json.loads(raw)
