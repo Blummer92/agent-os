@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tempfile
 from pathlib import Path
 
 # Only known developer-authored reasons may reach public receipts. Share the
@@ -12,6 +13,9 @@ from pathlib import Path
 # outside writer.execute() survive instead of collapsing to
 # "bounded-request-unavailable"; unknown codes still fail closed to it.
 from .sanitize_receipt import REASONS as _ADMISSION_REASONS
+from .sanitize_receipt import STATES as _WRITER_STATES
+from .sanitize_receipt import VERIFY_REASONS as _VERIFY_REASONS
+from .sanitize_receipt import VERIFY_STATES as _VERIFY_STATES
 
 
 def _bounded_reason(exc: WriteBlocked) -> str:
@@ -20,15 +24,39 @@ def _bounded_reason(exc: WriteBlocked) -> str:
 
 
 def _save_receipt(path: Path, value: dict) -> bool:
+    # Serialize first: a non-serializable receipt (TypeError/ValueError)
+    # fails closed exactly like an I/O error, never crashes after a write.
     try:
+        payload = (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
         path.parent.mkdir(parents=True, exist_ok=True)
-        # A killed process must never leave a partially overwritten receipt.
-        pending = path.with_name(path.name + ".tmp")
-        pending.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-        pending.replace(path)
-        return True
+        # Unique O_EXCL temp file (mode 0o600) in the same directory: a
+        # pre-planted symlink at a predictable .tmp name is never followed,
+        # and a killed process never leaves a partially overwritten receipt.
+        fd, pending = tempfile.mkstemp(
+            dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    except (OSError, TypeError, ValueError):
+        return False
+    try:
+        with os.fdopen(fd, "wb") as sink:
+            sink.write(payload)
+            sink.flush()
+            os.fsync(sink.fileno())
+        os.replace(pending, path)
+    except OSError:
+        try:
+            os.unlink(pending)
+        except OSError:
+            pass
+        return False
+    try:
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except OSError:
         return False
+    return True
 
 
 def _unverified(reason: str) -> dict:
@@ -49,7 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--event", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    result = {"request_id": None, "status": "blocked", "reason_code": "admission-failed",
+    # No reason_code placeholder: every return path sets it explicitly
+    # (admit success, provisional, candidate, or a handler below).
+    result = {"request_id": None, "status": "blocked",
               "write_attempts": 0, "readback_verified": False}
     admitted_request_id = None
     approved_draft = None
@@ -77,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
         result["request_id"] = request.request_id
         if args.phase == "admit":
             result.update(status="admitted", reason_code="explicit-bounded-owner-request",
-                          comment_id=request.comment_id, stage="admission")
+                          comment_id=request.comment_id)
+            result["stage"] = "admission"
         else:
             phase = "current-request"
             verify_current_request(event, request, context=context)
@@ -97,35 +128,46 @@ def main(argv: list[str] | None = None) -> int:
             # A credential-bearing execution can terminate abruptly after the
             # remote mutation. Persist a fail-closed provisional receipt BEFORE
             # invoking the writer; never fall back to "admitted, zero writes".
+            # readback_verified stays False from the initial receipt; the
+            # provisional snapshot tests pin the exact dict.
             result.update(status="uncertain", reason_code="execution-incomplete",
                           comment_id=request.comment_id, write_attempts=1,
-                          readback_verified=False, stage="current-request")
+                          stage="current-request")
             if not _save_receipt(args.output, result):
                 return 1  # No write if the provisional receipt cannot be stored.
             phase = "execution"
             candidate = execute(request, client, **approval)
-            if type(candidate) is not dict:
-                raise RuntimeError("invalid writer result")
-            result = candidate
-            result["stage"] = "execution"
+            # B-5: a malformed candidate shape after a possible write is an
+            # uncertain outcome, never a crash. Extra fields (page_id,
+            # lesson_id, revision, ...) pass through untouched.
+            if (type(candidate) is not dict
+                    or type(candidate.get("status")) is not str
+                    or candidate.get("status") not in _WRITER_STATES
+                    or type(candidate.get("request_id")) is not str
+                    or candidate.get("reason_code") not in _ADMISSION_REASONS
+                    or type(candidate.get("write_attempts")) is not int
+                    or type(candidate.get("readback_verified")) is not bool):
+                # Keep the provisional uncertain receipt; only the stage
+                # advances to execution.
+                result["stage"] = "execution"
+            else:
+                result = candidate
+                result["stage"] = "execution"
+    # Handlers only set reason/stage: before execution the receipt is the
+    # blocked zero-attempt initial dict, and during execution it is the
+    # provisional uncertain one-attempt receipt, so no status repair is
+    # needed here. admitted_request_id is likewise left as-is: the
+    # verification gate below only calls the verifier for a persisted /
+    # unchanged candidate bound to it, which no handler path can produce.
     except WriteBlocked as exc:
         result["reason_code"] = _bounded_reason(exc)
         result["stage"] = phase
-        if phase == "execution":
-            result.update(status="uncertain", write_attempts=1, readback_verified=False)
-        admitted_request_id = None
     except OSError:
         result["reason_code"] = "event-unreadable" if phase == "transport" else "bounded-request-unavailable"
         result["stage"] = phase
-        if phase == "execution":
-            result.update(status="uncertain", write_attempts=1, readback_verified=False)
-        admitted_request_id = None
     except Exception:
         result["reason_code"] = "bounded-request-unavailable"
         result["stage"] = phase
-        if phase == "execution":
-            result.update(status="uncertain", write_attempts=1, readback_verified=False)
-        admitted_request_id = None
     # This read-only second GET stays inside the SINGLE credential-bearing
     # execute step. A failure never retries the original mutation.
     verification = None
@@ -140,28 +182,70 @@ def main(argv: list[str] | None = None) -> int:
                 and admitted_request_id is not None
                 and result.get("request_id") == admitted_request_id):
             try:
-                verification = verify_persisted_write(
-                    result, live_client, expected_request_id=admitted_request_id,
-                    **({} if approved_draft is None else {"approved_draft": approved_draft}),
-                )
+                # require_independent_read: an unchanged receipt must be
+                # confirmed by an actual independent GET, not the writer's
+                # own no-read self-attestation (B-2). It does not impose
+                # the dormant/reader-compatible gates, which unchanged
+                # catalog or approved-draft lessons may not satisfy.
+                verify_kwargs = {"expected_request_id": admitted_request_id,
+                                 "require_independent_read": True}
+                if approved_draft is not None:
+                    verify_kwargs["approved_draft"] = approved_draft
+                raw_verification = verify_persisted_write(
+                    result, live_client, **verify_kwargs)
             except Exception:
                 verification = _unverified("independent-verifier-unavailable")
+            else:
+                # B-5: a malformed verifier shape is unverified, never a
+                # crash and never a success claim.
+                if (type(raw_verification) is not dict
+                        or type(raw_verification.get("status")) is not str
+                        or raw_verification.get("status") not in _VERIFY_STATES
+                        or raw_verification.get("reason_code") not in _VERIFY_REASONS
+                        or type(raw_verification.get("persisted_state_verified")) is not bool
+                        or type(raw_verification.get("read_performed")) is not bool):
+                    verification = _unverified("independent-verifier-unavailable")
+                else:
+                    verification = raw_verification
         else:
             verification = _unverified(
                 "writer-request-binding-mismatch"
                 if result.get("status") in ("persisted", "unchanged")
                 else "writer-did-not-confirm-persistence"
             )
-    result.setdefault("stage", phase)
+        # Bind the verification record to the admitted request so the
+        # sanitizer can reject a stale/forged pair (B-2). This overwrites
+        # any verifier-supplied value with the admitted identity.
+        verification["request_id"] = admitted_request_id
     if verification is not None and not _save_receipt(args.output.with_name("verification.json"), verification):
         return 1
     if not _save_receipt(args.output, result):
         return 1
     if args.phase == "admit":
         return 0 if result["status"] == "admitted" else 1
+    # Exit 0 requires the same independently-read success pair the
+    # sanitizer certifies: persisted needs the persisted-state flag and an
+    # actual read; unchanged needs an independent reused-state read, not
+    # writer self-attestation.
     return 0 if (
-        (result["status"] == "persisted" and verification["status"] == "verified-current-state")
-        or (result["status"] == "unchanged" and verification["status"] == "no-new-write")
+        (result["status"] == "persisted"
+         and verification["status"] == "verified-current-state"
+         and verification["persisted_state_verified"] is True
+         and verification["read_performed"] is True
+         and result["write_attempts"] == 1
+         and result["readback_verified"] is True
+         and result["reason_code"] == "exact-canonical-readback-confirmed"
+         and verification["reason_code"] in (
+             "independent-exact-canonical-state-confirmed",
+             "independent-active-readback-and-cases-confirmed"))
+        or (result["status"] == "unchanged"
+            and verification["status"] == "no-new-write"
+            and verification["read_performed"] is True
+            and verification["reason_code"] == "independent-reused-state-confirmed"
+            and result["write_attempts"] == 0
+            and result["readback_verified"] is True
+            and result["reason_code"] in (
+                "identical-canonical-content", "direct-duplicate-reused"))
     ) else 1
 
 

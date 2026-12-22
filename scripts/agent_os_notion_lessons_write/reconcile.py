@@ -9,10 +9,26 @@ instead of retried blind.
 
 The client protocol is a single read: ``query_by_lesson_id(lesson_id)``
 returning ``{"complete": bool, "canonical": bool, "authorized": bool,
-"evidence": str, "pages": [page, ...]}`` where each page is a normalized
+"evidence": str, "has_more": bool, "next_cursor": str | None,
+"pages": [page, ...]}`` where each page is a normalized
 ``{"lesson_id", "revision", "content_fingerprint", "identity_valid"}``
 mapping (``archived``/``in_trash`` true is present-but-mismatched, never
-exact). Writer primitives were not reused: they are coupled to the live
+exact; a non-bool ``archived``/``in_trash`` is unverified, never exact).
+
+Completeness evidence is required for EVERY classification, not only
+absence: ``complete``/``canonical``/``authorized`` exactly True, the finite
+evidence token, ``has_more`` exactly False, and ``next_cursor`` exactly
+None. Shape validation runs first; then completeness is checked before any
+page classification (including duplicate/identity ambiguity), so an
+incomplete or paginated query is ``UNVERIFIED``/``incomplete-query`` with
+``match_count`` set to the number of pages actually returned -- incomplete
+evidence never produces ``PRESENT_*``, ``ABSENT_VERIFIED``, or ``AMBIGUOUS``.
+Revision timestamps accept ``Z`` or the equivalent ``+00:00`` offset and
+1-6 fractional digits, normalized to the same instant; naive timestamps,
+other offsets, and impossible dates fail closed. A revision later than
+expected -- including a future-dated revision -- is ``PRESENT_REVISED``
+(a later legitimate edit is the only explanation the classifier claims);
+it is never ``PRESENT_EXACT`` when an expected revision was supplied. Writer primitives were not reused: they are coupled to the live
 client's raw page shape and sit beside mutation paths, so importing them
 here would widen this module's surface for no classification benefit.
 
@@ -46,7 +62,8 @@ CLASSIFICATIONS = frozenset((
 _COMPLETE_EVIDENCE = "complete-canonical-query"
 _LESSON_ID = re.compile(r"LL-[1-9][0-9]{0,8}")
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
-_REVISION = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z")
+_REVISION = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)")
 _MAX_PAGES = 100
 
 
@@ -74,7 +91,9 @@ def _revision(value: object) -> datetime | None:
     """Parse a revision timestamp; impossible dates fail closed (QA F2)."""
     if not _valid(value, _REVISION):
         return None
-    for fmt in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
+    # The regex admits only Z / +00:00, so the wall time is already UTC;
+    # %z parses the offset and replace() pins the canonical tzinfo.
+    for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z"):
         try:
             return datetime.strptime(value, fmt).replace(tzinfo=timezone.utc)
         except ValueError:
@@ -115,6 +134,14 @@ def reconcile(expected: object, client: Any, *, authorized: bool = False,
     pages = result.get("pages")
     if type(pages) is not list or len(pages) > _MAX_PAGES:
         return _outcome("UNVERIFIED", "incomplete-query", lesson_id, read_performed=True)
+    if not (result.get("complete") is True and result.get("canonical") is True
+            and result.get("authorized") is True
+            and result.get("evidence") == _COMPLETE_EVIDENCE
+            and result.get("has_more") is False
+            and "next_cursor" in result
+            and result.get("next_cursor") is None):
+        return _outcome("UNVERIFIED", "incomplete-query", lesson_id,
+                        match_count=len(pages), read_performed=True)
     for page in pages:
         if (not isinstance(page, Mapping) or page.get("identity_valid") is not True
                 or page.get("lesson_id") != lesson_id):
@@ -124,17 +151,22 @@ def reconcile(expected: object, client: Any, *, authorized: bool = False,
         return _outcome("AMBIGUOUS", "multiple-matches", lesson_id,
                         match_count=len(pages), read_performed=True)
     if not pages:
-        if (result.get("complete") is True and result.get("canonical") is True
-                and result.get("authorized") is True
-                and result.get("evidence") == _COMPLETE_EVIDENCE):
-            return _outcome("ABSENT_VERIFIED", "complete-canonical-query-empty",
-                            lesson_id, match_count=0, read_performed=True)
-        return _outcome("UNVERIFIED", "incomplete-query", lesson_id,
-                        match_count=0, read_performed=True)
+        # Completeness evidence was already required above for every
+        # classification, so an empty complete query is verified absence.
+        return _outcome("ABSENT_VERIFIED", "complete-canonical-query-empty",
+                        lesson_id, match_count=0, read_performed=True)
     page = pages[0]
     page_fingerprint = page.get("content_fingerprint")
     page_revision = page.get("revision")
-    if page.get("archived") is True or page.get("in_trash") is True:
+    archived = page.get("archived")
+    in_trash = page.get("in_trash")
+    if ((archived is not None and type(archived) is not bool)
+            or (in_trash is not None and type(in_trash) is not bool)):
+        # Truthy non-bool flags (1, "true") are malformed evidence, not a
+        # live page and not proof of archival: fail closed unverified.
+        return _outcome("UNVERIFIED", "content-unverified", lesson_id,
+                        match_count=1, read_performed=True)
+    if archived is True or in_trash is True:
         return _outcome("PRESENT_MISMATCH", "archived-page-present", lesson_id,
                         match_count=1, read_performed=True)
     if not _valid(page_fingerprint, _FINGERPRINT) or _revision(page_revision) is None:

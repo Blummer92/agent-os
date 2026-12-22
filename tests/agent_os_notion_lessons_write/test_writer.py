@@ -1061,6 +1061,7 @@ class RunnerTests(unittest.TestCase):
         env = {"GITHUB_EVENT_NAME": CONTEXT["event_name"], "GITHUB_REF": CONTEXT["ref"],
                "GITHUB_WORKFLOW_REF": WORKFLOW_REF, "GITHUB_RUN_ATTEMPT": "1"}
         forged = {"status": "persisted", "request_id": "another-registered-id",
+                  "reason_code": "exact-canonical-readback-confirmed",
                   "write_attempts": 1, "readback_verified": True}
         with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", env, clear=True):
             root = Path(directory)

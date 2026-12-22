@@ -42,6 +42,8 @@ def render(result):
             (root / "verification.json").write_text(json.dumps({
                 "status": "verified-current-state",
                 "persisted_state_verified": True,
+                "read_performed": True,
+                "request_id": "v57-ll-031-20261209",
                 "reason_code": "independent-exact-canonical-state-confirmed",
                 "write_causality_established": False,
             }), encoding="utf-8")
@@ -57,6 +59,7 @@ def render(result):
 
 
 BASE = {"status": "persisted", "reason_code": "exact-canonical-readback-confirmed", "write_attempts": 1,
+        "request_id": "v57-ll-031-20261209",
         "readback_verified": True, "page_id": "page", "revision": "rev"}
 
 

@@ -25,17 +25,20 @@ import argparse
 import json
 import os
 import re
+import stat
+import tempfile
 from pathlib import Path
 
 STATES = frozenset(("blocked", "admitted", "persisted", "unchanged", "uncertain", "conflict", "unverified"))
 # Complete finite vocabulary of writer/runner/admission/live/reservation/
 # lesson-approval/catalog producers. The completeness test enumerates the
 # producer literals and fails if a new code is not added here, so this list
-# cannot silently drift again. ``precheck-incomplete`` was removed: it had
-# no producer anywhere and only masked drift.
+# cannot silently drift again. ``precheck-incomplete`` and
+# ``admission-failed`` were removed: neither has a producer anywhere and
+# both only masked drift.
 REASONS = frozenset((
     # admission / transport
-    "admission-failed", "execution-incomplete", "bounded-request-unavailable",
+    "execution-incomplete", "bounded-request-unavailable",
     "event-unreadable", "explicit-bounded-owner-request",
     "event-byte-bound-exceeded", "event-invalid-structure", "event-invalid-json",
     "event-invalid-encoding", "untrusted-execution-context", "created-comment-required",
@@ -106,9 +109,21 @@ STAGES = frozenset((
 
 def _read(path: Path) -> dict:
     try:
-        if path.stat().st_size > 1_000_000:
+        # Bounded streaming read: at most one byte past the bound is ever
+        # pulled into memory, so a growing file cannot exhaust the
+        # diagnostic step. O_NONBLOCK + regular-file check means a FIFO
+        # or device at the receipt path fails closed instead of hanging
+        # the open. decode() is strict UTF-8 regardless of locale;
+        # UnicodeDecodeError is a ValueError.
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
             return {}
-        value = json.loads(path.read_text(encoding="utf-8"))
+        with os.fdopen(fd, "rb") as source:
+            raw = source.read(1_000_001)
+        if len(raw) > 1_000_000:
+            return {}
+        value = json.loads(raw.decode())
     except (OSError, ValueError, RecursionError):
         return {}
     return value if type(value) is dict else {}
@@ -139,8 +154,17 @@ VERIFY_REASONS = frozenset((
 ))
 
 # Catalog request IDs are hyphenated slugs; requiring >=2 hyphens also
-# rejects 32-hex page-ID-shaped values (QA F3).
-_REQUEST_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+){2,15}")
+# rejects 32-hex page-ID-shaped values (QA F3). Each segment is at most 32
+# chars and the projected total at most 64 (longest catalog request ID is
+# 41 chars), so hyphenated private text cannot ride into the public
+# diagnostic verbatim (B-3). The one longer legitimate shape is the
+# approved-draft ID ``pr-lesson-<pr>-<sha256>`` (lesson_approval.Proposal),
+# whose digest is already public in the owner command; it is accepted only
+# in that exact form.
+_REQUEST_ID = re.compile(
+    r"(?:[a-z0-9]{1,32}(?:-[a-z0-9]{1,32}){2,15}"
+    r"|pr-lesson-[1-9][0-9]{0,4}-[0-9a-f]{64})")
+_PR_LESSON_REQUEST_ID = re.compile(r"pr-lesson-[1-9][0-9]{0,4}-[0-9a-f]{64}")
 _LESSON_ID = re.compile(r"LL-[1-9][0-9]{0,8}")
 _HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 _DIGITS = re.compile(r"[1-9][0-9]{0,18}")
@@ -176,10 +200,45 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
     writer_status = _enum(result.get("status"), STATES, "unavailable")
     independent_status = _enum(verification.get("status"), VERIFY_STATES, "not-run")
     paired = present and bool(result) and bool(verification)
-    success_pair = paired and (
+    # B-2: a success pair must be bound to this execution and this request.
+    # The workflow touches execution-started before the credential step, and
+    # the runner stamps verification.json with the admitted request_id, so a
+    # stale or forged verification record from another request (or a pair
+    # with no execution at all) can never certify persistence. An unchanged
+    # pair additionally requires an actual independent read: the producer's
+    # no-read ``writer-confirmed-unchanged`` self-attestation is not
+    # independent evidence and leaves the outcome uncertain.
+    result_request_id = _bounded_id(result.get("request_id"), _REQUEST_ID)
+    if (result_request_id is not None and len(result_request_id) > 64
+            and _bounded_id(result_request_id, _PR_LESSON_REQUEST_ID) is None):
+        result_request_id = None
+    # No separate length check: binding requires equality with the
+    # already length-bounded result_request_id.
+    verification_request_id = _bounded_id(
+        verification.get("request_id"), _REQUEST_ID)
+    bound = (result_request_id is not None
+             and verification_request_id == result_request_id)
+    # Internally inconsistent pairs never certify: attempts, readback, and
+    # reason codes must match the claimed outcome on both records.
+    success_pair = started and paired and bound and (
         (writer_status == "persisted" and independent_status == "verified-current-state"
-         and verification.get("persisted_state_verified") is True)
-        or (writer_status == "unchanged" and independent_status == "no-new-write")
+         and verification.get("persisted_state_verified") is True
+         and verification.get("read_performed") is True
+         and type(result.get("write_attempts")) is int
+         and result.get("write_attempts") == 1
+         and result.get("readback_verified") is True
+         and result.get("reason_code") == "exact-canonical-readback-confirmed"
+         and verification.get("reason_code") in (
+             "independent-exact-canonical-state-confirmed",
+             "independent-active-readback-and-cases-confirmed"))
+        or (writer_status == "unchanged" and independent_status == "no-new-write"
+            and verification.get("read_performed") is True
+            and verification.get("reason_code") == "independent-reused-state-confirmed"
+            and type(result.get("write_attempts")) is int
+            and result.get("write_attempts") == 0
+            and result.get("readback_verified") is True
+            and result.get("reason_code") in (
+                "identical-canonical-content", "direct-duplicate-reused"))
     )
     # Missing or mismatched independent confirmation for a writer success is
     # already handled by the success_pair check below. Only a *non-success*
@@ -193,7 +252,10 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
         writer_status in ("persisted", "unchanged") and not success_pair
     )
     attempts = result.get("write_attempts")
-    if type(attempts) is not int or attempts not in (0, 1):
+    # Preserve a bounded attempt count instead of silently nulling it: an
+    # attempts=2 receipt is evidence a write may have happened twice and
+    # must stay visible (and reconciliation-requiring) in the diagnostic.
+    if type(attempts) is not int or not 0 <= attempts <= 1000:
         attempts = None
     # A prewritten one-attempt reservation means "may have written", not
     # "provider invoked". Never derive an actual attempt count from a marker.
@@ -208,8 +270,10 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
     # must not coexist with reconciliation_required=false.
     # status is uncertain whenever uncertain is true; retaining both
     # branches duplicated a condition without changing the result.
-    reconciliation_required = (status == "uncertain"
-                               or (not success_pair and (recovered or recovery_reason != "none")))
+    reconciliation_required = (
+        status in ("uncertain", "unverified", "conflict", "unavailable")
+        or (not success_pair and (recovered or recovery_reason != "none"
+                                  or (attempts is not None and attempts >= 1))))
     return {
         # Top-level version stays 1: the workflow summary step (not editable
         # without a separate owner word) rejects any other value. The v2
@@ -229,7 +293,11 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
         "provider_attempt_confirmed": False,
         "readback_verified": result.get("readback_verified") is True and success_pair,
         "independent_state": independent_status,
-        "independent_reason_code": _enum(verification.get("reason_code"), VERIFY_REASONS, "not-run"),
+        # "not-run" only when no verification record exists at all; an
+        # unknown reason from a verifier that did run is "other" (B-8).
+        "independent_reason_code": _enum(
+            verification.get("reason_code"), VERIFY_REASONS,
+            "other" if verification else "not-run"),
         "persisted_state_verified": persisted_verified,
         # Even matching state is not evidence of causality of THIS write.
         "write_causality_established": False,
@@ -247,7 +315,7 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
         # provisional receipt or the execution-started marker.
         "correlation": {
             "schema_version": 2,
-            "request_id": _bounded_id(result.get("request_id"), _REQUEST_ID),
+            "request_id": result_request_id,
             "lesson_id": _bounded_id(result.get("lesson_id"), _LESSON_ID),
             "comment_id": _bounded_int(result.get("comment_id"), 10**18),
             "run_id": _env_int(env, "GITHUB_RUN_ID", 10**18),
@@ -270,7 +338,30 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(sanitize(args.root), sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    payload = (json.dumps(sanitize(args.root), sort_keys=True, indent=2) + "\n").encode()
+    # Atomic publish via a unique O_EXCL temp file in the same directory:
+    # a pre-planted symlink is never followed, and a killed process never
+    # leaves a partially overwritten diagnostic.
+    fd, pending = tempfile.mkstemp(
+        dir=args.output.parent, prefix=args.output.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as sink:
+            sink.write(payload)
+            sink.flush()
+            os.fsync(sink.fileno())
+        os.replace(pending, args.output)
+    except BaseException:
+        if pending is not None:
+            try:
+                os.unlink(pending)
+            except OSError:
+                pass
+        raise
+    dir_fd = os.open(args.output.parent, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
 
 if __name__ == "__main__":
     main()
