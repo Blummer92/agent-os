@@ -987,3 +987,47 @@ def test_strict_json_parsed_container_depth_is_exact(container):
 def test_strict_json_escaped_brackets_do_not_count_as_depth():
     raw = json.dumps({"content": ('"\\\\[{]}' * 200), "items": [1]}).encode("utf-8")
     assert handoff.strict_json_loads(raw, max_bytes=len(raw)) == json.loads(raw)
+
+
+def test_mutation_bounded_file_open_flags_and_read_limit(tmp_path, monkeypatch):
+    """A real bounded read must preserve all POSIX flags and the byte ceiling."""
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    original_open = os.open
+    original_fdopen = os.fdopen
+    observed = []
+    class Spy:
+        def __init__(self, stream):
+            self.stream = stream
+        def __enter__(self):
+            self.stream.__enter__()
+            return self
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+        def read(self, amount=-1):
+            observed.append(("read", amount))
+            return self.stream.read(amount)
+    def spy_open(path, flags, *args, **kwargs):
+        if str(path) == str(target):
+            observed.append(("open", flags))
+        return original_open(path, flags, *args, **kwargs)
+    def spy_fdopen(fd, *args, **kwargs):
+        return Spy(original_fdopen(fd, *args, **kwargs))
+    monkeypatch.setattr(handoff.os, "open", spy_open)
+    monkeypatch.setattr(handoff.os, "fdopen", spy_fdopen)
+    assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
+    flags = [value for key, value in observed if key == "open"]
+    reads = [value for key, value in observed if key == "read"]
+    assert len(flags) == 1
+    assert flags[0] & os.O_ACCMODE == os.O_RDONLY
+    for name in ("O_NOFOLLOW", "O_CLOEXEC", "O_NONBLOCK"):
+        if hasattr(os, name):
+            assert flags[0] & getattr(os, name)
+    assert reads == [10]
+
+
+def test_mutation_bounded_file_accepts_path_object_without_string_conversion(tmp_path):
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    assert handoff.read_bounded_regular_file(target, max_bytes=9) == b"synthetic"
+    assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
