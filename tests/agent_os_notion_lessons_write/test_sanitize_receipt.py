@@ -978,3 +978,51 @@ def test_qa_f2_revision_parsed_not_lexicographic():
     # Impossible date fails closed, never REVISED/EXACT.
     bad = page(revision="2026-99-99T99:99:99Z")
     assert run_reconcile(FakeClient(query([bad])))["classification"] == "UNVERIFIED"
+
+
+# --- Mutation evidence regressions: independent trust boundaries ---
+
+def test_revision_parser_returns_utc_aware_timestamp():
+    from datetime import datetime, timezone
+    from scripts.agent_os_notion_lessons_write.reconcile import _revision
+    for raw in ("2026-12-21T00:00:00Z", "2026-12-21T00:00:00.500Z"):
+        parsed = _revision(raw)
+        assert parsed is not None
+        assert parsed.tzinfo is timezone.utc
+        assert parsed.utcoffset().total_seconds() == 0
+
+
+@pytest.mark.parametrize("writer_status,verifier_status", [
+    ("persisted", "verified-current-state"),
+    ("unchanged", "no-new-write"),
+])
+def test_matching_success_never_claims_contradiction(tmp_path, writer_status, verifier_status):
+    root = write_root(tmp_path, result=blocked(
+        status=writer_status, reason_code="exact-canonical-readback-confirmed",
+        readback_verified=True), verification={
+            "status": verifier_status, "persisted_state_verified": True,
+            "reason_code": "independent-exact-canonical-state-confirmed",
+        }, started=True)
+    diagnostic = sanitize(root, ENV)
+    assert diagnostic["status"] == writer_status
+    assert diagnostic["reconciliation_required"] is False
+
+
+@pytest.mark.parametrize("recovered", [False, True])
+def test_create_recovery_signal_controls_reconciliation(tmp_path, recovered):
+    root = write_root(tmp_path, result=blocked(
+        create_receipt_recovered=recovered, update_receipt_recovered=False,
+        recovery_reason=None))
+    diag = sanitize(root, ENV)
+    assert diag["status"] == "blocked"
+    assert diag["create_receipt_recovered"] is recovered
+    assert diag["reconciliation_required"] is recovered
+    assert diag["correlation"]["reconciliation_required"] is recovered
+
+
+def test_explicit_uncertain_writer_requires_reconciliation_without_other_signals(tmp_path):
+    diag = sanitize(write_root(tmp_path, result=blocked(
+        status="uncertain", create_receipt_recovered=False,
+        update_receipt_recovered=False)), ENV)
+    assert diag["status"] == "uncertain"
+    assert diag["reconciliation_required"] is True
