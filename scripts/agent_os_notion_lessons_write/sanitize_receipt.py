@@ -181,12 +181,11 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
          and verification.get("persisted_state_verified") is True)
         or (writer_status == "unchanged" and independent_status == "no-new-write")
     )
-    contradictory = paired and (
-        (writer_status in ("persisted", "unchanged")
-         and independent_status != ("verified-current-state" if writer_status == "persisted" else "no-new-write"))
-        or (writer_status not in ("persisted", "unchanged")
-            and independent_status in ("verified-current-state", "no-new-write"))
-    )
+    # Missing or mismatched independent confirmation for a writer success is
+    # already handled by the success_pair check below. Only a *non-success*
+    # writer paired with independent success is a separate contradiction.
+    contradictory = (paired and writer_status not in ("persisted", "unchanged")
+                     and independent_status in ("verified-current-state", "no-new-write"))
     incomplete = started and (
         not present or not result or writer_status in ("admitted", "unavailable")
     )
@@ -207,7 +206,9 @@ def sanitize(root: Path, environ: dict | None = None) -> dict:
                  or result.get("update_receipt_recovered") is True)
     # QA F5: a recovered/ambiguous recovery signal on a non-success outcome
     # must not coexist with reconciliation_required=false.
-    reconciliation_required = (uncertain or status == "uncertain"
+    # status is uncertain whenever uncertain is true; retaining both
+    # branches duplicated a condition without changing the result.
+    reconciliation_required = (status == "uncertain"
                                or (not success_pair and (recovered or recovery_reason != "none")))
     return {
         # Top-level version stays 1: the workflow summary step (not editable
