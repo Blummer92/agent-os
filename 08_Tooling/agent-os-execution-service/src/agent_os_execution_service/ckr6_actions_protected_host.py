@@ -275,10 +275,13 @@ def main(argv: list[str] | None = None) -> int:
         # through the process environment. Both read ports retain the one
         # captured token for this job; rotation requires a new invocation.
         os.environ.pop("GITHUB_TOKEN", None)
-        host = _load_protected_host()
+        # Importing owner code itself can have side effects. Once privileged
+        # host loading begins, execution status is no longer provably false.
         stage_attempted = True
+        host = _load_protected_host()
         outcome = run_guarded_host(
-            event, receipt, transport=transport, reader=reader, host=host,
+            deepcopy(event), deepcopy(receipt),
+            transport=transport, reader=reader, host=host,
         )
         status = getattr(outcome, "status", None)
         if type(status) is not str or status != "pass":
