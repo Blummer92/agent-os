@@ -657,3 +657,47 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
             assert flags & os.O_CLOEXEC
         assert args == (0o600,)
     assert json.loads(capsys.readouterr().out)["status"] == "request-bytes-sent-and-http-acknowledged"
+
+
+@pytest.mark.parametrize("required_option", [
+    "--base-sha", "--task", "--setup", "--rubric", "--lesson-id",
+    "--lesson-revision", "--guidance-sha256", "--private-record-path",
+    "--output-dir",
+])
+def test_ab_prepare_requires_each_named_argument_before_any_files(
+    tmp_path, required_option,
+):
+    output = tmp_path / "manifests"
+    args = [
+        "prepare", "--base-sha", "a" * 40,
+        "--task", "Synthetic task", "--setup", "same environment",
+        "--rubric", "independent rubric", "--lesson-id", "LL-103",
+        "--lesson-revision", "2026-12-11T15:11:00.000Z",
+        "--guidance-sha256", "b" * 64,
+        "--private-record-path", "ckr6/v1/issues/4375/requests/123.json",
+        "--output-dir", str(output),
+    ]
+    index = args.index(required_option)
+    del args[index:index + 2]
+    with pytest.raises(SystemExit) as failure:
+        ab.main(args)
+    assert failure.value.code == 2
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("missing", ["--control", "--lesson"])
+def test_ab_compare_requires_both_observations(missing, tmp_path):
+    args = ["compare", "--control", str(tmp_path / "control.json"),
+            "--lesson", str(tmp_path / "lesson.json")]
+    index = args.index(missing)
+    del args[index:index + 2]
+    with pytest.raises(SystemExit) as failure:
+        ab.main(args)
+    assert failure.value.code == 2
+
+
+def test_ab_cli_rejects_missing_command_before_side_effects(tmp_path):
+    with pytest.raises(SystemExit) as failure:
+        ab.main([])
+    assert failure.value.code == 2
+    assert list(tmp_path.iterdir()) == []
