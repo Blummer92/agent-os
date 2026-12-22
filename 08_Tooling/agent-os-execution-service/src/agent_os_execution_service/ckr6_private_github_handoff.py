@@ -71,7 +71,6 @@ def build_private_record(
         request_id = comment["id"]
         request_body = comment["body"]
         if (type(request_id) is not int or request_id < 1
-                or type(request_body) is not str
                 or not request_body.startswith("/agent-os ckr6 ")
                 or result.get("repository") != SOURCE_REPOSITORY
                 or result.get("issue_number") != envelope.issue_number
@@ -100,7 +99,7 @@ def build_private_record(
             "source_repository": SOURCE_REPOSITORY,
             "issue_number": envelope.issue_number,
             "request_comment_id": request_id,
-            "request_sha256": hashlib.sha256(request_body.encode("utf-8")).hexdigest(),
+            "request_sha256": hashlib.sha256(request_body.encode()).hexdigest(),
             "result_sha256": _digest(result),
             "operation": envelope.operation,
             "lessons": lessons,
