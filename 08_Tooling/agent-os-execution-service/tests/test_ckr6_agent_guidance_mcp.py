@@ -173,3 +173,108 @@ def test_configured_host_delegates_to_existing_transport(monkeypatch):
     assert len(seen) == 1
     assert seen[0]["private_token"] == "private-read"
     assert seen[0]["repository"] == REPO
+
+
+def test_minimum_valid_issue_and_request_id_reach_verified_reader(monkeypatch):
+    seen = []
+    def verify(**kwargs):
+        seen.append(kwargs)
+        return guidance(), {
+            "producer_comment_id": 1,
+            "guidance_identity_sha256": "f" * 64,
+        }
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", verify)
+    result = invoke(thread=1, request_id=1)
+    assert result["status"] == "verified"
+    assert result["thread"] == 1
+    assert result["request_comment_id"] == 1
+    assert seen[0]["thread"] == 1
+    assert seen[0]["request_id"] == 1
+
+
+def test_exact_current_pr_number_is_forwarded_to_public_transport(monkeypatch):
+    seen = []
+    def read_pull(number):
+        seen.append(number)
+        assert number == 4375
+        return {"state": "open", "head": {"sha": HEAD}}
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance",
+                        lambda **kw: (guidance(), {
+                            "producer_comment_id": 888,
+                            "guidance_identity_sha256": "f" * 64}))
+    result = invoke(kind="pr", expected_head_sha=HEAD,
+                    public_transport=SimpleNamespace(read_pull=read_pull))
+    assert result["status"] == "verified"
+    assert seen == [4375]
+
+
+def test_all_private_verification_dependencies_forwarded_exactly(monkeypatch):
+    transport, reader, private_http = object(), object(), object()
+    calls = []
+    def resolve(**kwargs):
+        calls.append(kwargs)
+        assert kwargs == {
+            "public_transport": transport,
+            "public_reader": reader,
+            "private_http": private_http,
+            "private_repository": PRIVATE,
+            "private_token": "private-read",
+            "thread": 4375,
+            "request_id": 777,
+            "kind": "issue",
+        }
+        return guidance(), {
+            "producer_comment_id": 888,
+            "guidance_identity_sha256": "f" * 64,
+        }
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
+    result = invoke(public_transport=transport, public_reader=reader,
+                    private_http=private_http)
+    assert result["status"] == "verified"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("value", ["Xprivate-read", "private-readX", "private\tread"])
+def test_private_read_token_with_no_header_control_chars_is_not_rewritten(
+    monkeypatch, value,
+):
+    # The current contract only excludes space, CR, LF and NUL; the reader
+    # must receive the original token, never a sanitized or altered variant.
+    observed = []
+    def resolve(**kwargs):
+        observed.append(kwargs["private_token"])
+        return guidance(), {
+            "producer_comment_id": 888,
+            "guidance_identity_sha256": "f" * 64,
+        }
+    monkeypatch.setattr(subject, "resolve_verified_private_guidance", resolve)
+    result = invoke(private_token=value)
+    assert result["status"] == "verified"
+    assert observed == [value]
+
+
+def test_mcp_registration_uses_actual_tool_callback():
+    calls = []
+    class Server:
+        def tool(self):
+            calls.append("tool")
+            def register(fn):
+                calls.append(fn)
+                return fn
+            return register
+    subject.register_verified_guidance_tool(Server())
+    assert calls == ["tool", subject.retrieve_agent_os_verified_guidance_tool]
+
+
+@pytest.mark.parametrize("reason", [
+    "ckr6-repository-out-of-scope", "ckr6-request-identity-invalid",
+    "ckr6-private-destination-unconfigured",
+])
+def test_blocked_response_has_exact_non_authorizing_contract(reason):
+    assert subject._blocked(reason) == {
+        "status": "blocked", "reason_code": reason,
+        "guidance": [], "delivery_classification": "not-delivered",
+        "source_authority": "advisory-only", "execution_authorized": False,
+        "github_writes_authorized": False, "merge_authorized": False,
+        "side_effects_performed": False,
+    }
