@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -315,3 +316,127 @@ def test_private_record_rejects_non_object_even_with_valid_blob(monkeypatch):
         subject.read_private_guidance_record(
             repository=REPOSITORY, token="private-token", thread=THREAD,
             request_id=REQUEST, http=object())
+
+
+@pytest.mark.parametrize("token,reason", [
+    ("", "private-token-unavailable"),
+    ("bad\nheader", "private-token-unavailable"),
+    ("bad\rheader", "private-token-unavailable"),
+    ("bad token", "private-token-unavailable"),
+])
+def test_private_http_rejects_unsafe_token_before_request(token, reason):
+    class Never:
+        def request(self, *args, **kwargs):
+            pytest.fail("unsafe token reached private HTTP")
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject._json_response(Never(), path="/repos/" + REPOSITORY, token=token)
+    assert str(exc.value) == reason
+
+
+@pytest.mark.parametrize("status,data,reason", [
+    (401, b"{}", "private-github-read-unavailable"),
+    (404, b"{}", "private-github-read-unavailable"),
+    (500, b"{}", "private-github-read-unavailable"),
+    (200, b"not-json", "private-github-json-invalid"),
+    (200, b"[]", "private-github-json-invalid"),
+])
+def test_private_http_exact_headers_and_failure_reasons(status, data, reason):
+    calls = []
+    class API:
+        def request(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            return Response(status, data)
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject._json_response(API(), path="/repos/" + REPOSITORY,
+                               token="private-token")
+    assert str(exc.value) == reason
+    assert calls == [(
+        "GET", API_BASE + "/repos/" + REPOSITORY,
+        {
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer private-token",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "agent-os-ckr6-private-coder",
+        },
+    )]
+
+
+def test_private_http_exact_success_headers_and_json_mapping():
+    calls = []
+    class API:
+        def request(self, method, url, *, headers):
+            calls.append((method, url, headers))
+            return Response(200, b'{"ok":true}')
+    assert subject._json_response(
+        API(), path="/repos/" + REPOSITORY,
+        token="private-token") == {"ok": True}
+    assert calls == [(
+        "GET", API_BASE + "/repos/" + REPOSITORY,
+        {
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer private-token",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "agent-os-ckr6-private-coder",
+        },
+    )]
+
+
+@pytest.mark.parametrize("kind,thread,request_id,reason", [
+    ("other", THREAD, REQUEST, "public-target-invalid"),
+    ("issue", 0, REQUEST, "public-target-invalid"),
+    ("issue", True, REQUEST, "public-target-invalid"),
+    ("issue", THREAD, 0, "public-request-invalid"),
+    ("issue", THREAD, False, "public-request-invalid"),
+])
+def test_private_selector_rejects_exact_invalid_identity_before_network(
+    kind, thread, request_id, reason,
+):
+    class Never:
+        def get_issue_comment(self, *args, **kwargs):
+            pytest.fail("invalid identity reached GitHub")
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject.resolve_verified_private_guidance(
+            public_transport=Never(), public_reader=object(),
+            private_http=object(), private_repository=REPOSITORY,
+            private_token="private-token", thread=thread,
+            request_id=request_id, kind=kind,
+        )
+    assert str(exc.value) == reason
+
+
+def test_private_selector_forwards_exact_owner_request_and_producer_fields(monkeypatch):
+    seen = {}
+    selections, producer, privacy, verified = configure_selection(monkeypatch)
+    owner = owner_record()
+    class Public(Public):
+        def get_issue_comment(self, repository, request_id):
+            seen["owner_lookup"] = (repository, request_id)
+            return owner
+    class Reader(Reader):
+        def read_issue_comments(self, repository, thread):
+            seen["comments"] = (repository, thread)
+            return [{"id": 888, "body": "canonical synthetic result"}]
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+    lessons, evidence = subject.resolve_verified_private_guidance(
+        public_transport=Public(), public_reader=Reader(),
+        private_http=object(), private_repository=REPOSITORY,
+        private_token="private-token", thread=THREAD, request_id=REQUEST,
+        kind="issue", now=now,
+    )
+    assert lessons == guidance()
+    assert seen == {
+        "owner_lookup": ("Blummer92/agent-os", REQUEST),
+        "comments": ("Blummer92/agent-os", THREAD),
+    }
+    assert len(selections) == len(producer) == len(privacy) == len(verified) == 1
+    selected_kw = selections[0][1]
+    assert selected_kw["expected_target_kind"] == "issue"
+    assert selected_kw["expected_request_comment_id"] == REQUEST
+    assert selected_kw["expected_request_created_at"] == CREATED
+    assert producer[0]["selector_created"] == "2026-12-22T12:00:00Z"
+    assert producer[0]["now"] == now
+    assert producer[0]["thread"] == THREAD
+    assert producer[0]["kind"] == "issue"
+    assert producer[0]["expected_issue"] == THREAD
+    assert producer[0]["expected_result"] == producer_result()
+    assert evidence["producer_comment_id"] == 888
