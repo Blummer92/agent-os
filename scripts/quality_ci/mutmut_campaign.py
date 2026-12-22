@@ -320,6 +320,48 @@ CAMPAIGNS = {
             "intent": "reject forged or public lesson disclosure and unsafe publication",
         },
     },
+    # PR #4467: both lanes exhaustively cover the added private-to-Coder
+    # source functions, plus the modified protected-host coding entrypoint.
+    # No diagnostic exemptions: every selected survivor is a CI failure.
+    "ckr6-pr4467": {
+        "positive": {
+            "targets": {
+                PACKAGE + ".ckr6_private_ab_experiment": ["canonical", "prepare"],
+                PACKAGE + ".ckr6_private_coder_delivery": [
+                    "read_private_guidance_record", "deliver_verified_guidance",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
+                SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
+                SERVICE + "/tests/test_ckr6_actions_protected_host.py",
+                SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+            ],
+            "intent": "matched lesson experiment identity and verified private GitHub guidance reach the exact model receiving boundary",
+        },
+        "negative": {
+            "targets": {
+                PACKAGE + ".ckr6_private_ab_experiment": [
+                    "compare_observations", "main",
+                ],
+                PACKAGE + ".ckr6_private_coder_delivery": [
+                    "_refuse", "_json_response", "resolve_verified_private_guidance",
+                    "bind_private_guidance_to_coding_worker", "main",
+                ],
+                PACKAGE + ".ckr6_actions_protected_host": ["run_guarded_host"],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
+                SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
+                SERVICE + "/tests/test_ckr6_actions_protected_host.py",
+                SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+            ],
+            "intent": "stale or forged records, missing approval, invalid guidance and fake execution evidence fail closed before native Coder launches",
+        },
+    },
     # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
     # the new observational read/verified PR-context implementation seams.
     # Do not add diagnostic (non-gating) mutants: every generated scoped
