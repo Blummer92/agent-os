@@ -87,29 +87,6 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
             raise ValueError("strict-json-invalid") from None
     if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
         raise ValueError("strict-json-invalid")
-    depth = 0
-    in_string = False
-    escaped = False
-    for byte in raw:
-        if in_string:
-            if escaped:
-                escaped = False
-            elif byte == 0x5C:  # backslash
-                escaped = True
-            elif byte == 0x22:  # quote
-                in_string = False
-            continue
-        if byte == 0x22:
-            in_string = True
-        elif byte in (0x7B, 0x5B):  # { [
-            depth += 1
-            if depth > _MAX_JSON_DEPTH:
-                raise ValueError("strict-json-invalid")
-        elif byte in (0x7D, 0x5D):  # } ]
-            depth -= 1
-            if depth < 0:
-                raise ValueError("strict-json-invalid")
-
     def pairs(items):
         result = {}
         for key, value in items:
@@ -140,19 +117,24 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
                            parse_constant=constant)
     except (ValueError, UnicodeError, RecursionError, OverflowError):
         raise ValueError("strict-json-invalid") from None
-    stack = [value]
+    # Examine the parsed structure instead of manually scanning JSON syntax.
+    # This counts actual containers, not bracket characters in string values.
+    stack = [(value, 0)]
     while stack:
-        item = stack.pop()
+        item, level = stack.pop()
         if type(item) is str:
             try:
                 item.encode("utf-8")
             except UnicodeError:
                 raise ValueError("strict-json-invalid") from None
-        elif type(item) is dict:
-            stack.extend(item.keys())
-            stack.extend(item.values())
-        elif type(item) is list:
-            stack.extend(item)
+        elif type(item) in (dict, list):
+            if level >= _MAX_JSON_DEPTH:
+                raise ValueError("strict-json-invalid")
+            if type(item) is dict:
+                stack.extend((child, level + 1) for child in item.keys())
+                stack.extend((child, level + 1) for child in item.values())
+            else:
+                stack.extend((child, level + 1) for child in item)
     return value
 
 
