@@ -47,6 +47,7 @@ jobs:
             -e 08_Tooling/workflow-scheduler -e src -e . \
             -e 08_Tooling/agent-os-execution-service
           python -m py_compile scripts/quality_ci/pr4465_mutmut.py
+          python -m scripts.quality_ci.pr4465_mutmut --help > /dev/null
           mutmut --version
       - name: Run entire lesson-writer package baseline
         shell: bash
@@ -70,7 +71,7 @@ jobs:
           mkdir -p "$scratch"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
-          python scripts/quality_ci/pr4465_mutmut.py prepare \
+          python -m scripts.quality_ci.pr4465_mutmut prepare \
             --lane "$LANE" --head "$EXPECTED_HEAD" \
             --scratch "$scratch" --evidence "$EVIDENCE"
       - name: Verify canonical and isolated baselines
@@ -97,7 +98,7 @@ jobs:
             python -m pytest -q -rs --junitxml="$EVIDENCE/isolated.xml" \
               "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
           ) || { tail -n 100 "$EVIDENCE/isolated.log"; exit 1; }
-          python scripts/quality_ci/pr4465_mutmut.py baselines --evidence "$EVIDENCE"
+          python -m scripts.quality_ci.pr4465_mutmut baselines --evidence "$EVIDENCE"
       - name: Execute both real scoped mutation lanes
         shell: bash
         run: |
@@ -119,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           if test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants"; then
-            python "$GITHUB_WORKSPACE/scripts/quality_ci/pr4465_mutmut.py" report \
+            python -m scripts.quality_ci.pr4465_mutmut report \
               --scratch "$SCRATCH" --evidence "$EVIDENCE"
           else
             echo "Missing instrumented campaign; no pass possible" >&2
