@@ -26,8 +26,10 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
     if not isinstance(private_record_path, str) or not private_record_path.strip():
         raise ValueError("private-record-reference-required")
     digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
+    # CKR4 owns the default end-to-end token-accounting mode. Do not
+    # redundantly pass its default: omission is behaviorally identical.
     plan = ImpactPlan(base_sha, digest(task), digest(setup), digest(rubric),
-                      lesson_id, lesson_revision, guidance_sha256, "end-to-end-total")
+                      lesson_id, lesson_revision, guidance_sha256)
     # Reuse CKR4's canonical identity validator; no second ruleset.
     from agent_memory_context_manager.lesson_impact import _validate_plan
     _validate_plan(plan)
