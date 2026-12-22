@@ -98,10 +98,10 @@ def read_private_guidance_record(*, repository: str, token: str, thread: int,
         if len(raw) > _MAX_BODY_BYTES:
             _refuse("private-record-oversize")
         # GitHub Contents API supplies the Git blob ID for the exact bytes.
-        blob = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+        blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
         if file.get("sha") != hashlib.sha1(blob).hexdigest():
             _refuse("private-record-blob-mismatch")
-        record = json.loads(raw.decode("utf-8"))
+        record = json.loads(raw.decode())
     except PrivateCoderDeliveryRefused:
         raise
     except (ValueError, UnicodeError):
