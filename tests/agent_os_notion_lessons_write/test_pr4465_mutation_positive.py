@@ -84,7 +84,7 @@ def test_receipt_creates_parent_directories_and_exact_canonical_json(tmp_path, m
     value = {"z": "é", "a": {"later": 2, "earlier": 1}}
     assert runner._save_receipt(path, value) is True
     assert path.read_text(encoding="utf-8") == (
-        json.dumps(value, sort_keys=True, indent=2) + "\\n"
+        json.dumps(value, sort_keys=True, indent=2) + "\n"
     )
     assert not path.with_name(path.name + ".tmp").exists()
 
@@ -105,7 +105,7 @@ def test_receipt_uses_exact_temp_name_and_atomic_replace(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "replace", inspect_replace)
     assert runner._save_receipt(path, value) is True
     assert len(observed) == 1
-    assert observed[0][2] == json.dumps(value, sort_keys=True, indent=2) + "\\n"
+    assert observed[0][2] == json.dumps(value, sort_keys=True, indent=2) + "\n"
 
 
 def test_receipt_io_error_fails_closed_without_success_claim(tmp_path, monkeypatch):
