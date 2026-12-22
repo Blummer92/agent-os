@@ -272,3 +272,143 @@ def test_stale_public_admission_refuses_before_host_load(monkeypatch):
             reader=proof["reader"], host=installed)
     assert str(exc.value) == "ckr6-host-current-admission-refused"
     assert loaded == [] and dispatch == []
+
+
+def test_owner_selector_forwards_every_frozen_field_to_existing_scope(monkeypatch):
+    current_event = event()
+    public = object()
+    reader = object()
+    binding = private.PrivateGuidanceReadBinding(
+        "Blummer92/private-lessons", lambda: "read-token", object())
+    called = []
+    def identify(value):
+        assert value is current_event
+        called.append(("identity", value))
+        return (4376, "a" * 40, 4375, 777, "b" * 64)
+    def scope(transport, **kwargs):
+        assert transport is public
+        assert kwargs == {
+            "pr": 4376, "head": "a" * 40, "issue": 4375,
+            "request_id": 777, "task_hash": "b" * 64,
+            "selector_at": current_event["comment"]["created_at"],
+        }
+        called.append(("scope", kwargs))
+        return (4376, "pr", "", "")
+    monkeypatch.setattr(prewrite, "_event_identity", identify)
+    monkeypatch.setattr(prewrite, "_request_scope", scope)
+    wrapped = private.bind_private_guidance_to_coding_worker(
+        event=current_event, public_transport=public, public_reader=reader,
+        private_binding=binding, guided_launcher=lambda *a: a)
+    assert callable(wrapped)
+    assert [x[0] for x in called] == ["identity", "scope"]
+
+
+def test_private_worker_exact_head_and_verifier_dependency_forwarding(monkeypatch):
+    current_event = event()
+    monkeypatch.setattr(prewrite, "_event_identity",
+                        lambda e: (4376, "a" * 40, 4375, 777, "b" * 64))
+    monkeypatch.setattr(prewrite, "_request_scope", lambda *a, **kw:
+                        (4376, "pr", "", ""))
+    seen = []
+    class Public:
+        def read_pull(self, number):
+            assert number == 4376
+            seen.append(("head", number))
+            return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
+    public = Public()
+    reader, private_http = object(), object()
+    binding = private.PrivateGuidanceReadBinding(
+        "Blummer92/private-lessons", lambda: "read-token", private_http)
+    def verified(**kwargs):
+        assert kwargs == {
+            "public_transport": public, "public_reader": reader,
+            "private_http": private_http,
+            "private_repository": "Blummer92/private-lessons",
+            "private_token": "read-token", "thread": 4376,
+            "request_id": 777, "kind": "pr",
+        }
+        seen.append(("verified", kwargs))
+        return guidance(), {
+            "guidance_identity_sha256": carriage().identity_sha256,
+        }
+    monkeypatch.setattr(private, "resolve_verified_private_guidance", verified)
+    calls = []
+    def native(req, current):
+        calls.append((req, current))
+        return ("original verified prompt", lambda: "one-use completed")
+    wrapped = private.bind_private_guidance_to_coding_worker(
+        event=current_event, public_transport=public, public_reader=reader,
+        private_binding=binding, guided_launcher=native)
+    request, selected = worker_request(), carriage()
+    prompt, execute = wrapped(request, selected)
+    assert prompt == "original verified prompt"
+    assert execute() == "one-use completed"
+    assert calls == [(request, selected)]
+    assert [x[0] for x in seen] == ["head", "verified"]
+
+
+@pytest.mark.parametrize("flaw", [
+    "not-callable", "bad-result", "not-the-execution-binding",
+])
+def test_protected_host_rejects_broken_execution_bindings_exactly(
+    monkeypatch, flaw,
+):
+    proof, binding, installed, admission, dispatch = _admitted_host(monkeypatch)
+    if flaw == "not-callable":
+        binding = replace(binding, provider_invoke=None)
+    elif flaw == "bad-result":
+        binding = replace(binding, verify_result=None)
+    else:
+        binding = object()
+    received = []
+    def load(receipt):
+        received.append(receipt)
+        return binding
+    installed.load_admitted_execution = load
+    with pytest.raises(host.ProtectedHostBlocked) as exc:
+        host.run_guarded_host(
+            proof["event"], proof["receipt"],
+            transport=proof["transport"], reader=proof["reader"],
+            host=installed)
+    assert str(exc.value) == "ckr6-host-bindings-invalid"
+    assert received == [proof["receipt"]]
+    assert dispatch == []
+
+
+def test_protected_host_refuses_missing_loader_before_scheduler(monkeypatch):
+    proof, _, _, admission, dispatch = _admitted_host(monkeypatch)
+    with pytest.raises(host.ProtectedHostBlocked) as exc:
+        host.run_guarded_host(
+            proof["event"], proof["receipt"],
+            transport=proof["transport"], reader=proof["reader"],
+            host=object())
+    assert str(exc.value) == "ckr6-host-provider-not-installed"
+    assert admission == [(proof["event"], proof["transport"], proof["reader"])]
+    assert dispatch == []
+
+
+def test_private_worker_wraps_unexpected_reader_error_without_leaking(monkeypatch):
+    wrapped, native_calls, reads = _wrapped(monkeypatch)
+    def unexpected(**kwargs):
+        raise RuntimeError("private-token and confidential lesson")
+    monkeypatch.setattr(private, "resolve_verified_private_guidance", unexpected)
+    with pytest.raises(private.PrivateCoderDeliveryRefused) as exc:
+        wrapped(worker_request(), carriage())
+    assert str(exc.value) == "private-coding-guidance-unavailable"
+    assert "private-token" not in str(exc.value)
+    assert native_calls == []
+
+
+@pytest.mark.parametrize("invalid", [
+    object(), None,
+])
+def test_protected_host_rejects_noncallable_loader(monkeypatch, invalid):
+    proof, _, _, admission, dispatch = _admitted_host(monkeypatch)
+    broken = SimpleNamespace(load_admitted_execution=invalid)
+    with pytest.raises(host.ProtectedHostBlocked) as exc:
+        host.run_guarded_host(
+            proof["event"], proof["receipt"],
+            transport=proof["transport"], reader=proof["reader"],
+            host=broken)
+    assert str(exc.value) == "ckr6-host-provider-not-installed"
+    assert dispatch == []
