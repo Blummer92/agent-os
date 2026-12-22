@@ -204,46 +204,17 @@ class HttpProviderBackend:
 
     @staticmethod
     def _json(data: bytes) -> object:
-        def pairs(items):
-            result = {}
-            for key, value in items:
-                if key in result:
-                    raise ValueError("duplicate key")
-                result[key] = value
-            return result
+        """Parse provider replies through the existing bounded CKR6 JSON contract.
 
-        def constant(_text):
-            raise ValueError("non-finite constant")
-
-        def finite_float(text):
-            value = float(text)
-            if not math.isfinite(value):
-                raise ValueError("non-finite float")
-            return value
-
+        Reuse the private handoff's strict parser: duplicate keys, malformed
+        Unicode, nonfinite numbers, overdeep content and oversized numeric
+        literals are refused identically at both private-data boundaries.
+        Keep provider-specific failure reasons and never surface input text.
+        """
+        from ..ckr6_private_github_handoff import strict_json_loads
         try:
-            depth = 0
-            in_string = escaped = False
-            for byte in data:
-                if in_string:
-                    if escaped:
-                        escaped = False
-                    elif byte == 0x5C:
-                        escaped = True
-                    elif byte == 0x22:
-                        in_string = False
-                    continue
-                if byte == 0x22:
-                    in_string = True
-                elif byte in (0x7B, 0x5B):
-                    depth += 1
-                    if depth > 64:
-                        raise ValueError("response too nested")
-                elif byte in (0x7D, 0x5D):
-                    depth -= 1
-            return json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
-                              parse_float=finite_float, parse_constant=constant)
-        except (UnicodeDecodeError, ValueError, RecursionError):
+            return strict_json_loads(data, max_bytes=MAX_RESPONSE_BYTES_CEILING)
+        except ValueError:
             raise ProviderError("provider-response-invalid") from None
 
     # -------------------------------------------------------------------- calls
