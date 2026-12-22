@@ -19,7 +19,8 @@ from scripts.agent_os_notion_lessons_write.sanitize_receipt import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-PKG = ROOT / "scripts" / "agent_os_notion_lessons_write"
+# Inspect the imported package, including a scratch/mutmut instrumented copy.
+PKG = Path(reconcile_module.__file__).resolve().parent
 CANARY = "CANARY-private-secret-page-id-123e4567-e89b-12d3-a456-426614174000"
 ENV = {"GITHUB_RUN_ID": "123456789", "GITHUB_RUN_ATTEMPT": "1",
        "GITHUB_SHA": "a" * 40}
