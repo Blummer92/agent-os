@@ -1,10 +1,14 @@
 """Offline Phase 5 synthetic semantic evaluation and adversarial controls."""
 import math
+from dataclasses import fields, FrozenInstanceError
 
 import pytest
 
 from agent_memory_context_manager.semantic_discovery_shadow import (
     SemanticFixture, evaluate_synthetic_semantic_discovery,
+    MAX_RECORDS, MAX_DIMENSIONS, MAX_TOP_K, MAX_INPUT_CHARS,
+    MAX_ABS_COORDINATE, UnqualifiedSemanticLead, SemanticShadowResult,
+    _validate_hint, _validate_synthetic_identity, _vector,
 )
 
 FIXTURES = (
@@ -301,3 +305,288 @@ def test_rounding_does_not_reorder_unrounded_cosine():
         "query", [SemanticFixture("SYN-AAA", "first"), SemanticFixture("SYN-ZZZ", "second")],
         embed_local=embed, enabled=True)
     assert result.unqualified_semantic_leads[0].identity == "SYN-ZZZ"
+
+
+@pytest.mark.parametrize("enabled", [False, None, 0, 1, "True", object()])
+def test_only_literal_true_enables_experiment(enabled):
+    def forbidden(_):
+        pytest.fail("disabled experiment invoked embedder")
+    result = evaluate_synthetic_semantic_discovery(
+        None, object(), embed_local=forbidden, enabled=enabled)
+    assert result == SemanticShadowResult("unscorable", "semantic-shadow-disabled")
+
+
+@pytest.mark.parametrize("hint", ["/alpha", "---", "___", "..a", "a..b", " a", "a ", "é", "a:b"])
+def test_hint_alpha_and_position_rejection(hint):
+    with pytest.raises(ValueError, match="^semantic-hint-invalid$"):
+        _validate_hint(hint)
+
+
+@pytest.mark.parametrize("hint", ["0", "1-2", "a.b", "a/b", "a//b", "a/",
+                                  "./a", "a_b", "a - b", "x" * 192])
+def test_hint_digit_and_punctuation_valid(hint):
+    assert _validate_hint(hint) == hint
+
+
+@pytest.mark.parametrize("identity,accepted", [
+    ("SYN-", False), ("SYN-lower", False), ("SYN-A.B", False),
+    ("SYN-A/B", False), ("SYN-A B", False), ("SYN-0", True),
+    ("SYN-A_B", True), ("SYN-A-B", True), ("SYN--", True),
+    ("SYN-_", True), ("SYN-" + "A" * 188, True),
+    ("SYN-" + "A" * 189, False),
+])
+def test_identity_grammar_exact(identity, accepted):
+    if accepted:
+        assert _validate_synthetic_identity(identity) == identity
+    else:
+        with pytest.raises(ValueError) as exc:
+            _validate_synthetic_identity(identity)
+        assert str(exc.value) in (
+            "semantic-hint-invalid", "semantic-fixture-identity-invalid")
+
+
+@pytest.mark.parametrize("container", [
+    (), {SemanticFixture("SYN-A", "a")},
+    {"SYN-A": SemanticFixture("SYN-A", "a")},
+    (x for x in (SemanticFixture("SYN-A", "a"),)), "SYN-A",
+    type("TupleSubclass", (tuple,), {})((SemanticFixture("SYN-A", "a"),)),
+    type("ListSubclass", (list,), {})((SemanticFixture("SYN-A", "a"),)),
+])
+def test_invalid_container_exact_failure(container):
+    with pytest.raises(ValueError, match="^semantic-experiment-invalid$"):
+        evaluate_synthetic_semantic_discovery(
+            "query", container, enabled=True, embed_local=lambda _: (1.,))
+
+
+@pytest.mark.parametrize("bad,reason", [
+    (object(), "semantic-fixture-invalid"),
+    (SemanticFixture("LL-1", "hint"), "semantic-fixture-identity-invalid"),
+    (SemanticFixture("SYN-A", "bad:hint"), "semantic-hint-invalid"),
+    (SemanticFixture("SYN-A", "hint"), "semantic-fixture-duplicate"),
+])
+def test_last_fixture_refuses_before_any_embedding(bad, reason):
+    prior = SemanticFixture("SYN-A", "hint")
+    with pytest.raises(ValueError) as exc:
+        evaluate_synthetic_semantic_discovery(
+            "query", (prior, bad), enabled=True,
+            embed_local=lambda _: pytest.fail("validation reached embedder"))
+    assert str(exc.value) == reason
+
+
+def test_fixture_subclass_refused_and_constructor_validation_deferred():
+    class FixtureChild(SemanticFixture):
+        pass
+    # Construction is a simple frozen value container; evaluation validates.
+    assert SemanticFixture("LL-1", ":") == SemanticFixture("LL-1", ":")
+    with pytest.raises(ValueError, match="^semantic-fixture-invalid$"):
+        evaluate_synthetic_semantic_discovery(
+            "query", (FixtureChild("SYN-A", "a"),),
+            enabled=True, embed_local=lambda _: pytest.fail("called"))
+
+
+def test_noncallable_and_callable_object_embedding():
+    with pytest.raises(ValueError, match="^semantic-experiment-invalid$"):
+        evaluate_synthetic_semantic_discovery(
+            "query", (SemanticFixture("SYN-A", "a"),),
+            enabled=True, embed_local=None)
+    class Recorder:
+        def __init__(self):
+            self.seen = []
+        def __call__(self, text):
+            self.seen.append(text)
+            return (1., 0.)
+    recorder = Recorder()
+    result = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "a"),),
+        enabled=True, embed_local=recorder)
+    assert recorder.seen == ["query", "a"]
+    assert result.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 1.0),)
+
+
+def test_reordered_fixtures_have_exact_identity_sorted_embedding_calls():
+    items = (SemanticFixture("SYN-Z", "z"), SemanticFixture("SYN-A", "a"),
+             SemanticFixture("SYN-M", "m"))
+    calls = []
+    def record(text):
+        calls.append(text)
+        return (1.0, 0.0)
+    a = evaluate_synthetic_semantic_discovery(
+        "query", items, enabled=True, embed_local=record)
+    assert calls == ["query", "a", "m", "z"]
+    calls.clear()
+    b = evaluate_synthetic_semantic_discovery(
+        "query", tuple(reversed(items)), enabled=True, embed_local=record)
+    assert a == b
+    assert calls == ["query", "a", "m", "z"]
+    assert [x.identity for x in a.unqualified_semantic_leads] == [
+        "SYN-A", "SYN-M", "SYN-Z"]
+
+
+def test_duplicate_hint_and_query_equal_hint_not_cached():
+    calls = []
+    def record(text):
+        calls.append(text)
+        return (1., 0.)
+    result = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-B", "query"),
+                  SemanticFixture("SYN-A", "query")),
+        enabled=True, embed_local=record)
+    assert calls == ["query", "query", "query"]
+    assert [x.identity for x in result.unqualified_semantic_leads] == [
+        "SYN-A", "SYN-B"]
+
+
+@pytest.mark.parametrize("query_vector,candidate_vector", [
+    ((1., 0.), (1.,)), ((1.,), (1., 0.)),
+])
+def test_dimension_mismatch_exact_after_candidate_call(query_vector, candidate_vector):
+    seen = []
+    mapping = {"query": query_vector, "candidate": candidate_vector}
+    def record(text):
+        seen.append(text)
+        return mapping[text]
+    with pytest.raises(ValueError, match="^semantic-dimension-mismatch$"):
+        evaluate_synthetic_semantic_discovery(
+            "query", (SemanticFixture("SYN-A", "candidate"),),
+            enabled=True, embed_local=record)
+    assert seen == ["query", "candidate"]
+
+
+@pytest.mark.parametrize("bad", [(), (0.,), (True,), ("1",), [1.],
+                                   (float("nan"),), (1_000_001.,)])
+def test_malformed_candidate_after_valid_reference(bad):
+    seen = []
+    def record(text):
+        seen.append(text)
+        return (1., 0.) if text == "query" else bad
+    with pytest.raises(ValueError, match="^semantic-vector-invalid$"):
+        evaluate_synthetic_semantic_discovery(
+            "query", (SemanticFixture("SYN-A", "candidate"),),
+            enabled=True, embed_local=record)
+    assert seen == ["query", "candidate"]
+
+
+def test_positive_quarter_cosine_and_orthogonal_abstention():
+    mapping = {"query": (1., 0.), "quarter": (0.25, (1.-0.25**2)**0.5),
+               "orthogonal": (0., 1.)}
+    a = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "quarter"),
+                  SemanticFixture("SYN-B", "orthogonal")),
+        enabled=True, embed_local=mapping.__getitem__)
+    assert a.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 0.25),)
+    b = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-B", "orthogonal"),),
+        enabled=True, embed_local=mapping.__getitem__)
+    assert b == SemanticShadowResult("unscorable", "no-positive-synthetic-leads")
+
+
+def test_small_positive_score_rounds_zero_without_abstaining():
+    mapping = {"query": (1.0, 0.), "tiny": (1e-13, (1.-1e-26)**0.5)}
+    a = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "tiny"),),
+        enabled=True, embed_local=mapping.__getitem__)
+    assert a.state == "scored"
+    assert a.reason == "synthetic-unqualified-leads"
+    assert a.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 0.0),)
+
+
+def test_identical_three_component_vectors_clamp_at_one():
+    result = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "same"),), enabled=True,
+        embed_local={"query": (1.,1.,1.), "same": (1.,1.,1.)}.__getitem__)
+    assert result.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 1.0),)
+
+
+def test_rounded_tie_preserves_unrounded_rank_and_emitted_scores():
+    def fake(text):
+        if text == "query":
+            return (1., 0.)
+        if text == "first":
+            return (0.5, 3**0.5 / 2)
+        return (0.5000000000004, (1-0.5000000000004**2)**0.5)
+    a = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "first"),
+                  SemanticFixture("SYN-Z", "second")),
+        enabled=True, embed_local=fake)
+    assert [(x.identity, x.cosine_similarity)
+            for x in a.unqualified_semantic_leads] == [
+                ("SYN-Z", 0.5), ("SYN-A", 0.5)]
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, ValueError])
+def test_embedder_error_context_visibility_is_explicit(error_type):
+    def fail(_):
+        raise error_type("SENSITIVE SYNTHETIC ERROR")
+    with pytest.raises(ValueError, match="^semantic-embedder-failed$") as exc:
+        evaluate_synthetic_semantic_discovery(
+            "query", (SemanticFixture("SYN-A", "a"),),
+            enabled=True, embed_local=fail)
+    assert exc.value.__cause__ is None
+    assert exc.value.__suppress_context__ is True
+    # Python's "from None" suppresses display, not __context__ inspection.
+    assert isinstance(exc.value.__context__, error_type)
+    assert str(exc.value.__context__) == "SENSITIVE SYNTHETIC ERROR"
+
+
+@pytest.mark.parametrize("bad", ["LL-1", "SYN-", "SYN-lower", "SYN-ABC.DEF"])
+def test_direct_lead_invalid_identity(bad):
+    with pytest.raises(ValueError, match="^semantic-fixture-identity-invalid$"):
+        UnqualifiedSemanticLead(bad, 0.5)
+
+
+@pytest.mark.parametrize("score", [
+    True, "0.5", None, float("nan"), float("inf"), -1.1, 1.1,
+])
+def test_direct_lead_invalid_similarity(score):
+    with pytest.raises(ValueError, match="^semantic-score-invalid$"):
+        UnqualifiedSemanticLead("SYN-A", score)
+
+
+def test_exact_dataclass_fields_freeze_and_limit_constants():
+    assert (MAX_RECORDS, MAX_DIMENSIONS, MAX_TOP_K, MAX_INPUT_CHARS,
+            MAX_ABS_COORDINATE) == (128, 256, 10, 192, 1_000_000.0)
+    assert tuple(f.name for f in fields(SemanticFixture)) == (
+        "identity", "public_hint")
+    assert tuple(f.name for f in fields(UnqualifiedSemanticLead)) == (
+        "identity", "cosine_similarity", "authoritative")
+    assert tuple(f.name for f in fields(SemanticShadowResult)) == (
+        "state", "reason", "unqualified_semantic_leads",
+        "selection_authorized", "embedding_runtime_approved")
+    fixture = SemanticFixture("SYN-A", "a")
+    lead = UnqualifiedSemanticLead("SYN-A", 1.0)
+    result = SemanticShadowResult("scored", "synthetic-unqualified-leads", (lead,))
+    for obj, name in [
+        (fixture, "identity"), (lead, "authoritative"),
+        (result, "selection_authorized"), (result, "embedding_runtime_approved"),
+    ]:
+        with pytest.raises(FrozenInstanceError):
+            setattr(obj, name, "forged")
+    assert (lead.authoritative, result.selection_authorized,
+            result.embedding_runtime_approved) == (False, False, False)
+
+
+def test_coordinate_lower_cap_and_next_float_boundary():
+    assert _vector((-MAX_ABS_COORDINATE, 0.)) == (-1., 0.)
+    for value in [
+        math.nextafter(MAX_ABS_COORDINATE, math.inf),
+        math.nextafter(-MAX_ABS_COORDINATE, -math.inf),
+    ]:
+        with pytest.raises(ValueError, match="^semantic-vector-invalid$"):
+            _vector((value,))
+
+
+def test_integer_coords_and_full_256_dimensions_public_api():
+    dimensions = (1,) * MAX_DIMENSIONS
+    a = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "a"),),
+        enabled=True, embed_local=lambda _: dimensions)
+    assert a.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 1.0),)
+
+
+def test_topk_more_than_positive_leads_does_not_pad():
+    a = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "a"),
+                  SemanticFixture("SYN-B", "b")),
+        top_k=10, enabled=True,
+        embed_local={"query": (1.,0.), "a": (1.,0.), "b": (0.,1.)}.__getitem__)
+    assert a.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 1.0),)
