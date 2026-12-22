@@ -235,7 +235,8 @@ def test_reason_fields_cannot_exfiltrate_user_supplied_values(tmp_path):
     output = sanitize(tmp_path)
     assert output["writer_reason_code"] == "other"
     assert output["reason_code"] == "write-or-readback-unconfirmed"
-    assert output["write_attempts"] is None
+    assert output["write_attempts"] == 4  # B-4: multi-attempt evidence preserved, not nulled
+    assert output["reconciliation_required"] is True
 
 def test_refresh_observer_uses_read_only_pr_event_and_trusted_main_checkout():
     content = (FLOW / "agent-os-ckr6-hosted-refresh.yml").read_text(encoding="utf-8")
@@ -267,6 +268,7 @@ def test_paired_receipts_fail_closed(tmp_path):
     (root / "execution-started").touch()
     (root / "result.json").write_text(json.dumps({
         "status": "persisted", "reason_code": "exact-canonical-readback-confirmed",
+        "request_id": "v57-ll-031-20261209",
         "write_attempts": 1, "readback_verified": True, "page_id": "PRIVATE-ID",
     }))
     for verification in (
@@ -288,6 +290,7 @@ def test_paired_receipts_fail_closed(tmp_path):
 
     (root / "verification.json").write_text(json.dumps({
         "status": "verified-current-state", "persisted_state_verified": True,
+        "read_performed": True, "request_id": "v57-ll-031-20261209",
         "reason_code": "independent-exact-canonical-state-confirmed",
     }))
     report = sanitize(root)

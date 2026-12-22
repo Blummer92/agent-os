@@ -818,3 +818,24 @@ def test_generated_mutant_inventory_rejects_truncation_duplicates_and_unknown_st
     ):
         with pytest.raises(ValueError, match="Campaign incomplete"):
             campaign.verify_complete_mutant_inventory(invalid, stats)
+
+
+def test_pr4466_mutation_scope_exhausts_private_handoff_module():
+    module = c.PACKAGE + '.ckr6_private_github_handoff'
+    source = (Path(__file__).resolve().parents[2] / c.SERVICE
+              / 'src/agent_os_execution_service/ckr6_private_github_handoff.py')
+    parsed = ast.parse(source.read_text(encoding='utf-8'))
+    expected = {node.name for node in parsed.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    campaign = c.CAMPAIGNS['ckr6-pr4466']
+    assert set(campaign) == {'positive', 'negative'}
+    found = set()
+    for lane in ('positive', 'negative'):
+        config = campaign[lane]
+        assert c.diagnostic_targets(config) == {}
+        assert c.campaign_targets(config) == {module: config['targets'][module]}
+        funcs = config['targets'][module]
+        assert len(funcs) == len(set(funcs))
+        assert not set(funcs) & found
+        found.update(funcs)
+        assert len(c.patterns(config)) == len(funcs)
+    assert found == expected, (sorted(found - expected), sorted(expected - found))

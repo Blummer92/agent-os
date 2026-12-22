@@ -202,18 +202,19 @@ def test_real_git_enrollment_transition(monkeypatch, repo, provider, transition)
 
 
 def test_recovery_after_final_receipt_write_failure(monkeypatch, repo, provider):
-    replace = Path.replace
+    import os
+    replace = os.replace
     calls = 0
 
-    def fail_final(self, target):
+    def fail_final(source, target):
         nonlocal calls
         if Path(target).name == "receipt.json":
             calls += 1
             if calls == 2:
                 raise OSError("synthetic receipt storage failure")
-        return replace(self, target)
+        return replace(source, target)
 
-    monkeypatch.setattr(Path, "replace", fail_final)
+    monkeypatch.setattr(os, "replace", fail_final)
     code, receipt, creates, refs, events = check_trace(
         repo, "receipt-replace-failed", boundary.invoke(monkeypatch, repo, None))
     assert (code, receipt["status"], creates, refs) == (1, "uncertain", 1, 1)
