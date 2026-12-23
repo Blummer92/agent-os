@@ -102,7 +102,8 @@ def run_guarded_host(
     # Coding only. The original assignment resumes through its own completion
     # sweep (``AssignmentCompletion``) when independent QA arrives.
     return run_admitted_coding_stage(
-        receipt, event, scheduler_claim=dict(bindings.scheduler_claim),
+        receipt, event, scheduler_claim=dict(bindings.scheduler_claim)
+        if type(bindings.scheduler_claim) is dict else bindings.scheduler_claim,
         worker_request=bindings.worker_request, repository=bindings.repository,
         transport=transport, reader=reader,
         provider_invoke=bindings.provider_invoke,
@@ -147,7 +148,7 @@ def require_owner_installed(path: Path) -> None:
     Files with group/other read or execute permission are refused. A file
     owned by the worker process does NOT prove that process isolation exists.
     """
-    if path != _HOST_BINDINGS_FILE:
+    if not isinstance(path, Path) or path != _HOST_BINDINGS_FILE:
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
     try:
         file = os.lstat(path)
