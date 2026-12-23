@@ -1593,3 +1593,116 @@ def test_failed_provider_read_is_counted_once_and_cannot_admit_partial_data(refs
     assert "lesson-read-timeout" in result.selection_reason_codes
     assert result.selected_lesson_ids == ()
     assert result.authority_created is False
+
+
+# Approved-host semantic integration: all observations here are synthetic.
+# These tests do not approve a private-data embedding runtime.
+def test_ckr11_semantic_is_disabled_by_default(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.delenv("AGENT_OS_CKR11_VECTOR_MODE", raising=False)
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors",
+        lambda *a, **kw: pytest.fail("disabled vectors must not execute"),
+    )
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")], "has_more": False,
+        },
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.retrieval_diagnostics["semantic_state"] == "disabled"
+
+
+def test_ckr11_semantic_only_runs_after_complete_terminal_snapshot(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+    from agent_memory_context_manager.semantic_lesson_vectors import LoopbackOllamaEmbeddings
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    seen = []
+    monkeypatch.setattr(orch, "find_real_lesson_vectors", lambda req, rows, **kw: (
+        seen.append((tuple(item.lesson_id for item in rows), kw)) or ()
+    ))
+    def read(query):
+        if "start_cursor" not in query:
+            return {"results": [_lesson_row("LL-41")],
+                    "has_more": True, "next_cursor": "next"}
+        return {"results": [_lesson_row("LL-42")], "has_more": False}
+    result = orchestrate_lesson_retrieval(request(), execute_read=read)
+    assert len(seen) == 1
+    assert set(seen[0][0]) == {"LL-41", "LL-42"}
+    assert seen[0][1]["complete_snapshot"] is True
+    assert type(seen[0][1]["embed_local"]) is LoopbackOllamaEmbeddings
+    assert result.retrieval_diagnostics["semantic_state"] == "scored"
+
+
+def test_ckr11_semantic_never_embeds_incomplete_pagination(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(orch, "find_real_lesson_vectors",
+                        lambda *a, **kw: pytest.fail("partial read reached vectors"))
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")],
+            "has_more": True, "next_cursor": None,
+        },
+    )
+    assert result.selected_lesson_ids == ()
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+
+
+def test_ckr11_unapproved_vector_host_retains_ckr2_selection(monkeypatch):
+    from agent_memory_context_manager import semantic_lesson_vectors as vectors
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    monkeypatch.setattr(
+        vectors, "_require_owner_approval",
+        lambda *a: (_ for _ in ()).throw(
+            vectors.SemanticVectorUnavailable("vector-host-not-approved")
+        ),
+    )
+    baseline = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")], "has_more": False,
+        },
+    )
+    assert baseline.selected_lesson_ids == ("LL-41",)
+    assert baseline.retrieval_diagnostics["semantic_state"] == "unavailable"
+    assert "vector-host-not-approved" not in str(baseline.to_dict())
+
+
+def test_ckr11_semantic_reranks_only_ckr2_admitted_finalists(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+    from agent_memory_context_manager.semantic_lesson_vectors import RealLessonVectorLead
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    rev = "2026-11-04T12:00:00.000Z"
+    # A semantic-only lead absent from the lexical finalists is observed,
+    # never promoted into CKR2's candidate set.
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors", lambda *a, **kw: (
+            RealLessonVectorLead("LL-42", rev, 0.99),
+            RealLessonVectorLead("LL-43", rev, 0.98),
+        ),
+    )
+    irrelevant = _lesson_row("LL-43")
+    irrelevant["properties"]["Area"] = _select("Governance")
+    irrelevant["properties"]["Learning Type"] = _select("Mistake")
+    base_read = lambda q: {
+        "results": [_lesson_row("LL-41"), _lesson_row("LL-42"), irrelevant],
+        "has_more": False,
+    }
+    result = orchestrate_lesson_retrieval(request(), execute_read=base_read)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids[0] == "LL-42"
+    assert "LL-43" not in result.selected_lesson_ids
+    assert result.retrieval_diagnostics["semantic_state"] == "reranked"
+    assert result.retrieval_diagnostics["semantic_lead_count"] == 2
+    assert result.retrieval_diagnostics["semantic_finalist_overlap"] == 1

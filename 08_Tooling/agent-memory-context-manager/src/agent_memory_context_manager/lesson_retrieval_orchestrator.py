@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from collections import Counter
+import os
 import re
 from typing import Any, Callable, Mapping
 
@@ -19,6 +20,8 @@ from .coding_knowledge_selection import (
     CodingKnowledgeRequest,
     RetrievalEscalation,
     select_coding_knowledge,
+    _match_candidate,
+    _request_applicability_signals,
 )
 from .lesson_activation_bridge import (
     MAX_RETRIEVAL_PAGES,
@@ -48,6 +51,11 @@ from .lesson_preflight import (
     consume_lesson_preflight,
     plan_lesson_preflight,
     _fallback,
+    _as_selection_candidate,
+)
+from .semantic_lesson_vectors import (
+    LoopbackOllamaEmbeddings,
+    find_real_lesson_vectors,
 )
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
@@ -422,6 +430,52 @@ def _relevance_miss_counters(
     }
 
 
+def _rank_ckr2_finalists_by_semantics(
+    request: CodingKnowledgeRequest,
+    bounded: tuple[LessonRecordEvidence, ...],
+    rank_order: tuple[str, ...],
+    leads: tuple,
+) -> tuple[str, ...]:
+    """Reorder ONLY already-bounded CKR2 matches, within their own relevance bucket.
+
+    Vector leads never create candidates, raise a lexical match's bucket,
+    bypass a CKR2 veto, or change the five-identity budget. An unscored
+    identity retains its original relative priority.
+    """
+    revisions = {lesson.lesson_id: lesson.source_revision for lesson in bounded}
+    scores = {
+        lead.lesson_id: lead.similarity
+        for lead in leads
+        if revisions.get(lead.lesson_id) == lead.source_revision
+    }
+    if not scores:
+        return rank_order
+    signals = _request_applicability_signals(request)
+    buckets = {
+        lesson.lesson_id: _match_candidate(
+            request, _as_selection_candidate(lesson), _request_signals=signals,
+        )[0]
+        for lesson in bounded
+    }
+    original = {identity: index for index, identity in enumerate(rank_order)}
+    return tuple(sorted(
+        rank_order,
+        key=lambda identity: (
+            -buckets[identity], -scores.get(identity, -2.0), original[identity],
+        ),
+    ))
+
+
+def _owner_configured_vector_runtime() -> LoopbackOllamaEmbeddings:
+    """Configuration is untrusted; the embedder verifies root host approval."""
+    return LoopbackOllamaEmbeddings(
+        model=os.environ.get("AGENT_OS_CKR11_VECTOR_MODEL", ""),
+        dimensions=int(os.environ.get("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "")),
+        port=int(os.environ.get("AGENT_OS_CKR11_VECTOR_PORT", "11434")),
+        timeout_seconds=float(os.environ.get("AGENT_OS_CKR11_VECTOR_TIMEOUT", "20")),
+    )
+
+
 def orchestrate_lesson_retrieval(
     request: CodingKnowledgeRequest,
     *,
@@ -447,6 +501,9 @@ def orchestrate_lesson_retrieval(
     incomplete_reason_code: str | None = None
     terminal_query_bucket = "unobserved"
     terminal_page_signature: dict[str, object] | None = None
+    semantic_state = "disabled"
+    semantic_lead_count = 0
+    semantic_finalist_overlap = 0
 
     def with_diagnostics(
         value: LessonPreflightResult, basis: SelectionBasis
@@ -467,6 +524,9 @@ def orchestrate_lesson_retrieval(
             # skipped_rows still counts them.
             "skip_reasons": {reason: skipped[reason] for reason in sorted(skipped)},
             "candidate_count": value.candidate_count,
+            "semantic_state": semantic_state,
+            "semantic_lead_count": semantic_lead_count,
+            "semantic_finalist_overlap": semantic_finalist_overlap,
         }
         # Record how the lessons were evaluated; never echo provider text.
         diagnostics["selection_basis"] = basis.basis
@@ -639,6 +699,51 @@ def orchestrate_lesson_retrieval(
     result = consume_lesson_preflight(
         current_request, bounded, _ranked_order=rank_order
     )
+
+    # Only the canonical terminal snapshot may feed vector discovery.
+    # An environment switch does not attest an embedding host: the real
+    # vector engine requires independently installed root-owned approval
+    # before private lesson text reaches the loopback process.
+    if (
+        os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on"
+        and not current_request.known_knowledge_refs
+    ):
+        try:
+            runtime = _owner_configured_vector_runtime()
+            leads = find_real_lesson_vectors(
+                current_request, usable, complete_snapshot=True,
+                embed_local=runtime, dimensions=runtime.dimensions,
+            )
+            semantic_lead_count = len(leads)
+            finalist_revisions = {
+                lesson.lesson_id: lesson.source_revision for lesson in bounded
+            }
+            semantic_finalist_overlap = sum(
+                finalist_revisions.get(lead.lesson_id) == lead.source_revision
+                for lead in leads
+            )
+            proposed = _rank_ckr2_finalists_by_semantics(
+                current_request, bounded, rank_order, leads,
+            )
+            semantic_state = "scored"
+            if proposed != rank_order:
+                candidate_result = consume_lesson_preflight(
+                    current_request, bounded, _ranked_order=proposed,
+                )
+                # No semantic downgrade, upgrade, bypass, or new authority.
+                # CKR2 must independently return sufficient both ways.
+                if (
+                    result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+                    and candidate_result.lesson_retrieval_status
+                    is LessonRetrievalStatus.SUFFICIENT
+                ):
+                    result = candidate_result
+                    semantic_state = "reranked"
+        except (ValueError, TypeError, OverflowError):
+            # Malformed config, missing approval, unavailable model or an
+            # untrusted embedding result cannot influence CKR2 selection.
+            # Never copy private exception text into public diagnostics.
+            semantic_state = "unavailable"
     if result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT:
         # A complete snapshot leaves no further retrieval step: the honest
         # next recommendation is manual review, not a cascade re-read.
