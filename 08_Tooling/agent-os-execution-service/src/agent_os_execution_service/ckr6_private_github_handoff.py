@@ -173,7 +173,14 @@ def read_bounded_regular_file(path: object, *, max_bytes: int) -> bytes:
     except OSError:
         raise ValueError("bounded-file-unavailable") from None
     try:
-        with os.fdopen(fd, "rb") as stream:
+        stream = os.fdopen(fd, "rb")
+    except OSError:
+        # fdopen did not take ownership of the descriptor; close it here
+        # so this failure path cannot leak the fd.
+        os.close(fd)
+        raise ValueError("bounded-file-unavailable") from None
+    try:
+        with stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("bounded-file-not-regular")
