@@ -17,6 +17,7 @@ from .batch_planning import (
     PlanningCohort,
 )
 from .readiness import ReadinessOutcome
+from .canonical import canonical_bytes as _canonical_bytes
 
 SUPPORTED_CONTRACT_VERSIONS = ("0.2.0",)
 SUPPORTED_PLANNING_RESULT_VERSIONS = ("0.1.0",)
@@ -167,15 +168,6 @@ class HandoffValidationResult:
         if not set(codes) <= _REASON_CODES:
             raise ValueError("reason_codes must use the bounded WSC1 vocabulary")
         object.__setattr__(self, "reason_codes", codes)
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
 
 
 def _digest(payload: object) -> str:

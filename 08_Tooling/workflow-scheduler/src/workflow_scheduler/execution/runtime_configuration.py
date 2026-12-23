@@ -40,6 +40,7 @@ from workflow_scheduler.execution.single_issue_pilot import (
     WorkspaceRequest,
     pilot_workspace_identity,
 )
+from ..canonical import canonical_bytes as _canonical_bytes
 
 SCHEMA_NAME = "agent-os-wsc5b4-concrete-adapters"
 SCHEMA_VERSION = "1.0"
@@ -52,16 +53,6 @@ MAX_OUTPUT_BYTES = 65_536
 
 class ConcreteRuntimeConfigurationError(ValueError):
     """Raised before any executable adapter or process is invoked."""
-
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def _fingerprint(value: object) -> str:

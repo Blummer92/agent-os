@@ -1,0 +1,276 @@
+"""PR #4470 consolidated-refactor, changed-function-only mutmut qualification.
+
+Uses the repository's verified mutmut harness primitives; no live providers.
+Every changed Python function in the declared refactor source paths is selected.
+Import-only changes are listed separately and checked by the baseline suite.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+from collections import Counter
+from fnmatch import fnmatchcase
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from mutmut_campaign import (
+    IMPORT_GUARD, _target_patterns, classify_results, verify_baselines,
+)
+
+SVC = "08_Tooling/agent-os-execution-service"
+WS = "08_Tooling/workflow-scheduler"
+IA = "scripts/agent_os_issue_acceptance"
+IL = "scripts/agent_os_issue_labels"
+# One changed-source inventory per original PR. Non-Python workflow/docs
+# are reviewed by baseline and ordinary PR checks, not Python mutation.
+SCOPES = {
+    "ready": {
+        "source": [
+            f"{SVC}/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+            f"{SVC}/src/agent_os_execution_service/mcp_server.py",
+            f"{IL}/ready_admission_actions.py",
+            f"{IL}/ready_for_review_admission.py",
+        ],
+        "tests": [
+            f"{SVC}/tests/test_ckr6_autonomous_e2e.py",
+            f"{SVC}/tests/test_ready_for_review_mcp_tool.py",
+            "tests/agent_os_issue_labels/test_ready_admission_actions.py",
+            "tests/agent_os_issue_labels/test_ready_for_review_admission.py",
+        ],
+        "pr": 4470,
+    },
+    "scheduler": {
+        "source": [
+            f"{WS}/src/workflow_scheduler/{p}.py" for p in (
+                "canonical", "execution/quarantine_review",
+                "execution/runtime_configuration", "execution/single_issue_pilot",
+                "execution/single_issue_runtime", "governance/codespaces_diagnostic",
+                "governance/discovery_codespaces", "governance/gce_control_path",
+                "governance/github_issue_comment_ingress",
+            )
+        ],
+        "tests": [f"{WS}/tests/{x}.py" for x in (
+            "test_single_issue_pilot", "test_single_issue_runtime",
+            "test_quarantine_review", "test_runtime_configuration",
+            "test_codespaces_diagnostic", "test_github_issue_comment_ingress",
+            "test_dev_validation_codespaces", "test_dev_validation_gce",
+        )],
+        "pr": 4471,
+    },
+    "execution": {
+        "source": [f"{SVC}/src/agent_os_execution_service/{x}.py" for x in (
+            "authorized_validation", "candidate_environment_provenance",
+            "canonical", "coding_worker_contract", "evidence_ledger",
+            "invocation_reconstruction",
+        )],
+        "tests": [f"{SVC}/tests/{x}.py" for x in (
+            "test_authorized_validation", "test_authorized_validation_vnext",
+            "test_candidate_environment_provenance", "test_coding_worker_contract",
+            "test_evidence_ledger", "test_invocation_reconstruction",
+        )],
+        "pr": 4473,
+    },
+    "acceptance": {
+        "source": [f"{IA}/{x}.py" for x in (
+            "canonical", "coding_command_center_handoff", "issue_operational_state",
+            "lifecycle_mutation_guard", "lifecycle_stage_acquisition",
+            "operating_mode", "planning_binding", "post_pr_state_audit",
+            "scheduler_handoff",
+        )],
+        "tests": [f"tests/agent_os_issue_acceptance/{x}.py" for x in (
+            "test_canonical_json_contract_boundaries", "test_coding_command_center_handoff",
+            "test_issue_operational_state", "test_issue_operational_state_acquisition",
+            "test_lifecycle_mutation_guard", "test_post_pr_state_audit",
+            "test_scheduler_handoff", "test_issue_acceptance_workflow",
+        )],
+        "pr": 4474,
+    },
+    "dispatch": {
+        "source": [
+            f"{SVC}/src/agent_os_execution_service/failed_repair_admission.py",
+            f"{WS}/src/workflow_scheduler/cli.py",
+            f"{IA}/approval_records.py",
+            f"{IL}/validation.py",
+        ],
+        "tests": [
+            f"{SVC}/tests/test_failed_repair_admission.py",
+            f"{WS}/tests/test_ready_admission_ingress.py",
+            f"{WS}/tests/test_single_issue_pilot.py",
+            "tests/agent_os_issue_acceptance/test_approval_records.py",
+            "tests/agent_os_issue_labels/test_draft_validation.py",
+            "tests/agent_os_issue_labels/test_issue_draft.py",
+        ],
+        "pr": 4475,
+    },
+}
+
+_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
+
+
+def _module_and_mirror(source: str) -> tuple[str, str]:
+    if "/src/" in source:
+        suffix = source.split("/src/", 1)[1]
+    elif source.startswith("scripts/"):
+        suffix = source
+    else:
+        raise ValueError("Unexpected mutation source root")
+    if not suffix.endswith(".py"):
+        raise ValueError("Non-Python mutation target")
+    return suffix[:-3].replace("/", "."), "src/" + suffix
+
+
+def _changed_functions(code: str, ranges: list[tuple[int, int]]) -> list[str]:
+    tree = ast.parse(code)
+    candidates = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            candidates.append((node.name, node))
+        if isinstance(node, ast.ClassDef):
+            for child in node.body:
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    candidates.append((node.name + "." + child.name, child))
+    return [name for name, n in candidates if any(
+        n.lineno <= end and n.end_lineno >= start for start, end in ranges)]
+
+
+def _diff_ranges(source: str, base: str, head: str) -> list[tuple[int, int]]:
+    proc = subprocess.run(
+        ["git", "-C", os.environ["GITHUB_WORKSPACE"], "diff",
+         "--no-ext-diff", "--unified=0", base, head,
+         "--", source], capture_output=True, text=True, check=True)
+    if not proc.stdout:
+        raise ValueError("Expected refactoring source missing from diff: " + source)
+    ranges = []
+    for match in _HUNK.finditer(proc.stdout):
+        start = int(match.group(1))
+        count = int(match.group(2) or "1")
+        if count:
+            ranges.append((start, start + count - 1))
+    return ranges
+
+
+def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> None:
+    config = SCOPES[scope]
+    evidence.mkdir(parents=True, exist_ok=True)
+    targets = {}
+    structural_only = []
+    mirror_files = []
+    for source in config["source"]:
+        path = scratch / source
+        if not path.is_file():
+            raise ValueError("Missing changed source: " + source)
+        module, mirror = _module_and_mirror(source)
+        mirror_path = scratch / mirror
+        if not mirror_path.is_file():
+            raise ValueError("Source mirror missing: " + mirror)
+        funcs = _changed_functions(path.read_text(encoding="utf-8"),
+                                   _diff_ranges(source, base, head))
+        if funcs:
+            targets[module] = sorted(set(funcs))
+            mirror_files.append(mirror)
+        else:
+            structural_only.append(source)
+    if not targets:
+        raise ValueError("No changed functions selected")
+    for test in config["tests"]:
+        if not (scratch / test).is_file():
+            raise ValueError("Missing test: " + test)
+    project = scratch / "pyproject.toml"
+    source_text = project.read_text(encoding="utf-8")
+    if "[tool.mutmut]" in source_text:
+        raise ValueError("Refusing to override mutmut configuration")
+    also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src")
+    project.write_text(source_text + "\n[tool.mutmut]\n" +
+        'source_paths = ["src/"]\n' +
+        "also_copy = " + json.dumps(also_copy) + "\n" +
+        "only_mutate = " + json.dumps(mirror_files) + "\n" +
+        "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n" +
+        'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n' +
+        'mutants_dir = "mutants"\n' +
+        'process_isolation = "forkserver"\n' +
+        'forkserver_warmup = "none"\n' +
+        'max_stack_depth = 20\n', encoding="utf-8")
+    # Python -m pytest prepends its current workdir (scratch). The original
+    # scripts/ namespace would otherwise hide the mutated src/scripts copy.
+    # The import guard runs before test collection and proves exact paths.
+    guard = IMPORT_GUARD.replace(
+        "    for module_name, functions in targets.items():",
+        '    import scripts\n'
+        '    from pathlib import Path as _P\n'
+        '    _mutated_scripts = str(_P(os.environ["SCRATCH"]) / "mutants" / "src" / "scripts")\n'
+        '    scripts.__path__ = [_mutated_scripts] + [p for p in scripts.__path__ if p != _mutated_scripts]\n'
+        "    for module_name, functions in targets.items():",
+        1,
+    )
+    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
+                                                                encoding="utf-8")
+    selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
+                 "targets": targets, "tests": config["tests"],
+                 "structural_only": structural_only, "changed_sources": config["source"]}
+    (evidence / "selection.json").write_text(json.dumps(selection, indent=2, sort_keys=True))
+    (evidence / "targets.txt").write_text("\n".join(_target_patterns(targets)) + "\n")
+    (evidence / "tests.txt").write_text("\n".join(config["tests"]) + "\n")
+    (evidence / "source-sha.txt").write_text(head + "\n")
+    print(json.dumps({"scope": scope, "targets": sum(map(len, targets.values())),
+                      "modules": len(targets), "structural_only": structural_only}))
+
+
+def report(evidence: Path) -> None:
+    selection = json.loads((evidence / "selection.json").read_text())
+    if selection["head"] != os.environ["EXPECTED_HEAD"]:
+        raise ValueError("Stale head")
+    results = subprocess.run(["mutmut", "results", "--all", "true"],
+                             capture_output=True, text=True, check=True, timeout=90)
+    (evidence / "results.txt").write_text(results.stdout)
+    patterns = _target_patterns(selection["targets"])
+    states, survivors = classify_results(results.stdout.splitlines(), patterns)
+    subprocess.run(["mutmut", "export-cicd-stats"], check=True, timeout=90)
+    stats = Path("mutants/mutmut-cicd-stats.json")
+    if stats.is_file():
+        (evidence / "all-generated-stats.json").write_bytes(stats.read_bytes())
+    with (evidence / "survivor-diffs.txt").open("w") as out:
+        for name in survivors:
+            try:
+                diff = subprocess.run(["mutmut", "show", name], capture_output=True,
+                                      text=True, check=True, timeout=10).stdout
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                diff = "Diff unavailable"
+            out.write("=== " + name + " ===\n" + diff[:1600] + "\n")
+    summary = {"head": selection["head"], "base": selection["base"],
+               "scope": selection["scope"], "pr": selection["pr"],
+               "target_functions": selection["targets"], "states": states,
+               "survivors": survivors, "reported_target_results": sum(states.values()),
+               "qualification": "mutmut tool-reported; killed not assertion-independently replayed"}
+    (evidence / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
+    print(json.dumps({k: v for k, v in summary.items() if k != "survivors"}, sort_keys=True))
+    if survivors or states.get("killed", 0) < 1:
+        raise ValueError("Mutation gate failed: surviving or absent targeted mutants")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("prepare")
+    s.add_argument("--scope", choices=sorted(SCOPES), required=True)
+    s.add_argument("--scratch", required=True)
+    s.add_argument("--evidence", required=True)
+    s.add_argument("--base", required=True)
+    s.add_argument("--head", required=True)
+    s = sub.add_parser("verify-baselines")
+    s.add_argument("--evidence", required=True)
+    s = sub.add_parser("report")
+    s.add_argument("--evidence", required=True)
+    a = p.parse_args()
+    if a.cmd == "prepare":
+        prepare(a.scope, Path(a.scratch), Path(a.evidence), a.base, a.head)
+    elif a.cmd == "verify-baselines":
+        print("Verified baseline tests:", verify_baselines(Path(a.evidence)))
+    else:
+        report(Path(a.evidence))
+
+
+if __name__ == "__main__":
+    main()

@@ -40,6 +40,21 @@ _SHA40 = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$", re.ASCII)
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _STATUSES = frozenset({"success", "failure", "pending", "skipped", "missing"})
+_NON_AUTHORIZING_FLAGS = (
+    "ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
+    "workflow_authorized", "protected_setting_authorized",
+    "production_authorized", "external_system_write_authorized",
+    "side_effects_performed",
+)
+
+__all__ = (
+    "RECEIPT_SCHEMA_VERSION", "READY_ADMISSION_REASON", "FOCUSED_CHECK_NAME",
+    "AGGREGATE_CONTEXT", "AGGREGATE_JOB_NAME", "ReadyAdmissionTrigger",
+    "PullRequestReadySnapshot", "ReadyAdmissionEvidenceProvider",
+    "PyGithubReadyAdmissionProvider", "body_revision", "parse_trigger",
+    "consume_ready_admission_envelope", "evaluate_ready_admission",
+    "verify_ready_admission_receipt", "resolve_validation_evidence", "main",
+)
 
 
 def body_revision(body: str | None) -> str:
@@ -132,20 +147,17 @@ def _receipt(trigger: ReadyAdmissionTrigger | None, *, repository: str, admitted
     return {
         **core,
         "receipt_id": f"ready-admission-receipt:{receipt_id}",
-        "ready_for_review_authorized": False,
-        "merge_authorized": False,
-        "issue_closure_authorized": False,
-        "workflow_authorized": False,
-        "protected_setting_authorized": False,
-        "production_authorized": False,
-        "external_system_write_authorized": False,
-        "side_effects_performed": False,
+        **dict.fromkeys(_NON_AUTHORIZING_FLAGS, False),
     }
 
 
-def evaluate_ready_admission(transport: object, *, repository: str,
+def consume_ready_admission_envelope(transport: object, *, repository: str,
                              provider: ReadyAdmissionEvidenceProvider) -> dict[str, object]:
-    """Produce one fail-closed receipt for one accepted Ready-admission envelope."""
+    """Consume one admitted transport envelope into a non-authorizing receipt.
+
+    Only the canonical ``evaluate_ready_for_review_admission`` evaluates
+    Ready admissibility; this function reacquires evidence and emits a receipt.
+    """
     trigger, refusal = parse_trigger(transport, repository=repository)
     if trigger is None:
         return _receipt(None, repository=repository, admitted=False, reasons=(refusal or "transport-malformed",),
@@ -198,6 +210,11 @@ def evaluate_ready_admission(transport: object, *, repository: str,
                     aggregate=snap.aggregate_status, focused=snap.focused_status)
 
 
+# Backward-compatible transport name; retained for existing importers.
+# Deprecated: new callers should use consume_ready_admission_envelope.
+evaluate_ready_admission = consume_ready_admission_envelope
+
+
 def _binding_refusals(trigger: ReadyAdmissionTrigger, snap: PullRequestReadySnapshot, observed_body: str) -> list[str]:
     reasons: list[str] = []
     if snap.repository.lower() != trigger.repository.lower():
@@ -235,16 +252,12 @@ def verify_ready_admission_receipt(
     reasons: list[str] = []
     if receipt.get("schema_version") != RECEIPT_SCHEMA_VERSION or receipt.get("operation") != "ready-admit":
         reasons.append("receipt-malformed")
-    for flag in ("ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
-                 "workflow_authorized", "protected_setting_authorized", "production_authorized",
-                 "external_system_write_authorized", "side_effects_performed"):
+    for flag in _NON_AUTHORIZING_FLAGS:
         if receipt.get(flag) is not False:
             reasons.append("receipt-malformed")
             break
-    core = {k: v for k, v in receipt.items()
-            if k not in {"receipt_id", "ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
-                         "workflow_authorized", "protected_setting_authorized", "production_authorized",
-                         "external_system_write_authorized", "side_effects_performed"}}
+    excluded_from_core = {"receipt_id", *_NON_AUTHORIZING_FLAGS}
+    core = {k: v for k, v in receipt.items() if k not in excluded_from_core}
     expected_id = "ready-admission-receipt:" + hashlib.sha256(
         json.dumps(core, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     receipt_id = receipt.get("receipt_id")
@@ -410,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
             build_token_client(dict(os.environ), user_agent="agent-os-ready-admission/1"))
     except Exception:
         provider = _UnavailableProvider()
-    receipt = evaluate_ready_admission(transport, repository=args.repository, provider=provider)
+    receipt = consume_ready_admission_envelope(transport, repository=args.repository, provider=provider)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     print(json.dumps(receipt, sort_keys=True))

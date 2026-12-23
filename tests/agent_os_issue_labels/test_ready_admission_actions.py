@@ -54,8 +54,17 @@ class Provider:
 
 
 def run(t=None, snap=None, error=None):
-    return ra.evaluate_ready_admission(transport() if t is None else t, repository=REPO,
+    return ra.consume_ready_admission_envelope(transport() if t is None else t, repository=REPO,
                                        provider=Provider(snap or snapshot(), error))
+
+
+@pytest.mark.parametrize("snap", [snapshot(), snapshot(body=BODY + "edited")])
+def test_transport_compatibility_alias_preserves_receipt_and_reasons(snap):
+    assert ra.evaluate_ready_admission is ra.consume_ready_admission_envelope
+    old = ra.evaluate_ready_admission(transport(), repository=REPO, provider=Provider(snap))
+    new = ra.consume_ready_admission_envelope(transport(), repository=REPO, provider=Provider(snap))
+    assert old == new
+    assert old["ready_for_review_authorized"] is False
 
 
 def assert_non_authorizing(receipt):
@@ -175,6 +184,21 @@ def verify(receipt, **overrides):
                   current_head_sha=HEAD, current_body=BODY)
     kwargs.update(overrides)
     return ra.verify_ready_admission_receipt(receipt, **kwargs)
+
+
+def test_receipt_flag_vocabulary_is_identical_in_issuer_and_verifier():
+    receipt = run()
+    assert all(receipt[name] is False for name in ra._NON_AUTHORIZING_FLAGS)
+    assert set(ra._NON_AUTHORIZING_FLAGS) == {
+        "ready_for_review_authorized", "merge_authorized",
+        "issue_closure_authorized", "workflow_authorized",
+        "protected_setting_authorized", "production_authorized",
+        "external_system_write_authorized", "side_effects_performed",
+    }
+    assert verify(receipt) == (True, ())
+    for name in ra._NON_AUTHORIZING_FLAGS:
+        malformed = dict(receipt, **{name: True})
+        assert "receipt-malformed" in verify(malformed)[1]
 
 
 def test_host_accepts_only_fresh_matching_admitting_receipt():

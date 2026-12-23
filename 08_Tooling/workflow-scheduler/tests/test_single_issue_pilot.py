@@ -2174,6 +2174,9 @@ def test_module_reuses_only_canonical_upstream_apis() -> None:
     roots = _imported_roots()
     assert roots <= {
         "__future__",
+        # workflow_scheduler.canonical: single owner of canonical JSON bytes
+        # and semantic digests (exact-dedup consolidation, #1729).
+        "canonical",
         "dataclasses",
         "hashlib",
         "json",

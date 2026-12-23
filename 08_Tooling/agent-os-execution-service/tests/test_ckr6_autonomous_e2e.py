@@ -1404,6 +1404,65 @@ def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world
         repository.close()
 
 
+@pytest.mark.parametrize("phase", ("restart", "published"))
+@pytest.mark.parametrize("scenario", (
+    "acknowledged", "already-completed", "completion-error", "continuation-error",
+))
+def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
+    monkeypatch, phase, scenario,
+):
+    """Restart and publish share post-proof sequencing but not success states."""
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    proof = object()
+    seen = []
+    host._on_verified_head = lambda _: True
+    host._dispatcher = SimpleNamespace(due_stage=lambda **_: (
+        None if phase == "restart" else (A, "publish")))
+    host._transport = SimpleNamespace(read_pull=lambda _: {"head": {"sha": A}})
+    host.verify_coding_head = lambda pr, sha: (proof, None)
+    host._withdraw_if_revoked = lambda *_: None
+    host._require_status_identity = lambda: None
+    host._cycle_args = lambda pr, now: {}
+    host._refresh_checks = lambda *args: None
+
+    def completed(pr, receipt):
+        assert pr == PR and receipt is proof
+        seen.append("complete")
+        if scenario == "completion-error":
+            raise RuntimeError("temporary completion failure")
+        if scenario == "already-completed":
+            return service_mod.ReconcileOutcome(PR, "qa-pending", A)
+        return None
+
+    def continue_coding(receipt):
+        assert receipt is proof
+        seen.append("continue")
+        if scenario == "continuation-error":
+            raise RuntimeError("temporary callback failure")
+
+    host._completed_coding = completed
+    host._continue_coding = continue_coding
+    monkeypatch.setattr(service_mod, "run_once", lambda **_: SimpleNamespace(
+        state="verified-current-head", head_sha=A, reason=None))
+
+    result = host.advance(PR, now=0)
+    expected = {
+        "acknowledged": "coding-continuation-reconciled"
+            if phase == "restart" else "verified-current-head",
+        "already-completed": "qa-pending",
+        "completion-error": "completion-pending",
+        "continuation-error": "coding-continuation-pending",
+    }
+    assert result.state == expected[scenario]
+    assert result.head_sha == A
+    assert seen == (["complete"] if scenario in (
+        "already-completed", "completion-error") else ["complete", "continue"])
+    if scenario == "completion-error":
+        assert result.reason == "ckr6-autonomy-completion-unconfirmed"
+    if scenario == "continuation-error":
+        assert result.reason == "ckr6-autonomy-coding-continuation-unconfirmed"
+
+
 def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, tmp_path):
     from agent_os_execution_service.ckr6_scheduler_dispatch import scheduler_claim_guard
 

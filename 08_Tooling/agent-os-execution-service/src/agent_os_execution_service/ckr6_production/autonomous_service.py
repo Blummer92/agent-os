@@ -415,6 +415,33 @@ class Ckr6AutonomyService:
         if self._on_verified_head is None or self._on_verified_head(proof) is not True:
             raise RuntimeError("coding-continuation-not-acknowledged")
 
+    def _resume_verified_coding(
+        self, pr_number: int, proof: AggregateReceipt, *, head: str,
+    ) -> ReconcileOutcome | None:
+        """Complete or continue an already-verified head, without new admission.
+
+        Both restart reconciliation and post-publish reconciliation use this
+        same post-proof path. Their distinct evidence reacquisition and
+        successful return states remain in ``advance``. Returning None means
+        that the existing host callback acknowledged continuation, not that
+        a Scheduler claim or coding worker was created here.
+        """
+        try:
+            completed = self._completed_coding(pr_number, proof)
+        except Exception:
+            return ReconcileOutcome(
+                pr_number, "completion-pending", head,
+                "ckr6-autonomy-completion-unconfirmed")
+        if completed is not None:
+            return completed
+        try:
+            self._continue_coding(proof)
+        except Exception:
+            return ReconcileOutcome(
+                pr_number, "coding-continuation-pending", head,
+                "ckr6-autonomy-coding-continuation-unconfirmed")
+        return None
+
     def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome:
         """Route the due stage: produce -> producer workflow, publish -> here."""
         try:
@@ -433,20 +460,9 @@ class Ckr6AutonomyService:
                 except Exception:
                     return (self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number)
                             or ReconcileOutcome(pr_number, "idle"))
-                try:
-                    completed = self._completed_coding(pr_number, proof)
-                except Exception:
-                    return ReconcileOutcome(
-                        pr_number, "completion-pending", current,
-                        "ckr6-autonomy-completion-unconfirmed")
-                if completed is not None:
-                    return completed
-                try:
-                    self._continue_coding(proof)
-                except Exception:
-                    return ReconcileOutcome(
-                        pr_number, "coding-continuation-pending", current,
-                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                resumed = self._resume_verified_coding(pr_number, proof, head=current)
+                if resumed is not None:
+                    return resumed
                 return ReconcileOutcome(pr_number, "coding-continuation-reconciled", current)
             head, stage = due
             self._require_status_identity()
@@ -481,20 +497,10 @@ class Ckr6AutonomyService:
                     return ReconcileOutcome(
                         pr_number, "coding-continuation-pending", outcome.head_sha,
                         "ckr6-autonomy-coding-continuation-unconfirmed")
-                try:
-                    completed = self._completed_coding(pr_number, proof)
-                except Exception:
-                    return ReconcileOutcome(
-                        pr_number, "completion-pending", outcome.head_sha,
-                        "ckr6-autonomy-completion-unconfirmed")
-                if completed is not None:
-                    return completed
-                try:
-                    self._continue_coding(proof)
-                except Exception:
-                    return ReconcileOutcome(
-                        pr_number, "coding-continuation-pending", outcome.head_sha,
-                        "ckr6-autonomy-coding-continuation-unconfirmed")
+                resumed = self._resume_verified_coding(
+                    pr_number, proof, head=outcome.head_sha)
+                if resumed is not None:
+                    return resumed
             result = ReconcileOutcome(pr_number, outcome.state, outcome.head_sha, outcome.reason)
             if outcome.state in ("blocked", "retry-pending"):
                 return self._withdraw_if_revoked(GITHUB_REPOSITORY, pr_number) or result

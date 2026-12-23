@@ -20,9 +20,12 @@ calls the same single canonical evaluator, and the host must verify the
 receipt through `verify_ready_admission_receipt` against a fresh PR
 readback before mutation, with exact head/body binding,
 closing-reference refusal, and fail-closed behavior on an absent,
-refused, stale, duplicate, or forged receipt. This does not delete the
-MCP tool, create a second evaluator, or grant merge, closure, workflow,
-protected-setting, production, or external-write authority.
+refused, stale, duplicate, or forged receipt. The Actions transport consumer is `consume_ready_admission_envelope` (with the
+legacy `evaluate_ready_admission` import preserved as a deprecated alias);
+only `evaluate_ready_for_review_admission` decides admissibility. The optional
+MCP tool projects caller-supplied evidence and cannot replace the host-verified
+receipt. This does not delete the MCP tool, create a second evaluator, or grant
+merge, closure, workflow, protected-setting, production, or external-write authority.
 
 ## Fixed request
 

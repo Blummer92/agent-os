@@ -22,6 +22,7 @@ from .state_identity_validation import (
     require_repository as _state_repository,
     require_sha40 as _state_sha40,
 )
+from .canonical import canonical_json as _canonical_json
 
 POST_PR_STATE_AUDIT_SCHEMA_NAME = "agent-os-post-pr-state-audit"
 POST_PR_STATE_AUDIT_SCHEMA_VERSION = "1.0"
@@ -148,10 +149,6 @@ def _canonical_text_tuple(values: object, name: str) -> tuple[str, ...]:
     if len(set(checked)) != len(checked):
         raise ValueError(f"{name} contains duplicates")
     return tuple(sorted(checked))
-
-
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _audit_id(payload: object) -> str:

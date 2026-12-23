@@ -58,6 +58,7 @@ from workflow_scheduler.execution.single_issue_pilot import (
 
 from .authorization import ExecutionAuthorizationEvidence
 from .executor_routing import ExecutorHandoff, ExecutorRoute, ExecutorRouteDecision
+from .canonical import canonical_bytes as _canonical_bytes
 
 INVOCATION_RECONSTRUCTION_SCHEMA_NAME = "agent-os-governed-invocation-reconstruction"
 INVOCATION_RECONSTRUCTION_SCHEMA_VERSION = "1.0"
@@ -226,16 +227,6 @@ class InvocationReconstructionResult:
         )
         if self.result_id != expected:
             raise ValueError("result_id does not match reconstruction result")
-
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def _result_id(

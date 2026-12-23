@@ -87,6 +87,31 @@ def test_3279_tool_registered_on_mcp_surface() -> None:
     ), "#3279: admit_agent_os_ready_for_review_tool is not a registered MCP tool"
 
 
+def test_ready_success_and_refusal_share_exact_non_authorizing_wire_shape() -> None:
+    admitted = mcp_server.admit_agent_os_ready_for_review_tool(**_ready_kwargs())
+    refused = mcp_server.admit_agent_os_ready_for_review_tool(
+        **_ready_kwargs(expected_body_revision="old", observed_body_revision="new"))
+    assert set(admitted) == set(refused)
+    assert admitted["transition_admissible"] is True
+    assert refused["transition_admissible"] is False
+    assert refused["reason_codes"] == ["stale-body-revision"]
+    for key in (
+        "ready_for_review_authorized", "merge_authorized",
+        "issue_closure_authorized", "workflow_authorized",
+        "protected_setting_authorized", "production_authorized",
+        "external_system_write_authorized",
+    ):
+        assert admitted[key] is refused[key] is False
+
+
+def test_ready_projection_is_explicitly_non_authorizing() -> None:
+    doc = inspect.getdoc(mcp_server.admit_agent_os_ready_for_review_tool)
+    assert doc is not None
+    assert "non-authorizing" in doc.splitlines()[0]
+    assert "caller-supplied evidence" in doc.splitlines()[0]
+    assert "does not independently read current GitHub PR evidence" in doc
+
+
 def test_3279_negated_3156_closing_phrase_refused_with_named_reason() -> None:
     result = mcp_server.admit_agent_os_ready_for_review_tool(
         **_ready_kwargs(pr_body=NEGATED_3156_BODY)

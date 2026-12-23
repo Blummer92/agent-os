@@ -954,7 +954,7 @@ def _ready_review_closure_admissions(
     return tuple(admissions)
 
 
-def _refused_ready_review_projection(
+def _ready_review_projection_base(
     *,
     repository: str,
     pr_number: int,
@@ -966,7 +966,11 @@ def _refused_ready_review_projection(
     reason_codes: tuple[str, ...],
     next_action: str,
 ) -> dict[str, object]:
-    """Fail-closed Ready projection when pre-evaluation bindings refuse the transition."""
+    """Canonical Ready projection shape with fail-closed initial values.
+
+    Refusals return the base unchanged; canonical evaluator results update only
+    the admission fields. Authorization fields remain fixed false in both.
+    """
     return {
         "repository": repository,
         "pr_number": pr_number,
@@ -993,7 +997,11 @@ def _refused_ready_review_projection(
 
 @mcp.tool()
 def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
-    """Project Draft -> Ready admission before the Ready transition (#3279).
+    """Project non-authorizing Draft -> Ready admissibility from caller-supplied evidence (#3279).
+
+    This optional MCP tool does not independently read current GitHub PR evidence,
+    issue an Actions transport receipt, or authorize the host Ready mutation.
+    Its output is a projection, never proof of an applied transition.
 
     Binds the exact head SHA and the PR body revision: stale bindings are
     refused with named reason codes. GitHub-effective closing references in
@@ -1017,7 +1025,7 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
         repository=repository, pr_number=pr_number, operation="review-pull-request"
     )
     if expected_body_revision is not None and observed_body_revision != expected_body_revision:
-        return _refused_ready_review_projection(
+        return _ready_review_projection_base(
             repository=repository,
             pr_number=pr_number,
             expected_head_sha=expected_head_sha,
@@ -1031,7 +1039,7 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     try:
         admissions = _ready_review_closure_admissions(closure_admissions)
     except (KeyError, TypeError, ValueError):
-        return _refused_ready_review_projection(
+        return _ready_review_projection_base(
             repository=repository,
             pr_number=pr_number,
             expected_head_sha=expected_head_sha,
@@ -1059,32 +1067,30 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
         pr_body=pr_body,
         closure_admissions=admissions,
     )
-    return {
-        "repository": result.repository,
-        "pr_number": result.pr_number,
-        "expected_head_sha": result.expected_head_sha,
-        "observed_head_sha": result.observed_head_sha,
-        "validation_head_sha": result.validation_head_sha,
-        "expected_body_revision": expected_body_revision,
-        "observed_body_revision": observed_body_revision,
+    response = _ready_review_projection_base(
+        repository=repository,
+        pr_number=pr_number,
+        expected_head_sha=expected_head_sha,
+        observed_head_sha=observed_head_sha,
+        validation_head_sha=validation_head_sha,
+        expected_body_revision=expected_body_revision,
+        observed_body_revision=observed_body_revision,
+        reason_codes=result.reason_codes,
+        next_action=result.next_action,
+    )
+    # Result authority flags are dataclass-fixed false. Reuse the same
+    # fail-closed wire shape for admitting and refusing projections.
+    response.update({
         "transition_admissible": result.transition_admissible,
         "provisional_ready": result.provisional_ready,
         "rollback_to_draft_required": result.rollback_to_draft_required,
-        "reason_codes": list(result.reason_codes),
-        "next_action": result.next_action,
         "authorized_closing_targets": [
             admission.target
             for admission in admissions
             if admission.authorization.repository.lower() == repository.lower()
         ],
-        "ready_for_review_authorized": result.ready_for_review_authorized,
-        "merge_authorized": result.merge_authorized,
-        "issue_closure_authorized": result.issue_closure_authorized,
-        "workflow_authorized": result.workflow_authorized,
-        "protected_setting_authorized": result.protected_setting_authorized,
-        "production_authorized": result.production_authorized,
-        "external_system_write_authorized": result.external_system_write_authorized,
-    }
+    })
+    return response
 
 
 def _completion_readback(reader, repository, issue_number, canonical_body, claims):
