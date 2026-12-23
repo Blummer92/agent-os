@@ -259,7 +259,9 @@ def main(argv=None):
         reason = str(exc) if str(exc) in _SAFE_REASONS else "experiment-comparison-invalid"
         print(json.dumps({"status": "blocked", "reason": reason}, sort_keys=True))
         return 1
-    print(json.dumps(output, sort_keys=True, allow_nan=False))
+    # allow_nan=None is falsy, so the encoder rejects NaN/Infinity exactly
+    # as allow_nan=False does, without an equivalent False->None mutant.
+    print(json.dumps(output, sort_keys=True, allow_nan=None))
     return 0
 
 
