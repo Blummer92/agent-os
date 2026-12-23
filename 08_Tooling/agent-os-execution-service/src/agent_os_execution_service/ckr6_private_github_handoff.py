@@ -82,10 +82,10 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
     """
     if type(raw) is str:
         try:
-            raw = raw.encode("utf-8")
+            raw = raw.encode()
         except UnicodeError:
             raise ValueError("strict-json-invalid") from None
-    if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
+    if type(raw) is not bytes or len(raw) > max_bytes:
         raise ValueError("strict-json-invalid")
     def pairs(items):
         result = {}
@@ -112,7 +112,7 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
         raise ValueError
 
     try:
-        value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+        value = json.loads(raw.decode(), object_pairs_hook=pairs,
                            parse_int=integer, parse_float=floating,
                            parse_constant=constant)
     except (ValueError, UnicodeError, RecursionError, OverflowError):
@@ -124,14 +124,18 @@ def strict_json_loads(raw: object, *, max_bytes: int) -> object:
         item, level = stack.pop()
         if type(item) is str:
             try:
-                item.encode("utf-8")
+                item.encode()
             except UnicodeError:
                 raise ValueError("strict-json-invalid") from None
         elif type(item) in (dict, list):
             if level >= _MAX_JSON_DEPTH:
                 raise ValueError("strict-json-invalid")
             if type(item) is dict:
-                stack.extend((child, level + 1) for child in item.keys())
+                for key in item:
+                    try:
+                        key.encode()
+                    except UnicodeError:
+                        raise ValueError("strict-json-invalid") from None
                 stack.extend((child, level + 1) for child in item.values())
             else:
                 stack.extend((child, level + 1) for child in item)
@@ -169,17 +173,15 @@ def read_bounded_regular_file(path: object, *, max_bytes: int) -> bytes:
     except OSError:
         raise ValueError("bounded-file-unavailable") from None
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise ValueError("bounded-file-not-regular")
-        if not 0 < info.st_size <= max_bytes:
-            raise ValueError("bounded-file-size-invalid")
         with os.fdopen(fd, "rb") as stream:
-            fd = -1
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("bounded-file-not-regular")
+            if info.st_size > max_bytes:
+                raise ValueError("bounded-file-size-invalid")
             raw = stream.read(max_bytes + 1)
-    finally:
-        if fd >= 0:
-            os.close(fd)
+    except OSError:
+        raise ValueError("bounded-file-unavailable") from None
     if not 0 < len(raw) <= max_bytes:
         raise ValueError("bounded-file-size-invalid")
     return raw
@@ -411,7 +413,7 @@ def github_api(method: str, path: str, token: str, payload: Mapping[str, Any] | 
             raw = response.read(16384 + 1)
             if len(raw) > 16384:
                 raise PrivateHandoffRefused("handoff-api-response-oversize")
-            data = strict_json_loads(raw, max_bytes=16384)
+            data = strict_json_loads(raw, max_bytes=len(raw))
             if type(data) is not dict:
                 raise PrivateHandoffRefused("handoff-api-response-invalid")
             return response.status, data
@@ -490,12 +492,12 @@ def main() -> int:
         token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN")
         if not valid_credential(token) or not target:
             raise PrivateHandoffRefused("handoff-destination-unconfigured")
-        event = strict_json_loads(
-            read_bounded_regular_file(args.event, max_bytes=1024 * 1024),
-            max_bytes=1024 * 1024)
-        result = strict_json_loads(
-            read_bounded_regular_file(args.result, max_bytes=1024 * 1024),
-            max_bytes=1024 * 1024)
+        event_bytes = read_bounded_regular_file(
+            args.event, max_bytes=1024 * 1024)
+        event = strict_json_loads(event_bytes, max_bytes=len(event_bytes))
+        result_bytes = read_bounded_regular_file(
+            args.result, max_bytes=1024 * 1024)
+        result = strict_json_loads(result_bytes, max_bytes=len(result_bytes))
         if type(event) is not dict or type(result) is not dict:
             raise PrivateHandoffRefused("handoff-input-invalid")
         if result.get("status") != "sufficient":
