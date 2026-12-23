@@ -11,7 +11,7 @@ import json
 import os
 import stat
 from dataclasses import replace
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
@@ -1224,3 +1224,219 @@ def test_bounded_file_without_optional_nonblock_flag(tmp_path, monkeypatch):
     monkeypatch.delattr(handoff.os, "O_NONBLOCK", raising=False)
     assert handoff.read_bounded_regular_file(
         str(target), max_bytes=16) == b"synthetic"
+
+
+# --- repair round: replay survivors + adversarial-review defects ------------
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_ab_main_rejects_nonfinite_output_values(monkeypatch, capsys, value):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+
+    monkeypatch.setattr(ab, "_read_json_file", lambda _path: {})
+    monkeypatch.setattr(
+        ab, "compare_observations", lambda *_a: {"value": value})
+    with pytest.raises(ValueError, match="Out of range float values"):
+        ab.main(["compare", "--control", "c", "--lesson", "l"])
+    assert capsys.readouterr().out == ""
+
+
+def test_coder_delivery_main_refuses_source_repository_as_private(
+        tmp_path, capsys, monkeypatch):
+    configure_host(monkeypatch)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/agent-os")
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("provider/network reached for source repository")
+
+    monkeypatch.setattr(delivery, "resolve_verified_private_guidance", forbidden)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", forbidden)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live",
+        "--confirm-thread", "4375")) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "host-credentials-unconfigured"}
+    assert not (tmp_path / "receipt.json").exists()
+    assert not (tmp_path / "output.txt").exists()
+
+
+def test_bounded_file_fdopen_failure_closes_fd_and_exact_code(
+        tmp_path, monkeypatch):
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    captured = []
+    closed = []
+    real_close = os.close
+
+    def failing_fdopen(fd, *_args, **_kwargs):
+        captured.append(fd)
+        raise OSError("synthetic fdopen failure")
+
+    def recording_close(fd):
+        closed.append(fd)
+        return real_close(fd)
+
+    monkeypatch.setattr(handoff.os, "fdopen", failing_fdopen)
+    monkeypatch.setattr(handoff.os, "close", recording_close)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=16)
+    assert len(captured) == 1
+    assert closed == captured
+    with pytest.raises(OSError):
+        os.fstat(captured[0])
+
+
+def test_bounded_file_fstat_failure_exact_code_and_fd_closed(
+        tmp_path, monkeypatch):
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    captured = []
+
+    def failing_fstat(fd):
+        captured.append(fd)
+        raise OSError("synthetic fstat failure")
+
+    monkeypatch.setattr(handoff.os, "fstat", failing_fstat)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=16)
+    assert len(captured) == 1
+    monkeypatch.undo()
+    with pytest.raises(OSError):
+        os.fstat(captured[0])
+
+
+def test_bounded_file_read_failure_exact_code_and_fd_closed(
+        tmp_path, monkeypatch):
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    real_fdopen = os.fdopen
+    captured = []
+
+    class FailingStream:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            self.stream.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def fileno(self):
+            return self.stream.fileno()
+
+        def read(self, _amount=-1):
+            raise OSError("synthetic read failure")
+
+    def spy_fdopen(fd, *args, **kwargs):
+        captured.append(fd)
+        return FailingStream(real_fdopen(fd, *args, **kwargs))
+
+    monkeypatch.setattr(handoff.os, "fdopen", spy_fdopen)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=16)
+    assert len(captured) == 1
+    with pytest.raises(OSError):
+        os.fstat(captured[0])
+
+
+def test_handoff_main_result_file_size_boundary_exact(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", REPO)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-token")
+    event = tmp_path / "event.json"
+    result = tmp_path / "result.json"
+    event.write_text("{}")
+    monkeypatch.setattr(
+        "sys.argv", ["handoff", "--event", str(event),
+                     "--result", str(result)])
+    prefix = b'{"status":"insufficient","pad":"'
+    suffix = b'"}'
+    for total, expected_code, expected_out in (
+            (1024 * 1024, 0, "ckr6-private-handoff: no-selected-guidance\n"),
+            (1024 * 1024 + 512, 1, "ckr6-private-handoff: handoff-unavailable\n")):
+        result.write_bytes(
+            prefix + b"x" * (total - len(prefix) - len(suffix)) + suffix)
+        assert result.stat().st_size == total
+        assert handoff.main() == expected_code
+        assert capsys.readouterr().out == expected_out
+
+
+def test_guarded_host_copies_exact_dict_claim_and_passes_non_dict_through(
+        monkeypatch):
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    receipt = {"admitted": True}
+    event = {"synthetic": True}
+    monkeypatch.setattr(host, "receipt_is_admitted", lambda *_a: True)
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: receipt)
+    captured = []
+
+    def dispatch(_receipt, _event, **kwargs):
+        captured.append(kwargs["scheduler_claim"])
+        return SimpleNamespace(status="pass")
+
+    monkeypatch.setattr(host, "run_admitted_coding_stage", dispatch)
+
+    def run(claim):
+        bindings = host.ExecutionBindings(
+            repository=object(), scheduler_claim=claim,
+            worker_request=object(), provider_invoke=lambda *_: True,
+            verify_result=lambda *_: True)
+        protected = SimpleNamespace(
+            load_admitted_execution=lambda _receipt: bindings)
+        output = host.run_guarded_host(
+            event, receipt, transport=object(), reader=object(),
+            host=protected)
+        assert output.status == "pass"
+        return captured[-1]
+
+    claim = {"workflow_id": "wf-1"}
+    copied = run(claim)
+    assert copied == claim
+    assert copied is not claim
+    assert type(copied) is dict
+
+    class ClaimDict(dict):
+        pass
+
+    # Non-exact-dict claims must reach the downstream exact-type gate
+    # unchanged, never laundered into a dict (or crashing dict()).
+    for claim in ([("workflow_id", "wf-1")],
+                  ClaimDict(workflow_id="wf-1"),
+                  MappingProxyType({"workflow_id": "wf-1"}),
+                  "ab", 7, None):
+        assert run(claim) is claim
+
+
+def test_owner_installed_rejects_eq_spoofing_pathlike(monkeypatch):
+    from pathlib import Path
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    source = Path("/opt/synthetic-ckr6/host_bindings.py")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=(stat.S_IFREG | 0o600) if path == source
+        else (stat.S_IFDIR | 0o755), st_uid=1000, st_nlink=1))
+    assert host.require_owner_installed(source) is None
+
+    class Spoof:
+        parents = []
+
+        def __eq__(self, _other):
+            return True
+
+        def __ne__(self, _other):
+            return False
+
+        def __fspath__(self):
+            return str(source)
+
+        __hash__ = object.__hash__
+
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed(Spoof())
