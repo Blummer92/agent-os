@@ -947,42 +947,32 @@ def _planted_testing_row():
     return _ckr6_area_row(9001, "Testing", relevant=True, learning_type="Mistake")
 
 
-def test_adapter_missing_has_more_fails_closed_with_malformed_pagination():
-    # #4016 R-1: a provider page without has_more must not become an
-    # apparently complete snapshot through the canonical adapter.
-    executor = _adapter_executor([{"results": [_planted_testing_row()]}])
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
+@pytest.mark.parametrize(
+    "scenario", ("missing-first", "wrong-type-first", "missing-second"),
+    ids=("missing-has-more", "wrong-type-has-more", "missing-on-later-page"),
+)
+def test_adapter_malformed_pagination_fails_closed_without_partial_selection(scenario):
+    """Retain all three independent provider-shape cases from the test ledger."""
+    planted = _planted_testing_row()
+    if scenario == "missing-first":
+        pages = [{"results": [planted]}]
+    elif scenario == "wrong-type-first":
+        pages = [{"results": [planted], "has_more": "false", "next_cursor": None}]
+    else:
+        pages = [
+            {"results": [planted], "has_more": True, "next_cursor": "c1"},
+            {"results": [_ckr6_area_row(7001, "Documentation",
+                                        learning_type="Mistake")]},
+        ]
+    executor = _adapter_executor(pages)
+    result = orchestrate_lesson_retrieval(
+        _ckr6_testing_request(), execute_read=executor,
+    )
     assert result.selected_lesson_ids == ()
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
-    assert "notion-malformed-pagination" in result.selection_reason_codes
-
-
-def test_adapter_wrong_type_has_more_fails_closed_with_malformed_pagination():
-    executor = _adapter_executor(
-        [{"results": [_planted_testing_row()], "has_more": "false", "next_cursor": None}]
-    )
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
-    assert result.selected_lesson_ids == ()
-    assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
-
-
-def test_adapter_missing_has_more_on_second_page_fails_closed():
-    # #4016 R-1 (late page): a valid first page must not leave a lesson
-    # selected when the second page's pagination metadata is missing.
-    executor = _adapter_executor(
-        [
-            {
-                "results": [_planted_testing_row()],
-                "has_more": True,
-                "next_cursor": "c1",
-            },
-            {"results": [_ckr6_area_row(7001, "Documentation", learning_type="Mistake")]},
-        ]
-    )
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
-    assert result.selected_lesson_ids == ()
-    assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
+    if scenario == "missing-first":
+        assert "notion-malformed-pagination" in result.selection_reason_codes
 
 
 def test_adapter_oversized_page_fails_closed_with_row_bound():
