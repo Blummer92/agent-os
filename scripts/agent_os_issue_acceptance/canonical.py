@@ -23,7 +23,7 @@ def canonical_bytes(payload: object) -> bytes:
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
-    ).encode("utf-8")
+    ).encode()  # Python 3 default encoding is UTF-8
 
 
 def canonical_json(payload: object) -> str:

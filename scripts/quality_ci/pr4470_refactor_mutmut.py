@@ -58,6 +58,7 @@ SCOPES = {
             "test_codespaces_diagnostic", "test_github_issue_comment_ingress",
             "test_dev_validation_codespaces", "test_dev_validation_gce",
         )],
+        "tests_extra": [f"{WS}/tests/test_refactor_canonical_mutation_regressions.py"],
         "pr": 4471,
     },
     "execution": {
@@ -71,6 +72,7 @@ SCOPES = {
             "test_candidate_environment_provenance", "test_coding_worker_contract",
             "test_evidence_ledger", "test_invocation_reconstruction",
         )],
+        "tests_extra": [f"{SVC}/tests/test_refactor_canonical_mutation_regressions.py"],
         "pr": 4473,
     },
     "acceptance": {
@@ -86,6 +88,7 @@ SCOPES = {
             "test_lifecycle_mutation_guard", "test_post_pr_state_audit",
             "test_scheduler_handoff", "test_issue_acceptance_workflow",
         )],
+        "tests_extra": ["tests/agent_os_issue_acceptance/test_refactor_canonical_mutation_regressions.py"],
         "pr": 4474,
     },
     "dispatch": {
@@ -175,6 +178,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
             structural_only.append(source)
     if not targets:
         raise ValueError("No changed functions selected")
+    config = {**config, "tests": list(config["tests"]) + list(config.get("tests_extra", []))}
     for test in config["tests"]:
         if not (scratch / test).is_file():
             raise ValueError("Missing test: " + test)
@@ -192,7 +196,8 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         'mutants_dir = "mutants"\n' +
         'process_isolation = "forkserver"\n' +
         'forkserver_warmup = "none"\n' +
-        'max_stack_depth = 20\n', encoding="utf-8")
+        'max_stack_depth = 20\n' +
+        'debug = true\n', encoding="utf-8")
     # Python -m pytest prepends its current workdir (scratch). The original
     # scripts/ namespace would otherwise hide the mutated src/scripts copy.
     # The import guard runs before test collection and proves exact paths.

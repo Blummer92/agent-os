@@ -1423,6 +1423,7 @@ def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
     host._withdraw_if_revoked = lambda *_: None
     host._require_status_identity = lambda: None
     host._cycle_args = lambda pr, now: {}
+    host._publish_lease = 60  # required by publish-stage run_once invocation
     host._refresh_checks = lambda *args: None
 
     def completed(pr, receipt):
