@@ -233,7 +233,7 @@ def _write_pair(directory: Path, manifests: dict) -> None:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare")
     for name in ("base-sha", "task", "setup", "rubric", "lesson-id",
