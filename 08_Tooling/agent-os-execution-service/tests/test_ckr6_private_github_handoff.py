@@ -1228,3 +1228,327 @@ def test_bounded_file_symlinked_ancestor_and_nul_refused(tmp_path):
         handoff.read_bounded_regular_file("bad\x00path", max_bytes=64)
     with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
         handoff.read_bounded_regular_file("/", max_bytes=64)
+
+
+# --- _open_pinned_dir direct mutation-killing coverage (F6/F10) ---
+
+def test_open_pinned_dir_defaults_flags_relative_and_missing(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    sub = tmp_path / "sub"
+    sub.mkdir(mode=0o700)
+    real_open = os.open
+    calls = []
+
+    def spy_open(path, flags, mode=0o777, *, dir_fd=None):
+        calls.append((path, flags, dir_fd))
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "open", spy_open)
+    fd = handoff._open_pinned_dir(sub)
+    os.close(fd)
+    assert calls[0][0] == "/"
+    assert all(flags & os.O_CLOEXEC for _, flags, _ in calls)
+    assert all(flags & os.O_NOFOLLOW for _, flags, _ in calls)
+    assert all(flags & os.O_DIRECTORY for _, flags, _ in calls)
+    assert all(dir_fd is not None for _, _, dir_fd in calls[1:])
+    assert calls[-1][0] == "sub"
+
+    calls.clear()
+    monkeypatch.chdir(tmp_path)
+    fd = handoff._open_pinned_dir(Path("sub"))
+    os.close(fd)
+    assert calls[0][0] == "."
+    assert calls[-1][0] == "sub"
+    fd = handoff._open_pinned_dir(Path("."))
+    os.close(fd)
+
+    missing = tmp_path / "missing"
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(missing)
+    assert not missing.exists()
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(missing, create_missing=False)
+    assert not missing.exists()
+
+
+def test_open_pinned_dir_degraded_without_nofollow(tmp_path, monkeypatch):
+    import os
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    (tmp_path / "link").symlink_to(real, target_is_directory=True)
+    monkeypatch.delattr(handoff.os, "O_NOFOLLOW")
+    real_stat = os.stat
+    stat_calls = []
+
+    def spy_stat(path, *, dir_fd=None, follow_symlinks=True):
+        stat_calls.append((path, dir_fd, follow_symlinks))
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(handoff.os, "stat", spy_stat)
+    with pytest.raises(ValueError, match="^bounded-file-symlink$"):
+        handoff._open_pinned_dir(tmp_path / "link")
+    assert any(path == "link" and dir_fd is not None
+               and follow is False
+               for path, dir_fd, follow in stat_calls)
+    fd = handoff._open_pinned_dir(real)
+    os.close(fd)
+    created = tmp_path / "created"
+    fd = handoff._open_pinned_dir(created, create_missing=True)
+    os.close(fd)
+    assert created.stat().st_mode & 0o777 == 0o700
+
+    def failing_stat(path, *, dir_fd=None, follow_symlinks=True):
+        if path == "real":
+            raise PermissionError("denied")
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(handoff.os, "stat", failing_stat)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(real)
+
+
+def test_open_pinned_dir_create_missing_failures_and_race(tmp_path, monkeypatch):
+    import os
+    real_mkdir = os.mkdir
+    mkdir_calls = []
+
+    def failing_mkdir(path, mode=0o777, *, dir_fd=None):
+        mkdir_calls.append((path, mode, dir_fd))
+        raise OSError("cannot create")
+
+    monkeypatch.setattr(handoff.os, "mkdir", failing_mkdir)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(tmp_path / "new", create_missing=True)
+    assert mkdir_calls[0][0] == "new"
+    assert mkdir_calls[0][1] == 0o700
+    assert mkdir_calls[0][2] is not None
+
+    def racing_mkdir(path, mode=0o777, *, dir_fd=None):
+        real_mkdir(path, 0o755, dir_fd=dir_fd)
+        os.chmod(path, 0o755, dir_fd=dir_fd)
+        raise FileExistsError(path)
+
+    fchmod_calls = []
+    monkeypatch.setattr(handoff.os, "mkdir", racing_mkdir)
+    monkeypatch.setattr(handoff.os, "fchmod",
+                        lambda fd, mode: fchmod_calls.append((fd, mode)))
+    raced = tmp_path / "raced"
+    fd = handoff._open_pinned_dir(raced, create_missing=True)
+    os.close(fd)
+    # A raced pre-existing directory is re-validated, never re-moded.
+    assert raced.stat().st_mode & 0o777 == 0o755
+    assert fchmod_calls == []
+
+
+def test_open_pinned_dir_permission_retry_only_for_own_created(tmp_path, monkeypatch):
+    import os
+    import stat as stat_module
+    real_open, real_stat, real_chmod = os.open, os.stat, os.chmod
+    state = {"opens": 0}
+    chmod_calls, stat_calls = [], []
+
+    def denying_open(path, flags, mode=0o777, *, dir_fd=None):
+        # First open misses (FileNotFound -> mkdir); second open is the
+        # post-mkdir open that a mode-0000 directory denies.
+        if path == "new":
+            state["opens"] += 1
+            if state["opens"] == 2:
+                raise PermissionError("mode 0000")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    def spy_stat(path, *, dir_fd=None, follow_symlinks=True):
+        stat_calls.append((path, dir_fd, follow_symlinks))
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    def spy_chmod(path, mode, *, dir_fd=None, follow_symlinks=True):
+        chmod_calls.append((path, mode, dir_fd))
+        return real_chmod(path, mode, dir_fd=dir_fd,
+                          follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(handoff.os, "open", denying_open)
+    monkeypatch.setattr(handoff.os, "stat", spy_stat)
+    monkeypatch.setattr(handoff.os, "chmod", spy_chmod)
+    target = tmp_path / "new"
+    fd = handoff._open_pinned_dir(target, create_missing=True)
+    os.close(fd)
+    assert target.stat().st_mode & 0o777 == 0o700
+    assert chmod_calls[0][0] == "new"
+    assert chmod_calls[0][1] == 0o700
+    assert chmod_calls[0][2] is not None
+    assert any(path == "new" and dir_fd is not None and follow is False
+               for path, dir_fd, follow in stat_calls)
+
+    # Foreign-owned or non-directory retry target: refuse, never chmod.
+    for bad_mode, bad_uid in ((stat_module.S_IFDIR | 0o700, os.geteuid() + 1),
+                              (stat_module.S_IFREG | 0o600, os.geteuid())):
+        state["opens"] = 0
+        chmod_calls.clear()
+        monkeypatch.setattr(
+            handoff.os, "stat",
+            lambda path, *, dir_fd=None, follow_symlinks=True,
+            _m=bad_mode, _u=bad_uid: (
+                SimpleNamespace(st_mode=_m, st_uid=_u) if path == "new2"
+                else real_stat(path, dir_fd=dir_fd,
+                               follow_symlinks=follow_symlinks)))
+
+        def denying_open2(path, flags, mode=0o777, *, dir_fd=None):
+            if path == "new2":
+                state["opens"] += 1
+                if state["opens"] == 2:
+                    raise PermissionError("mode 0000")
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+
+        monkeypatch.setattr(handoff.os, "open", denying_open2)
+        with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+            handoff._open_pinned_dir(tmp_path / "new2", create_missing=True)
+        assert chmod_calls == []
+        # Clean the mode-0000/0700 created dir for the next parametrize.
+        created_dir = tmp_path / "new2"
+        if created_dir.exists():
+            real_chmod(created_dir, 0o700)
+            created_dir.rmdir()
+
+    # Permission failure on a pre-existing directory is never chmodded.
+    existing = tmp_path / "existing"
+    existing.mkdir(mode=0o700)
+    chmod_calls.clear()
+    monkeypatch.setattr(handoff.os, "stat", spy_stat)
+
+    def denying_existing(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "existing":
+            raise PermissionError("denied")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "open", denying_existing)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(existing, create_missing=True)
+    assert chmod_calls == []
+
+
+def test_open_pinned_dir_created_owner_mismatch_and_retry_oserror(
+        tmp_path, monkeypatch):
+    import os
+    real_open, real_close = os.open, os.close
+    close_calls, fchmod_calls = [], []
+    monkeypatch.setattr(handoff.os, "fstat",
+                        lambda fd: SimpleNamespace(st_uid=os.geteuid() + 1))
+    monkeypatch.setattr(handoff.os, "fchmod",
+                        lambda fd, mode: fchmod_calls.append((fd, mode)))
+
+    def spy_close(fd):
+        close_calls.append(fd)
+        return real_close(fd)
+
+    monkeypatch.setattr(handoff.os, "close", spy_close)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(tmp_path / "foreign", create_missing=True)
+    assert fchmod_calls and fchmod_calls[0][1] == 0o700
+    assert fchmod_calls[0][0] in close_calls
+
+    monkeypatch.undo()
+    state = {"stage": 0}
+
+    def flaky_open(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "flaky":
+            state["stage"] += 1
+            if state["stage"] == 2:
+                raise PermissionError("mode 0000")
+            if state["stage"] > 2:
+                raise OSError("io error")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "open", flaky_open)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(tmp_path / "flaky", create_missing=True)
+
+
+def test_open_pinned_dir_closes_parent_on_later_failure(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    (tmp_path / "a").mkdir(mode=0o700)
+    monkeypatch.chdir(tmp_path)
+    real_close = os.close
+    close_calls = []
+    monkeypatch.setattr(handoff.os, "close",
+                        lambda fd: (close_calls.append(fd), real_close(fd))[1])
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(Path("a/missing"))
+    # "." fd closed when advancing to "a"; "a" fd closed on failure.
+    assert len(close_calls) == 2
+    assert len(set(close_calls)) == 2
+
+
+def test_open_pinned_dir_symlink_classification_and_nul(tmp_path, monkeypatch):
+    import errno
+    import os
+    from pathlib import Path
+    sub = tmp_path / "sub"
+    sub.mkdir(mode=0o700)
+    real_open, real_stat = os.open, os.stat
+    stat_calls = []
+
+    def spy_stat(path, *, dir_fd=None, follow_symlinks=True):
+        stat_calls.append((path, dir_fd, follow_symlinks))
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(handoff.os, "stat", spy_stat)
+
+    def enotdir_open(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "sub":
+            raise OSError(errno.ENOTDIR, "not a directory")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "open", enotdir_open)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(sub)
+    assert any(path == "sub" and dir_fd is not None and follow is False
+               for path, dir_fd, follow in stat_calls)
+
+    # Stat itself failing: ELOOP still classifies as symlink, ENOTDIR not.
+    def failing_stat(path, *, dir_fd=None, follow_symlinks=True):
+        if path == "sub":
+            raise OSError("stat failed")
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(handoff.os, "stat", failing_stat)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(sub)
+
+    def eloop_open(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "sub":
+            raise OSError(errno.ELOOP, "symlink loop")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "open", eloop_open)
+    with pytest.raises(ValueError, match="^bounded-file-symlink$"):
+        handoff._open_pinned_dir(sub)
+
+    monkeypatch.undo()
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(Path(str(tmp_path) + "/bad\x00name"))
+
+
+def test_open_pinned_dir_raced_open_failure_exact_code(tmp_path, monkeypatch):
+    import os
+    real_mkdir, real_open = os.mkdir, os.open
+
+    def racing_mkdir(path, mode=0o777, *, dir_fd=None):
+        real_mkdir(path, 0o700, dir_fd=dir_fd)
+        raise FileExistsError(path)
+
+    opens = {"count": 0}
+
+    def failing_open(path, flags, mode=0o777, *, dir_fd=None):
+        # First open misses (FileNotFound -> racing mkdir); second open
+        # is the raced-directory open that must map to the exact code.
+        if path == "raced":
+            opens["count"] += 1
+            if opens["count"] == 2:
+                raise OSError("cannot open raced directory")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(handoff.os, "mkdir", racing_mkdir)
+    monkeypatch.setattr(handoff.os, "open", failing_open)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff._open_pinned_dir(tmp_path / "raced", create_missing=True)
