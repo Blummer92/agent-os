@@ -380,6 +380,12 @@ def test_ckr11_semantic_ranking_does_not_admit_unmatched_leads(monkeypatch):
     from agent_memory_context_manager.semantic_lesson_vectors import RealLessonVectorLead
 
     records = _synthetic_ckr11_records()
+    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+    req = CodingKnowledgeRequest(
+        task_reference="fix tests", ecosystem_hints=("python",),
+        capability_keywords=("testing",), library_hints=(),
+        specialized_knowledge_required=True,
+    )
     monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
     monkeypatch.setattr(orch, "normalize_lesson_row", lambda row: records[row["id"]])
     monkeypatch.setattr(orch, "_owner_configured_vector_runtime",
@@ -392,7 +398,7 @@ def test_ckr11_semantic_ranking_does_not_admit_unmatched_leads(monkeypatch):
                 RealLessonVectorLead("LL-102", "rev-1", 0.98))
     monkeypatch.setattr(orch, "find_real_lesson_vectors", leads)
     result = orch.orchestrate_lesson_retrieval(
-        _synthetic_ckr11_request(), execute_read=lambda query: {
+        req, execute_read=lambda query: {
             "results": [{"id": identity} for identity in records],
             "has_more": False,
         },
