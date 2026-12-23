@@ -44,6 +44,15 @@ _REASON_NEXT_ACTIONS = (
     (("recovery-equivalent-no-semantic-progress",), "record-equivalent-recovery-transition-before-retry"),
 )
 
+def _next_action_for_reasons(reasons: list[str]) -> str:
+    """Select the first approved diagnostic next action, without new authority."""
+    return next(
+        (action for triggers, action in _REASON_NEXT_ACTIONS
+         if any(trigger in reasons for trigger in triggers)),
+        "reacquire-independent-diagnostics",
+    )
+
+
 _STALE_HEAD_DISPOSITIONS = frozenset(
     {
         ValidationHeadDisposition.STALE_HEAD,
@@ -340,10 +349,7 @@ def evaluate_failed_repair_admission(
             next_action = "diagnose-via-authorized-alternate-surface"
             bounded_continuation_admitted = True
         else:
-            next_action = next(
-                (action for triggers, action in _REASON_NEXT_ACTIONS
-                 if any(trigger in reasons for trigger in triggers)),
-                "reacquire-independent-diagnostics")
+            next_action = _next_action_for_reasons(reasons)
         mutation_admissible = False
     else:
         next_action = "continue-authorized-repair-mutation"

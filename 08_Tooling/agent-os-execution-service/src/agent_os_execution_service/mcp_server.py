@@ -995,8 +995,7 @@ def _ready_review_projection_base(
     }
 
 
-@mcp.tool()
-def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
+def _ready_review_admission_impl(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
     """Project non-authorizing Draft -> Ready admissibility from caller-supplied evidence (#3279).
 
     This optional MCP tool does not independently read current GitHub PR evidence,
@@ -1091,6 +1090,53 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
         ],
     })
     return response
+
+
+@mcp.tool()
+def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
+    """Project non-authorizing Draft -> Ready admissibility from caller-supplied evidence (#3279).
+
+    This optional MCP tool does not independently read current GitHub PR evidence,
+    issue an Actions transport receipt, or authorize the host Ready mutation.
+    Its output is a projection, never proof of an applied transition.
+
+    Binds the exact head SHA and the PR body revision: stale bindings are
+    refused with named reason codes. GitHub-effective closing references in
+    the PR title/body are detected with the single canonical parser consumed
+    by `evaluate_ready_for_review_admission`; targets without canonical
+    close-issue authorization refuse the transition
+    (`unauthorized-closing-reference`).
+
+    `validation_admission_mode` names the validation story the caller ran and
+    belongs to the closed vocabulary exported by `ready_for_review_admission`
+    (`FINAL_CANDIDATE_MODE` / `DRAFT_FOCUSED_MODE`); it is passed through
+    verbatim. The server derives the effective mode from the authoritative
+    aggregate evidence, so a successful exact-head authoritative aggregate
+    proves final-candidate mode regardless of the label supplied (#3350), and
+    an uninterpretable mode with any other aggregate state fails closed with
+    `unknown-validation-admission-mode`. This projects admissibility only; it
+    grants no merge, closure, workflow, protected-setting, production, or
+    external-write authority.
+    """
+    return _ready_review_admission_impl(
+        repository=repository,
+        pr_number=pr_number,
+        pr_lifecycle_state=pr_lifecycle_state,
+        expected_head_sha=expected_head_sha,
+        observed_head_sha=observed_head_sha,
+        validation_head_sha=validation_head_sha,
+        validation_admission_mode=validation_admission_mode,
+        aggregate_status=aggregate_status,
+        focused_status=focused_status,
+        requested_changes=requested_changes,
+        blocking_unresolved=blocking_unresolved,
+        ready_for_review_authority_supplied=ready_for_review_authority_supplied,
+        pr_title=pr_title,
+        pr_body=pr_body,
+        closure_admissions=closure_admissions,
+        expected_body_revision=expected_body_revision,
+        observed_body_revision=observed_body_revision,
+    )
 
 
 def _completion_readback(reader, repository, issue_number, canonical_body, claims):

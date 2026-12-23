@@ -76,13 +76,13 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t tests < "$EVIDENCE/tests.txt"
-          python -m pytest -q -rs --junitxml="$EVIDENCE/canonical.xml" "${tests[@]}" > "$EVIDENCE/canonical.log" 2>&1 || {
+          python -m pytest -c pytest.ini -q -rs --junitxml="$EVIDENCE/canonical.xml" "${tests[@]}" > "$EVIDENCE/canonical.log" 2>&1 || {
             tail -n 100 "$EVIDENCE/canonical.log"; exit 1;
           }
           (
             cd "$SCRATCH"
             export PYTHONPATH="$SCRATCH/src:$SCRATCH"
-            python -m pytest -q -rs --junitxml="$EVIDENCE/isolated.xml" "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
+            python -m pytest -c pytest.ini -q -rs --junitxml="$EVIDENCE/isolated.xml" "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
           ) || { tail -n 100 "$EVIDENCE/isolated.log"; exit 1; }
           python scripts/quality_ci/pr4470_refactor_mutmut.py verify-baselines --evidence "$EVIDENCE"
       - name: Execute focused real mutmut

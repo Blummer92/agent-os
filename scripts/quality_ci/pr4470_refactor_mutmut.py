@@ -106,6 +106,20 @@ SCOPES = {
             "tests/agent_os_issue_labels/test_draft_validation.py",
             "tests/agent_os_issue_labels/test_issue_draft.py",
         ],
+        "tests_extra": [
+            f"{SVC}/tests/test_refactor_next_action_reasons.py",
+            f"{SVC}/tests/test_failed_repair_attempt_binding.py",
+            f"{SVC}/tests/test_failed_repair_diagnostic_surface.py",
+            f"{SVC}/tests/test_failed_repair_recovery_progress.py",
+            f"{SVC}/tests/test_failed_repair_validation_owners.py",
+            f"{SVC}/tests/test_failed_repair_zero_job_admission.py",
+            f"{WS}/tests/test_cli.py",
+            f"{WS}/tests/test_3222_status_cli.py",
+            f"{WS}/tests/test_lifecycle_cli.py",
+            f"{WS}/tests/test_refactor_dispatch_cli_mutation_regressions.py",
+            "tests/agent_os_issue_acceptance/test_refactor_binding_reasons.py",
+            "tests/agent_os_issue_labels/test_refactor_draft_reason_codes.py",
+        ],
         "pr": 4475,
     },
 }
@@ -161,6 +175,31 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     targets = {}
     structural_only = []
     mirror_files = []
+    delegation_baselines = []
+
+    # The registered MCP tool is a decorator boundary; mutmut does not
+    # instrument its wrapped function. Verify it is exactly a delegating
+    # wrapper and mutate the entire undecorated implementation instead.
+    if scope == "ready":
+        source = (scratch / (SVC + "/src/agent_os_execution_service/mcp_server.py")).read_text()
+        nodes = {n.name: n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
+        wrapper = nodes.get("admit_agent_os_ready_for_review_tool")
+        impl = nodes.get("_ready_review_admission_impl")
+        if wrapper is None or impl is None:
+            raise ValueError("Missing ready tool wrapper/implementation")
+        body = [x for x in wrapper.body if not isinstance(x, ast.Expr) or not isinstance(x.value, ast.Constant)]
+        if (len(body) != 1 or not isinstance(body[0], ast.Return)
+                or not isinstance(body[0].value, ast.Call)
+                or not isinstance(body[0].value.func, ast.Name)
+                or body[0].value.func.id != "_ready_review_admission_impl"
+                or [a.arg for a in wrapper.args.args] != [a.arg for a in impl.args.args]
+                or ast.get_docstring(wrapper) != ast.get_docstring(impl)
+                or len(body[0].value.keywords) != len(wrapper.args.args)
+                or any(kw.arg != a.arg or not isinstance(kw.value, ast.Name)
+                       or kw.value.id != a.arg
+                       for kw, a in zip(body[0].value.keywords, wrapper.args.args))
+                or not wrapper.decorator_list):
+            raise ValueError("Ready MCP wrapper no longer delegates exactly")
     for source in config["source"]:
         path = scratch / source
         if not path.is_file():
@@ -171,6 +210,49 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
             raise ValueError("Source mirror missing: " + mirror)
         funcs = _changed_functions(path.read_text(encoding="utf-8"),
                                    _diff_ranges(source, base, head))
+        if scope == "ready" and module == "agent_os_execution_service.mcp_server":
+            if "admit_agent_os_ready_for_review_tool" not in funcs:
+                raise ValueError("Ready tool wrapper absent from changed source")
+            funcs.remove("admit_agent_os_ready_for_review_tool")
+            if "_ready_review_admission_impl" not in funcs:
+                raise ValueError("Ready tool implementation not mutation-covered")
+        if scope == "dispatch":
+            delegates = {
+                "workflow_scheduler.cli": ("main", "_dispatch_cli_command", "result"),
+                "agent_os_execution_service.failed_repair_admission": (
+                    "evaluate_failed_repair_admission", "_next_action_for_reasons",
+                    "next_action"),
+            }
+            if module in delegates:
+                caller, helper, assigned = delegates[module]
+                nodes = {n.name: n for n in ast.parse(
+                    path.read_text(encoding="utf-8")).body
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                if caller not in funcs or helper not in funcs or caller not in nodes:
+                    raise ValueError("Missing refactor helper/caller contract: " + module)
+                exact_calls = [n for n in ast.walk(nodes[caller])
+                    if isinstance(n, (ast.Assign, ast.AnnAssign))
+                    and isinstance(n.value, ast.Call)
+                    and isinstance(n.value.func, ast.Name)
+                    and n.value.func.id == helper
+                    and ((isinstance(n, ast.Assign) and len(n.targets) == 1
+                         and isinstance(n.targets[0], ast.Name)
+                         and n.targets[0].id == assigned)
+                        or (isinstance(n, ast.AnnAssign)
+                            and isinstance(n.target, ast.Name)
+                            and n.target.id == assigned))]
+                if len(exact_calls) != 1:
+                    raise ValueError("Refactor caller does not delegate exactly once: " + module)
+                # Mutate all of the new refactor logic, not unrelated preexisting
+                # CLI argument parsing or failed-repair admission gates. The
+                # legacy caller remains in the canonical + isolated test suites.
+                funcs.remove(caller)
+                delegation_baselines.append({
+                    "module": module, "non_mutated_legacy_caller": caller,
+                    "fully_mutated_delegate": helper,
+                    "contract": "single AST-verified assignment call; caller exercised by baseline",
+                    "limitation": "legacy caller body not in mutation scope",
+                })
         if funcs:
             targets[module] = sorted(set(funcs))
             mirror_files.append(mirror)
@@ -192,7 +274,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         "also_copy = " + json.dumps(also_copy) + "\n" +
         "only_mutate = " + json.dumps(mirror_files) + "\n" +
         "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n" +
-        'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n' +
+        'pytest_add_cli_args = ["-q", "-c", "pytest.ini", "-p", "qa_mutation_import_guard"]\n' +
         'mutants_dir = "mutants"\n' +
         'process_isolation = "forkserver"\n' +
         'forkserver_warmup = "none"\n' +
@@ -214,7 +296,8 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
-                 "structural_only": structural_only, "changed_sources": config["source"]}
+                 "structural_only": structural_only, "delegation_baselines": delegation_baselines,
+                 "changed_sources": config["source"]}
     (evidence / "selection.json").write_text(json.dumps(selection, indent=2, sort_keys=True))
     (evidence / "targets.txt").write_text("\n".join(_target_patterns(targets)) + "\n")
     (evidence / "tests.txt").write_text("\n".join(config["tests"]) + "\n")

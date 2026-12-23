@@ -26,6 +26,8 @@ def test_exact_serializers_keep_unicode_and_explicit_canonical_json_options(monk
 def test_exact_text_checks_bounds_type_and_control_characters():
     assert canonical.exact_text("x" * 4096, "source") == "x" * 4096
     assert canonical.exact_text("€", "source", maximum=3) == "€"
+    with pytest.raises(ValueError, match="source is outside bounds"):
+        canonical.exact_text("x" * 4097, "source")  # default 4096, not explicit override
     for bad in ("", "x" * 4097, "ab\n", "\x7f", "éé"):
         with pytest.raises(ValueError, match="source is outside bounds"):
             canonical.exact_text(bad, "source", maximum=3 if bad == "éé" else 4096)
