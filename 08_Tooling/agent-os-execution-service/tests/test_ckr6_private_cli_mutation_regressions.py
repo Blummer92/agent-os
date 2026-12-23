@@ -320,8 +320,11 @@ def test_provider_cli_help_describes_privileged_one_use_boundaries(capsys):
     assert exc.value.code == 0
     help_text = capsys.readouterr().out
     assert "Verified private CKR6 record" in help_text
-    assert "required for PR; exact current head SHA" in help_text
-    assert "private output file, reserved mode 0600" in help_text
+    for option, description in (
+        ("--head HEAD", "required for PR; exact current head SHA"),
+        ("--output OUTPUT", "private output file, reserved mode 0600"),
+    ):
+        assert f"{option} {description}" in " ".join(help_text.split())
     assert "one-use private receipt file, reserved before dispatch" in help_text
 
 
@@ -639,6 +642,14 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
     original_open = os.open
     seen = []
     directory_flags = []
+    truncations = []
+    original_truncate = os.ftruncate
+
+    def truncate(descriptor, length):
+        truncations.append((descriptor, length))
+        original_truncate(descriptor, length)
+
+    monkeypatch.setattr(delivery.os, "ftruncate", truncate)
 
     def capture(path, flags, *args, **kwargs):
         descriptor = original_open(path, flags, *args, **kwargs)
@@ -668,6 +679,8 @@ def test_cli_reserves_private_outputs_with_no_follow_exclusive_flags(
         with pytest.raises(OSError) as closed:
             os.fstat(descriptor)
         assert closed.value.errno == EBADF
+    receipt_fd = seen[0][0]
+    assert truncations == [(receipt_fd, 0), (receipt_fd, 0)]
     assert directory_flags
     assert all(flags == (os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
                for flags in directory_flags)
@@ -785,8 +798,17 @@ def test_mutation_private_write_retries_short_writes_and_rejects_stalls(
         os.lseek(fd, 0, os.SEEK_SET)
         assert os.read(fd, 200) == b"private receipt completeness matters"
         assert len(calls) > 1
-        monkeypatch.setattr(delivery.os, "write", lambda descriptor, data: 0)
-        with pytest.raises(OSError, match="private-file-write-stalled"):
+
+        attempts = 0
+
+        def stalled(descriptor, data):
+            nonlocal attempts
+            attempts += 1
+            assert attempts == 1, "a stalled write must not be retried"
+            return 0
+
+        monkeypatch.setattr(delivery.os, "write", stalled)
+        with pytest.raises(OSError, match="^private-file-write-stalled$"):
             delivery._write_all(fd, b"must not spin forever")
     finally:
         os.close(fd)
@@ -876,3 +898,77 @@ def test_cli_failure_preserves_receipt_and_fences_retry(
     assert delivery.main(argv) == 2
     assert json.loads(capsys.readouterr().out)["reason"] == "output-path-unavailable"
     assert len(calls) == (0 if failure == "backend" else 1)
+
+
+@pytest.mark.parametrize("fault", [
+    "group-write", "foreign-owner", "non-directory", "missing-parent",
+    "duplicate", "removed-task", "reservation-race",
+])
+def test_cli_rejects_unsafe_destinations_before_dispatch(
+    tmp_path, monkeypatch, capsys, fault,
+):
+    configure_host(monkeypatch)
+    task = tmp_path / "task.txt"
+    task.write_text("Synthetic task.")
+    argv = cli_args(tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")
+    output = tmp_path / "output.txt"
+    receipt = tmp_path / "receipt.json"
+    opens = []
+    original_open = os.open
+
+    def reserve(path, flags, *args, **kwargs):
+        if flags & os.O_CREAT:
+            opens.append(Path(path))
+            if fault == "reservation-race" and path == output:
+                raise FileExistsError(path)
+        return original_open(path, flags, *args, **kwargs)
+
+    if fault == "group-write":
+        tmp_path.chmod(0o720)
+    elif fault == "foreign-owner":
+        other = os.geteuid() + 1
+        monkeypatch.setattr(delivery.os, "geteuid", lambda: other)
+    elif fault == "non-directory":
+        argv[argv.index("--receipt") + 1] = str(task / "receipt")
+    elif fault == "missing-parent":
+        argv[argv.index("--output") + 1] = str(tmp_path / "missing" / "out")
+    elif fault == "duplicate":
+        argv[argv.index("--output") + 1] = str(receipt)
+    elif fault == "removed-task":
+        # The task path stays reserved even if the input disappears after reading.
+        resolve = delivery.resolve_verified_private_guidance
+
+        def remove_task(**kwargs):
+            task.unlink()
+            return resolve(**kwargs)
+
+        monkeypatch.setattr(delivery, "resolve_verified_private_guidance", remove_task)
+        argv[argv.index("--output") + 1] = str(task)
+
+    monkeypatch.setattr(delivery.os, "open", reserve)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance",
+                        lambda **kw: pytest.fail("unsafe destination reached provider"))
+    assert delivery.main(argv) == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "blocked", "reason": "output-path-unavailable",
+    }
+    assert opens == ([receipt, output] if fault == "reservation-race" else [])
+    assert not output.exists()
+    if fault == "reservation-race":
+        assert json.loads(receipt.read_text())["status"] == "not-attempted"
+    else:
+        assert not receipt.exists()
+
+
+def test_cli_reservation_without_optional_open_flags(tmp_path, monkeypatch, capsys):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Synthetic task.")
+    tmp_path.chmod(0o701)  # Other-execute alone does not grant write access.
+    for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"):
+        monkeypatch.delattr(delivery.os, flag, raising=False)
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", lambda **kw: ("patch", {}))
+    assert delivery.main(cli_args(
+        tmp_path, "--kind", "issue", "--live", "--confirm-thread", "4375")) == 0
+    assert (tmp_path / "output.txt").read_text() == "patch"
+    assert json.loads(capsys.readouterr().out) == json.loads(
+        (tmp_path / "receipt.json").read_text())

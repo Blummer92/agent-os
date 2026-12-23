@@ -82,7 +82,9 @@ def configure_selection(monkeypatch, *, result=None, record=None, valid=True):
         assert kw["expected_repository"] == "Blummer92/agent-os"
         assert kw["expected_operation"] == "issue-start"
         return selected_result
-    def producer(*args, **kwargs):
+    def producer(transport, reader, **kwargs):
+        assert isinstance(transport, Public)
+        assert isinstance(reader, Reader)
         producer_calls.append(kwargs)
         assert kwargs["request_id"] == REQUEST
         assert kwargs["request_created"] == CREATED
@@ -105,6 +107,8 @@ def configure_selection(monkeypatch, *, result=None, record=None, valid=True):
         return actual_record
     def verify(record_value, result_value, body, req_id):
         verify_calls.append((record_value, result_value, body, req_id))
+        assert record_value is actual_record
+        assert result_value is selected_result
         assert body == BODY
         assert req_id == REQUEST
         return valid
@@ -130,6 +134,8 @@ def test_positive_producer_and_private_record_chain_is_exact(monkeypatch):
     lessons, evidence = resolve()
     assert lessons == guidance()
     assert len(selections) == len(producer) == len(privacy) == len(verified) == 1
+    assert producer[0]["now"].tzinfo is timezone.utc
+    assert producer[0]["selector_created"].endswith("Z")
     assert evidence == {
         "thread": THREAD, "request_comment_id": REQUEST, "producer_comment_id": 888,
         "lesson_ids": ["LL-103"],
@@ -434,12 +440,15 @@ def test_private_selector_forwards_exact_owner_request_and_producer_fields(monke
             seen["comments"] = (repository, thread)
             return [{"id": 888, "body": "canonical synthetic result"}]
     now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+    http, pin = object(), synthetic_attestation()
     lessons, evidence = subject.resolve_verified_private_guidance(
         public_transport=RecordingPublic(), public_reader=RecordingReader(),
-        private_http=object(), private_repository=REPOSITORY,
+        private_http=http, private_repository=REPOSITORY,
         private_token="private-token", thread=THREAD, request_id=REQUEST,
-        kind="issue", now=now, attestation=synthetic_attestation(),
+        kind="issue", now=now, attestation=pin,
     )
+    assert privacy[0]["http"] is http
+    assert privacy[0]["attestation"] is pin
     assert lessons == guidance()
     assert seen == {
         "owner_lookup": ("Blummer92/agent-os", REQUEST),
@@ -457,3 +466,37 @@ def test_private_selector_forwards_exact_owner_request_and_producer_fields(monke
     assert producer[0]["expected_issue"] == THREAD
     assert producer[0]["expected_result"] == producer_result()
     assert evidence["producer_comment_id"] == 888
+
+
+def test_first_valid_ids_reach_owner_lookup():
+    calls = []
+
+    def missing(repository, request_id):
+        calls.append((repository, request_id))
+        return None
+
+    with pytest.raises(subject.PrivateCoderDeliveryRefused,
+                       match="^public-request-not-owner-verified$"):
+        subject.resolve_verified_private_guidance(
+            public_transport=SimpleNamespace(get_issue_comment=missing),
+            public_reader=Reader(), private_http=object(),
+            private_repository=REPOSITORY, private_token="private-token",
+            thread=1, request_id=1, kind="issue")
+    assert calls == [("Blummer92/agent-os", 1)]
+
+
+def test_empty_verified_selection_refuses_after_record_check(monkeypatch):
+    _, _, _, verified = configure_selection(monkeypatch)
+    monkeypatch.setattr(subject, "selection_from_verified_result", lambda result: ())
+    with pytest.raises(subject.PrivateCoderDeliveryRefused,
+                       match="^public-selection-not-sufficient$"):
+        resolve()
+    assert len(verified) == 1
+
+
+def test_private_response_at_byte_limit_is_accepted():
+    body = b'{"private":true}'.ljust(subject._MAX_PRIVATE_RESPONSE)
+    http = SimpleNamespace(request=lambda *a, **kw: Response(200, body))
+    assert subject._json_response(
+        http, path="/repos/Blummer92/private-lessons", token="private-token",
+    ) == {"private": True}

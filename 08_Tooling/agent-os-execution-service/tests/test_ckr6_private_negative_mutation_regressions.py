@@ -118,11 +118,13 @@ def test_private_text_mismatch_blocks_coder_even_with_matching_ids(monkeypatch):
     assert len(proof) == 1
 
 
-@pytest.mark.parametrize("flaw", ["bad-class", "bad-token", "bad-launcher", "bad-event"])
+@pytest.mark.parametrize("flaw", ["bad-class", "no-pin", "bad-token", "bad-launcher", "bad-event"])
 def test_invalid_private_binding_is_rejected_before_owner_request(monkeypatch, flaw):
     public, binding, proof = _owner_config(monkeypatch)
     if flaw == "bad-class":
         binding = object()
+    if flaw == "no-pin":
+        binding = replace(binding, attestation=None)
     if flaw == "bad-token":
         binding = private.PrivateGuidanceReadBinding(
             "Blummer92/private-lessons", None, object())
@@ -420,3 +422,30 @@ def test_protected_host_rejects_noncallable_loader(monkeypatch, invalid):
             host=broken)
     assert str(exc.value) == "ckr6-host-provider-not-installed"
     assert dispatch == []
+
+
+def test_empty_carriage_blocks_before_private_lookup(monkeypatch):
+    wrapped, calls, proof = _wrapped(monkeypatch)
+    with pytest.raises(private.PrivateCoderDeliveryRefused,
+                       match="^private-coding-worker-not-bound$"):
+        wrapped(worker_request(), replace(carriage(), guidance=()))
+    assert not proof and not calls
+
+
+def test_issue_resolution_rechecks_worker_head_before_launch(monkeypatch):
+    public, binding, proof = _owner_config(monkeypatch)
+    monkeypatch.setattr(prewrite, "_request_scope",
+                        lambda *a, **kw: (4375, "issue", "", ""))
+    heads = iter(["a" * 40, "f" * 40])
+    public.read_pull = lambda pr: {
+        "state": "open", "draft": True, "head": {"sha": next(heads)}}
+    wrapped = private.bind_private_guidance_to_coding_worker(
+        event=event(), public_transport=public, public_reader=object(),
+        private_binding=replace(binding, attestation=synthetic_attestation()),
+        guided_launcher=lambda *args: pytest.fail("stale worker launched"))
+    with pytest.raises(private.PrivateCoderDeliveryRefused,
+                       match="^private-coding-pr-head-stale$"):
+        wrapped(worker_request(), carriage())
+    assert len(proof) == 1
+    assert proof[0]["thread"] == 4375
+    assert proof[0]["expected_head"] is None
