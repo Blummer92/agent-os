@@ -129,15 +129,15 @@ def retrieve_agent_os_verified_guidance_tool(
     The host must explicitly install this opt-in profile and private read
     credentials. This never sends a CKR6 request or writes repository content.
     """
-    private_repository = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "")
-    private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "")
-    public_token = os.environ.get("GITHUB_TOKEN", "")
+    private_repository = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY")
+    private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN")
+    public_token = os.environ.get("GITHUB_TOKEN")
     if (not private_repository or not valid_credential(private_token)
             or not valid_credential(public_token)):
         return _blocked("ckr6-host-read-configuration-unavailable")
     attestation = private_attestation_from_env(
         os.environ, repository=private_repository, thread=thread,
-        request_id=request_id) if type(thread) is int and type(request_id) is int else None
+        request_id=request_id)
     if attestation is None:
         return _blocked("private-record-attestation-unconfigured")
     try:
