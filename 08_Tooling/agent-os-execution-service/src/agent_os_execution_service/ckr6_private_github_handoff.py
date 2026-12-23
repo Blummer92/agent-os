@@ -179,8 +179,6 @@ def _open_pinned_dir(directory: Path, *, create_missing: bool = False) -> int:
         raise ValueError("bounded-file-unavailable") from None
     try:
         for part in parts:
-            if part in ("", "."):
-                continue
             if not nofollow:
                 try:
                     mode = os.stat(part, dir_fd=fd,
@@ -199,14 +197,44 @@ def _open_pinned_dir(directory: Path, *, create_missing: bool = False) -> int:
                 try:
                     os.mkdir(part, 0o700, dir_fd=fd)
                 except FileExistsError:
-                    pass  # raced creation; the open below re-validates type
+                    # Raced creation: re-validate by opening, but never
+                    # re-mode a directory we did not create.
+                    try:
+                        child = os.open(part, flags, dir_fd=fd)
+                    except OSError:
+                        raise ValueError(
+                            "bounded-file-unavailable") from None
                 except OSError:
                     raise ValueError("bounded-file-unavailable") from None
-                try:
-                    child = os.open(part, flags, dir_fd=fd)
-                    os.fchmod(child, 0o700)
-                except OSError:
-                    raise ValueError("bounded-file-unavailable") from None
+                else:
+                    try:
+                        try:
+                            child = os.open(part, flags, dir_fd=fd)
+                        except PermissionError:
+                            # A restrictive umask (e.g. 0777) can create
+                            # the directory mode 0000, which a non-root
+                            # service cannot open to fchmod. Only the
+                            # directory just created, still lstat-verified
+                            # as our own real directory under the pinned
+                            # parent, is chmodded by name and retried;
+                            # anything else fails closed.
+                            info = os.stat(part, dir_fd=fd,
+                                           follow_symlinks=False)
+                            if (not stat.S_ISDIR(info.st_mode)
+                                    or info.st_uid != os.geteuid()):
+                                raise ValueError(
+                                    "bounded-file-unavailable") from None
+                            os.chmod(part, 0o700, dir_fd=fd)
+                            child = os.open(part, flags, dir_fd=fd)
+                        os.fchmod(child, 0o700)
+                        if os.fstat(child).st_uid != os.geteuid():
+                            os.close(child)
+                            raise ValueError("bounded-file-unavailable")
+                    except ValueError:
+                        raise
+                    except OSError:
+                        raise ValueError(
+                            "bounded-file-unavailable") from None
             except OSError as exc:
                 # A symlinked directory component reports ENOTDIR (not
                 # ELOOP) with O_DIRECTORY|O_NOFOLLOW on Linux; classify
@@ -215,8 +243,8 @@ def _open_pinned_dir(directory: Path, *, create_missing: bool = False) -> int:
                     is_link = stat.S_ISLNK(os.stat(
                         part, dir_fd=fd, follow_symlinks=False).st_mode)
                 except OSError:
-                    is_link = False
-                if exc.errno == errno.ELOOP or is_link:
+                    is_link = exc.errno == errno.ELOOP
+                if is_link:
                     raise ValueError("bounded-file-symlink") from None
                 raise ValueError("bounded-file-unavailable") from None
             except ValueError:  # embedded NUL in a component
