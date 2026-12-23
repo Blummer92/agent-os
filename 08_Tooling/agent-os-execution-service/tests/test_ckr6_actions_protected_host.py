@@ -740,7 +740,9 @@ def test_owner_installed_ownership_mode_matrix(monkeypatch, uid, mode, accepted)
 def test_owner_installed_rejects_path_subclass_with_lying_ne(monkeypatch, tmp_path):
     source = _bindings_source(monkeypatch, tmp_path)
 
-    class LyingPath(Path):
+    # Subclass the concrete Path type: subclassing Path itself cannot
+    # be instantiated on Python 3.11 (no _flavour).
+    class LyingPath(type(Path())):
         def __ne__(self, _other):
             return False
 
