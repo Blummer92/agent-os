@@ -455,6 +455,7 @@ CAMPAIGNS = {
                     "run_guarded_host", "_read_bounded_json",
                     "require_owner_installed", "_strict_input_json",
                     "_bindings_file_trusted", "load_owner_installed_module",
+                    "require_owner_service_file", "load_owner_service_module",
                     "main",
                 ],
                 PACKAGE + ".ckr6_private_github_handoff": [
@@ -1684,6 +1685,137 @@ def replay(directory: Path, scratch: Path) -> None:
 
 
 
+def _shard_targets(targets: dict, shard: int, shards: int) -> dict:
+    """Deterministic round-robin partition of (module, function) targets."""
+    pairs = sorted(
+        (module, fn) for module, functions in targets.items() for fn in functions)
+    selected: dict[str, list[str]] = {}
+    for index, (module, fn) in enumerate(pairs):
+        if index % shards == shard:
+            selected.setdefault(module, []).append(fn)
+    return selected
+
+
+def shard_selection(config: dict, shard: int, shards: int) -> dict:
+    """One bounded shard of a lane selection; union of shards is the lane.
+
+    Sharding exists so a lane's mutation plus independent kill replay fits
+    inside one job's timeout with intermediate evidence per shard. It never
+    drops a target: merge_shards refuses unless the shards partition the
+    full campaign target inventory exactly.
+    """
+    if type(shard) is not int or type(shards) is not int \
+            or not 0 <= shard < shards:
+        raise ValueError("Invalid mutation shard selection")
+    trimmed = dict(config)
+    trimmed["targets"] = _shard_targets(campaign_targets(config), shard, shards)
+    if not trimmed["targets"]:
+        raise ValueError("Mutation shard has no targets")
+    diagnostic = diagnostic_targets(config)
+    if diagnostic:
+        trimmed_diagnostic = _shard_targets(diagnostic, shard, shards)
+        if trimmed_diagnostic:
+            trimmed["diagnostic_targets"] = trimmed_diagnostic
+        else:
+            trimmed.pop("diagnostic_targets", None)
+    return trimmed
+
+
+def apply_shard(directory: Path, shard: int, shards: int) -> None:
+    """Trim a prepared evidence directory to one shard, keeping the full
+    selection beside it for the fail-closed merge."""
+    config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    trimmed = shard_selection(config, shard, shards)
+    (directory / "full-selection.json").write_text(
+        json.dumps(config, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "selection.json").write_text(
+        json.dumps(trimmed, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "targets.txt").write_text(
+        "\n".join(all_patterns(trimmed)) + "\n", encoding="utf-8")
+    (directory / "shard.json").write_text(json.dumps(
+        {"shard": shard, "shards": shards}, sort_keys=True), encoding="utf-8")
+
+
+def merge_shards(directories, *, expected_head: str, lane: str,
+                 campaign: str, shards: int) -> dict:
+    """Fail-closed merge of sharded lane evidence.
+
+    Every shard must be present exactly once, bound to the same head, lane
+    and campaign, and the trimmed selections must partition the campaign's
+    full target inventory with no overlap or omission. Each shard's summary
+    and independent kill replay must agree exactly: reported results are
+    all killed, every kill independently replayed as a direct test
+    failure, mutant names unique across shards, no survivors or findings.
+    """
+    if type(shards) is not int or shards < 1 or len(directories) != shards:
+        raise ValueError("Mutation shard merge: incomplete shard set")
+    full_targets = campaign_targets(CAMPAIGNS[campaign][lane])
+    seen_shards = set()
+    union: dict[str, list[str]] = {}
+    names: set[str] = set()
+    totals = Counter()
+    for directory in directories:
+        directory = Path(directory)
+        shard_record = json.loads((directory / "shard.json").read_text(encoding="utf-8"))
+        shard = shard_record.get("shard")
+        if shard_record.get("shards") != shards or type(shard) is not int \
+                or not 0 <= shard < shards or shard in seen_shards:
+            raise ValueError("Mutation shard merge: duplicate or invalid shard")
+        seen_shards.add(shard)
+        full = json.loads((directory / "full-selection.json").read_text(encoding="utf-8"))
+        if campaign_targets(full) != full_targets \
+                or full.get("campaign") != campaign:
+            raise ValueError("Mutation shard merge: full selection mismatch")
+        trimmed = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+        expected_trimmed = shard_selection(full, shard, shards)
+        if campaign_targets(trimmed) != campaign_targets(expected_trimmed):
+            raise ValueError("Mutation shard merge: shard selection mismatch")
+        for module, functions in campaign_targets(trimmed).items():
+            overlap = set(functions) & set(union.get(module, []))
+            if overlap:
+                raise ValueError("Mutation shard merge: overlapping targets")
+            union.setdefault(module, []).extend(functions)
+        summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+        replay = json.loads(
+            (directory / "direct-survivor-replay.json").read_text(encoding="utf-8"))
+        killed = summary.get("states", {}).get("killed", 0)
+        rows = replay.get("results")
+        if summary.get("head") != expected_head or summary.get("lane") != lane \
+                or summary.get("campaign") != campaign \
+                or replay.get("head") != expected_head \
+                or replay.get("lane") != lane \
+                or replay.get("campaign") != campaign:
+            raise ValueError("Mutation shard merge: head/lane/campaign mismatch")
+        if set(summary.get("states", {})) != {"killed"} or not killed \
+                or summary.get("findings") != [] \
+                or summary.get("reported_target_results") != killed \
+                or summary.get("independently_verified_assertion_kills") != killed \
+                or summary.get("independent_kill_replay_total") != killed \
+                or type(rows) is not list or len(rows) != killed:
+            raise ValueError("Mutation shard merge: incomplete kill evidence")
+        for row in rows:
+            if type(row) is not dict or row.get("classification") != "kill" \
+                    or row.get("status") != "DIRECT_TEST_FAILURE" \
+                    or row.get("exit_code") != 1 \
+                    or type(row.get("name")) is not str or not row["name"] \
+                    or row["name"] in names:
+                raise ValueError("Mutation shard merge: unverified or duplicate kill row")
+            names.add(row["name"])
+        totals["killed"] += killed
+        totals["reported_target_results"] += summary["reported_target_results"]
+    if seen_shards != set(range(shards)) \
+            or {m: sorted(f) for m, f in union.items()} \
+            != {m: sorted(f) for m, f in full_targets.items()}:
+        raise ValueError("Mutation shard merge: target inventory incomplete")
+    return {
+        "head": expected_head, "lane": lane, "campaign": campaign,
+        "shards": shards, "states": {"killed": totals["killed"]},
+        "reported_target_results": totals["reported_target_results"],
+        "independently_verified_assertion_kills": totals["killed"],
+        "unique_kill_rows": len(names),
+    }
+
+
 def main() -> None:
     cli = argparse.ArgumentParser()
     commands = cli.add_subparsers(dest="command", required=True)
@@ -1697,6 +1829,16 @@ def main() -> None:
     rerun = commands.add_parser("replay")
     rerun.add_argument("--scratch", type=Path, required=True)
     rerun.add_argument("--evidence", type=Path, required=True)
+    shard = commands.add_parser("shard")
+    shard.add_argument("--evidence", type=Path, required=True)
+    shard.add_argument("--shard", type=int, required=True)
+    shard.add_argument("--shards", type=int, required=True)
+    merge = commands.add_parser("merge")
+    merge.add_argument("--evidence", type=Path, action="append", required=True)
+    merge.add_argument("--expected-head", required=True)
+    merge.add_argument("--lane", choices=sorted(LANES), required=True)
+    merge.add_argument("--campaign", choices=sorted(CAMPAIGNS), required=True)
+    merge.add_argument("--shards", type=int, required=True)
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.lane, args.scratch, args.evidence, campaign=args.campaign)
@@ -1704,6 +1846,12 @@ def main() -> None:
         print(f"Verified {verify_baselines(args.evidence)} canonical/isolated test cases")
     elif args.command == "report":
         report(args.evidence)
+    elif args.command == "shard":
+        apply_shard(args.evidence, args.shard, args.shards)
+    elif args.command == "merge":
+        print(json.dumps(merge_shards(
+            args.evidence, expected_head=args.expected_head, lane=args.lane,
+            campaign=args.campaign, shards=args.shards), sort_keys=True))
     else:
         replay(args.evidence, args.scratch)
 

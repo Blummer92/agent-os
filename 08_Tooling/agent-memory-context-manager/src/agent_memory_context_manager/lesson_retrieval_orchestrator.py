@@ -507,10 +507,15 @@ def orchestrate_lesson_retrieval(
             # skipped_rows still counts them.
             "skip_reasons": {reason: skipped[reason] for reason in sorted(skipped)},
             "candidate_count": value.candidate_count,
-            "semantic_state": semantic_state,
-            "semantic_lead_count": semantic_lead_count,
-            "semantic_finalist_overlap": semantic_finalist_overlap,
         }
+        # Default-off means unchanged: semantic diagnostics exist only when
+        # the vector mode is exactly on, never as new keys in CKR2 output.
+        if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":
+            diagnostics.update(
+                semantic_state=semantic_state,
+                semantic_lead_count=semantic_lead_count,
+                semantic_finalist_overlap=semantic_finalist_overlap,
+            )
         # Record how the lessons were evaluated; never echo provider text.
         diagnostics["selection_basis"] = basis.basis
         diagnostics["best_bucket_tied_identities"] = basis.tied_identities

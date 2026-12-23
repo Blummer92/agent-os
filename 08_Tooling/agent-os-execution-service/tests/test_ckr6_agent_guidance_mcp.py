@@ -275,14 +275,15 @@ def test_private_read_token_with_no_header_control_chars_is_not_rewritten(
 def test_mcp_registration_uses_actual_tool_callback():
     calls = []
     class Server:
-        def tool(self):
-            calls.append("tool")
+        def tool(self, *, name):
+            calls.append(name)
             def register(fn):
                 calls.append(fn)
                 return fn
             return register
     subject.register_verified_guidance_tool(Server())
-    assert calls == ["tool", subject.retrieve_agent_os_verified_guidance_tool]
+    assert calls == ["retrieve_agent_os_verified_guidance_tool",
+                     subject.retrieve_agent_os_verified_guidance_tool]
 
 
 @pytest.mark.parametrize("reason", [

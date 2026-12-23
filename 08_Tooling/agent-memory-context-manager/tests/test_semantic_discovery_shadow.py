@@ -635,3 +635,42 @@ def test_embed_vector_sanitizes_embedder_failure():
         _embed_vector(boom, "hint")
     with pytest.raises(ValueError, match="semantic-vector-invalid"):
         _embed_vector(lambda hint: (0.0, 0.0), "hint")
+
+
+# --- Phase 5 survivor strengthening: exact observable behavior ---
+
+@pytest.mark.parametrize("identity", [
+    "SYN-.A", "SYN-/A", "SYN- A", "SYN-.", "SYN-/", "SYN- ",
+    "SYN-.ABC", "SYN-A.B", "SYN-AB/",
+])
+def test_identity_first_suffix_character_is_validated_exactly(identity):
+    # The character immediately after "SYN-" is part of the grammar; a
+    # punctuation/space there must refuse even if the rest is valid.
+    with pytest.raises(ValueError) as exc:
+        _validate_synthetic_identity(identity)
+    assert str(exc.value) in (
+        "semantic-hint-invalid", "semantic-fixture-identity-invalid")
+    if identity not in ("SYN- ",):
+        assert str(exc.value) == "semantic-fixture-identity-invalid"
+
+
+def test_identity_suffix_alphabet_exact_boundaries():
+    for identity in ("SYN-X", "SYN-0", "SYN-_", "SYN--", "SYN-A_B-C9"):
+        assert _validate_synthetic_identity(identity) == identity
+    for identity in ("SYN-x", "SYN-+", "SYN-A+", "SYN-É"):
+        with pytest.raises(ValueError) as exc:
+            _validate_synthetic_identity(identity)
+        assert str(exc.value) in (
+            "semantic-hint-invalid", "semantic-fixture-identity-invalid")
+
+
+def test_vector_exact_normalization_values():
+    assert _vector((3.0, 4.0)) == (0.6, 0.8)
+    assert _vector((-3.0, 4.0)) == (-0.6, 0.8)
+    assert _vector((5,)) == (1.0,)
+    assert _vector((-5,)) == (-1.0,)
+    assert _vector((1e-200, 0.0)) == (1.0, 0.0)
+    for bad in ((0.0, 0.0), (float("nan"), 1.0), (float("inf"), 1.0)):
+        with pytest.raises(ValueError) as exc:
+            _vector(bad)
+        assert str(exc.value) == "semantic-vector-invalid"

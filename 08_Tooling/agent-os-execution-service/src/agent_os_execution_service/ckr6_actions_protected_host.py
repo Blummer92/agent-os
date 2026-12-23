@@ -199,6 +199,82 @@ def require_owner_installed(path: Path) -> None:
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
 
 
+_SERVICE_MODULE_NAME = "agent_os_owner_service_bindings"
+
+
+def require_owner_service_file(path: Path) -> None:
+    """Main's generic owner-installed check for launchers and publisher ports.
+
+    This is not the CKR6 bindings contract: a root-owned ``0755`` executable
+    or a separately named publisher providers file is admitted when the file
+    and its parent are owned by root or this process and neither is writable
+    by group or other. Only the fixed CKR6 bindings file keeps the stricter
+    exact-path, full-ancestry, mode and single-link rules above; never point
+    this check at the bindings file to loosen them.
+    """
+    if type(path) is not type(Path()):
+        raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+    try:
+        parent = os.lstat(path.parent)
+        file = os.lstat(path)
+    except OSError:
+        raise ProtectedHostBlocked("ckr6-host-installation-missing") from None
+    owners = {0, os.geteuid()}
+    if (not stat.S_ISDIR(parent.st_mode)
+            or not stat.S_ISREG(file.st_mode)
+            or parent.st_uid not in owners
+            or file.st_uid not in owners
+            or stat.S_IMODE(parent.st_mode) & 0o022
+            or stat.S_IMODE(file.st_mode) & 0o022):
+        raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+
+
+def load_owner_service_module(path: Path) -> Any:
+    """Load a separately named owner-installed service module (publisher ports).
+
+    Same generic file contract as main, with two hardenings that do not
+    change which installations are admitted: the source is read from the
+    validated open file descriptor (never reopened by path, so a swap after
+    validation cannot substitute other code), and the module executes under
+    its own name, never the CKR6 bindings identity or cache. No CKR6
+    authority is granted by loading through this path.
+    """
+    require_owner_service_file(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        before = os.lstat(path)
+        fd = os.open(path, flags)
+        try:
+            observed = os.fstat(fd)
+            if (not stat.S_ISREG(observed.st_mode)
+                    or observed.st_ino != before.st_ino
+                    or observed.st_dev != before.st_dev
+                    or observed.st_uid not in {0, os.geteuid()}
+                    or stat.S_IMODE(observed.st_mode) & 0o022):
+                raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+            with os.fdopen(fd, "rb") as opened:
+                fd = -1
+                source = opened.read()
+        finally:
+            if fd >= 0:
+                os.close(fd)
+    except OSError:
+        raise ProtectedHostBlocked("ckr6-host-installation-invalid") from None
+    module = ModuleType(_SERVICE_MODULE_NAME)
+    module.__file__ = str(path)
+    previous = sys.modules.get(_SERVICE_MODULE_NAME)
+    sys.modules[_SERVICE_MODULE_NAME] = module
+    try:
+        exec(compile(source, str(path), "exec"), module.__dict__)
+    except BaseException:
+        if previous is None:
+            sys.modules.pop(_SERVICE_MODULE_NAME, None)
+        else:
+            sys.modules[_SERVICE_MODULE_NAME] = previous
+        raise ProtectedHostBlocked("ckr6-host-installation-invalid") from None
+    return module
+
+
 def load_owner_installed_module(path: Path) -> Any:
     """Load only the fixed owner-installed module; no checkout or pycache.
 

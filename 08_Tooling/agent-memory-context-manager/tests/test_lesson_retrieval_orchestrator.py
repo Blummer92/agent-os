@@ -1601,7 +1601,9 @@ def test_ckr11_semantic_is_disabled_by_default(monkeypatch):
         },
     )
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
-    assert result.retrieval_diagnostics["semantic_state"] == "disabled"
+    # Default-off diagnostics are unchanged CKR2 output: no semantic keys.
+    assert not {"semantic_state", "semantic_lead_count",
+                "semantic_finalist_overlap"} & set(result.retrieval_diagnostics)
 
 
 def test_ckr11_semantic_only_runs_after_complete_terminal_snapshot(monkeypatch):

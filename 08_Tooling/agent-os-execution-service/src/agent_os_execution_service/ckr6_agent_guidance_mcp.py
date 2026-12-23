@@ -170,4 +170,4 @@ def retrieve_agent_os_verified_guidance_tool(
 
 def register_verified_guidance_tool(server) -> None:
     """Only register on a deliberate verified-guidance MCP publication profile."""
-    server.tool()(retrieve_agent_os_verified_guidance_tool)
+    server.tool(name=TOOL_NAME)(retrieve_agent_os_verified_guidance_tool)

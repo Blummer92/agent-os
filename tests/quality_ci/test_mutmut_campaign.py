@@ -976,3 +976,103 @@ def test_semantic_phase5_mutation_scope_is_complete():
     for module, relative in c.SEMANTIC_PHASE5_SCOPE_MODULES.items():
         functions = _ast_functions(root / relative)
         assert sorted(targets[module]) == sorted(functions), module
+
+
+def _shard_evidence(tmp_path, lane="positive", shards=4, head="a" * 40):
+    """Simulated complete sharded evidence for the ckr6-pr4467 lane."""
+    config = dict(c.CAMPAIGNS["ckr6-pr4467"][lane])
+    config["campaign"] = "ckr6-pr4467"
+    config["targets"] = c.campaign_targets(config)
+    directories = []
+    for shard in range(shards):
+        directory = tmp_path / f"shard-{shard}"
+        directory.mkdir()
+        (directory / "selection.json").write_text(json.dumps(config))
+        c.apply_shard(directory, shard, shards)
+        killed = shard + 2
+        rows = [{"name": f"m.x_fn__mutmut_{shard}_{i}",
+                 "classification": "kill", "status": "DIRECT_TEST_FAILURE",
+                 "exit_code": 1} for i in range(killed)]
+        (directory / "summary.json").write_text(json.dumps({
+            "head": head, "lane": lane, "campaign": "ckr6-pr4467",
+            "states": {"killed": killed}, "findings": [],
+            "reported_target_results": killed,
+            "independently_verified_assertion_kills": killed,
+            "independent_kill_replay_total": killed}))
+        (directory / "direct-survivor-replay.json").write_text(json.dumps({
+            "head": head, "lane": lane, "campaign": "ckr6-pr4467",
+            "results": rows}))
+        directories.append(directory)
+    return directories
+
+
+def test_shard_selection_partitions_lane_targets_exactly():
+    for lane in ("positive", "negative"):
+        config = dict(c.CAMPAIGNS["ckr6-pr4467"][lane])
+        config["targets"] = c.campaign_targets(config)
+        union = {}
+        for shard in range(4):
+            trimmed = c.shard_selection(config, shard, 4)
+            assert c.campaign_targets(trimmed)
+            for module, functions in c.campaign_targets(trimmed).items():
+                assert not set(functions) & set(union.get(module, []))
+                union.setdefault(module, []).extend(functions)
+        assert {m: sorted(f) for m, f in union.items()} == {
+            m: sorted(f) for m, f in c.campaign_targets(config).items()}
+    with pytest.raises(ValueError, match="Invalid mutation shard"):
+        c.shard_selection(config, 4, 4)
+
+
+def test_merge_shards_accepts_complete_exact_head_evidence(tmp_path):
+    directories = _shard_evidence(tmp_path)
+    merged = c.merge_shards(directories, expected_head="a" * 40,
+                            lane="positive", campaign="ckr6-pr4467", shards=4)
+    assert merged == {
+        "head": "a" * 40, "lane": "positive", "campaign": "ckr6-pr4467",
+        "shards": 4, "states": {"killed": 14},
+        "reported_target_results": 14,
+        "independently_verified_assertion_kills": 14,
+        "unique_kill_rows": 14}
+
+
+@pytest.mark.parametrize("damage", [
+    "missing-shard", "duplicate-shard", "survivor", "duplicate-row",
+    "head-mismatch", "unverified-row", "dropped-target",
+])
+def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
+    directories = _shard_evidence(tmp_path)
+    if damage == "missing-shard":
+        directories = directories[:3]
+    elif damage == "duplicate-shard":
+        (directories[3] / "shard.json").write_text(
+            json.dumps({"shard": 0, "shards": 4}))
+    elif damage == "survivor":
+        summary = json.loads((directories[0] / "summary.json").read_text())
+        summary["states"] = {"killed": 2, "survived": 1}
+        (directories[0] / "summary.json").write_text(json.dumps(summary))
+    elif damage == "duplicate-row":
+        replay = json.loads(
+            (directories[1] / "direct-survivor-replay.json").read_text())
+        replay["results"][0]["name"] = "m.x_fn__mutmut_0_0"
+        (directories[1] / "direct-survivor-replay.json").write_text(
+            json.dumps(replay))
+    elif damage == "head-mismatch":
+        summary = json.loads((directories[2] / "summary.json").read_text())
+        summary["head"] = "b" * 40
+        (directories[2] / "summary.json").write_text(json.dumps(summary))
+    elif damage == "unverified-row":
+        replay = json.loads(
+            (directories[0] / "direct-survivor-replay.json").read_text())
+        replay["results"][0]["status"] = "DIRECT_SURVIVED"
+        (directories[0] / "direct-survivor-replay.json").write_text(
+            json.dumps(replay))
+    elif damage == "dropped-target":
+        trimmed = json.loads((directories[0] / "selection.json").read_text())
+        module = sorted(trimmed["targets"])[0]
+        trimmed["targets"][module] = trimmed["targets"][module][1:]
+        if not trimmed["targets"][module]:
+            del trimmed["targets"][module]
+        (directories[0] / "selection.json").write_text(json.dumps(trimmed))
+    with pytest.raises(ValueError, match="Mutation shard merge"):
+        c.merge_shards(directories, expected_head="a" * 40, lane="positive",
+                       campaign="ckr6-pr4467", shards=4)

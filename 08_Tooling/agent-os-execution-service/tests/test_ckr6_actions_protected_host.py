@@ -737,6 +737,108 @@ def test_owner_installed_ownership_mode_matrix(monkeypatch, uid, mode, accepted)
             host.require_owner_installed(source)
 
 
+def _service_file(tmp_path, text="value = 41\n", *, mode=0o600, parent_mode=0o755):
+    folder = tmp_path / "owner"
+    folder.mkdir(mode=parent_mode)
+    folder.chmod(parent_mode)
+    source = folder / "service_bindings.py"
+    source.write_text(text)
+    source.chmod(mode)
+    return source
+
+
+@pytest.mark.parametrize(("file_uid", "file_mode", "parent_uid", "parent_mode", "accepted"), [
+    (0, 0o755, 0, 0o755, True),        # root-owned launcher executable
+    (0, 0o644, 0, 0o755, True),        # root-owned publisher providers
+    (1000, 0o600, 1000, 0o755, True),  # service-owned private providers
+    (1000, 0o755, 1000, 0o700, True),  # service-owned launcher
+    (0, 0o775, 0, 0o755, False),       # group-writable executable
+    (0, 0o757, 0, 0o755, False),       # other-writable executable
+    (1000, 0o620, 1000, 0o755, False), # group-writable providers
+    (0, 0o755, 0, 0o777, False),       # group/other-writable parent
+    (0, 0o755, 2000, 0o755, False),    # foreign parent owner
+    (2000, 0o755, 0, 0o755, False),    # foreign file owner
+])
+def test_owner_service_file_matrix(monkeypatch, file_uid, file_mode,
+                                   parent_uid, parent_mode, accepted):
+    import stat as stat_module
+    source = Path("/opt/synthetic-service/launcher")
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=(stat_module.S_IFREG | file_mode) if path == source
+        else (stat_module.S_IFDIR | parent_mode),
+        st_uid=file_uid if path == source else parent_uid, st_nlink=1))
+    if accepted:
+        assert host.require_owner_service_file(source) is None
+    else:
+        with pytest.raises(host.ProtectedHostBlocked,
+                           match="^ckr6-host-installation-untrusted$"):
+            host.require_owner_service_file(source)
+
+
+def test_owner_service_file_refuses_symlink_missing_and_non_path(tmp_path):
+    source = _service_file(tmp_path)
+    link = source.parent / "link.py"
+    link.symlink_to(source)
+    for refused, code in [
+            (link, "ckr6-host-installation-untrusted"),
+            (source.parent, "ckr6-host-installation-untrusted"),
+            (source.parent / "missing.py", "ckr6-host-installation-missing"),
+            (str(source), "ckr6-host-installation-untrusted")]:
+        with pytest.raises(host.ProtectedHostBlocked, match=f"^{code}$"):
+            host.require_owner_service_file(refused)
+    assert host.require_owner_service_file(source) is None
+
+
+def test_owner_service_module_loads_under_its_own_identity(monkeypatch, tmp_path):
+    source = _service_file(tmp_path)
+    monkeypatch.delitem(host.sys.modules, host._SERVICE_MODULE_NAME, raising=False)
+    module = host.load_owner_service_module(source)
+    assert module.value == 41
+    assert module.__name__ == "agent_os_owner_service_bindings"
+    assert module.__file__ == str(source)
+    assert host.sys.modules[host._SERVICE_MODULE_NAME] is module
+    # The CKR6 bindings identity and cache are untouched by a service load.
+    assert host._BINDINGS_MODULE_NAME not in host._LOADED_BINDINGS or \
+        host._LOADED_BINDINGS[host._BINDINGS_MODULE_NAME][1] is not module
+
+
+def test_owner_service_module_swap_after_open_cannot_substitute_code(monkeypatch, tmp_path):
+    import os
+    source = _service_file(tmp_path, "value = 'original'\n")
+    replacement = source.parent / "replacement.py"
+    replacement.write_text("value = 'swapped'\n")
+    replacement.chmod(0o600)
+    real_open = os.open
+    swapped = []
+
+    def open_then_swap(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        if Path(path) == source and not swapped:
+            swapped.append(True)
+            os.replace(replacement, source)
+        return fd
+
+    monkeypatch.setattr(host.os, "open", open_then_swap)
+    assert host.load_owner_service_module(source).value == "original"
+    assert swapped == [True]
+
+
+def test_owner_service_module_refuses_untrusted_and_broken_files(tmp_path):
+    group_writable = _service_file(tmp_path, mode=0o620)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.load_owner_service_module(group_writable)
+    folder = tmp_path / "broken"
+    folder.mkdir(mode=0o755)
+    broken = folder / "service_bindings.py"
+    broken.write_text("raise RuntimeError('broken')\n")
+    broken.chmod(0o600)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_service_module(broken)
+
+
 def test_owner_installed_rejects_path_subclass_with_lying_ne(monkeypatch, tmp_path):
     source = _bindings_source(monkeypatch, tmp_path)
 
