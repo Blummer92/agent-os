@@ -489,16 +489,17 @@ def main(argv=None) -> int:
     if not args.live or args.confirm_thread != args.thread:
         print(json.dumps({"status": "blocked", "reason": "explicit-live-authorization-required"}))
         return 1
-    private_repo = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "")
-    private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "")
-    provider_token = os.environ.get("AGENT_OS_CKR6_PROVIDER_CREDENTIAL", "")
-    model = os.environ.get("AGENT_OS_CKR6_PROVIDER_MODEL", "")
-    public_token = os.environ.get("GITHUB_TOKEN", "")
-    if (not _PRIVATE_REPO.fullmatch(private_repo)
+    private_repo = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY")
+    private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN")
+    provider_token = os.environ.get("AGENT_OS_CKR6_PROVIDER_CREDENTIAL")
+    model = os.environ.get("AGENT_OS_CKR6_PROVIDER_MODEL")
+    public_token = os.environ.get("GITHUB_TOKEN")
+    if (not private_repo or not _PRIVATE_REPO.fullmatch(private_repo)
             or private_repo == SOURCE_REPOSITORY
             or not valid_credential(private_token)
             or not valid_credential(provider_token)
             or not valid_credential(public_token)
+            or not model
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
         print(json.dumps({"status": "blocked", "reason": "host-credentials-unconfigured"}))
         return 1
@@ -507,7 +508,7 @@ def main(argv=None) -> int:
     receipt_path = Path(args.receipt)
     output_path = Path(args.output)
     temp_path = receipt_path.with_name(receipt_path.name + ".complete")
-    dispatch_attempted = False
+    receipt_state = "not-attempted"
 
     def fsync_dir(path: Path) -> None:
         fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
@@ -601,13 +602,14 @@ def main(argv=None) -> int:
                 or task_canonical in set(canonical.values())
                 or any(os.path.lexists(path) for path in destinations.values())):
             _refuse("output-path-unavailable")
+        reserve_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            reserve_flags |= os.O_NOFOLLOW
+        if hasattr(os, "O_CLOEXEC"):
+            reserve_flags |= os.O_CLOEXEC
         try:
             for name, path in destinations.items():
-                reserved[name] = os.open(
-                    path,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                    | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
-                    0o600)
+                reserved[name] = os.open(path, reserve_flags, 0o600)
             for path in destinations.values():
                 fsync_dir(path)
         except OSError:
@@ -618,7 +620,7 @@ def main(argv=None) -> int:
             wire="anthropic-messages", model=model, max_tokens=1024, timeout=60)
         # From here an unknown outcome must remain dispatch-uncertain.
         write_receipt("dispatch-uncertain")
-        dispatch_attempted = True
+        receipt_state = "dispatch-uncertain"
         output, evidence = deliver_verified_guidance(
             guidance=guidance,
             host_instructions=("Return a minimal code patch for the authorized "
@@ -645,9 +647,7 @@ def main(argv=None) -> int:
                 else "private-coder-delivery-unavailable")
         if "receipt" in reserved:
             try:
-                write_receipt(
-                    "dispatch-uncertain" if dispatch_attempted else "not-attempted",
-                    reason=code)
+                write_receipt(receipt_state, reason=code)
             except OSError:
                 pass
         print(json.dumps({"status": "blocked", "reason": code}))
