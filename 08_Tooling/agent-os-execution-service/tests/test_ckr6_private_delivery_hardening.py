@@ -742,6 +742,7 @@ def test_http_provider_json_refuses_ambiguous_or_invalid_payload(body):
     "wrong_file_owner", "wrong_dir_owner", "file_symlink",
     "file_hardlink", "file_world_read", "file_group_write",
     "file_not_regular", "parent_world_writable", "parent_not_directory",
+    "parent_group_writable",
 ])
 def test_owner_module_real_permission_predicates_are_independent(monkeypatch, fault):
     from pathlib import Path
@@ -774,6 +775,8 @@ def test_owner_module_real_permission_predicates_are_independent(monkeypatch, fa
                 uid = 2000
             elif fault == "parent_world_writable":
                 mode = stat.S_IFDIR | 0o757
+            elif fault == "parent_group_writable":
+                mode = stat.S_IFDIR | 0o775
             elif fault == "parent_not_directory":
                 mode = stat.S_IFREG | 0o755
         return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links)
@@ -1007,6 +1010,8 @@ def test_mutation_bounded_file_open_flags_and_read_limit(tmp_path, monkeypatch):
         def read(self, amount=-1):
             observed.append(("read", amount))
             return self.stream.read(amount)
+        def fileno(self):
+            return self.stream.fileno()
     def spy_open(path, flags, *args, **kwargs):
         if str(path) == str(target):
             observed.append(("open", flags))
@@ -1031,3 +1036,191 @@ def test_mutation_bounded_file_accepts_path_object_without_string_conversion(tmp
     target.write_bytes(b"synthetic")
     assert handoff.read_bounded_regular_file(target, max_bytes=9) == b"synthetic"
     assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
+
+
+def test_owner_installed_root_owner_missing_and_wrong_path(monkeypatch):
+    from pathlib import Path
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    source = Path("/opt/synthetic-ckr6/host_bindings.py")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=(stat.S_IFREG | 0o600) if path == source
+        else (stat.S_IFDIR | 0o755), st_uid=0, st_nlink=1))
+    assert host.require_owner_installed(source) is None
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed(Path("/opt/synthetic-ckr6/other.py"))
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed("relative.py")
+
+    def missing(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(host.os, "lstat", missing)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-missing$"):
+        host.require_owner_installed(source)
+
+
+def test_mcp_tool_exact_attestation_block_and_forwarding(monkeypatch):
+    from agent_os_execution_service import ckr6_agent_guidance_mcp as mcp
+
+    for name, value in {
+        "AGENT_OS_CKR6_PRIVATE_REPOSITORY": REPO,
+        "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN": "private-token",
+        "GITHUB_TOKEN": "public-token",
+        **_env(),
+    }.items():
+        monkeypatch.setenv(name, value)
+    for thread, request_id in (("4375", 777), (4375, "777"), (True, 777)):
+        blocked = mcp.retrieve_agent_os_verified_guidance_tool(
+            "Blummer92/agent-os", thread, request_id, "pr", HEAD)
+        assert blocked["reason_code"] == "private-record-attestation-unconfigured"
+        assert blocked["status"] == "blocked"
+    monkeypatch.delenv("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA")
+    blocked = mcp.retrieve_agent_os_verified_guidance_tool(
+        "Blummer92/agent-os", 4375, 777, "pr", HEAD)
+    assert blocked["reason_code"] == "private-record-attestation-unconfigured"
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA", "d" * 40)
+    seen = {}
+
+    def fake_read(**kwargs):
+        seen.update(kwargs)
+        return {"status": "verified-guidance-returned"}
+
+    monkeypatch.setattr(mcp, "read_verified_guidance_for_agent", fake_read)
+    result = mcp.retrieve_agent_os_verified_guidance_tool(
+        "Blummer92/agent-os", 4375, 777, "pr", HEAD)
+    assert result == {"status": "verified-guidance-returned"}
+    assert seen["private_repository"] == REPO
+    assert seen["private_token"] == "private-token"
+    assert seen["attestation"] == synthetic_attestation()
+    assert seen["thread"] == 4375 and seen["request_id"] == 777
+
+
+def test_ab_main_exact_blocked_and_sorted_success_output(monkeypatch, capsys):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+
+    monkeypatch.setattr(ab, "_read_json_file", lambda _path: {})
+    monkeypatch.setattr(
+        ab, "compare_observations",
+        lambda *_a: (_ for _ in ()).throw(ValueError("secret-reason")))
+    assert ab.main(["compare", "--control", "c", "--lesson", "l"]) == 1
+    assert capsys.readouterr().out == (
+        '{"reason": "experiment-comparison-invalid", "status": "blocked"}\n')
+    monkeypatch.setattr(ab, "compare_observations",
+                        lambda *_a: {"b": 1, "a": 2})
+    assert ab.main(["compare", "--control", "c", "--lesson", "l"]) == 0
+    assert capsys.readouterr().out == '{"a": 2, "b": 1}\n'
+    monkeypatch.setattr(ab, "compare_observations",
+                        lambda *_a: {"value": float("nan")})
+    with pytest.raises(ValueError, match="Out of range float values"):
+        ab.main(["compare", "--control", "c", "--lesson", "l"])
+
+
+def test_strict_json_exact_boundaries_and_surrogate_key():
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads("\ud800", max_bytes=16)
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(b'{"\\ud800":1}', max_bytes=64)
+    assert handoff.strict_json_loads(
+        b'{"n":' + b"9" * 64 + b"}", max_bytes=128) == {"n": int("9" * 64)}
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(b'{"n":' + b"9" * 65 + b"}", max_bytes=128)
+    float64 = b'{"f":1.' + b"0" * 62 + b"}"
+    assert handoff.strict_json_loads(float64, max_bytes=128) == {"f": 1.0}
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(b'{"f":1.' + b"0" * 63 + b"}", max_bytes=128)
+    with pytest.raises(ValueError, match="^strict-json-invalid$"):
+        handoff.strict_json_loads(b"", max_bytes=16)
+
+
+def test_bounded_file_empty_open_failure_and_growth_race(tmp_path, monkeypatch):
+    empty = tmp_path / "empty.txt"
+    empty.write_bytes(b"")
+    with pytest.raises(ValueError, match="^bounded-file-size-invalid$"):
+        handoff.read_bounded_regular_file(str(empty), max_bytes=16)
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"x" * 32)
+
+    def fail_open(*_a, **_kw):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(handoff.os, "open", fail_open)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=16)
+    monkeypatch.undo()
+    real_fstat = os.fstat
+    monkeypatch.setattr(
+        handoff.os, "fstat",
+        lambda fd: SimpleNamespace(
+            st_mode=real_fstat(fd).st_mode, st_nlink=1, st_size=1))
+    with pytest.raises(ValueError, match="^bounded-file-size-invalid$"):
+        handoff.read_bounded_regular_file(str(target), max_bytes=16)
+
+
+def test_attestation_matches_invalid_identity_returns_false():
+    pin = synthetic_attestation()
+    for thread, request_id in ((0, 777), (4375, 0), ("4375", 777), (4375, True)):
+        assert handoff.attestation_matches(
+            pin, repository=REPO, thread=thread,
+            request_id=request_id) is False
+
+
+def test_publish_receipt_path_mismatch_refused_exactly():
+    record = {"schema": handoff.SCHEMA, "issue_number": 4375,
+              "request_comment_id": 777}
+    raw = handoff._canonical(record)
+    blob = hashlib.sha1(
+        b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+
+    def api(method, path, token, payload=None):
+        if method == "GET":
+            return 200, {"id": REPOSITORY_ID, "private": True,
+                         "archived": False, "full_name": REPO,
+                         "default_branch": "main",
+                         "owner": {"login": "Blummer92", "id": 32861845}}
+        return 201, {"content": {"path": "ckr6/v1/issues/1/requests/777.json",
+                                 "sha": blob},
+                     "commit": {"sha": COMMIT_SHA}}
+
+    with pytest.raises(handoff.PrivateHandoffRefused,
+                       match="^handoff-private-create-unverified$"):
+        handoff.publish_private_record(REPO, "private-token", record, api=api)
+
+
+def test_handoff_main_unsafe_reason_and_oversize_input(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", REPO)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-token")
+    event = tmp_path / "event.json"
+    result = tmp_path / "result.json"
+    event.write_text("{}")
+    result.write_text('{"status":"insufficient"}')
+    monkeypatch.setattr(
+        "sys.argv", ["handoff", "--event", str(event),
+                     "--result", str(result)])
+    assert handoff.main() == 0
+    assert capsys.readouterr().out == (
+        "ckr6-private-handoff: no-selected-guidance\n")
+    event.write_bytes(b'{"pad":"' + b"x" * (1024 * 1024) + b'"}')
+    assert handoff.main() == 1
+    assert capsys.readouterr().out == "ckr6-private-handoff: handoff-unavailable\n"
+    monkeypatch.setattr(
+        handoff, "read_bounded_regular_file",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            ValueError("handoff-not-enabled")))
+    assert handoff.main() == 1
+    assert capsys.readouterr().out == "ckr6-private-handoff: handoff-unavailable\n"
+
+
+def test_bounded_file_without_optional_nonblock_flag(tmp_path, monkeypatch):
+    target = tmp_path / "task.txt"
+    target.write_bytes(b"synthetic")
+    monkeypatch.delattr(handoff.os, "O_NONBLOCK", raising=False)
+    assert handoff.read_bounded_regular_file(
+        str(target), max_bytes=16) == b"synthetic"
