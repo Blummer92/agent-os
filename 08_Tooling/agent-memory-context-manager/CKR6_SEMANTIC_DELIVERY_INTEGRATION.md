@@ -30,9 +30,10 @@
 owner-authorized task / exact PR head
  -> existing canonical CKR11 read-only Notion source (complete snapshot)
  -> normalize_lesson_row / LessonRecordEvidence
- -> semantic_lesson_vectors.find_real_lesson_vectors (non-authoritative leads)
- -> CKR11 ranked finalist overlap (only existing <=5 CKR2-relevant candidates, same bucket)
- -> CKR2 select_coding_knowledge (independent applicability and vetoes)
+ -> CKR2 bounded lexical ranking + sufficiency gate (at most 5 finalists)
+ -> optional semantic_lesson_vectors.find_real_lesson_vectors (ONLY those finalists)
+ -> CKR11 same-bucket semantic reranking proposal
+ -> CKR2 independent revalidation (applicability and vetoes)
  -> existing CKR6 authenticated producer / private GitHub handoff
  -> PR #4467 retrieve_agent_os_verified_guidance_tool
     OR protected Coder provider receiving boundary
@@ -47,12 +48,15 @@ applicability, exclusion, provenance, source revision, and currentness checks.
 ## Unclosed gaps
 
 1. CKR11's `orchestrate_lesson_retrieval` now calls the existing vector engine
-   only after its own terminal complete snapshot and normalization, when
-   `AGENT_OS_CKR11_VECTOR_MODE=on` is explicitly configured. That call cannot
-   issue another Notion query. Only the already bounded CKR2-relevant finalists
-   may be reordered inside the SAME lexical relevance bucket; CKR2 must return
-   `sufficient` for BOTH the original and suggested order before any effect.
-   Semantic-only candidates remain diagnostic leads and are NOT admitted.
+   only after its own terminal complete snapshot, normalization and a
+   `sufficient` CKR2 result, when `AGENT_OS_CKR11_VECTOR_MODE=on` is configured.
+   The engine embeds ONLY the at-most-five bounded finalists, not the whole
+   catalog, eliminating unnecessary local inference. That call cannot issue
+   another Notion query. Only those finalists may be reordered within the
+   SAME lexical relevance bucket; CKR2 must independently return `sufficient`
+   for BOTH original and proposed orders. Semantic-only candidates cannot
+   be discovered or admitted by this implementation; that remains a separate
+   relevance-policy decision requiring calibrated hard-negative evidence.
 2. A real owner-approved pinned local embedding runtime, model digest, private
    lesson custody policy and verified host installation are still missing.
    Without those, the new path reports `semantic_state=unavailable` and makes
@@ -70,6 +74,9 @@ applicability, exclusion, provenance, source revision, and currentness checks.
    or verified coding outcome has been observed.
 5. Resolve main-branch merge conflicts and run both PRs' exact-head positive
    and negative mutation campaigns plus aggregate CI and independent QA.
+6. The existing PR #4467 workflow now includes a focused read-only CKR11
+   semantic test job; do not infer qualification from the private Coder
+   mutation job's unrelated baseline suite.
    Historical green checks do not qualify the combined tree.
 
 ## Merge order

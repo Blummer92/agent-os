@@ -700,18 +700,19 @@ def orchestrate_lesson_retrieval(
         current_request, bounded, _ranked_order=rank_order
     )
 
-    # Only the canonical terminal snapshot may feed vector discovery.
-    # An environment switch does not attest an embedding host: the real
-    # vector engine requires independently installed root-owned approval
-    # before private lesson text reaches the loopback process.
+    # A complete canonical snapshot is required, but the embedding request
+    # contains ONLY already-bounded, CKR2-sufficient finalists. Semantic-only
+    # lessons cannot be admitted by this tie-breaker. An environment switch
+    # is not embedding-host approval: the engine verifies host ownership.
     if (
         os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on"
         and not current_request.known_knowledge_refs
+        and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     ):
         try:
             runtime = _owner_configured_vector_runtime()
             leads = find_real_lesson_vectors(
-                current_request, usable, complete_snapshot=True,
+                current_request, bounded, complete_snapshot=True,
                 embed_local=runtime, dimensions=runtime.dimensions,
             )
             semantic_lead_count = len(leads)

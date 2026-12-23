@@ -1706,3 +1706,51 @@ def test_ckr11_semantic_reranks_only_ckr2_admitted_finalists(monkeypatch):
     assert result.retrieval_diagnostics["semantic_state"] == "reranked"
     assert result.retrieval_diagnostics["semantic_lead_count"] == 2
     assert result.retrieval_diagnostics["semantic_finalist_overlap"] == 1
+
+
+def test_ckr11_semantic_embeds_only_five_canonical_finalists(monkeypatch):
+    """A 9-row complete snapshot never causes a 9-row embedding request."""
+    from types import SimpleNamespace
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(
+        orch, "_owner_configured_vector_runtime",
+        lambda: SimpleNamespace(dimensions=2),
+    )
+    calls = []
+    def inspect(request, rows, *, complete_snapshot, embed_local, dimensions):
+        calls.append((tuple(row.lesson_id for row in rows), complete_snapshot, dimensions))
+        return ()
+    monkeypatch.setattr(orch, "find_real_lesson_vectors", inspect)
+    rows = [_lesson_row(f"LL-{n}") for n in range(41, 50)]
+    result = orchestrate_lesson_retrieval(
+        request(library_hints=("Recheck currentness before routing",)),
+        execute_read=lambda q: {"results": rows, "has_more": False},
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert len(calls) == 1
+    assert len(calls[0][0]) == MAX_LESSON_RECORDS == 5
+    assert set(calls[0][0]) == {f"LL-{n}" for n in range(41, 46)}
+    assert calls[0][1:] == (True, 2)
+    assert result.retrieval_diagnostics["observed_rows"] == 9
+    assert result.retrieval_diagnostics["semantic_state"] == "scored"
+
+
+def test_ckr11_insufficient_selection_never_runs_local_embedding(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors",
+        lambda *a, **kw: pytest.fail("insufficient CKR2 result reached embedder"),
+    )
+    row = _lesson_row("LL-41")
+    row["properties"]["Area"] = _select("Governance")
+    row["properties"]["Learning Type"] = _select("Mistake")
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {"results": [row], "has_more": False},
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.retrieval_diagnostics["semantic_state"] == "disabled"
+    assert result.selected_lesson_ids == ()

@@ -5,7 +5,6 @@ import base64
 import hashlib
 import json
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 
@@ -342,86 +341,3 @@ def test_private_record_checks_optional_sha256_pin_against_exact_bytes(monkeypat
                        match="^private-record-blob-mismatch$"):
         read()
     assert len(calls) == 2
-
-
-def _synthetic_ckr11_records():
-    from agent_memory_context_manager.coding_knowledge_selection import KnowledgeCurrentness
-    from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
-
-    def lesson(identity, match):
-        return LessonRecordEvidence(
-            lesson_id=identity, source_revision="rev-1",
-            title="recheck Python tests" if match else "unrelated policy",
-            ecosystem="Python" if match else "governance",
-            capability_kind="testing" if match else "unrelated",
-            status="Applied", surface_before_work=True,
-            currentness=KnowledgeCurrentness.CURRENT,
-            what_to_do_next_time="recheck tests", guardrail="verify exact revision",
-            canonical_github_refs=("https://github.com/Blummer92/agent-os/pull/4467",),
-            evidence_refs=(), keywords=("testing",) if match else (),
-        )
-    return {"LL-101": lesson("LL-101", True),
-            "LL-102": lesson("LL-102", True),
-            "LL-103": lesson("LL-103", False)}
-
-
-def _synthetic_ckr11_request():
-    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
-    return CodingKnowledgeRequest(
-        task_reference="fix tests", ecosystem_hints=("python",),
-        capability_keywords=("testing",), specialized_knowledge_required=True,
-    )
-
-
-def test_ckr11_semantic_ranking_does_not_admit_unmatched_leads(monkeypatch):
-    """Whole canonical snapshot, opt-in leads, existing CKR2 veto and budget."""
-    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
-    from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
-    from agent_memory_context_manager.semantic_lesson_vectors import RealLessonVectorLead
-
-    records = _synthetic_ckr11_records()
-    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
-    req = CodingKnowledgeRequest(
-        task_reference="fix tests", ecosystem_hints=("python",),
-        capability_keywords=("testing",), library_hints=(),
-        specialized_knowledge_required=True,
-    )
-    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
-    monkeypatch.setattr(orch, "normalize_lesson_row", lambda row: records[row["id"]])
-    monkeypatch.setattr(orch, "_owner_configured_vector_runtime",
-                        lambda: SimpleNamespace(dimensions=2))
-    observed = []
-    def leads(req, snapshot, *, complete_snapshot, embed_local, dimensions):
-        observed.append((complete_snapshot, dimensions,
-                         tuple(row.lesson_id for row in snapshot)))
-        return (RealLessonVectorLead("LL-103", "rev-1", 0.99),
-                RealLessonVectorLead("LL-102", "rev-1", 0.98))
-    monkeypatch.setattr(orch, "find_real_lesson_vectors", leads)
-    result = orch.orchestrate_lesson_retrieval(
-        req, execute_read=lambda query: {
-            "results": [{"id": identity} for identity in records],
-            "has_more": False,
-        },
-    )
-    assert observed == [(True, 2, ("LL-101", "LL-102", "LL-103"))]
-    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
-    assert result.selected_lesson_ids == ("LL-102", "LL-101")
-    assert result.retrieval_diagnostics["semantic_state"] == "reranked"
-
-
-def test_ckr11_incomplete_snapshot_blocks_vector_execution(monkeypatch):
-    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
-
-    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
-    monkeypatch.setattr(
-        orch, "find_real_lesson_vectors",
-        lambda *args, **kw: pytest.fail("partial Notion snapshot reached vectors"),
-    )
-    result = orch.orchestrate_lesson_retrieval(
-        _synthetic_ckr11_request(), execute_read=lambda query: {
-            "results": [{"object": "page"}],
-            "has_more": True, "next_cursor": None,
-        },
-    )
-    assert result.selected_lesson_ids == ()
-    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"

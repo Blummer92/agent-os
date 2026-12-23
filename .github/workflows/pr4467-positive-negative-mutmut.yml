@@ -12,6 +12,32 @@ concurrency:
   group: pr4467-mutations-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
+  semantic-smoke:
+    name: CKR11 semantic integration focused tests
+    if: ${{ github.repository == 'Blummer92/agent-os' && (github.ref == 'refs/heads/feat/ckr6-interim-private-ab-20261222' || (github.event_name == 'pull_request' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPECTED_HEAD: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Run canonical CKR11 and semantic contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' -e 08_Tooling/agent-memory-context-manager
+          python -m pytest -q -rs \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_retrieval_orchestrator.py \
+            08_Tooling/agent-memory-context-manager/tests/test_semantic_lesson_vectors.py
   mutation:
     if: ${{ github.repository == 'Blummer92/agent-os' && (github.ref == 'refs/heads/feat/ckr6-interim-private-ab-20261222' || (github.event_name == 'pull_request' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository)) }}
     name: PR4467 ${{ matrix.lane }} mutmut
