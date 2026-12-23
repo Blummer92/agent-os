@@ -370,9 +370,7 @@ def bind_private_guidance_to_coding_worker(*, event: Mapping[str, Any],
             _refuse("private-coding-worker-not-bound")
         try:
             pull = public_transport.read_pull(pr)
-            if (pull.get("state") != "open" or pull.get("draft") is not True
-                    or not isinstance(pull.get("head"), Mapping)
-                    or pull["head"].get("sha") != head):
+            if not _pr_is_current_open_draft(pull, head):
                 _refuse("private-coding-pr-head-stale")
             guidance, source = resolve_verified_private_guidance(
                 public_transport=public_transport, public_reader=public_reader,

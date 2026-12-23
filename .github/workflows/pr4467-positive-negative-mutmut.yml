@@ -34,7 +34,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          python -m pip install --disable-pip-version-check 'pytest>=8,<10' -e 08_Tooling/agent-memory-context-manager
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
           python -m pytest -q -rs \
             08_Tooling/agent-memory-context-manager/tests/test_lesson_retrieval_orchestrator.py \
             08_Tooling/agent-memory-context-manager/tests/test_semantic_lesson_vectors.py

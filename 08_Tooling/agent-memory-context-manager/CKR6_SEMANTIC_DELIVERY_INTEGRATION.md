@@ -30,7 +30,7 @@
 owner-authorized task / exact PR head
  -> existing canonical CKR11 read-only Notion source (complete snapshot)
  -> normalize_lesson_row / LessonRecordEvidence
- -> CKR2 bounded lexical ranking + sufficiency gate (at most 5 finalists)
+ -> CKR2 bounded lexical ranking + retained relevance buckets (at most 5 finalists)
  -> optional semantic_lesson_vectors.find_real_lesson_vectors (ONLY those finalists)
  -> CKR11 same-bucket semantic reranking proposal
  -> CKR2 independent revalidation (applicability and vetoes)

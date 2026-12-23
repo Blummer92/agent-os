@@ -20,8 +20,6 @@ from .coding_knowledge_selection import (
     CodingKnowledgeRequest,
     RetrievalEscalation,
     select_coding_knowledge,
-    _match_candidate,
-    _request_applicability_signals,
 )
 from .lesson_activation_bridge import (
     MAX_RETRIEVAL_PAGES,
@@ -34,7 +32,6 @@ from .lesson_activation_bridge import (
     _applicability_refused_identity,
     _continuation_cursor,
     _bound_relevant_lessons_with_order,
-    _extract_bounded_rows,
     _require_known_identity,
     _without_refused_applicability,
     build_filtered_query,
@@ -51,7 +48,6 @@ from .lesson_preflight import (
     consume_lesson_preflight,
     plan_lesson_preflight,
     _fallback,
-    _as_selection_candidate,
 )
 from .semantic_lesson_vectors import (
     LoopbackOllamaEmbeddings,
@@ -431,18 +427,12 @@ def _relevance_miss_counters(
 
 
 def _rank_ckr2_finalists_by_semantics(
-    request: CodingKnowledgeRequest,
-    bounded: tuple[LessonRecordEvidence, ...],
     rank_order: tuple[str, ...],
+    revisions: Mapping[str, str],
+    buckets: Mapping[str, int],
     leads: tuple,
 ) -> tuple[str, ...]:
-    """Reorder ONLY already-bounded CKR2 matches, within their own relevance bucket.
-
-    Vector leads never create candidates, raise a lexical match's bucket,
-    bypass a CKR2 veto, or change the five-identity budget. An unscored
-    identity retains its original relative priority.
-    """
-    revisions = {lesson.lesson_id: lesson.source_revision for lesson in bounded}
+    """Reorder existing finalists within the CKR2 ranker's original buckets."""
     scores = {
         lead.lesson_id: lead.similarity
         for lead in leads
@@ -450,13 +440,6 @@ def _rank_ckr2_finalists_by_semantics(
     }
     if not scores:
         return rank_order
-    signals = _request_applicability_signals(request)
-    buckets = {
-        lesson.lesson_id: _match_candidate(
-            request, _as_selection_candidate(lesson), _request_signals=signals,
-        )[0]
-        for lesson in bounded
-    }
     original = {identity: index for index, identity in enumerate(rank_order)}
     return tuple(sorted(
         rank_order,
@@ -554,60 +537,37 @@ def orchestrate_lesson_retrieval(
         terminal_page_signature = _finite_terminal_page_signature(raw, page_size=page_size)
         return raw
 
-    def read_known_reference(query: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        # One bounded sequence: at most MAX_RETRIEVAL_PAGES pages and
-        # MAX_RETRIEVAL_ROWS rows, following cursors as before (#3973).
-        rows: list[Mapping[str, Any]] = []
-        cursor: str | None = None
-        seen_cursors: set[str | None] = set()
-        for _page_index in range(MAX_RETRIEVAL_PAGES):
-            if cursor in seen_cursors:
-                raise LessonActivationError("repeated pagination cursor")
-            seen_cursors.add(cursor)
-            raw = read_page(query, cursor, route="known-reference", page_size=MAX_RETRIEVAL_ROWS)
-            page_rows = _extract_bounded_rows(raw)
-            # Reject an oversized supplied page instead of truncating it.
-            if len(raw["results"]) > MAX_RETRIEVAL_ROWS - len(rows):
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            rows.extend(page_rows)
-            cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= MAX_RETRIEVAL_ROWS)
-            if cursor is None:
-                return rows
-        raise LessonActivationError("paginated retrieval exceeded page bound")
+    def read_bounded_pages(
+        query: Mapping[str, Any], *, known_reference: bool,
+    ) -> list[Mapping[str, Any]]:
+        """Read a complete canonical page sequence with shared cursor discipline.
 
-    def read_snapshot(query: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        # One complete bounded snapshot of the canonical data source. Only a
-        # complete snapshot is returned; a partial one never reaches
-        # normalization, the CKR2 bound, or selection. Cursor discipline and
-        # the shared read budget are unchanged from read_known_reference. The
-        # snapshot's page bound equals MAX_PREFLIGHT_READS, so reads already
-        # spent on a known-reference lookup reduce the pages left here: a large
-        # catalogue then stops as read-budget-exceeded, not page-bound-exceeded.
-        # Both fail closed.
+        Known references: 25 rows/five pages. Snapshot: 100 rows/32 pages.
+        Both spend the same 32-read budget; partial data never enters CKR2.
+        """
+        page_size = MAX_RETRIEVAL_ROWS if known_reference else SNAPSHOT_PAGE_SIZE
+        page_limit = MAX_RETRIEVAL_PAGES if known_reference else SNAPSHOT_MAX_PAGES
+        row_limit = MAX_RETRIEVAL_ROWS if known_reference else SNAPSHOT_MAX_ROWS
+        route = "known-reference" if known_reference else "workspace"
         rows: list[Mapping[str, Any]] = []
         cursor: str | None = None
         seen_cursors: set[str | None] = set()
-        for _page_index in range(SNAPSHOT_MAX_PAGES):
+        for _ in range(page_limit):
             if cursor in seen_cursors:
                 raise LessonActivationError("repeated pagination cursor")
             seen_cursors.add(cursor)
-            raw = read_page(query, cursor, route="workspace", page_size=SNAPSHOT_PAGE_SIZE)
+            raw = read_page(query, cursor, route=route, page_size=page_size)
             if not isinstance(raw, Mapping):
                 raise LessonActivationError("read executor must return a mapping")
             results = raw.get("results")
             if not isinstance(results, list):
                 raise LessonActivationError("read executor result is missing 'results'")
-            # Reject an oversized supplied page instead of truncating it.
-            if len(results) > SNAPSHOT_PAGE_SIZE:
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            # A page is admitted only whole: any non-mapping item makes the
-            # page malformed, never silently filtered.
             if not all(isinstance(item, Mapping) for item in results):
-                raise LessonActivationError(
-                    "read executor result contains non-mapping items"
-                )
+                raise LessonActivationError("read executor result contains non-mapping items")
+            if len(results) > min(page_size, row_limit - len(rows)):
+                raise LessonActivationError(_ROW_BOUND_MESSAGE)
             rows.extend(results)
-            cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= SNAPSHOT_MAX_ROWS)
+            cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= row_limit)
             if cursor is None:
                 return rows
         raise LessonActivationError("paginated retrieval exceeded page bound")
@@ -643,7 +603,7 @@ def orchestrate_lesson_retrieval(
             # Explicitly referenced lessons keep their exact identity lookup:
             # bounded by the number of referenced IDs, complete by identity.
             known_query = build_known_reference_query(request.known_knowledge_refs)
-            accumulate(read_known_reference(known_query), expected_numbers=known_numbers)
+            accumulate(read_bounded_pages(known_query, known_reference=True), expected_numbers=known_numbers)
             current_request = record_retrieval_attempt(
                 current_request, RetrievalEscalation.KNOWN_REFERENCE
             )
@@ -675,7 +635,7 @@ def orchestrate_lesson_retrieval(
         snapshot_query = build_escalation_query(
             current_request, RetrievalEscalation.WORKSPACE_SEARCH
         )
-        snapshot_rows = read_snapshot(snapshot_query)
+        snapshot_rows = read_bounded_pages(snapshot_query, known_reference=False)
         current_request = record_retrieval_attempt(
             current_request, RetrievalEscalation.WORKSPACE_SEARCH
         )
@@ -693,9 +653,14 @@ def orchestrate_lesson_retrieval(
 
     accumulate(snapshot_rows)
     usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
-    bounded, rank_order = _bound_relevant_lessons_with_order(
-        current_request, usable
-    )
+    # Reuse the canonical CKR2 ranker's match buckets in semantic mode.
+    matched_buckets: dict[str, int] = {}
+    if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":
+        bounded, rank_order = _bound_relevant_lessons_with_order(
+            current_request, usable, _matched_buckets=matched_buckets,
+        )
+    else:
+        bounded, rank_order = _bound_relevant_lessons_with_order(current_request, usable)
     result = consume_lesson_preflight(
         current_request, bounded, _ranked_order=rank_order
     )
@@ -724,7 +689,7 @@ def orchestrate_lesson_retrieval(
                 for lead in leads
             )
             proposed = _rank_ckr2_finalists_by_semantics(
-                current_request, bounded, rank_order, leads,
+                rank_order, finalist_revisions, matched_buckets, leads,
             )
             semantic_state = "scored"
             if proposed != rank_order:
