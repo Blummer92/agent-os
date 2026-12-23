@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,7 +27,7 @@ PATH = "ckr6/v1/issues/4375/requests/777.json"
 
 
 def read_record(monkeypatch, raw, *, thread=4375, request=777, blob_sha=None,
-                encoding="base64", type_="file", content=None):
+                encoding="base64", type_="file", content=None, attestation=None):
     observed = []
     blob = b"blob " + str(len(raw)).encode() + b"\x00" + raw
     record = {
@@ -48,7 +50,8 @@ def read_record(monkeypatch, raw, *, thread=4375, request=777, blob_sha=None,
     return observed, lambda: delivery.read_private_guidance_record(
         repository=REPO, token="private-read", thread=thread,
         request_id=request, http=object(),
-        attestation=attestation_for(raw, thread=thread, request_id=request))
+        attestation=(attestation if attestation is not None else
+                     attestation_for(raw, thread=thread, request_id=request)))
 
 
 @pytest.mark.parametrize("thread,request_id", [
@@ -302,3 +305,117 @@ def test_delivery_verifier_refuses_altered_receipt_prompt(tamper):
         delivery.deliver_verified_guidance(
             guidance=items, host_instructions="Host rules.",
             coding_task="Patch this.", backend=Backend())
+
+
+def test_dispatch_fence_identity_is_canonically_pinned():
+    """Golden wire identity binds every owner request and private record field."""
+    pin = replace(synthetic_attestation(), record_sha256="e" * 64)
+    digest = delivery._dispatch_identity(
+        thread=4375, request_id=777, kind="pr",
+        head="a" * 40, attestation=pin,
+    )
+    assert digest == "27a03d04dc339939c91362cd326f6b1aeeaf1f029de8453633d5a9057b7685a6"
+
+
+def test_private_record_rejects_forged_sha1_even_when_file_metadata_agrees(monkeypatch):
+    raw = b'{"selected":true}'
+    forged_sha = "f" * 40
+    pin = replace(attestation_for(raw), blob_sha=forged_sha)
+    calls, read = read_record(monkeypatch, raw, blob_sha=forged_sha, attestation=pin)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-blob-mismatch$"):
+        read()
+    assert len(calls) == 2
+
+
+def test_private_record_checks_optional_sha256_pin_against_exact_bytes(monkeypatch):
+    raw = b'{"selected":true}'
+    good = replace(attestation_for(raw),
+                   record_sha256=hashlib.sha256(raw).hexdigest())
+    calls, read = read_record(monkeypatch, raw, attestation=good)
+    assert read() == {"selected": True}
+    assert len(calls) == 2
+
+    wrong = replace(good, record_sha256="0" * 64)
+    calls, read = read_record(monkeypatch, raw, attestation=wrong)
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-blob-mismatch$"):
+        read()
+    assert len(calls) == 2
+
+
+def _synthetic_ckr11_records():
+    from agent_memory_context_manager.coding_knowledge_selection import KnowledgeCurrentness
+    from agent_memory_context_manager.lesson_preflight import LessonRecordEvidence
+
+    def lesson(identity, match):
+        return LessonRecordEvidence(
+            lesson_id=identity, source_revision="rev-1",
+            title="recheck Python tests" if match else "unrelated policy",
+            ecosystem="Python" if match else "governance",
+            capability_kind="testing" if match else "unrelated",
+            status="Applied", surface_before_work=True,
+            currentness=KnowledgeCurrentness.CURRENT,
+            what_to_do_next_time="recheck tests", guardrail="verify exact revision",
+            canonical_github_refs=("https://github.com/Blummer92/agent-os/pull/4467",),
+            evidence_refs=(), keywords=("testing",) if match else (),
+        )
+    return {"LL-101": lesson("LL-101", True),
+            "LL-102": lesson("LL-102", True),
+            "LL-103": lesson("LL-103", False)}
+
+
+def _synthetic_ckr11_request():
+    from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
+    return CodingKnowledgeRequest(
+        task_reference="fix tests", ecosystem_hints=("python",),
+        capability_keywords=("testing",), specialized_knowledge_required=True,
+    )
+
+
+def test_ckr11_semantic_ranking_does_not_admit_unmatched_leads(monkeypatch):
+    """Whole canonical snapshot, opt-in leads, existing CKR2 veto and budget."""
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+    from agent_memory_context_manager.lesson_preflight import LessonRetrievalStatus
+    from agent_memory_context_manager.semantic_lesson_vectors import RealLessonVectorLead
+
+    records = _synthetic_ckr11_records()
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(orch, "normalize_lesson_row", lambda row: records[row["id"]])
+    monkeypatch.setattr(orch, "_owner_configured_vector_runtime",
+                        lambda: SimpleNamespace(dimensions=2))
+    observed = []
+    def leads(req, snapshot, *, complete_snapshot, embed_local, dimensions):
+        observed.append((complete_snapshot, dimensions,
+                         tuple(row.lesson_id for row in snapshot)))
+        return (RealLessonVectorLead("LL-103", "rev-1", 0.99),
+                RealLessonVectorLead("LL-102", "rev-1", 0.98))
+    monkeypatch.setattr(orch, "find_real_lesson_vectors", leads)
+    result = orch.orchestrate_lesson_retrieval(
+        _synthetic_ckr11_request(), execute_read=lambda query: {
+            "results": [{"id": identity} for identity in records],
+            "has_more": False,
+        },
+    )
+    assert observed == [(True, 2, ("LL-101", "LL-102", "LL-103"))]
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-102", "LL-101")
+    assert result.retrieval_diagnostics["semantic_state"] == "reranked"
+
+
+def test_ckr11_incomplete_snapshot_blocks_vector_execution(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors",
+        lambda *args, **kw: pytest.fail("partial Notion snapshot reached vectors"),
+    )
+    result = orch.orchestrate_lesson_retrieval(
+        _synthetic_ckr11_request(), execute_read=lambda query: {
+            "results": [{"object": "page"}],
+            "has_more": True, "next_cursor": None,
+        },
+    )
+    assert result.selected_lesson_ids == ()
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
