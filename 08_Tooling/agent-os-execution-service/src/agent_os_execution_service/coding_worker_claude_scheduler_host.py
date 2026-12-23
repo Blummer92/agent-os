@@ -106,12 +106,8 @@ class ProtectedClaudeCodingWorkerHost:
 
     @staticmethod
     def _check_native_limits(native: object) -> None:
-        # The provider adapter permits a larger context than the bounded
-        # POSIX runner. Refuse oversized argv before any native process I/O.
-        arguments = native.argv
-        if (any(len(arg.encode("utf-8")) > MAX_ARGUMENT_BYTES for arg in arguments)
-                or sum(len(arg.encode("utf-8")) for arg in arguments) > MAX_COMMAND_BYTES):
-            raise ValueError("Claude invocation exceeds bounded POSIX argv limits")
+        from .coding_worker_handoff_budget import measure_native_argv
+        measure_native_argv(native.argv)
 
     def _build_invocation(self, *, advisory_context: str | None = None,
                           implementation_packet: Mapping[str, object] | None = None):
@@ -169,6 +165,10 @@ class ProtectedClaudeCodingWorkerHost:
             advisory_context=carriage.context,
             implementation_packet=packet,
         ).native_invocation
+        from .coding_worker_handoff_budget import verify_guided_native_handoff
+        verify_guided_native_handoff(
+            native.argv, verified_advisory_context=carriage.context,
+        )
         return native.argv[2], lambda: self._invoke_native(request, native)
 
     def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:

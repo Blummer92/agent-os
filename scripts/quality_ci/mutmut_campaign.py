@@ -660,6 +660,27 @@ CAMPAIGNS = {
             "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
     },
+    # PR #4461 Phase 4: every new production function is a gating mutant.
+    "ckr6-phase4-handoff": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".coding_worker_handoff_budget": [
+                "measure_native_argv",
+            ]},
+            "tests": [SERVICE + "/tests/test_coding_worker_handoff_budget.py",
+                      SERVICE + "/tests/test_coding_worker_claude_scheduler_host.py"],
+            "intent": "exact UTF-8 single-arg and cumulative argv budget, text-free prelaunch accounting",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".coding_worker_handoff_budget": [
+                "verify_guided_native_handoff",
+            ]},
+            "tests": [SERVICE + "/tests/test_coding_worker_handoff_budget.py",
+                      SERVICE + "/tests/test_coding_worker_claude_scheduler_host.py"],
+            "intent": "stale, malformed or substituted guided context can never pass native launch preflight",
+        },
+    },
     "ckr6-selection": {
         "positive": {
             "targets": {
