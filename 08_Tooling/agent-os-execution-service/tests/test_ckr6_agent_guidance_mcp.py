@@ -338,8 +338,11 @@ def test_host_transport_objects_and_arguments_are_exact(monkeypatch):
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", PRIVATE)
     monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "private-read")
     created = []
+    caps = []
     def http(**kwargs):
-        assert kwargs == {"timeout": 20, "max_response_bytes": 128 * 1024}
+        # F3: public evidence pages need the 4 MiB bound; the private
+        # one-record read keeps its tight 128 KiB bound.
+        caps.append(kwargs)
         value = object()
         created.append(value)
         return value
@@ -373,6 +376,8 @@ def test_host_transport_objects_and_arguments_are_exact(monkeypatch):
         REPO, 4375, 777, "pr", HEAD)
     assert result == {"status": "verified", "guidance": [{"lesson_id": "LL-103"}]}
     assert len(created) == 2
+    assert caps == [{"timeout": 20, "max_response_bytes": 4 * 1024 * 1024},
+                    {"timeout": 20, "max_response_bytes": 128 * 1024}]
 
 
 def test_host_transport_exception_never_leaks_token(monkeypatch):
@@ -453,3 +458,147 @@ def test_private_refusal_unlisted_reason_never_escapes(monkeypatch):
 def test_attestation_unconfigured_has_exact_safe_reason():
     result = invoke(attestation=None)
     assert result == subject._blocked("private-record-attestation-unconfigured")
+
+
+# --- F3: realistic public-evidence page sizes (oracle gap 5) ---
+
+def _realistic_workflow_runs_page(count):
+    """GitHub REST workflow-runs page shape: each run embeds actor,
+    triggering_actor, head_commit, repository and head_repository objects
+    (repository alone carries ~70 URL/template fields)."""
+    import json as _json
+
+    def user():
+        login = "Blummer92"
+        return {"login": login, "id": 32861845, "node_id": "MDQ6VXNlcjMyODYxODQ1",
+                "avatar_url": "https://avatars.githubusercontent.com/u/32861845?v=4",
+                "gravatar_id": "", "url": f"https://api.github.com/users/{login}",
+                "html_url": f"https://github.com/{login}",
+                **{f"{name}_url": f"https://api.github.com/users/{login}/{name}"
+                   for name in ("followers", "following", "gists", "starred",
+                                "subscriptions", "organizations", "repos",
+                                "events", "received_events")},
+                "type": "User", "user_view_type": "public", "site_admin": False}
+
+    def repository():
+        base = "https://api.github.com/repos/Blummer92/agent-os"
+        repo = {"id": 1048576001, "node_id": "R_kgDOsynthetic", "name": "agent-os",
+                "full_name": "Blummer92/agent-os", "private": False,
+                "owner": user(), "html_url": "https://github.com/Blummer92/agent-os",
+                "description": "Agent OS governed knowledge base and execution tooling",
+                "fork": False, "url": base,
+                "created_at": "2025-01-01T00:00:00Z",
+                "updated_at": "2026-12-23T00:00:00Z",
+                "pushed_at": "2026-12-23T00:00:00Z",
+                "git_url": "git://github.com/Blummer92/agent-os.git",
+                "ssh_url": "git@github.com:Blummer92/agent-os.git",
+                "clone_url": "https://github.com/Blummer92/agent-os.git",
+                "svn_url": "https://github.com/Blummer92/agent-os", "homepage": "",
+                "size": 524288, "stargazers_count": 3, "watchers_count": 3,
+                "language": "Python", "has_issues": True, "has_projects": True,
+                "has_downloads": True, "has_wiki": True, "has_pages": False,
+                "has_discussions": False, "forks_count": 0, "mirror_url": None,
+                "archived": False, "disabled": False, "open_issues_count": 412,
+                "license": None, "allow_forking": True, "is_template": False,
+                "web_commit_signoff_required": False,
+                "topics": ["agent-os", "governance"], "visibility": "public",
+                "forks": 0, "open_issues": 412, "watchers": 3,
+                "default_branch": "main",
+                "permissions": {"admin": True, "maintain": True, "push": True,
+                                "triage": True, "pull": True}}
+        for name in ("forks", "keys", "collaborators", "teams", "hooks",
+                     "issue_events", "events", "assignees", "branches", "tags",
+                     "blobs", "git_tags", "git_refs", "trees", "statuses",
+                     "languages", "stargazers", "contributors", "subscribers",
+                     "subscription", "commits", "git_commits", "comments",
+                     "issue_comment", "contents", "compare", "merges", "archive",
+                     "downloads", "issues", "pulls", "milestones",
+                     "notifications", "labels", "releases", "deployments"):
+            repo[f"{name}_url"] = f"{base}/{name}{{/{name}}}"
+        return repo
+
+    def run(index):
+        run_id = 51241060563 + index
+        base = f"https://api.github.com/repos/Blummer92/agent-os/actions/runs/{run_id}"
+        return {"id": run_id, "name": "Agent OS CKR6", "node_id": "WFR_synthetic",
+                "head_branch": "main",
+                "head_sha": "6376b483b5cb54753cf9fce29ca35fbfccb0d05d",
+                "path": ".github/workflows/agent-os-ckr6.yml",
+                "display_title": "Agent OS CKR6", "run_number": 4000 + index,
+                "event": "issue_comment", "status": "completed",
+                "conclusion": "success", "workflow_id": 123456789,
+                "check_suite_id": 987654321, "check_suite_node_id": "CS_synthetic",
+                "url": base,
+                "html_url": f"https://github.com/Blummer92/agent-os/actions/runs/{run_id}",
+                "pull_requests": [], "created_at": "2026-12-23T10:00:00Z",
+                "updated_at": "2026-12-23T10:05:00Z", "actor": user(),
+                "run_attempt": 1, "referenced_workflows": [],
+                "run_started_at": "2026-12-23T10:00:05Z",
+                "triggering_actor": user(), "jobs_url": base + "/jobs",
+                "logs_url": base + "/logs",
+                "check_suite_url": "https://api.github.com/repos/Blummer92/agent-os/check-suites/987654321",
+                "artifacts_url": base + "/artifacts",
+                "cancel_url": base + "/cancel", "rerun_url": base + "/rerun",
+                "previous_attempt_url": None,
+                "workflow_url": "https://api.github.com/repos/Blummer92/agent-os/actions/workflows/123456789",
+                "head_commit": {"id": "6376b483b5cb54753cf9fce29ca35fbfccb0d05d",
+                                "tree_id": "a" * 40,
+                                "message": "Merge pull request #4465 from Blummer92/feat",
+                                "timestamp": "2026-12-23T09:59:00Z",
+                                "author": {"name": "Blummer92",
+                                           "email": "synthetic@example.invalid"},
+                                "committer": {"name": "GitHub",
+                                              "email": "noreply@github.com"}},
+                "repository": repository(), "head_repository": repository()}
+
+    return _json.dumps({"total_count": count,
+                        "workflow_runs": [run(i) for i in range(count)]}).encode()
+
+
+def test_realistic_workflow_runs_page_exceeds_old_cap_and_fits_new_bound():
+    page = _realistic_workflow_runs_page(100)
+    # The old 128 KiB cap refused this page (and any page with >=10 runs);
+    # the F3 bound must accept a full per_page=100 page with headroom.
+    assert len(_realistic_workflow_runs_page(10)) > 128 * 1024
+    assert 128 * 1024 < len(page) <= subject._MAX_PUBLIC_RESPONSE_BYTES
+    assert len(page) < subject._MAX_PUBLIC_RESPONSE_BYTES // 2
+
+
+def test_public_http_client_reads_realistic_page_and_bounds_oversized():
+    from agent_os_execution_service.ckr6_production.http import (
+        HttpTransportError, UrllibHttpClient,
+    )
+    page = _realistic_workflow_runs_page(100)
+    reads = []
+
+    class Response:
+        status = 200
+        headers = {}
+
+        def __init__(self, body):
+            self._body = body
+
+        def read(self, amount):
+            reads.append(amount)
+            return self._body[:amount]
+
+        def close(self):
+            pass
+
+    client = UrllibHttpClient(
+        timeout=20, max_response_bytes=subject._MAX_PUBLIC_RESPONSE_BYTES)
+    client._opener = type("Opener", (), {
+        "open": lambda self, req, timeout: Response(page)})()
+    result = client.request("GET", "https://api.github.com/repos/x/y/actions/runs",
+                            headers={})
+    assert result.body == page
+    assert reads == [subject._MAX_PUBLIC_RESPONSE_BYTES + 1]
+
+    oversized = b"x" * (subject._MAX_PUBLIC_RESPONSE_BYTES + 1)
+    client._opener = type("Opener", (), {
+        "open": lambda self, req, timeout: Response(oversized)})()
+    with pytest.raises(HttpTransportError, match="http-response-too-large"):
+        client.request("GET", "https://api.github.com/repos/x/y/actions/runs",
+                       headers={})
+    # Bounded consumption: never requested more than cap+1 bytes.
+    assert max(reads) == subject._MAX_PUBLIC_RESPONSE_BYTES + 1

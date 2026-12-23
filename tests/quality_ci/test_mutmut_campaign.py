@@ -852,6 +852,16 @@ def test_pr4466_mutation_scope_exhausts_private_handoff_module():
         assert not set(funcs) & found
         found.update(funcs)
         assert len(c.patterns(config)) == len(funcs)
+    # F6: functions added to this module by PR #4467 are gated by the
+    # ckr6-pr4467 lanes (or explicitly excluded there with a reason);
+    # completeness is over the union, so no function escapes either gate.
+    for lane in ('positive', 'negative'):
+        for name in c.CAMPAIGNS['ckr6-pr4467'][lane]['targets'].get(module, []):
+            if '.' not in name:
+                found.add(name)
+    for name in c.PR4467_MUTATION_EXCLUSIONS.get(module, {}):
+        if '.' not in name:
+            found.add(name)
     assert found == expected, (sorted(found - expected), sorted(expected - found))
 
 
@@ -907,3 +917,62 @@ def test_incomplete_report_emits_triage_without_success_summary(tmp_path, monkey
         {"scope": "focused", "mutant": alpha + "3", "state": "timeout"}]
     assert not (tmp_path / "summary.json").exists()
     assert f"=== {alpha}2 ===" in (tmp_path / "finding-diffs.txt").read_text()
+
+
+def _ast_functions(path):
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    names = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names.extend(
+                f"{node.name}.{item.name}" for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    return names
+
+
+def _lane_targets(campaign):
+    targets = {}
+    for lane in c.CAMPAIGNS[campaign].values():
+        for module, functions in c.campaign_targets(lane).items():
+            targets.setdefault(module, []).extend(functions)
+    return targets
+
+
+def test_pr4467_mutation_scope_is_complete():
+    """F6: every function in scope is targeted or explicitly excluded.
+
+    A new function in a scope module fails this test until it is assigned
+    to a lane or added to PR4467_MUTATION_EXCLUSIONS with a reason; a
+    stale exclusion (function gone, or also targeted) also fails.
+    """
+    root = Path(__file__).resolve().parents[2]
+    targets = _lane_targets("ckr6-pr4467")
+    for module, relative in c.PR4467_SCOPE_MODULES.items():
+        functions = _ast_functions(root / relative)
+        targeted = targets.get(module, [])
+        excluded = c.PR4467_MUTATION_EXCLUSIONS.get(module, {})
+        assert len(targeted) == len(set(targeted)), module
+        assert not set(targeted) & set(excluded), module
+        assert set(functions) == set(targeted) | set(excluded), (
+            module,
+            sorted(set(functions) - set(targeted) - set(excluded)),
+            sorted((set(targeted) | set(excluded)) - set(functions)),
+        )
+        assert all(isinstance(reason, str) and reason.strip()
+                   for reason in excluded.values())
+    # No scope module may be dropped from the registry silently.
+    assert set(targets) <= set(c.PR4467_SCOPE_MODULES)
+    for lane in c.CAMPAIGNS["ckr6-pr4467"].values():
+        assert lane["verify_killed"] is True
+
+
+def test_semantic_phase5_mutation_scope_is_complete():
+    """F6/F7: both semantic modules are fully targeted, no exclusions."""
+    root = Path(__file__).resolve().parents[2]
+    targets = _lane_targets("semantic-phase5-shadow")
+    assert set(targets) == set(c.SEMANTIC_PHASE5_SCOPE_MODULES)
+    for module, relative in c.SEMANTIC_PHASE5_SCOPE_MODULES.items():
+        functions = _ast_functions(root / relative)
+        assert sorted(targets[module]) == sorted(functions), module

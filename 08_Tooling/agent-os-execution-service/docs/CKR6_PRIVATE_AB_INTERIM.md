@@ -74,7 +74,7 @@ python -m agent_os_execution_service.ckr6_private_coder_delivery \
   --receipt /private/ckr6-ab/provider-receipt.json
 \`\`\`
 
-The original request must itself name this exact PR/head. A non-Draft PR, stale request, missing or forged private file, no selected lesson, failed producer proof, or missing provider request ID stops before claiming delivery. Do not retry a request after a dispatch marker exists; the marker fences uncertain provider outcomes.
+The original request must itself name this exact PR/head. Both canonical operations are accepted by the consumer under the same validation: `issue-start`, and `failed-repair` bound to its exact `attempt_id` (envelope, result selection, producer proof, and private-record verification must all agree on operation and attempt; a mismatched attempt refuses). A non-Draft PR, stale request, missing or forged private file, no selected lesson, failed producer proof, or missing provider request ID stops before claiming delivery. Do not retry a request after a dispatch marker exists; the marker fences uncertain provider outcomes. The fence is keyed to a hash of the request identity, exact head, and private-record digest — not to the receipt/output paths — so re-running the same request with fresh output paths is refused (`provider-dispatch-already-fenced`) rather than dispatched and billed twice. The fence directory must be stable service-unit configuration: pointing a later run at a different fence directory defeats the fence, so it must never be a per-run operator choice. Missing or untrusted fence configuration refuses before any provider call (`dispatch-fence-unconfigured`). Fence files are never auto-deleted; an uncertain outcome stays fenced pending owner reconciliation.
 
 **Remaining deployment seam:** This command proves only that request bytes containing the lesson were sent and the provider returned an HTTP acknowledgment (`request-bytes-sent-and-http-acknowledged`); it does not independently verify provider consumption or guidance application, and it is not yet an end-to-end coding agent that edits a workspace. Actual code/test application still needs a separately approved coding host, workspace/claim isolation and independent QA. The matched A/B CLI evaluates independently observed runs; it cannot substitute for that runtime.
 
@@ -152,22 +152,52 @@ owner through a trusted channel from the publisher receipt
 path, commit SHA, and blob SHA). Caller-supplied values, PR/comment data,
 and local JSON are never authority.
 
-Required trusted-host environment (in addition to the tokens above):
+Two owner-installed pin forms are supported; both pin **one** record
+(one issue/request). This is a one-record pin, not a multi-record
+transport contract: serving a new request requires installing that
+request's pin.
 
-- `AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID` — numeric private repository ID
-- `AGENT_OS_CKR6_PRIVATE_OWNER_ID` — numeric owner ID (`32861845`)
-- `AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA` — immutable 40-hex commit
-- `AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA` — immutable 40-hex blob
+1. **Receipt file (preferred).** The handoff publisher CLI accepts
+   `--receipt-file <path>`: it reserves the destination before publishing
+   (refusing to overwrite an existing file), then atomically persists a
+   mode-0600, text-free receipt (`agent-os-ckr6-private-record-receipt/v1`:
+   repository/owner IDs, path, commit/blob SHAs, record SHA-256, issue,
+   request comment ID, operation, attempt ID — no lesson text, no token).
+   If persistence fails after publish, the CLI reports
+   `handoff-receipt-persist-failed` and leaves its reserved temp file for
+   owner reconciliation rather than silently discarding the only copy of
+   the commit SHA. The reader host sets
+   `AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE` to the owner-installed receipt
+   path; the loader requires an absolute path under a trusted pinned
+   parent, a regular single-link root/service-owned file with no
+   group/other bits, strict schema, and exact issue/request/operation/
+   attempt binding. Any defect fails closed with no fallback to the env
+   pin. When both forms are configured, their core identity must agree
+   exactly or the read refuses. The receipt file is not
+   self-authenticating: its authority is owner installation through a
+   trusted channel, plus the live private-repo/blob/record-digest checks
+   at read time.
+2. **Environment pin (existing).** Trusted-host environment:
+   `AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID`,
+   `AGENT_OS_CKR6_PRIVATE_OWNER_ID` (`32861845`),
+   `AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA`,
+   `AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA`.
 
-If the pin is absent or malformed, the private read, MCP tool, and delivery
+If no valid pin is configured, the private read, MCP tool, and delivery
 CLI refuse with `private-record-attestation-unconfigured` before any
 network or provider call. When configured, the reader verifies the live
 repository is private, unarchived, exactly named, and ID/owner-ID matched,
 fetches the record pinned to `?ref=<commit_sha>`, and requires the returned
-and recomputed blob SHA to equal the pin. Closing this seam fully still
-requires workflow/attestation-v3 work (persist the publisher receipt and
-bind it into producer attestation); that is deployment work, not claimed
-here. Do not print pin values to public Actions logs.
+and recomputed blob SHA to equal the pin; when the receipt form supplies
+`record_sha256`, the raw record bytes must hash to it as well.
+
+**Residual seam, stated honestly:** the GitHub Actions producer path runs
+on an ephemeral runner and still does not persist or transfer the receipt
+to the reader host. The receipt must never be uploaded as a public
+artifact or printed to public Actions logs. Until an owner-provisioned
+trusted transfer channel (or attestation-v3 binding) exists, F4 is closed
+only for trusted-host/manual publisher invocation plus reader host
+configuration — not for the unattended Actions-to-host path.
 
 ## Crash-safe delivery states
 
@@ -178,7 +208,8 @@ transition: `not-attempted` -> `dispatch-uncertain` ->
 `request-bytes-sent-and-http-acknowledged`. A provider failure or process
 crash after dispatch leaves `dispatch-uncertain` and the reserved files in
 place; a second launch refuses (`output-path-unavailable`) rather than
-silently retrying. Reserved files require owner reconciliation and must
+silently retrying; the durable dispatch fence (above) additionally refuses
+the same request under fresh paths. Reserved files require owner reconciliation and must
 not be auto-deleted. Provider evidence remains request-bytes-sent plus
 HTTP acknowledgment only: `provider_consumption_verified=false`,
 `guidance_application_verified=false`, `code_applied=false`. The direct

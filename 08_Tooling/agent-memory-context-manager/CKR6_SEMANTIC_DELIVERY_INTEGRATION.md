@@ -1,11 +1,27 @@
 # CKR6 semantic retrieval and verified delivery: one pipeline
 
-## Branch integration
+## Branch integration — corrected record (F7)
 
 - PR #4467 owns the existing read-only MCP guidance consumer, protected Coder
   delivery, private record verification, and provider receiving receipt.
-- PR #4462 is stacked on #4467 and owns the real-lesson semantic discovery
-  engine plus the separate offline synthetic shadow.
+- **Correction:** PR #4462's semantic code is **already merged into the
+  #4467 branch** at merge commit `0b7577959bd17b48846f36312e1e5f8c7ee70e7b`.
+  It is not merely stacked awaiting a later retarget, and any earlier
+  "merge #4467 first, then retarget #4462" description is superseded by
+  that fact.
+- The semantic modules (`semantic_lesson_vectors.py`,
+  `semantic_discovery_shadow.py`) remain **shadow/research-only**. A
+  repository grep at the remediation head found no production caller:
+  references outside the modules themselves are confined to tests and the
+  mutation-campaign registry in `scripts/quality_ci/mutmut_campaign.py`.
+- Their presence in this branch grants **no** governance approval, no
+  activation, no selection authority, and no merge authorization. The
+  #4462 governance state (HOLD / no merge authorization) is unchanged by
+  inclusion here.
+- **Owner decision required before merge:** Zachary must choose either
+  (a) split the semantic code back out of #4467, or (b) explicitly accept
+  and re-scope #4467 as a combined PR. Remediation did not split it out
+  and did not make that decision.
 - Both campaigns remain registered in the shared
   `scripts/quality_ci/mutmut_campaign.py`. No second mutation harness or
   second CKR2 selector was introduced by the branch integration.
@@ -49,9 +65,13 @@ applicability, exclusion, provenance, source revision, and currentness checks.
 
 ## Merge order
 
-Merge #4467 to main only after its own qualification. PR #4462 then targets
-main, retaining its independent semantic scope. Do not merge #4462 as an
-operational semantic feature until the unclosed gaps above are resolved.
+There is no longer a clean "#4467 first, #4462 retargets after" order:
+the semantic code is already inside the #4467 branch (see above). Before
+any merge, the owner split-vs-accept-combined decision must be made, the
+combined tree must pass its own exact-head qualification (CI, hosted
+mutation lanes, independent QA), and the unclosed gaps above remain
+unclosed. Do not merge the semantic code as an operational feature until
+those gaps are resolved and separately authorized.
 
 No new server, runner, selector, authority, secret, or runtime activation is
 authorized by this document.

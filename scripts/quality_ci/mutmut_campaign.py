@@ -300,6 +300,66 @@ def _pr4379_campaign(scope):
     }
 
 
+# PR #4467 mutation scope completeness (F6). Every top-level function and
+# class method in these modules must be targeted by the ckr6-pr4467 lanes
+# or appear here with a specific reason. The AST test in
+# tests/quality_ci/test_mutmut_campaign.py enforces this, so a new
+# function cannot silently escape the gate and a stale exclusion fails.
+PR4467_SCOPE_MODULES = {
+    PACKAGE + ".ckr6_private_ab_experiment":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_ab_experiment.py",
+    PACKAGE + ".ckr6_private_coder_delivery":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_coder_delivery.py",
+    PACKAGE + ".ckr6_agent_guidance_mcp":
+        SERVICE + "/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+    PACKAGE + ".ckr6_actions_protected_host":
+        SERVICE + "/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+    PACKAGE + ".ckr6_private_github_handoff":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_github_handoff.py",
+    PACKAGE + ".ckr6_model_gateway.provider":
+        SERVICE + "/src/agent_os_execution_service/ckr6_model_gateway/provider.py",
+}
+PR4467_MUTATION_EXCLUSIONS = {
+    PACKAGE + ".ckr6_private_github_handoff": {
+        "_canonical": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "_digest": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "private_path": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "build_private_record": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "_ReceiptReservation.__init__":
+            "field initialization only; behavior gated via __enter__/commit/abort targets",
+        "_ReceiptReservation.__exit__":
+            "delegation to abort() on uncommitted reservation; abort is targeted",
+        "_ReceiptReservation._close_parent":
+            "fd cleanup helper; exercised by targeted commit/abort paths",
+    },
+    PACKAGE + ".ckr6_model_gateway.provider": {
+        # Only __post_init__, __init__ credential/model checks and _json
+        # changed in #4467 and all three are targeted. The rest of this
+        # pre-existing module is unchanged by the PR.
+        "ProviderError.reason": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.__repr__": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._connection": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._headers": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._post": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._read_bounded": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.complete": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.complete_with_receipt":
+            "unchanged by #4467; receipt boundary gated via delivery deliver_verified_guidance",
+        "HttpProviderBackend._request_id": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._sent_prompt": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._anthropic_text": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.stream": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._iter_stream": "unchanged by #4467 (pre-existing module)",
+    },
+}
+SEMANTIC_PHASE5_SCOPE_MODULES = {
+    "agent_memory_context_manager.semantic_discovery_shadow":
+        "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/semantic_discovery_shadow.py",
+    "agent_memory_context_manager.semantic_lesson_vectors":
+        "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/semantic_lesson_vectors.py",
+}
+
+
 # The existing manually dispatched pilot remains the default. Other campaigns
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
@@ -329,21 +389,31 @@ CAMPAIGNS = {
             "intent": "reject forged or public lesson disclosure and unsafe publication",
         },
     },
-    # PR #4467: both lanes exhaustively cover the added private-to-Coder
-    # source functions, plus the modified protected-host coding entrypoint.
-    # No diagnostic exemptions: every selected survivor is a CI failure.
+    # PR #4467: both lanes gate the added/modified private-to-Coder,
+    # protected-host, MCP, AB-experiment and provider-boundary functions.
+    # Scope completeness is machine-checked: every function in
+    # PR4467_SCOPE_MODULES is either targeted below or listed in
+    # PR4467_MUTATION_EXCLUSIONS with a reason (see
+    # test_pr4467_mutation_scope_is_complete). No diagnostic exemptions:
+    # every selected survivor is a CI failure, and verify_killed audits
+    # every claimed kill through independent pytest XML.
     "ckr6-pr4467": {
         "positive": {
+            "verify_killed": True,
             "targets": {
                 PACKAGE + ".ckr6_private_ab_experiment": ["prepare"],
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "read_private_guidance_record", "deliver_verified_guidance",
+                    "_dispatch_identity",
                 ],
                 PACKAGE + ".ckr6_agent_guidance_mcp": [
                     "read_verified_guidance_for_agent",
                 ],
                 PACKAGE + ".ckr6_private_github_handoff": [
                     "private_attestation_from_env",
+                ],
+                PACKAGE + ".ckr6_actions_protected_host": [
+                    "_load_protected_host",
                 ],
             },
             "tests": [
@@ -363,15 +433,19 @@ CAMPAIGNS = {
             "intent": "matched lesson experiment identity and verified private GitHub guidance reach the exact model receiving boundary",
         },
         "negative": {
+            "verify_killed": True,
             "targets": {
                 PACKAGE + ".ckr6_private_ab_experiment": [
                     "compare_observations", "main", "_read_json_file",
+                    "_private_ref_valid", "_manifest_pair", "_project",
+                    "_safe_output_dir", "_write_pair", "_rollback_pair",
                 ],
                 PACKAGE + ".ckr6_private_coder_delivery": [
                     "_refuse", "_json_response", "_pr_is_current_open_draft",
                     "_owner_request_envelope", "_owner_pr_reference_exact",
                     "_write_all", "resolve_verified_private_guidance",
                     "bind_private_guidance_to_coding_worker", "main",
+                    "_open_dispatch_fence_dir", "_claim_dispatch_fence",
                 ],
                 PACKAGE + ".ckr6_agent_guidance_mcp": [
                     "_blocked", "retrieve_agent_os_verified_guidance_tool",
@@ -379,17 +453,26 @@ CAMPAIGNS = {
                 ],
                 PACKAGE + ".ckr6_actions_protected_host": [
                     "run_guarded_host", "_read_bounded_json",
-                    "require_owner_installed",
+                    "require_owner_installed", "_strict_input_json",
+                    "_bindings_file_trusted", "load_owner_installed_module",
+                    "main",
                 ],
                 PACKAGE + ".ckr6_private_github_handoff": [
                     "valid_credential", "strict_json_loads",
                     "read_bounded_regular_file", "attestation_matches",
                     "verify_private_record", "github_api",
                     "publish_private_record", "main",
+                    "_open_pinned_dir", "_attestation_from_receipt",
+                    "private_attestation_from_file",
+                    "private_attestation_from_host_config",
+                    "_ReceiptReservation.__enter__",
+                    "_ReceiptReservation.commit",
+                    "_ReceiptReservation.abort",
                 ],
                 PACKAGE + ".ckr6_model_gateway.provider": [
                     "ProviderDelivery.__post_init__",
                     "HttpProviderBackend._json",
+                    "HttpProviderBackend.__init__",
                 ],
             },
             "tests": [
@@ -540,21 +623,39 @@ CAMPAIGNS = {
             "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
         },
     },
-    # PR #4462 Phase 5: synthetic-only, all new functions are gating.
+    # PR #4462 Phase 5 (now inside #4467, shadow-only): every function in
+    # both semantic modules is gating -- completeness is machine-checked
+    # by test_semantic_phase5_mutation_scope_is_complete. The adapter
+    # test file loads both canonical semantic test suites unchanged.
     "semantic-phase5-shadow": {
         "positive": {
             "verify_killed": True,
-            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
-                "evaluate_synthetic_semantic_discovery",
-            ]},
+            "targets": {
+                "agent_memory_context_manager.semantic_discovery_shadow": [
+                    "evaluate_synthetic_semantic_discovery", "_embed_vector",
+                ],
+                "agent_memory_context_manager.semantic_lesson_vectors": [
+                    "find_real_lesson_vectors", "_document", "_batches",
+                ],
+            },
             "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
             "intent": "deterministic local synthetic semantic discovery and text-free unqualified ranking",
         },
         "negative": {
             "verify_killed": True,
-            "targets": {"agent_memory_context_manager.semantic_discovery_shadow": [
-                "_validate_hint", "_vector",
-            ]},
+            "targets": {
+                "agent_memory_context_manager.semantic_discovery_shadow": [
+                    "_validate_hint", "_vector",
+                    "_validate_synthetic_identity",
+                    "UnqualifiedSemanticLead.__post_init__",
+                ],
+                "agent_memory_context_manager.semantic_lesson_vectors": [
+                    "RealLessonVectorLead.__post_init__", "_unit_vector",
+                    "_strict_json", "LoopbackOllamaEmbeddings.__post_init__",
+                    "LoopbackOllamaEmbeddings.__call__",
+                    "_require_owner_approval",
+                ],
+            },
             "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
             "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
@@ -921,7 +1022,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
             module.startswith(PACKAGE + ".")
             or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
                           PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER,
-                          "agent_memory_context_manager.semantic_discovery_shadow"}
+                          "agent_memory_context_manager.semantic_discovery_shadow",
+                          "agent_memory_context_manager.semantic_lesson_vectors"}
         )
         and isinstance(functions, list) and functions
         and all(

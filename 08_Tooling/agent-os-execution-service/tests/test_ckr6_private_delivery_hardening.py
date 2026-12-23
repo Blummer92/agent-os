@@ -309,9 +309,8 @@ def test_quoted_or_ambiguous_pr_reference_never_authorizes(monkeypatch, referenc
     "/agent-os ckr6 not-json",
     '/agent-os ckr6 {"issue_number":4376,"operation":"issue-start",'
     '"repository":"Blummer92/agent-os","task_reference":"PR #4375 ' + HEAD + '"}',
-    '/agent-os ckr6 {"issue_number":4375,"operation":"failed-repair",'
-    '"repository":"Blummer92/agent-os","task_reference":"PR #4375 ' + HEAD + '",'
-    '"attempt_id":"a","failed_hypothesis":"b","result_summary":"c"}',
+    '/agent-os ckr6 {"issue_number":4375,"operation":"unknown-op",'
+    '"repository":"Blummer92/agent-os","task_reference":"PR #4375 ' + HEAD + '"}',
 ])
 def test_noncanonical_request_envelope_refused(monkeypatch, body):
     with pytest.raises(delivery.PrivateCoderDeliveryRefused,
@@ -1013,21 +1012,29 @@ def test_mutation_bounded_file_open_flags_and_read_limit(tmp_path, monkeypatch):
         def fileno(self):
             return self.stream.fileno()
     def spy_open(path, flags, *args, **kwargs):
-        if str(path) == str(target):
-            observed.append(("open", flags))
+        # F10: ancestors are opened component-wise (O_DIRECTORY|O_NOFOLLOW,
+        # dir_fd-pinned); the final component is opened by basename
+        # relative to the pinned parent, never by full path.
+        observed.append(("open", str(path), flags, kwargs.get("dir_fd")))
         return original_open(path, flags, *args, **kwargs)
     def spy_fdopen(fd, *args, **kwargs):
         return Spy(original_fdopen(fd, *args, **kwargs))
     monkeypatch.setattr(handoff.os, "open", spy_open)
     monkeypatch.setattr(handoff.os, "fdopen", spy_fdopen)
     assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
-    flags = [value for key, value in observed if key == "open"]
-    reads = [value for key, value in observed if key == "read"]
-    assert len(flags) == 1
-    assert flags[0] & os.O_ACCMODE == os.O_RDONLY
+    opens = [(entry[1], entry[2], entry[3]) for entry in observed
+             if entry[0] == "open"]
+    reads = [entry[1] for entry in observed if entry[0] == "read"]
+    assert opens[0][0] == "/"
+    final_path, final_flags, final_dir_fd = opens[-1]
+    assert final_path == "task.txt" and final_dir_fd is not None
+    assert str(target) not in [path for path, _flags, _fd in opens]
+    for _path, flags, _fd in opens[:-1]:
+        assert flags & os.O_DIRECTORY and flags & os.O_NOFOLLOW
+    assert final_flags & os.O_ACCMODE == os.O_RDONLY
     for name in ("O_NOFOLLOW", "O_CLOEXEC", "O_NONBLOCK"):
         if hasattr(os, name):
-            assert flags[0] & getattr(os, name)
+            assert final_flags & getattr(os, name)
     assert reads == [10]
 
 
@@ -1045,8 +1052,16 @@ def test_owner_installed_root_owner_missing_and_wrong_path(monkeypatch):
     source = Path("/opt/synthetic-ckr6/host_bindings.py")
     monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
     monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    # F2: root-owned 0600 cannot be opened by euid 1000 and must be refused;
+    # root-owned 0644 (readable, not writable by group/other) is accepted.
     monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
         st_mode=(stat.S_IFREG | 0o600) if path == source
+        else (stat.S_IFDIR | 0o755), st_uid=0, st_nlink=1))
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed(source)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=(stat.S_IFREG | 0o644) if path == source
         else (stat.S_IFDIR | 0o755), st_uid=0, st_nlink=1))
     assert host.require_owner_installed(source) is None
     with pytest.raises(host.ProtectedHostBlocked,
@@ -1281,9 +1296,12 @@ def test_bounded_file_fdopen_failure_closes_fd_and_exact_code(
     with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
         handoff.read_bounded_regular_file(str(target), max_bytes=16)
     assert len(captured) == 1
-    assert closed == captured
-    with pytest.raises(OSError):
-        os.fstat(captured[0])
+    # F10 pinned walk opens/closes ancestor fds too; every fd opened on
+    # this path (including the fdopen-failed one) must end closed.
+    assert captured[0] in closed
+    for descriptor in set(closed):
+        with pytest.raises(OSError):
+            os.fstat(descriptor)
 
 
 def test_bounded_file_fstat_failure_exact_code_and_fd_closed(
@@ -1440,3 +1458,201 @@ def test_owner_installed_rejects_eq_spoofing_pathlike(monkeypatch):
     with pytest.raises(host.ProtectedHostBlocked,
                        match="^ckr6-host-installation-untrusted$"):
         host.require_owner_installed(Spoof())
+
+
+# --- oracle gap 3: real resolver composition, fake only at transport ---
+
+def _composition_fixture(*, record_text=None, proof_changes=None):
+    """Owner request + trusted result comment + producer run/artifacts +
+    private record, wired so every real validator runs: envelope parse,
+    result selection, producer proof, private read, record binding."""
+    from agent_os_execution_service.ckr6_github_bridge import (
+        serialize_ckr6_result_comment,
+    )
+    from test_ckr6_result_consumption import _result
+    lesson = guidance()[0]
+    body = "/agent-os ckr6 " + json.dumps({
+        "issue_number": 4375, "operation": "issue-start",
+        "repository": "Blummer92/agent-os",
+        "task_reference": "Issue #4375 synthetic bounded task",
+    }, sort_keys=True, separators=(",", ":"))
+    request = {
+        "id": 777, "body": body,
+        "user": {"login": "Blummer92", "id": 32861845},
+        "created_at": "2026-12-22T12:00:00Z",
+        "updated_at": "2026-12-22T12:00:00Z",
+        "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4375",
+    }
+    result = _result(
+        issue_number=4375,
+        selected_lesson_ids=[lesson.lesson_id],
+        selected_lessons=[{
+            "lesson_id": lesson.lesson_id,
+            "source_revision": lesson.source_revision,
+            "guidance_sha256": lesson.digest,
+            "selection_reason_codes": ["relevant"],
+        }],
+    )
+    result_record = {
+        "id": 900,
+        "body": serialize_ckr6_result_comment(result, request_comment_id=777),
+        "user": {"login": "github-actions[bot]", "id": 41898282,
+                 "type": "Bot"},
+        "created_at": "2026-12-22T12:01:00Z",
+        "updated_at": "2026-12-22T12:01:00Z",
+        "issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/4375",
+        "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-900",
+    }
+    result_bytes = json.dumps(
+        result, sort_keys=True, separators=(",", ":")).encode()
+    proof = {
+        "schema": "agent-os-ckr6-producer-v2",
+        "repository": "Blummer92/agent-os",
+        "workflow": ".github/workflows/agent-os-ckr6.yml",
+        "run_id": 400, "run_attempt": 1,
+        "request_comment_id": 777,
+        "request_created_at": "2026-12-22T12:00:00Z",
+        "request_sha256": hashlib.sha256(body.encode()).hexdigest(),
+        "thread_number": 4375,
+        "result_sha256": hashlib.sha256(result_bytes).hexdigest(),
+        "posted_comment_id": 900,
+    }
+    proof.update(proof_changes or {})
+
+    class Transport:
+        def get_issue_comment(self, repository, request_id):
+            assert (repository, request_id) == ("Blummer92/agent-os", 777)
+            return request
+
+        def list_workflow_runs(self, workflow, params):
+            assert workflow == "agent-os-ckr6.yml"
+            assert params["per_page"] == "100"
+            return {"total_count": 1, "workflow_runs": [{
+                "id": 400, "run_attempt": 1,
+                "repository": {"full_name": "Blummer92/agent-os"},
+                "actor": {"id": 32861845},
+                "path": ".github/workflows/agent-os-ckr6.yml",
+                "event": "issue_comment", "head_branch": "main",
+                "status": "completed", "conclusion": "success",
+                "created_at": "2026-12-22T12:00:30Z",
+            }]}
+
+        def list_run_jobs(self, run_id):
+            return [{"name": "Execute finite CKR6 request",
+                     "run_attempt": 1, "conclusion": "success"}]
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            if member == "producer-attestation.json":
+                return json.dumps(proof).encode()
+            return result_bytes
+
+    reader = SimpleNamespace(
+        read_issue_comments=lambda repository, thread: [result_record])
+    record = {
+        "schema": handoff.SCHEMA,
+        "source_repository": "Blummer92/agent-os",
+        "issue_number": 4375,
+        "request_comment_id": 777,
+        "request_sha256": hashlib.sha256(body.encode()).hexdigest(),
+        "result_sha256": handoff._digest(result),
+        "operation": "issue-start",
+        "lessons": [{
+            "lesson_id": lesson.lesson_id,
+            "source_revision": lesson.source_revision,
+            "guidance_sha256": lesson.digest,
+            "what_to_do_next_time": record_text or lesson.what_to_do_next_time,
+            "guardrail": lesson.guardrail,
+        }],
+    }
+    return Transport(), reader, record
+
+
+def _resolve_composed(transport, reader, record):
+    from datetime import datetime, timezone
+    raw = json.dumps(record).encode()  # exact bytes _PrivateAPI serves
+    return delivery.resolve_verified_private_guidance(
+        public_transport=transport, public_reader=reader,
+        private_http=_PrivateAPI(record), private_repository=REPO,
+        private_token="private-token", thread=4375, request_id=777,
+        kind="issue", expected_head=None,
+        now=datetime(2026, 12, 22, 12, 2, tzinfo=timezone.utc),
+        attestation=attestation_for(raw))
+
+
+def test_resolver_composition_real_validators_end_to_end():
+    transport, reader, record = _composition_fixture()
+    lessons, evidence = _resolve_composed(transport, reader, record)
+    assert lessons == guidance()
+    assert evidence["producer_comment_id"] == 900
+    assert evidence["lesson_ids"] == ["LL-103"]
+
+
+def test_resolver_composition_tampered_private_text_refused():
+    transport, reader, record = _composition_fixture(
+        record_text="Tampered guidance that does not match the digest.")
+    with pytest.raises(delivery.PrivateCoderDeliveryRefused,
+                       match="^private-record-not-bound-to-producer$"):
+        _resolve_composed(transport, reader, record)
+
+
+def test_resolver_composition_forged_producer_proof_refused():
+    from agent_os_execution_service.ckr6_producer_verification import (
+        ProducerUnproven,
+    )
+    transport, reader, record = _composition_fixture(
+        proof_changes={"posted_comment_id": 901})
+    with pytest.raises(ProducerUnproven):
+        _resolve_composed(transport, reader, record)
+
+
+# --- oracle gap 7: real provider backend, fake only the connection ---
+
+def test_real_provider_backend_byte_reconstruction_through_delivery():
+    from agent_os_execution_service.ckr_guidance_delivery import compose_context
+    captured = {}
+
+    class Response:
+        status = 200
+
+        def getheader(self, name):
+            return "provider_request_1234" if name == "request-id" else None
+
+        def read(self, amount):
+            return json.dumps({
+                "type": "message", "stop_reason": "end_turn",
+                "content": [{"type": "text", "text": "proposed patch"}],
+            }).encode()[:amount]
+
+        def close(self):
+            pass
+
+    class Connection:
+        def request(self, method, path, body=None, headers=None):
+            captured.update(method=method, path=path, body=body,
+                            headers=headers)
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    backend = HttpProviderBackend(
+        "api.anthropic.com", 443, "provider-token", scheme="https",
+        wire="anthropic-messages", model="synthetic-model")
+    backend._connection = lambda: Connection()
+    output, evidence = delivery.deliver_verified_guidance(
+        guidance=guidance(), host_instructions="Follow the bounded task.",
+        coding_task="Write a minimal patch.", backend=backend,
+        expected_model="synthetic-model")
+    assert output == "proposed patch"
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/v1/messages"
+    sent = json.loads(captured["body"])
+    expected_prompt = compose_context(
+        "Follow the bounded task.", "Write a minimal patch.", guidance())
+    assert sent["messages"] == [{"role": "user", "content": expected_prompt}]
+    assert evidence["request_body_sha256"] == \
+        hashlib.sha256(captured["body"]).hexdigest()
+    assert evidence["provider_request_id"] == "provider_request_1234"
+    assert evidence["provider_consumption_verified"] is False

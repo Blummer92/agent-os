@@ -325,7 +325,11 @@ def test_cli_manifest_files_private_sorted_and_newline(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)
     directory.chmod(0o700)
-    ab._write_pair(ab._safe_output_dir(str(directory)), pair())
+    dir_fd = ab._safe_output_dir(str(directory))
+    try:
+        ab._write_pair(dir_fd, pair())
+    finally:
+        ab.os.close(dir_fd)
     for arm in ("control", "lesson"):
         file = directory / (arm + ".json")
         assert file.stat().st_mode & 0o777 == 0o600
@@ -342,13 +346,98 @@ def test_cli_failure_after_first_manifest_rolls_back(tmp_path, monkeypatch):
     directory.chmod(0o700)
     real_open = ab.os.open
     calls = []
-    def fail_second(path, flags, *args):
+    def fail_second(path, flags, *args, **kwargs):
         calls.append(path)
-        if len(calls) == 2:
+        if path == "lesson.json":
             raise PermissionError("synthetic denial")
-        return real_open(path, flags, *args)
+        return real_open(path, flags, *args, **kwargs)
+    dir_fd = ab._safe_output_dir(str(directory))
     monkeypatch.setattr(ab.os, "open", fail_second)
-    with pytest.raises(ValueError, match="^experiment-manifest-write-failed$"):
-        ab._write_pair(directory, pair())
+    try:
+        with pytest.raises(ValueError, match="^experiment-manifest-write-failed$"):
+            ab._write_pair(dir_fd, pair())
+    finally:
+        ab.os.close(dir_fd)
     assert not (directory / "control.json").exists()
     assert not (directory / "lesson.json").exists()
+
+
+# --- F8: fd leak, pinned output dir, exact manifest closure ---
+
+def test_write_pair_fdopen_failure_closes_fd_and_rolls_back(tmp_path, monkeypatch):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    captured = []
+    real_close = ab.os.close
+    closed = []
+
+    def failing_fdopen(fd, *_args, **_kwargs):
+        captured.append(fd)
+        raise OSError("synthetic fdopen failure")
+
+    def recording_close(fd):
+        closed.append(fd)
+        return real_close(fd)
+
+    dir_fd = ab._safe_output_dir(str(directory))
+    monkeypatch.setattr(ab.os, "fdopen", failing_fdopen)
+    monkeypatch.setattr(ab.os, "close", recording_close)
+    try:
+        with pytest.raises(ValueError, match="^experiment-manifest-write-failed$"):
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert len(captured) == 1
+    assert captured[0] in closed
+    with pytest.raises(OSError):
+        ab.os.fstat(captured[0])
+    assert list(directory.iterdir()) == []
+
+
+def test_safe_output_dir_refuses_symlinked_ancestor_without_creating(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError,
+                       match="^experiment-output-directory-untrusted$"):
+        ab._safe_output_dir(str(link / "nested"))
+    assert list(real.iterdir()) == []  # nothing created through the symlink
+
+
+def test_safe_output_dir_creates_nested_private_dirs(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    import os
+    target = tmp_path / "a" / "b" / "private"
+    old_umask = os.umask(0o777)
+    try:
+        dir_fd = ab._safe_output_dir(str(target))
+    finally:
+        os.umask(old_umask)
+    try:
+        assert target.stat().st_mode & 0o777 == 0o700
+        ab._write_pair(dir_fd, pair())
+    finally:
+        ab.os.close(dir_fd)
+    assert (target / "control.json").stat().st_mode & 0o777 == 0o600
+    assert (target / "lesson.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_compare_rejects_extra_keys_and_swapped_arm():
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    control, lesson = observed_pair()
+    control["guidance_text"] = "extra keys are never silently ignored"
+    with pytest.raises(ValueError, match="^experiment-manifest-invalid$"):
+        ab.compare_observations(control, lesson)
+    control, lesson = observed_pair()
+    control["arm"], lesson["arm"] = "lesson", "control"
+    with pytest.raises(ValueError, match="^experiment-manifest-invalid$"):
+        ab.compare_observations(control, lesson)
+    control, lesson = observed_pair()
+    del control["arm"]
+    with pytest.raises(ValueError, match="^experiment-manifest-invalid$"):
+        ab.compare_observations(control, lesson)

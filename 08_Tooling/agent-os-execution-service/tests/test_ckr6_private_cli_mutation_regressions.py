@@ -59,6 +59,11 @@ def test_ab_compare_cli_emits_untrusted_noncausal_result(tmp_path, capsys):
 
 
 def cli_args(tmp_path, *extra):
+    # F5: host-configured durable fence dir, stable across runs in a test.
+    fence = tmp_path / "dispatch-fence"
+    fence.mkdir(mode=0o700, exist_ok=True)
+    fence.chmod(0o700)
+    os.environ["AGENT_OS_CKR6_DISPATCH_FENCE_DIR"] = str(fence)
     return [
         "--thread", "4375", "--request-id", "777",
         "--task-file", str(tmp_path / "task.txt"),
@@ -949,8 +954,14 @@ def test_cli_rejects_unsafe_destinations_before_dispatch(
     monkeypatch.setattr(delivery, "deliver_verified_guidance",
                         lambda **kw: pytest.fail("unsafe destination reached provider"))
     assert delivery.main(argv) == 2
+    # F5: under a foreign euid the host fence directory is itself
+    # untrusted, so the fence refuses even earlier -- still before any
+    # reservation or dispatch.
+    expected_reason = (
+        "dispatch-fence-unconfigured" if fault == "foreign-owner"
+        else "output-path-unavailable")
     assert json.loads(capsys.readouterr().out) == {
-        "status": "blocked", "reason": "output-path-unavailable",
+        "status": "blocked", "reason": expected_reason,
     }
     assert opens == ([receipt, output] if fault == "reservation-race" else [])
     assert not output.exists()
@@ -964,6 +975,18 @@ def test_cli_reservation_without_optional_open_flags(tmp_path, monkeypatch, caps
     configure_host(monkeypatch)
     (tmp_path / "task.txt").write_text("Synthetic task.")
     tmp_path.chmod(0o701)  # Other-execute alone does not grant write access.
+    # F5 fence validation intentionally fails closed without
+    # O_NOFOLLOW/O_DIRECTORY (pinned walk); pre-open the fence fd so this
+    # test keeps exercising the reservation flag fallbacks it targets.
+    fence_fd = delivery._open_dispatch_fence_dir(
+        {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(tmp_path / "dispatch-fence")}) \
+        if (tmp_path / "dispatch-fence").exists() else None
+    if fence_fd is None:
+        (tmp_path / "dispatch-fence").mkdir(mode=0o700)
+        fence_fd = delivery._open_dispatch_fence_dir(
+            {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(tmp_path / "dispatch-fence")})
+    monkeypatch.setattr(delivery, "_open_dispatch_fence_dir",
+                        lambda env: os.dup(fence_fd))
     for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"):
         monkeypatch.delattr(delivery.os, flag, raising=False)
     monkeypatch.setattr(delivery, "deliver_verified_guidance", lambda **kw: ("patch", {}))
@@ -972,3 +995,114 @@ def test_cli_reservation_without_optional_open_flags(tmp_path, monkeypatch, caps
     assert (tmp_path / "output.txt").read_text() == "patch"
     assert json.loads(capsys.readouterr().out) == json.loads(
         (tmp_path / "receipt.json").read_text())
+    os.close(fence_fd)
+
+
+# --- F5: request-identity dispatch fence (oracle gap 6) ---
+
+def _run_delivery(tmp_path, monkeypatch, capsys, *, subdir="run1",
+                  request_id="777", fail=False):
+    configure_host(monkeypatch)
+    run_dir = tmp_path / subdir
+    run_dir.mkdir(mode=0o700, exist_ok=True)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    calls = []
+
+    def fake_delivery(**kw):
+        calls.append(kw)
+        if fail:
+            raise delivery.PrivateCoderDeliveryRefused(
+                "provider-dispatch-uncertain")
+        return "proposed patch", {
+            "classification": "request-bytes-sent-and-http-acknowledged",
+            "provider_request_id": "provider_request_1234",
+            "context_sha256": "c" * 64,
+        }
+
+    monkeypatch.setattr(delivery, "deliver_verified_guidance", fake_delivery)
+    args = cli_args(tmp_path, "--kind", "issue", "--live",
+                    "--confirm-thread", "4375")
+    args[args.index("--request-id") + 1] = request_id
+    args[args.index("--output") + 1] = str(run_dir / "output.txt")
+    args[args.index("--receipt") + 1] = str(run_dir / "receipt.json")
+    code = delivery.main(args)
+    return code, json.loads(capsys.readouterr().out), calls
+
+
+def test_same_request_new_receipt_and_output_paths_is_fenced(
+        tmp_path, capsys, monkeypatch):
+    code, _result, calls = _run_delivery(tmp_path, monkeypatch, capsys)
+    assert code == 0 and len(calls) == 1
+    # F5 scenario: same request, brand-new receipt/output paths.
+    code, result, calls2 = _run_delivery(
+        tmp_path, monkeypatch, capsys, subdir="run2")
+    assert code == 2
+    assert result == {"status": "blocked",
+                      "reason": "provider-dispatch-already-fenced"}
+    assert calls2 == []  # no second provider call
+
+
+def test_dispatch_uncertain_outcome_remains_fenced_with_new_paths(
+        tmp_path, capsys, monkeypatch):
+    code, result, calls = _run_delivery(
+        tmp_path, monkeypatch, capsys, fail=True)
+    assert code == 2 and result["reason"] == "provider-dispatch-uncertain"
+    assert len(calls) == 1
+    code, result, calls2 = _run_delivery(
+        tmp_path, monkeypatch, capsys, subdir="retry")
+    assert code == 2
+    assert result["reason"] == "provider-dispatch-already-fenced"
+    assert calls2 == []
+
+
+def test_different_request_identity_is_not_fenced(tmp_path, capsys, monkeypatch):
+    code, _result, calls = _run_delivery(tmp_path, monkeypatch, capsys)
+    assert code == 0 and len(calls) == 1
+    code, _result, calls2 = _run_delivery(
+        tmp_path, monkeypatch, capsys, subdir="other", request_id="778")
+    assert code == 0 and len(calls2) == 1
+    fence_files = list((tmp_path / "dispatch-fence").iterdir())
+    assert len(fence_files) == 2
+    assert all(f.stat().st_mode & 0o777 == 0o600 for f in fence_files)
+
+
+def test_missing_fence_configuration_refuses_before_dispatch(
+        tmp_path, capsys, monkeypatch):
+    configure_host(monkeypatch)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    monkeypatch.setattr(
+        delivery, "deliver_verified_guidance",
+        lambda **kw: pytest.fail("provider reached without fence"))
+    args = cli_args(tmp_path, "--kind", "issue", "--live",
+                    "--confirm-thread", "4375")
+    monkeypatch.delenv("AGENT_OS_CKR6_DISPATCH_FENCE_DIR")
+    assert delivery.main(args) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == \
+        "dispatch-fence-unconfigured"
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_failed_repair_owner_envelope_accepted_issue_start_unchanged():
+    # F11: producer publishes failed-repair records; consumer envelope
+    # gate must accept that operation (attempt binding is checked in
+    # result selection + verify_private_record), not only issue-start.
+    body = "/agent-os ckr6 " + json.dumps({
+        "issue_number": 4375, "operation": "failed-repair",
+        "repository": "Blummer92/agent-os",
+        "task_reference": "PR #4375 " + "a" * 40,
+        "attempt_id": "attempt-42",
+        "failed_hypothesis": "The earlier repair left a failing invariant",
+        "result_summary": "The exact-head CI test still failed",
+        "repair_context": "failed-pr-repair",
+    }, sort_keys=True, separators=(",", ":"))
+    record = canonical_comment("ignored")
+    record["body"] = body
+    envelope = delivery._owner_request_envelope(
+        record, thread=4375, request_id=777)
+    assert envelope is not None
+    assert envelope.operation == "failed-repair"
+    assert envelope.attempt_id == "attempt-42"
+    # Unknown operations still refused.
+    record["body"] = body.replace("failed-repair", "unknown-op")
+    assert delivery._owner_request_envelope(
+        record, thread=4375, request_id=777) is None

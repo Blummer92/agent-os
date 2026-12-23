@@ -31,8 +31,9 @@ from .ckr6_model_gateway.provider import (
 )
 from .ckr6_private_github_handoff import (
     SOURCE_REPOSITORY, _MAX_BODY_BYTES, _OWNER_ID, _PRIVATE_REPO,
-    PrivateRecordAttestation, attestation_matches,
-    private_attestation_from_env, private_path, read_bounded_regular_file,
+    PrivateRecordAttestation, _open_pinned_dir, attestation_matches,
+    private_attestation_from_host_config, private_path,
+    read_bounded_regular_file,
     strict_json_loads, valid_credential, verify_private_record,
 )
 from .ckr6_producer_verification import verify_producer
@@ -72,6 +73,7 @@ _SAFE_REASONS = frozenset({
     "pr-request-not-exact-head", "pr-head-changed", "output-path-unavailable",
     "explicit-live-authorization-required", "host-credentials-unconfigured",
     "private-coder-delivery-unavailable",
+    "provider-dispatch-already-fenced", "dispatch-fence-unconfigured",
 })
 
 
@@ -113,7 +115,7 @@ def _owner_request_envelope(record: object, *, thread: int, request_id: int):
     except (TypeError, ValueError):
         return None
     if (envelope.repository != GITHUB_REPOSITORY
-            or envelope.operation != "issue-start"
+            or envelope.operation not in ("issue-start", "failed-repair")
             or envelope.issue_number != thread):
         return None
     return envelope
@@ -207,7 +209,10 @@ def read_private_guidance_record(*, repository: str, token: str, thread: int,
             _refuse("private-record-content-invalid")
         blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
         if (file.get("sha") != attestation.blob_sha
-                or hashlib.sha1(blob).hexdigest() != attestation.blob_sha):
+                or hashlib.sha1(blob).hexdigest() != attestation.blob_sha
+                or (attestation.record_sha256 is not None
+                    and hashlib.sha256(raw).hexdigest()
+                    != attestation.record_sha256)):
             _refuse("private-record-blob-mismatch")
         record = strict_json_loads(raw, max_bytes=_MAX_BODY_BYTES)
     except PrivateCoderDeliveryRefused:
@@ -261,7 +266,11 @@ def resolve_verified_private_guidance(*, public_transport, public_reader,
         expected_request_created_at=created,
         expected_issue_number=thread,
         expected_repository=GITHUB_REPOSITORY,
-        expected_operation="issue-start",
+        # F11: the producer publishes failed-repair records bound to an
+        # attempt_id; the consumer must select/verify that exact attempt
+        # under the same producer proof, not silently drop the operation.
+        expected_operation=envelope.operation,
+        expected_attempt_id=envelope.attempt_id,
         expected_target_kind=kind,
     )
     if result.get("status") != "sufficient":
@@ -272,6 +281,8 @@ def resolve_verified_private_guidance(*, public_transport, public_reader,
         request_id=request_id, request_created=created,
         request_body=body, selector_created=observed, expected_issue=thread,
         expected_result=result, now=now,
+        expected_operation=envelope.operation,
+        expected_attempt_id=envelope.attempt_id,
     )
     record = read_private_guidance_record(
         repository=private_repository, token=private_token, thread=thread,
@@ -466,6 +477,97 @@ def _write_all(fd: int, raw: bytes) -> None:
         pending = pending[written:]
 
 
+def _dispatch_identity(*, thread: int, request_id: int, kind: str,
+                       head: str | None,
+                       attestation: PrivateRecordAttestation) -> str:
+    """Stable one-use identity: request + head + exact private record.
+
+    Deliberately independent of receipt/output file paths (F5): changing
+    paths must not mint a second dispatch for the same request.
+    """
+    identity = {
+        "schema": "agent-os-ckr6-dispatch-fence/v1",
+        "repository": GITHUB_REPOSITORY,
+        "thread": thread, "request_id": request_id, "kind": kind,
+        "head": head,
+        "private_repository": attestation.repository,
+        "private_repository_id": attestation.repository_id,
+        "private_record_path": attestation.path,
+        "private_record_commit_sha": attestation.commit_sha,
+        "private_record_blob_sha": attestation.blob_sha,
+        "private_record_sha256": attestation.record_sha256,
+    }
+    raw = json.dumps(identity, sort_keys=True,
+                     separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _open_dispatch_fence_dir(env: Mapping[str, str]) -> int:
+    """Open the host-configured durable fence directory (pinned fd).
+
+    ``AGENT_OS_CKR6_DISPATCH_FENCE_DIR`` is host configuration (set by
+    the service unit, stable across runs), not a per-run operator
+    choice. Absolute, service-owned, mode with no group/other bits;
+    ancestors pinned component-wise without following symlinks.
+    """
+    raw = env.get("AGENT_OS_CKR6_DISPATCH_FENCE_DIR")
+    if type(raw) is not str or not raw or not Path(raw).is_absolute():
+        _refuse("dispatch-fence-unconfigured")
+    try:
+        fd = _open_pinned_dir(Path(raw))
+    except ValueError:
+        _refuse("dispatch-fence-unconfigured")
+    try:
+        info = os.fstat(fd)
+    except OSError:
+        os.close(fd)
+        _refuse("dispatch-fence-unconfigured")
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) & 0o077):
+        os.close(fd)
+        _refuse("dispatch-fence-unconfigured")
+    return fd
+
+
+def _claim_dispatch_fence(fence_dir_fd: int, identity: str) -> None:
+    """Atomically claim one dispatch; an existing fence refuses forever.
+
+    Created O_EXCL 0600 and fsynced (file + directory) BEFORE the
+    provider call. The fence is never deleted by this CLI: a
+    dispatch-uncertain outcome, a crash, or a later run with different
+    receipt/output paths all remain fenced for this request identity.
+    """
+    if type(identity) is not str or not _SHA256.fullmatch(identity):
+        _refuse("dispatch-fence-unconfigured")
+    name = identity + ".json"
+    flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+    try:
+        fd = os.open(name, flags, 0o600, dir_fd=fence_dir_fd)
+    except FileExistsError:
+        _refuse("provider-dispatch-already-fenced")
+    except OSError:
+        _refuse("dispatch-fence-unconfigured")
+    try:
+        os.fchmod(fd, 0o600)
+        payload = json.dumps(
+            {"schema": "agent-os-ckr6-dispatch-fence/v1",
+             "identity_sha256": identity, "state": "dispatch-uncertain"},
+            sort_keys=True).encode()
+        _write_all(fd, payload)
+        os.fsync(fd)
+    except OSError:
+        # The fence file exists even if its payload write failed: the
+        # request stays fenced (fail closed), never silently retryable.
+        _refuse("dispatch-fence-unconfigured")
+    finally:
+        os.close(fd)
+    try:
+        os.fsync(fence_dir_fd)
+    except OSError:
+        _refuse("dispatch-fence-unconfigured")
+
+
 def main(argv=None) -> int:
     """One-shot trusted-host delivery with crash-safe one-use reservation.
 
@@ -537,11 +639,16 @@ def main(argv=None) -> int:
             _refuse("public-target-invalid")
         if args.thread <= 0 or args.request_id <= 0:
             _refuse("public-target-invalid")
-        attestation = private_attestation_from_env(
+        attestation = private_attestation_from_host_config(
             os.environ, repository=private_repo, thread=args.thread,
             request_id=args.request_id)
         if attestation is None:
             _refuse("private-record-attestation-unconfigured")
+        # Validate fence configuration before any read/dispatch so a
+        # misconfigured host fails without burning the request; the
+        # claim itself happens immediately before dispatch below.
+        fence_dir_fd = _open_dispatch_fence_dir(os.environ)
+        reserved["fence_dir"] = fence_dir_fd
         try:
             task_raw = read_bounded_regular_file(args.task_file, max_bytes=16 * 1024)
             task = task_raw.decode()
@@ -615,6 +722,13 @@ def main(argv=None) -> int:
         except OSError:
             _refuse("output-path-unavailable")
         write_receipt("not-attempted")
+        # F5: durable request-identity fence, claimed before dispatch
+        # and independent of receipt/output paths.
+        _claim_dispatch_fence(
+            reserved["fence_dir"],
+            _dispatch_identity(thread=args.thread,
+                               request_id=args.request_id, kind=args.kind,
+                               head=args.head, attestation=attestation))
         backend = HttpProviderBackend(
             "api.anthropic.com", 443, provider_token, scheme="https",
             wire="anthropic-messages", model=model, max_tokens=1024, timeout=60)

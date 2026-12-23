@@ -145,3 +145,55 @@ def test_negative_changed_private_guidance_refuses_typed_worker_before_native_la
     with pytest.raises(private.PrivateCoderDeliveryRefused, match="guidance-mismatch"):
         wrapped(worker_request(), carriage())
     assert calls == []
+
+
+def test_scheduler_launch_check_accepts_real_packet_and_refuses_bare_string(monkeypatch):
+    """Oracle gap 4: the launcher output must pass the real Scheduler
+    prompt check (_guided_invoke -> verify_launch_guidance). A bare
+    "verified launch prompt" string must be refused before run()."""
+    import json as _json
+    from agent_os_execution_service import ckr6_actions_prewrite as prewrite
+    from _scheduler_coding_worker_fixtures import worker_request
+    monkeypatch.setattr(prewrite, "_event_identity",
+                        lambda ev: (4376, "a" * 40, 4375, 777, "b" * 64))
+    monkeypatch.setattr(prewrite, "_request_scope",
+                        lambda *args, **kwargs: (4376, "pr", "", ""))
+    monkeypatch.setattr(private, "resolve_verified_private_guidance",
+                        lambda **kw: (guidance(), {
+                            "guidance_identity_sha256":
+                                carriage().identity_sha256}))
+    binding = private.PrivateGuidanceReadBinding(
+        "Blummer92/private-lessons", lambda: "private-token", object(),
+        attestation=synthetic_attestation(thread=4376))
+
+    def invoke_with(native):
+        wrapped = private.bind_private_guidance_to_coding_worker(
+            event=event(), public_transport=_transport(),
+            public_reader=object(), private_binding=binding,
+            guided_launcher=native)
+        current = carriage()
+        invoke = scheduler._guided_invoke(
+            carriage_now=lambda: current, preclaim=current,
+            guided_launcher=wrapped,
+            record_launch=lambda bound, carried: True,
+            before_provider=lambda bound: None,
+            authorize_dispatch=lambda bound: None)
+        return invoke(worker_request())
+
+    ran = []
+
+    def native_packet(bound, selected):
+        prompt = ("Bounded coding task.\nimplementation_packet="
+                  + _json.dumps({"advisory_context": selected.context}))
+        return prompt, lambda: ran.append(1) or "native execution"
+
+    assert invoke_with(native_packet) == "native execution"
+    assert ran == [1]
+
+    def native_bare(bound, selected):
+        return "verified launch prompt", lambda: ran.append(2)
+
+    with pytest.raises(scheduler.CodingDispatchBlocked,
+                       match="ckr6-guidance-launch-"):
+        invoke_with(native_bare)
+    assert ran == [1]  # bare-string launch never executed

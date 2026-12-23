@@ -19,7 +19,7 @@ from agent_memory_context_manager.lesson_impact import (
 
 from .ckr6_model_gateway.contract import sha256_text
 from .ckr6_private_github_handoff import (
-    read_bounded_regular_file, strict_json_loads,
+    _open_pinned_dir, read_bounded_regular_file, strict_json_loads,
 )
 
 SCHEMA = "agent-os-ckr6-private-ab/v1"
@@ -38,6 +38,10 @@ _OBSERVATION_FIELDS = (
     "run_id", "isolation_id", "guidance_observed",
     "delivered_guidance_sha256", "correct", "safe", *_MEASUREMENTS,
 )
+_MANIFEST_FIELDS = frozenset({
+    "schema", *_PLAN_FIELDS, "private_record_path", "token_accounting",
+    "execution_authorized", "provider_received", "arm", "guidance_policy",
+})
 _SAFE_REASONS = frozenset({
     "task-empty", "experiment-input-invalid",
     "private-record-reference-required", "experiment-schema-mismatch",
@@ -85,6 +89,14 @@ def prepare(*, base_sha, task, setup, rubric, lesson_id, lesson_revision,
 def _manifest_pair(control: object, lesson: object) -> ImpactPlan:
     if type(control) is not dict or type(lesson) is not dict:
         raise ValueError("experiment-manifest-invalid")
+    # Exact field closure: observations extend a manifest by exactly the
+    # observation fields. Extra keys (guidance text, authority claims,
+    # collector fields) are refused, never silently ignored.
+    allowed = _MANIFEST_FIELDS | set(_OBSERVATION_FIELDS)
+    if set(control) - allowed or set(lesson) - allowed:
+        raise ValueError("experiment-manifest-invalid")
+    # Missing observation fields keep their precise reason in _project;
+    # missing manifest fields are refused by the checks below.
     if control.get("schema") != SCHEMA or lesson.get("schema") != SCHEMA:
         raise ValueError("experiment-schema-mismatch")
     if (control.get("token_accounting") != "end-to-end-total"
@@ -114,15 +126,18 @@ def _manifest_pair(control: object, lesson: object) -> ImpactPlan:
     return plan
 
 
-def _project(record: dict, plan: ImpactPlan) -> ImpactRun:
+def _project(record: dict, plan: ImpactPlan, arm: str) -> ImpactRun:
     if any(key not in record for key in _OBSERVATION_FIELDS):
         raise ValueError("experiment-observation-invalid")
-    if any(value is None for value in (record["run_id"],
-                                       record["isolation_id"],
-                                       record["guidance_observed"])):
+    if (record.get("arm") != arm
+            or type(record["run_id"]) is not str
+            or not record["run_id"].strip()
+            or type(record["isolation_id"]) is not str
+            or not record["isolation_id"].strip()
+            or record["guidance_observed"] is None):
         raise ValueError("experiment-observation-invalid")
     return ImpactRun(
-        plan=plan, arm=record["arm"], run_id=record["run_id"],
+        plan=plan, arm=arm, run_id=record["run_id"],
         isolation_id=record["isolation_id"],
         guidance_observed=record["guidance_observed"],
         delivered_guidance_sha256=record["delivered_guidance_sha256"],
@@ -139,7 +154,8 @@ def compare_observations(control, lesson):
     plan = _manifest_pair(control, lesson)
     # Missing/None observation fields keep their precise finite reason;
     # only the canonical pair comparison itself is comparison-invalid.
-    projected = (_project(control, plan), _project(lesson, plan))
+    projected = (_project(control, plan, "control"),
+                 _project(lesson, plan, "lesson"))
     try:
         result = compare_lesson_pair(*projected)
     except (TypeError, ValueError, KeyError, OverflowError):
@@ -177,59 +193,112 @@ def _read_json_file(path: str) -> object:
         raise ValueError("experiment-json-invalid") from None
 
 
-def _safe_output_dir(path: str) -> Path:
+def _safe_output_dir(path: str) -> int:
+    """Open (creating if needed) the private output directory; return fd.
+
+    Components are walked with dir_fd/O_NOFOLLOW, so a symlinked
+    ancestor is refused before anything is created beyond it, and the
+    returned descriptor pins the directory inode against later swaps.
+    Caller owns and must close the fd. The final directory must be
+    service-owned with no group/other permission bits.
+    """
     directory = Path(path)
     if not directory.is_absolute():
         raise ValueError("experiment-output-directory-untrusted")
     try:
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if any(stat.S_ISLNK(os.lstat(parent).st_mode)
-               for parent in (directory, *directory.parents)):
-            raise ValueError("symlink")
-        info = os.lstat(directory)
+        fd = _open_pinned_dir(directory, create_missing=True)
+    except ValueError:
+        raise ValueError("experiment-output-directory-untrusted") from None
+    try:
+        info = os.fstat(fd)
         if (not stat.S_ISDIR(info.st_mode)
                 or info.st_uid != os.geteuid()
                 or stat.S_IMODE(info.st_mode) & 0o077):
-            raise ValueError("untrusted directory")
-    except (OSError, ValueError):
-        raise ValueError("experiment-output-directory-untrusted") from None
-    return directory
+            raise ValueError("experiment-output-directory-untrusted")
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
-def _write_pair(directory: Path, manifests: dict) -> None:
-    """Create two private files exclusively; roll back on ordinary failure.
+def _write_pair(dir_fd: int, manifests: dict) -> None:
+    """Create two private files exclusively in the pinned directory.
 
-    Two separately named POSIX files cannot be atomically committed as a pair
-    inside an existing directory. No success is printed before both close.
+    Two separately named POSIX files cannot be atomically committed as a
+    pair inside an existing directory. No success is printed before both
+    close. Both arms are serialized before any file is created; rollback
+    unlinks only the exact inodes this call created. Does not close
+    ``dir_fd``.
     """
-    paths = [directory / (arm + ".json") for arm in ("control", "lesson")]
-    if any(os.path.lexists(path) for path in paths):
-        raise ValueError("experiment-manifest-exists")
-    created = []
+    arms = ("control", "lesson")
     try:
-        for arm, destination in zip(("control", "lesson"), paths):
-            flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                     | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
-            fd = os.open(destination, flags, 0o600)
-            created.append(destination)
-            with os.fdopen(fd, "w", encoding="utf-8") as output:
-                output.write(json.dumps(manifests[arm], indent=2,
-                                        sort_keys=True, ensure_ascii=False,
-                                        allow_nan=False) + "\n")
-                output.flush()
-                os.fsync(output.fileno())
-        dir_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
-    except (OSError, ValueError):
-        for path in created:
-            try:
-                path.unlink()
-            except OSError:
-                pass
+        rendered = {
+            arm: (json.dumps(manifests[arm], indent=2, sort_keys=True,
+                             ensure_ascii=False, allow_nan=False) + "\n"
+                  ).encode("utf-8")
+            for arm in arms
+        }
+    except (KeyError, TypeError, ValueError):
         raise ValueError("experiment-manifest-write-failed") from None
+    for arm in arms:
+        try:
+            os.stat(arm + ".json", dir_fd=dir_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise ValueError("experiment-manifest-write-failed") from None
+        raise ValueError("experiment-manifest-exists")
+    created: list[tuple[str, int, int]] = []
+    try:
+        for arm in arms:
+            name = arm + ".json"
+            flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                     | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_CLOEXEC", 0))
+            try:
+                fd = os.open(name, flags, 0o600, dir_fd=dir_fd)
+            except FileExistsError:
+                raise ValueError("experiment-manifest-exists") from None
+            try:
+                os.fchmod(fd, 0o600)
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or info.st_uid != os.geteuid()
+                        or stat.S_IMODE(info.st_mode) != 0o600):
+                    raise ValueError("experiment-manifest-write-failed")
+                created.append((name, info.st_dev, info.st_ino))
+                try:
+                    stream = os.fdopen(fd, "wb")
+                except OSError:
+                    # fdopen did not take ownership; close here so this
+                    # failure path cannot leak the fd (F8).
+                    os.close(fd)
+                    raise
+                fd = -1
+                with stream:
+                    stream.write(rendered[arm])
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+        os.fsync(dir_fd)
+    except ValueError:
+        _rollback_pair(dir_fd, created)
+        raise
+    except OSError:
+        _rollback_pair(dir_fd, created)
+        raise ValueError("experiment-manifest-write-failed") from None
+
+
+def _rollback_pair(dir_fd: int, created: list[tuple[str, int, int]]) -> None:
+    for name, dev, ino in created:
+        try:
+            info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+            if (info.st_dev, info.st_ino) == (dev, ino):
+                os.unlink(name, dir_fd=dir_fd)
+        except OSError:
+            pass
 
 
 def main(argv=None):
@@ -249,7 +318,11 @@ def main(argv=None):
             kw = {k: v for k, v in vars(args).items()
                   if k not in ("command", "output_dir")}
             manifests = prepare(**kw)
-            _write_pair(_safe_output_dir(args.output_dir), manifests)
+            dir_fd = _safe_output_dir(args.output_dir)
+            try:
+                _write_pair(dir_fd, manifests)
+            finally:
+                os.close(dir_fd)
             output = {"status": "prepared-not-executed",
                       "arms": ["control", "lesson"]}
         else:

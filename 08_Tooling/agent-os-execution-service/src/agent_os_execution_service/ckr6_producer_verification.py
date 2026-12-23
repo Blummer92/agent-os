@@ -47,6 +47,8 @@ def verify_producer(
     expected_result: Mapping[str, Any] | None = None,
     now: datetime | None = None,
     proven_result_comment_id: int | None = None,
+    expected_operation: str = "issue-start",
+    expected_attempt_id: str | None = None,
 ) -> int:
     """Return verified result comment ID, or fail without authorizing work.
 
@@ -77,7 +79,10 @@ def verify_producer(
             expected_request_created_at=request_created,
             expected_issue_number=thread,
             expected_repository=GITHUB_REPOSITORY,
-            expected_operation="issue-start",
+            # F11: failed-repair producer proof selects the exact
+            # operation/attempt; default preserves issue-start callers.
+            expected_operation=expected_operation,
+            expected_attempt_id=expected_attempt_id,
             expected_target_kind=kind,
         )
     except (ValueError, TypeError):

@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+import hashlib
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import stat
 import sys
+import threading
 from types import ModuleType
 from typing import Any, Callable
 
@@ -34,6 +36,12 @@ _MAX_HOST_SOURCE_BYTES = 64 * 1024
 # Never resolve a provider or executable from comment data or from the PR
 # checkout. This path is managed by the owner of the protected runner.
 _HOST_BINDINGS_FILE = Path("/opt/agent-os/ckr6_host_bindings.py")
+_BINDINGS_MODULE_NAME = "agent_os_protected_ckr6_bindings"
+# Re-entrant load cache: identity is (device, inode, sha256 of source) of the
+# verified file. A second load re-validates ownership/mode/identity from disk
+# and returns the already-executed module only on an exact identity match.
+_LOADED_BINDINGS: dict[str, tuple[tuple[int, int, str], Any]] = {}
+_LOAD_LOCK = threading.RLock()
 
 
 class ProtectedHostBlocked(ValueError):
@@ -142,13 +150,39 @@ def _load_protected_host() -> Any:
     return load_owner_installed_module(_HOST_BINDINGS_FILE)
 
 
-def require_owner_installed(path: Path) -> None:
-    """Check the fixed private host module and every directory ancestor.
+def _bindings_file_trusted(mode: int, uid: int, euid: int) -> bool:
+    """Ownership/mode predicate for the owner-installed bindings file.
 
-    Files with group/other read or execute permission are refused. A file
-    owned by the worker process does NOT prove that process isolation exists.
+    Two trusted shapes (F2): root-owned and not writable by group/other and
+    readable by this process (canonical root:root 0644 read by a non-root
+    service -- tamper-resistant because the service cannot rewrite it), or
+    service-owned private 0400/0600. Root-owned 0600 with a non-root euid is
+    refused: validation must not accept a file the service cannot open.
+    Group/other write is always refused; service-owned group/other read is
+    refused (confidentiality), as is any execute bit.
     """
-    if not isinstance(path, Path) or path != _HOST_BINDINGS_FILE:
+    perm = stat.S_IMODE(mode)
+    if perm & 0o022 or perm & 0o111:
+        return False
+    if uid == 0:
+        # Only owner-write/group-read/other-read bits may be set (<= 0644).
+        if perm & ~0o644:
+            return False
+        return euid == 0 or bool(perm & 0o004)
+    if uid == euid:
+        return perm in (0o400, 0o600)
+    return False
+
+
+def require_owner_installed(path: Path) -> None:
+    """Check the fixed owner-installed host module and every ancestor.
+
+    Exact concrete ``Path`` type only (a subclass overriding
+    ``__eq__``/``__ne__`` is refused; ``type(Path())`` is the platform
+    concrete class, e.g. ``PosixPath``). A file owned by the worker process
+    does NOT prove that process isolation exists.
+    """
+    if type(path) is not type(Path()) or path != _HOST_BINDINGS_FILE:
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
     try:
         file = os.lstat(path)
@@ -159,7 +193,7 @@ def require_owner_installed(path: Path) -> None:
     if (not stat.S_ISREG(file.st_mode)
             or file.st_uid not in owners
             or file.st_nlink != 1
-            or stat.S_IMODE(file.st_mode) & 0o177
+            or not _bindings_file_trusted(file.st_mode, file.st_uid, os.geteuid())
             or any(not stat.S_ISDIR(a.st_mode) or a.st_uid not in owners
                    or stat.S_IMODE(a.st_mode) & 0o022 for a in ancestors)):
         raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
@@ -168,45 +202,61 @@ def require_owner_installed(path: Path) -> None:
 def load_owner_installed_module(path: Path) -> Any:
     """Load only the fixed owner-installed module; no checkout or pycache.
 
+    Re-entrant (F1): callers such as autonomous_cli load the bindings more
+    than once per process (continuation install, then intake reconcile).
+    Every load re-validates ownership, mode and file identity from disk;
+    the already-executed module is returned only when device, inode and
+    source digest exactly match the first verified load. A changed file, or
+    a foreign module pre-registered under the bindings name, fails closed
+    rather than silently returning stale code or executing new code.
     Reading an inode-bound file prevents switching the source between
-    ownership validation and execution. Import side effects remain privileged;
-    real host isolation must be proved separately at deployment.
+    ownership validation and execution. Import side effects remain
+    privileged; real host isolation must be proved separately at deployment.
     """
-    require_owner_installed(path)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    try:
-        fd = os.open(path, flags)
+    with _LOAD_LOCK:
+        require_owner_installed(path)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
         try:
-            before = os.lstat(path)
-            observed = os.fstat(fd)
-            if (not stat.S_ISREG(observed.st_mode) or observed.st_ino != before.st_ino
-                    or observed.st_dev != before.st_dev or observed.st_nlink != 1
-                    or observed.st_uid not in {0, os.geteuid()}
-                    or stat.S_IMODE(observed.st_mode) & 0o177
-                    or not 0 < observed.st_size <= _MAX_HOST_SOURCE_BYTES):
-                raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
-            with os.fdopen(fd, "rb") as opened:
-                fd = -1
-                source = opened.read(_MAX_HOST_SOURCE_BYTES + 1)
-        finally:
-            if fd >= 0:
-                os.close(fd)
+            fd = os.open(path, flags)
+            try:
+                before = os.lstat(path)
+                observed = os.fstat(fd)
+                if (not stat.S_ISREG(observed.st_mode) or observed.st_ino != before.st_ino
+                        or observed.st_dev != before.st_dev or observed.st_nlink != 1
+                        or observed.st_uid not in {0, os.geteuid()}
+                        or not _bindings_file_trusted(
+                            observed.st_mode, observed.st_uid, os.geteuid())
+                        or not 0 < observed.st_size <= _MAX_HOST_SOURCE_BYTES):
+                    raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+                with os.fdopen(fd, "rb") as opened:
+                    fd = -1
+                    source = opened.read(_MAX_HOST_SOURCE_BYTES + 1)
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+        except OSError:
+            raise ProtectedHostBlocked("ckr6-host-installation-invalid") from None
         if not 0 < len(source) <= _MAX_HOST_SOURCE_BYTES:
             raise ProtectedHostBlocked("ckr6-host-installation-invalid")
-        name = "agent_os_protected_ckr6_bindings"
-        if name in sys.modules:
+        identity = (observed.st_dev, observed.st_ino,
+                    hashlib.sha256(source).hexdigest())
+        cached = _LOADED_BINDINGS.get(_BINDINGS_MODULE_NAME)
+        if cached is not None:
+            if cached[0] == identity and sys.modules.get(_BINDINGS_MODULE_NAME) is cached[1]:
+                return cached[1]
             raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
-        module = ModuleType(name)
+        if _BINDINGS_MODULE_NAME in sys.modules:
+            raise ProtectedHostBlocked("ckr6-host-installation-untrusted")
+        module = ModuleType(_BINDINGS_MODULE_NAME)
         module.__file__ = str(path)
-        sys.modules[name] = module
+        sys.modules[_BINDINGS_MODULE_NAME] = module
         try:
             exec(compile(source, str(path), "exec"), module.__dict__)
         except BaseException:
-            sys.modules.pop(name, None)
+            sys.modules.pop(_BINDINGS_MODULE_NAME, None)
             raise ProtectedHostBlocked("ckr6-host-installation-invalid") from None
+        _LOADED_BINDINGS[_BINDINGS_MODULE_NAME] = (identity, module)
         return module
-    except OSError:
-        raise ProtectedHostBlocked("ckr6-host-installation-invalid") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -242,6 +292,11 @@ def main(argv: list[str] | None = None) -> int:
         # The owner module and provider do not inherit the Actions credential
         # through the process environment. Both read ports retain the one
         # captured token for this job; rotation requires a new invocation.
+        # NOTE (F12): popping os.environ does not erase the initial
+        # /proc/<pid>/environ snapshot; a same-uid process could still read
+        # it. Same-uid isolation of the protected host remains a deployment
+        # requirement -- this pop only stops inheritance by children and
+        # lookup through os.environ by the owner module/provider.
         os.environ.pop("GITHUB_TOKEN", None)
         # Importing owner code itself can have side effects. Once privileged
         # host loading begins, execution status is no longer provably false.

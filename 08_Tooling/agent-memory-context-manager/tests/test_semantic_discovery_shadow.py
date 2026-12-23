@@ -590,3 +590,48 @@ def test_topk_more_than_positive_leads_does_not_pad():
         top_k=10, enabled=True,
         embed_local={"query": (1.,0.), "a": (1.,0.), "b": (0.,1.)}.__getitem__)
     assert a.unqualified_semantic_leads == (UnqualifiedSemanticLead("SYN-A", 1.0),)
+
+
+# --- F6: direct coverage for newly gated functions ---
+
+@pytest.mark.parametrize("identity", ["SYN-1", "SYN-ABC_123", "SYN-A"])
+def test_validate_synthetic_identity_accepts_synthetic_namespace(identity):
+    assert _validate_synthetic_identity(identity) == identity
+
+
+@pytest.mark.parametrize("identity", [
+    "LL-101", "SYN-", "SYN-abc", "SYN-a b", "syn-ABC", "", "SYN-ABC/def",
+    None, 123,
+])
+def test_validate_synthetic_identity_refuses_real_or_malformed(identity):
+    with pytest.raises(ValueError):
+        _validate_synthetic_identity(identity)
+
+
+@pytest.mark.parametrize("score", [-1.0, 0, 0.5, 1.0])
+def test_unqualified_lead_accepts_bounded_scores(score):
+    lead = UnqualifiedSemanticLead("SYN-1", score)
+    assert lead.cosine_similarity == score
+    assert lead.authoritative is False
+
+
+@pytest.mark.parametrize("score", [-1.0001, 1.0001, float("nan"),
+                                   float("inf"), "0.5", True, None])
+def test_unqualified_lead_refuses_unbounded_scores(score):
+    with pytest.raises(ValueError, match="semantic-score-invalid"):
+        UnqualifiedSemanticLead("SYN-1", score)
+
+
+def test_embed_vector_sanitizes_embedder_failure():
+    from agent_memory_context_manager.semantic_discovery_shadow import (
+        _embed_vector,
+    )
+    assert _embed_vector(lambda hint: (3.0, 4.0), "hint") == (0.6, 0.8)
+
+    def boom(hint):
+        raise RuntimeError("private detail must not leak")
+
+    with pytest.raises(ValueError, match="^semantic-embedder-failed$"):
+        _embed_vector(boom, "hint")
+    with pytest.raises(ValueError, match="semantic-vector-invalid"):
+        _embed_vector(lambda hint: (0.0, 0.0), "hint")

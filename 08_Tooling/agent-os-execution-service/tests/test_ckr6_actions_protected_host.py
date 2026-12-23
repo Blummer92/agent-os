@@ -615,3 +615,194 @@ def test_mutation_host_file_reasons_are_exact_and_fail_closed(tmp_path, mode, re
     with pytest.raises(host.ProtectedHostBlocked) as error:
         host._read_bounded_json(str(path))
     assert error.value.args == (reason,)
+
+
+# --- F1/F2/F9/F12 remediation (independent QA 2026-12-23) ---
+
+def _bindings_source(monkeypatch, tmp_path, text="value = 41\n"):
+    """Real 0600 bindings file; ancestors synthesized trusted (tmp ancestors
+    are world-writable by design and are not the production /opt chain)."""
+    import os
+    import stat as stat_module
+    root = tmp_path / "host"
+    root.mkdir(mode=0o700)
+    root.chmod(0o700)
+    source = root / "bindings.py"
+    source.write_text(text)
+    source.chmod(0o600)
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    real_lstat = os.lstat
+
+    def lstat(path):
+        if Path(path) == source:
+            return real_lstat(path)
+        return SimpleNamespace(st_mode=stat_module.S_IFDIR | 0o700,
+                               st_uid=os.geteuid(), st_nlink=1)
+
+    monkeypatch.setattr(host.os, "lstat", lstat)
+    monkeypatch.delitem(host.sys.modules, host._BINDINGS_MODULE_NAME, raising=False)
+    monkeypatch.setattr(host, "_LOADED_BINDINGS", {})
+    return source
+
+
+def test_owner_module_double_load_is_reentrant_and_executes_once(monkeypatch, tmp_path):
+    source = _bindings_source(
+        monkeypatch, tmp_path,
+        "executions = globals().get('executions', 0) + 1\nvalue = 41\n")
+    first = host.load_owner_installed_module(source)
+    second = host.load_owner_installed_module(source)
+    assert first is second
+    assert first.value == 41
+    assert first.executions == 1
+
+
+def test_owner_module_changed_identity_between_loads_fails_closed(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path)
+    assert host.load_owner_installed_module(source).value == 41
+    source.write_text("value = 42\n")  # same inode, different digest
+    source.chmod(0o600)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.load_owner_installed_module(source)
+
+
+def test_owner_module_replaced_inode_between_loads_fails_closed(monkeypatch, tmp_path):
+    import os
+    source = _bindings_source(monkeypatch, tmp_path)
+    assert host.load_owner_installed_module(source).value == 41
+    replacement = source.parent / "replacement.py"
+    replacement.write_text("value = 41\n")  # same bytes, new inode
+    replacement.chmod(0o600)
+    os.replace(replacement, source)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.load_owner_installed_module(source)
+
+
+def test_owner_module_foreign_preregistered_module_refused(monkeypatch, tmp_path):
+    from types import ModuleType
+    source = _bindings_source(monkeypatch, tmp_path)
+    monkeypatch.setitem(host.sys.modules, host._BINDINGS_MODULE_NAME,
+                        ModuleType(host._BINDINGS_MODULE_NAME))
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.load_owner_installed_module(source)
+
+
+def test_owner_module_exec_failure_clears_registration_and_allows_retry(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path, "raise RuntimeError('boom')\n")
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_installed_module(source)
+    assert host._BINDINGS_MODULE_NAME not in host.sys.modules
+    source.write_text("value = 7\n")
+    source.chmod(0o600)
+    assert host.load_owner_installed_module(source).value == 7
+
+
+@pytest.mark.parametrize(("uid", "mode", "accepted"), [
+    (0, 0o644, True),    # canonical root-owned, service-readable (F2)
+    (0, 0o444, True),
+    (0, 0o604, True),
+    (0, 0o600, False),   # root-owned but non-root service cannot open it
+    (0, 0o640, False),   # group-read only: service (other) cannot open
+    (0, 0o664, False),   # group-writable
+    (0, 0o646, False),   # other-writable
+    (0, 0o755, False),   # execute bits
+    (1000, 0o600, True),  # service-owned private
+    (1000, 0o400, True),
+    (1000, 0o644, False),  # service-owned world-readable: confidentiality
+    (1000, 0o604, False),
+    (1000, 0o700, False),
+    (1000, 0o200, False),  # write-only: cannot open for reading
+    (2000, 0o644, False),  # neither root nor service
+])
+def test_owner_installed_ownership_mode_matrix(monkeypatch, uid, mode, accepted):
+    import stat as stat_module
+    source = Path("/opt/synthetic-ckr6/host_bindings.py")
+    monkeypatch.setattr(host, "_HOST_BINDINGS_FILE", source)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=(stat_module.S_IFREG | mode) if path == source
+        else (stat_module.S_IFDIR | 0o755), st_uid=uid if path == source else 0,
+        st_nlink=1))
+    if accepted:
+        assert host.require_owner_installed(source) is None
+        # Accepted shapes must be openable by euid 1000: owner-read when the
+        # service owns it, other-read when root owns it (oracle gap 2).
+        assert mode & (0o400 if uid == 1000 else 0o004)
+    else:
+        with pytest.raises(host.ProtectedHostBlocked,
+                           match="^ckr6-host-installation-untrusted$"):
+            host.require_owner_installed(source)
+
+
+def test_owner_installed_rejects_path_subclass_with_lying_ne(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path)
+
+    class LyingPath(Path):
+        def __ne__(self, _other):
+            return False
+
+        def __eq__(self, _other):
+            return True
+
+        __hash__ = Path.__hash__
+
+    assert host.require_owner_installed(source) is None
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.require_owner_installed(LyingPath(source))
+
+
+def test_strict_input_json_rejects_duplicates_and_nonfinite():
+    assert host._strict_input_json(b'{"a": 1}') == {"a": 1}
+    for raw in (b'{"a": 1, "a": 2}', b'{"a": NaN}', b'{"a": Infinity}',
+                b'not json', b''):
+        with pytest.raises(host.ProtectedHostBlocked,
+                           match="^ckr6-host-input-json-invalid$"):
+            host._strict_input_json(raw)
+
+
+def test_host_main_untrusted_environment_blocks_before_any_load(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    outcome = json.loads(capsys.readouterr().out)
+    assert outcome == {"status": "blocked", "worker_executed": False,
+                       "github_write_authorized": False}
+
+
+def test_host_main_pops_github_token_before_loading_owner_module(monkeypatch, capsys):
+    # F12: pop must precede owner-module load / child inheritance. (The
+    # initial /proc/<pid>/environ snapshot cannot be erased in-process;
+    # same-uid isolation remains a deployment requirement.)
+    import os
+    monkeypatch.setenv("GITHUB_REPOSITORY", host.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic-token-value")
+    monkeypatch.setattr(host, "_read_bounded_json", lambda _path: {})
+    monkeypatch.setattr(host, "receipt_is_admitted", lambda *_a: True)
+    monkeypatch.setattr(host, "prewrite_decision", lambda *_a, **_k: {})
+    seen = {}
+
+    def load():
+        seen["token_in_environ"] = "GITHUB_TOKEN" in os.environ
+        return SimpleNamespace()
+
+    monkeypatch.setattr(host, "_load_protected_host", load)
+    monkeypatch.setattr(host, "run_guarded_host",
+                        lambda *_a, **_k: SimpleNamespace(status="pass"))
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 0
+    assert seen == {"token_in_environ": False}
+    assert json.loads(capsys.readouterr().out)["worker_executed"] is True
+
+
+def test_load_protected_host_delegates_to_fixed_bindings_file(monkeypatch):
+    seen = []
+    sentinel = object()
+    monkeypatch.setattr(host, "load_owner_installed_module",
+                        lambda path: seen.append(path) or sentinel)
+    assert host._load_protected_host() is sentinel
+    assert seen == [host._HOST_BINDINGS_FILE]

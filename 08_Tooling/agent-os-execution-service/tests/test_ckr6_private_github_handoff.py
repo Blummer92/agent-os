@@ -81,10 +81,17 @@ def test_private_publisher_creates_exact_file_only_on_private_target():
         return 201, {"content": {"path": handoff.private_path(4340, 777), "sha": _blob_sha(entry)},
                      "commit": {"sha": "a" * 40}}
     receipt = handoff.publish_private_record("Blummer92/private-ckr6", "secret", entry, api=private)
-    assert receipt == {"repository": "Blummer92/private-ckr6",
+    assert receipt == {"schema": handoff.RECEIPT_SCHEMA,
+                       "repository": "Blummer92/private-ckr6",
                        "repository_id": 424242, "owner_id": 32861845,
                        "path": "ckr6/v1/issues/4340/requests/777.json",
-                       "commit_sha": "a" * 40, "blob_sha": _blob_sha(entry)}
+                       "commit_sha": "a" * 40, "blob_sha": _blob_sha(entry),
+                       "record_sha256": hashlib.sha256(
+                           handoff._canonical(entry)).hexdigest(),
+                       "issue_number": 4340, "request_comment_id": 777,
+                       "operation": "issue-start", "attempt_id": None}
+    # Receipt is text-free: no lesson text or guidance fields.
+    assert "what_to_do_next_time" not in json.dumps(receipt)
     assert [c[0] for c in calls] == ["GET", "PUT"]
     data = calls[1][2]
     assert "sha" not in data
@@ -657,7 +664,7 @@ def test_mutmut_negative_publish_exact_arguments_and_receipt_reason():
                          "owner":{"login":"Blummer92","id":32861845},"default_branch":"main"}
         return 201, {"content":{"path":expected_path,"sha":_blob_sha(rec)},"commit":{"sha":"a"*40}}
     out=handoff.publish_private_record(target,"private-token",rec,api=mock)
-    assert out=={"repository":target,"repository_id":424242,"owner_id":32861845,"path":expected_path,"commit_sha":"a"*40,"blob_sha":_blob_sha(rec)}
+    assert out=={"schema":handoff.RECEIPT_SCHEMA,"repository":target,"repository_id":424242,"owner_id":32861845,"path":expected_path,"commit_sha":"a"*40,"blob_sha":_blob_sha(rec),"record_sha256":hashlib.sha256(handoff._canonical(rec)).hexdigest(),"issue_number":4340,"request_comment_id":777,"operation":"issue-start","attempt_id":None}
     assert calls==[
         ("GET",f"/repos/{target}","private-token",None),
         ("PUT",f"/repos/{target}/contents/{expected_path}","private-token",{
@@ -1013,3 +1020,211 @@ def test_mutation_private_publisher_requires_every_create_receipt_field(
         handoff.publish_private_record("Blummer92/private-ckr6", "token",
                                        record, api=api)
     assert error.value.args == ("handoff-private-create-unverified",)
+
+
+# --- F4: persisted receipt -> reader pin; F10: pinned parent walk ---
+
+def _receipt(**overrides):
+    receipt = {"schema": handoff.RECEIPT_SCHEMA,
+               "repository": "Blummer92/private-ckr6",
+               "repository_id": 424242, "owner_id": 32861845,
+               "path": "ckr6/v1/issues/4340/requests/777.json",
+               "commit_sha": "a" * 40, "blob_sha": "b" * 40,
+               "record_sha256": "c" * 64, "issue_number": 4340,
+               "request_comment_id": 777, "operation": "issue-start",
+               "attempt_id": None}
+    receipt.update(overrides)
+    return receipt
+
+
+def _receipt_dir(tmp_path):
+    directory = tmp_path / "pin"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    return directory
+
+
+def test_receipt_reservation_commit_round_trips_to_reader_pin(tmp_path):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    old_umask = os.umask(0o777)
+    try:
+        with handoff._ReceiptReservation(str(target)) as reservation:
+            reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                               thread=4340, request_id=777)
+    finally:
+        os.umask(old_umask)
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert json.loads(target.read_text()) == _receipt()
+    assert list(directory.iterdir()) == [target]  # temp linked away
+    pin = handoff.private_attestation_from_file(
+        str(target), repository="Blummer92/private-ckr6",
+        thread=4340, request_id=777)
+    assert pin is not None
+    assert pin.commit_sha == "a" * 40 and pin.blob_sha == "b" * 40
+    assert pin.record_sha256 == "c" * 64
+    # Wrong thread/request/repository: receipt for a different record refused.
+    for thread, request_id, repo in ((4341, 777, "Blummer92/private-ckr6"),
+                                     (4340, 778, "Blummer92/private-ckr6"),
+                                     (4340, 777, "Blummer92/other-private")):
+        assert handoff.private_attestation_from_file(
+            str(target), repository=repo, thread=thread,
+            request_id=request_id) is None
+
+
+def test_receipt_reservation_refuses_existing_destination_and_abort_cleans(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    target.write_text("{}")
+    target.chmod(0o600)
+    with pytest.raises(handoff.PrivateHandoffRefused,
+                       match="^handoff-receipt-unavailable$"):
+        with handoff._ReceiptReservation(str(target)):
+            pytest.fail("existing pin must never be clobbered")
+    target.unlink()
+    with pytest.raises(RuntimeError):
+        with handoff._ReceiptReservation(str(target)):
+            raise RuntimeError("publish failed")
+    assert list(directory.iterdir()) == []  # abort removed only its temp
+
+
+def test_receipt_commit_failure_is_persist_failed_not_silent(tmp_path, monkeypatch):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    real_link = handoff.os.link
+    monkeypatch.setattr(handoff.os, "link",
+                        lambda *a, **k: (_ for _ in ()).throw(OSError("link")))
+    with pytest.raises(handoff.PrivateHandoffRefused,
+                       match="^handoff-receipt-persist-failed$"):
+        with handoff._ReceiptReservation(str(target)) as reservation:
+            reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                               thread=4340, request_id=777)
+    assert not target.exists()  # never partial; temp left for reconciliation
+    assert len(list(directory.iterdir())) == 1
+    monkeypatch.setattr(handoff.os, "link", real_link)
+
+
+@pytest.mark.parametrize("mutate", [
+    "extra-key", "missing-key", "bool-id", "bad-schema", "bad-digest",
+    "attempt-on-issue-start", "failed-repair-no-attempt", "wrong-owner",
+    "public-repo", "relative-path", "mode-0640", "symlink", "hardlink",
+    "duplicate-keys", "oversize",
+])
+def test_receipt_file_loader_rejects_tampered_or_unsafe_pins(tmp_path, mutate):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    receipt = _receipt()
+    raw = None
+    if mutate == "extra-key":
+        receipt["lesson_text"] = "must not be accepted"
+    elif mutate == "missing-key":
+        receipt.pop("blob_sha")
+    elif mutate == "bool-id":
+        receipt["repository_id"] = True
+    elif mutate == "bad-schema":
+        receipt["schema"] = "agent-os-ckr6-private-record-receipt/v2"
+    elif mutate == "bad-digest":
+        receipt["record_sha256"] = "xyz"
+    elif mutate == "attempt-on-issue-start":
+        receipt["attempt_id"] = "attempt-1"
+    elif mutate == "failed-repair-no-attempt":
+        receipt["operation"] = "failed-repair"
+    elif mutate == "wrong-owner":
+        receipt["owner_id"] = 999
+    elif mutate == "public-repo":
+        receipt["repository"] = "Blummer92/agent-os"
+    elif mutate == "duplicate-keys":
+        raw = (b'{"schema": "' + handoff.RECEIPT_SCHEMA.encode()
+               + b'", "schema": "x"}')
+    elif mutate == "oversize":
+        raw = b"x" * 4097
+    if raw is None:
+        raw = json.dumps(receipt).encode()
+    if mutate == "symlink":
+        real = directory / "real.json"
+        real.write_bytes(raw)
+        real.chmod(0o600)
+        target.symlink_to(real)
+    else:
+        target.write_bytes(raw)
+        target.chmod(0o640 if mutate == "mode-0640" else 0o600)
+        if mutate == "hardlink":
+            os.link(target, directory / "alias.json")
+    path = "relative/receipt.json" if mutate == "relative-path" else str(target)
+    repo = "Blummer92/agent-os" if mutate == "public-repo" else "Blummer92/private-ckr6"
+    assert handoff.private_attestation_from_file(
+        path, repository=repo, thread=4340, request_id=777) is None
+
+
+def test_host_config_receipt_file_and_env_pin_must_agree(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    with handoff._ReceiptReservation(str(target)) as reservation:
+        reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                           thread=4340, request_id=777)
+    env = {"AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE": str(target)}
+    pin = handoff.private_attestation_from_host_config(
+        env, repository="Blummer92/private-ckr6", thread=4340, request_id=777)
+    assert pin is not None and pin.record_sha256 == "c" * 64
+    agreeing = {**env,
+                "AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": "424242",
+                "AGENT_OS_CKR6_PRIVATE_OWNER_ID": "32861845",
+                "AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA": "a" * 40,
+                "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": "b" * 40}
+    assert handoff.private_attestation_from_host_config(
+        agreeing, repository="Blummer92/private-ckr6",
+        thread=4340, request_id=777) == pin
+    disagreeing = {**agreeing,
+                   "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": "d" * 40}
+    assert handoff.private_attestation_from_host_config(
+        disagreeing, repository="Blummer92/private-ckr6",
+        thread=4340, request_id=777) is None
+    # Invalid file + valid env pin: no silent fallback.
+    broken = {**agreeing,
+              "AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE": str(directory / "absent.json")}
+    assert handoff.private_attestation_from_host_config(
+        broken, repository="Blummer92/private-ckr6",
+        thread=4340, request_id=777) is None
+
+
+def test_bounded_file_parent_symlink_swap_cannot_redirect_read(tmp_path, monkeypatch):
+    # F10: after the parent is pinned, swapping the parent path for a
+    # symlink to a different directory must not change what is read.
+    import os
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    (real_dir / "data.txt").write_bytes(b"original")
+    evil_dir = tmp_path / "evil"
+    evil_dir.mkdir()
+    (evil_dir / "data.txt").write_bytes(b"redirected")
+    real_open = os.open
+    swapped = []
+
+    def swapping_open(path, flags, *args, **kwargs):
+        descriptor = real_open(path, flags, *args, **kwargs)
+        if path == "real" and not swapped:
+            swapped.append(True)
+            real_dir.rename(tmp_path / "real-moved")
+            (tmp_path / "real").symlink_to(evil_dir, target_is_directory=True)
+        return descriptor
+
+    monkeypatch.setattr(handoff.os, "open", swapping_open)
+    assert handoff.read_bounded_regular_file(
+        str(real_dir / "data.txt"), max_bytes=64) == b"original"
+    assert swapped == [True]
+
+
+def test_bounded_file_symlinked_ancestor_and_nul_refused(tmp_path):
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    (real_dir / "data.txt").write_bytes(b"original")
+    link = tmp_path / "link"
+    link.symlink_to(real_dir, target_is_directory=True)
+    with pytest.raises(ValueError, match="^bounded-file-symlink$"):
+        handoff.read_bounded_regular_file(str(link / "data.txt"), max_bytes=64)
+    with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
+        handoff.read_bounded_regular_file("bad\x00path", max_bytes=64)
+    with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
+        handoff.read_bounded_regular_file("/", max_bytes=64)

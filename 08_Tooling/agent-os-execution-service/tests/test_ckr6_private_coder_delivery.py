@@ -170,3 +170,35 @@ def test_negative_public_destination_refused_without_http():
         bridge.read_private_guidance_record(
             repository="Blummer92/agent-os", token="private-read-token",
             thread=4375, request_id=777, http=NoHTTP())
+
+
+@pytest.mark.parametrize("credential", [
+    "", "x" * 513, "has space", "bad\ttoken", "bad\ntoken",
+    "non-ascii-é", " padded", "padded ", None, 123,
+])
+def test_provider_backend_init_rejects_unsafe_credential(credential):
+    from agent_os_execution_service.ckr6_model_gateway.provider import (
+        HttpProviderBackend,
+    )
+    with pytest.raises(ValueError, match="provider credential"):
+        HttpProviderBackend("api.anthropic.com", 443, credential,
+                            scheme="https", wire="anthropic-messages",
+                            model="synthetic-model")
+
+
+def test_provider_backend_init_accepts_boundary_credential_and_model():
+    from agent_os_execution_service.ckr6_model_gateway.provider import (
+        HttpProviderBackend,
+    )
+    backend = HttpProviderBackend(
+        "api.anthropic.com", 443, "x" * 512, scheme="https",
+        wire="anthropic-messages", model="a" * 128)
+    assert backend._model == "a" * 128
+    with pytest.raises(ValueError, match="provider model"):
+        HttpProviderBackend("api.anthropic.com", 443, "token",
+                            scheme="https", wire="anthropic-messages",
+                            model="a" * 129)
+    with pytest.raises(ValueError, match="provider model"):
+        HttpProviderBackend("api.anthropic.com", 443, "token",
+                            scheme="https", wire="anthropic-messages",
+                            model="bad model\n")

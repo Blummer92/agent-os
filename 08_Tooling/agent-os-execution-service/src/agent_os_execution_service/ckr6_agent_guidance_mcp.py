@@ -15,7 +15,7 @@ from .ckr6_private_coder_delivery import (
 )
 from .ckr6_private_github_handoff import (
     SOURCE_REPOSITORY, _PRIVATE_REPO, PrivateRecordAttestation,
-    private_attestation_from_env, valid_credential,
+    private_attestation_from_host_config, valid_credential,
 )
 from .ckr6_production.http import UrllibHttpClient
 from .ckr6_production.github_transport import (
@@ -24,6 +24,16 @@ from .ckr6_production.github_transport import (
 
 TOOL_NAME = "retrieve_agent_os_verified_guidance_tool"
 PROFILE = "ckr6-verified-guidance"
+# F3: public evidence reads include workflow-runs pages (per_page=100; each
+# run embeds repository + head_repository + actor objects, ~14.5 KiB/run
+# measured on a realistic fixture, so ~1.44 MiB/page) and 100-comment pages.
+# A 128 KiB cap refuses any page with >=10 runs. 4 MiB matches the protected
+# host bound; UrllibHttpClient reads at most cap+1 bytes and refuses over.
+_MAX_PUBLIC_RESPONSE_BYTES = 4 * 1024 * 1024
+# Private reads return one contents-API record whose canonical body is
+# bounded to 48 KiB (base64 ~64 KiB plus metadata), so 128 KiB stays a
+# tight, justified bound there.
+_MAX_PRIVATE_RESPONSE_BYTES = 128 * 1024
 _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 
 
@@ -135,14 +145,14 @@ def retrieve_agent_os_verified_guidance_tool(
     if (not private_repository or not valid_credential(private_token)
             or not valid_credential(public_token)):
         return _blocked("ckr6-host-read-configuration-unavailable")
-    attestation = private_attestation_from_env(
+    attestation = private_attestation_from_host_config(
         os.environ, repository=private_repository, thread=thread,
         request_id=request_id)
     if attestation is None:
         return _blocked("private-record-attestation-unconfigured")
     try:
-        public_http = UrllibHttpClient(timeout=20, max_response_bytes=128 * 1024)
-        private_http = UrllibHttpClient(timeout=20, max_response_bytes=128 * 1024)
+        public_http = UrllibHttpClient(timeout=20, max_response_bytes=_MAX_PUBLIC_RESPONSE_BYTES)
+        private_http = UrllibHttpClient(timeout=20, max_response_bytes=_MAX_PRIVATE_RESPONSE_BYTES)
         transport = GitHubRestTransport(
             public_http, repository=SOURCE_REPOSITORY,
             token_source=env_token_source(),

@@ -205,3 +205,152 @@ def test_owner_gate_rejects_fake_callback_before_embedding(monkeypatch):
         )
     assert str(exc.value) == "vector-host-not-approved"
     assert calls == []
+
+
+# --- F6: direct coverage for newly gated functions ---
+# Bind the real approval gate at import time: the autouse synthetic-only
+# fixture replaces it during search tests, and these direct tests must
+# exercise the real function.
+from agent_memory_context_manager.semantic_lesson_vectors import (
+    _require_owner_approval as _real_require_owner_approval,
+)
+
+def _approval_payload(**overrides):
+    payload = {
+        "owner": "Blummer92",
+        "scope": "ckr11-private-local-vector-embedding",
+        "approved": True,
+        "host_isolation_verified": True,
+        "loopback_port_custody_verified": True,
+        "model_digest_verified": True,
+        "private_request_logging_disabled": True,
+        "model_digest_sha256": "a" * 64,
+        "model": "synthetic:v1",
+        "dimensions": 2,
+        "port": 11434,
+        "timeout_seconds": 20.0,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _install_approval(tmp_path, monkeypatch, payload, *, file_mode=0o600,
+                      parent_mode=0o755, file_uid=0, parent_uid=0):
+    import json as _json
+    import os as _os
+    import stat as _stat
+    from types import SimpleNamespace
+    from agent_memory_context_manager import semantic_lesson_vectors as vectors
+    approval = tmp_path / "approval.json"
+    approval.write_text(_json.dumps(payload))
+    monkeypatch.setattr(vectors, "_OWNER_APPROVAL", approval)
+    monkeypatch.setattr(vectors, "_require_owner_approval",
+                        _real_require_owner_approval)
+    real_lstat = _os.lstat
+    real_fstat = _os.fstat
+    meta = SimpleNamespace(st_mode=_stat.S_IFREG | file_mode, st_uid=file_uid,
+                           st_size=approval.stat().st_size,
+                           st_ino=4242, st_dev=7)
+    parent = SimpleNamespace(st_mode=_stat.S_IFDIR | parent_mode,
+                             st_uid=parent_uid, st_size=0,
+                             st_ino=4243, st_dev=7)
+
+    def fake_lstat(path):
+        if str(path) == str(approval):
+            return meta
+        if str(path) == str(approval.parent):
+            return parent
+        return real_lstat(path)
+
+    monkeypatch.setattr(vectors.os, "lstat", fake_lstat)
+    monkeypatch.setattr(vectors.os, "fstat", lambda fd: meta)
+    return vectors
+
+
+def test_require_owner_approval_accepts_exact_root_owned_attestation(
+        tmp_path, monkeypatch):
+    vectors = _install_approval(tmp_path, monkeypatch, _approval_payload())
+    host = LoopbackOllamaEmbeddings(model="synthetic:v1", dimensions=2)
+    assert vectors._require_owner_approval(host, 2) is None
+
+
+@pytest.mark.parametrize("overrides", [
+    {"owner": "other"}, {"scope": "other"}, {"approved": False},
+    {"host_isolation_verified": False},
+    {"loopback_port_custody_verified": False},
+    {"model_digest_verified": False},
+    {"private_request_logging_disabled": False},
+    {"model_digest_sha256": "xyz"}, {"model": "other:v1"},
+    {"dimensions": 3}, {"dimensions": "2"}, {"port": 9999},
+    {"port": "11434"}, {"timeout_seconds": 21.0},
+    {"timeout_seconds": "20"},
+])
+def test_require_owner_approval_refuses_each_tampered_field(
+        tmp_path, monkeypatch, overrides):
+    vectors = _install_approval(
+        tmp_path, monkeypatch, _approval_payload(**overrides))
+    host = LoopbackOllamaEmbeddings(model="synthetic:v1", dimensions=2)
+    with pytest.raises(SemanticVectorUnavailable,
+                       match="vector-host-not-approved"):
+        vectors._require_owner_approval(host, 2)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"file_mode": 0o622}, {"parent_mode": 0o775},
+    {"file_uid": 1000}, {"parent_uid": 1000},
+])
+def test_require_owner_approval_refuses_untrusted_file_shape(
+        tmp_path, monkeypatch, kwargs):
+    vectors = _install_approval(
+        tmp_path, monkeypatch, _approval_payload(), **kwargs)
+    host = LoopbackOllamaEmbeddings(model="synthetic:v1", dimensions=2)
+    with pytest.raises(SemanticVectorUnavailable,
+                       match="vector-host-not-approved"):
+        vectors._require_owner_approval(host, 2)
+
+
+def test_require_owner_approval_refuses_non_loopback_embedder(
+        tmp_path, monkeypatch):
+    vectors = _install_approval(tmp_path, monkeypatch, _approval_payload())
+    with pytest.raises(SemanticVectorUnavailable,
+                       match="vector-host-not-approved"):
+        vectors._require_owner_approval(lambda texts: (), 2)
+    host = LoopbackOllamaEmbeddings(model="synthetic:v1", dimensions=2)
+    with pytest.raises(SemanticVectorUnavailable,
+                       match="vector-host-not-approved"):
+        vectors._require_owner_approval(host, 3)  # dimensions mismatch
+
+
+def test_strict_json_rejects_duplicates_and_nonfinite():
+    from agent_memory_context_manager.semantic_lesson_vectors import _strict_json
+    assert _strict_json(b'{"a": 1}') == {"a": 1}
+    for raw in (b'{"a": 1, "a": 2}', b'{"a": NaN}', b'{"a": Infinity}',
+                b'{"a": ' + b"9" * 100 + b"}", b"not json"):
+        with pytest.raises(ValueError):
+            _strict_json(raw)
+
+
+def test_document_exact_join_and_bounds():
+    from types import SimpleNamespace
+    from agent_memory_context_manager.semantic_lesson_vectors import _document
+    row = SimpleNamespace(
+        title="t", ecosystem="e", capability_kind="c", keywords=("k1", "k2"),
+        applicability_cases=("a1",), what_to_do_next_time="w", guardrail="g")
+    assert _document(row) == "t\ne\nc\nk1\nk2\na1\nw\ng"
+    row.title = 123
+    with pytest.raises(SemanticVectorUnavailable, match="vector-document-invalid"):
+        _document(row)
+    row.title = "x" * 100000
+    with pytest.raises(SemanticVectorUnavailable, match="vector-document-oversized"):
+        _document(row)
+
+
+def test_batches_split_at_batch_size_and_refuse_oversized():
+    from agent_memory_context_manager.semantic_lesson_vectors import _batches
+    texts = tuple(f"text-{i}" for i in range(17))
+    batches = list(_batches(texts, "synthetic:v1"))
+    assert [len(batch) for batch in batches] == [16, 1]
+    assert tuple(text for batch in batches for text in batch) == texts
+    assert list(_batches((), "synthetic:v1")) == []
+    with pytest.raises(SemanticVectorUnavailable, match="vector-request-oversized"):
+        list(_batches(("x" * 1000000,), "synthetic:v1"))
