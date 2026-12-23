@@ -58,7 +58,10 @@ SCOPES = {
             "test_codespaces_diagnostic", "test_github_issue_comment_ingress",
             "test_dev_validation_codespaces", "test_dev_validation_gce",
         )],
-        "tests_extra": [f"{WS}/tests/test_refactor_canonical_mutation_regressions.py"],
+        "tests_extra": [
+            f"{WS}/tests/test_refactor_canonical_mutation_regressions.py",
+            f"{WS}/tests/test_refactor_ingress_readback_mutation_regressions.py",
+        ],
         "pr": 4471,
     },
     "execution": {
@@ -120,6 +123,12 @@ SCOPES = {
             "tests/agent_os_issue_acceptance/test_refactor_binding_reasons.py",
             "tests/agent_os_issue_labels/test_refactor_draft_reason_codes.py",
         ],
+        "mutation_only_test_exclusions": (
+            "test_recovery_progress_still_gates_2281",
+            "test_failed_repair_admission_is_a_non_test_consumer_of_both_owners",
+            "test_failed_repair_admission_is_a_non_test_consumer_of_the_classifier",
+            "test_no_external_io_or_scheduler_runtime_imports",
+        ),
         "pr": 4475,
     },
 }
@@ -269,12 +278,17 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     if "[tool.mutmut]" in source_text:
         raise ValueError("Refusing to override mutmut configuration")
     also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src")
+    skip_names = tuple(config.get("mutation_only_test_exclusions", ()))
+    skipped_filter = (["-k", " and ".join("not " + name for name in skip_names)]
+                      if skip_names else [])
+    assert all(name.startswith("test_") and name.isidentifier() for name in skip_names)
     project.write_text(source_text + "\n[tool.mutmut]\n" +
         'source_paths = ["src/"]\n' +
         "also_copy = " + json.dumps(also_copy) + "\n" +
         "only_mutate = " + json.dumps(mirror_files) + "\n" +
         "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n" +
-        'pytest_add_cli_args = ["-q", "-c", "pytest.ini", "-p", "qa_mutation_import_guard"]\n' +
+        "pytest_add_cli_args = " + json.dumps(
+            ["-q", "-c", "pytest.ini", "-p", "qa_mutation_import_guard", *skipped_filter]) + "\n" +
         'mutants_dir = "mutants"\n' +
         'process_isolation = "forkserver"\n' +
         'forkserver_warmup = "none"\n' +
@@ -297,6 +311,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
                  "structural_only": structural_only, "delegation_baselines": delegation_baselines,
+                 "mutation_only_test_exclusions": list(skip_names),
                  "changed_sources": config["source"]}
     (evidence / "selection.json").write_text(json.dumps(selection, indent=2, sort_keys=True))
     (evidence / "targets.txt").write_text("\n".join(_target_patterns(targets)) + "\n")

@@ -19,10 +19,10 @@ def canonical_bytes(value: object) -> bytes:
         separators=(",", ":"),
         ensure_ascii=False,
         allow_nan=False,
-    ).encode("utf-8")
+    ).encode()
 
 
 def semantic_digest(domain: str, payload: object) -> str:
     return hashlib.sha256(
-        f"{domain}:v1".encode("utf-8") + b"\0" + canonical_bytes(payload)
+        f"{domain}:v1".encode() + b"\0" + canonical_bytes(payload)
     ).hexdigest()
