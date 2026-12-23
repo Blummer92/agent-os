@@ -71,8 +71,9 @@ def test_explicit_utf8_file_read_is_preserved(tmp_path, monkeypatch):
 def test_non_object_json_never_yields_an_ingress_record(tmp_path, bad):
     stored = tmp_path / "not-object.json"
     stored.write_text(json.dumps(bad), encoding="utf-8")
-    with pytest.raises(ValueError, match="transport evidence must be an object"):
+    with pytest.raises(ValueError) as error:
         ingress_result_from_file(stored)
+    assert str(error.value) == "transport evidence must be an object"
 
 
 def test_broken_json_cannot_be_treated_as_transport_evidence(tmp_path):
