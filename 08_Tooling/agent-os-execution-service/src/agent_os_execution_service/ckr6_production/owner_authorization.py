@@ -16,12 +16,17 @@ issues nothing. It
   unavailable source makes the protected approval inactive.
 
 A proposal, the HMAC-sealed record, and the SQLite store confer no authority.
+
+Publishing a settled coding result is a second, separate owner decision. It uses
+the same record format and reader with its own operation, and is bound to one
+worker result, so the coding approval above never implies it.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
 from scripts.agent_os_execution_checkpoint.identity import domain_digest
@@ -39,7 +44,10 @@ from .task_approval import ScopedTaskApproval, TaskApprovalBlocked, _open_record
 
 CKR6_TASK_OPERATION = "ckr6-pr-task-approval"
 CKR6_COMMAND_PLAN = "ckr6-direct-head/v1"
+CKR6_PUBLICATION_OPERATION = "ckr6-result-publication"
+CKR6_PUBLICATION_PLAN = "ckr6-result-publication/v1"
 _SCOPE_DOMAIN = "agent-os.ckr6-task-scope"
+_PUBLICATION_DOMAIN = "agent-os.ckr6-result-publication"
 
 
 class OwnerAuthorizationSourceBlocked(TaskApprovalBlocked):
@@ -129,6 +137,67 @@ def require_owner_current(
         raise TaskApprovalBlocked("ckr6-owner-authorization-binding-mismatch")
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResultPublicationScope:
+    """Exactly what one publication grant covers: one result, one branch, one head."""
+
+    repository: str
+    issue_number: int
+    workflow_id: str
+    task_id: str
+    request_id: str
+    worker_result_id: str
+    task_approval_id: str
+    branch: str
+    expected_head_sha: str
+    allowed_paths: tuple[str, ...]  # the changed files, not the wider coding scope
+
+    @property
+    def grant_branch(self) -> str:
+        """The branch the publisher compares in the same update that moves the PR."""
+        return "agent-os/ckr6-grants/" + hashlib.sha256(self.request_id.encode("utf-8")).hexdigest()
+
+    def grant(self, ref_oid: str) -> dict[str, object]:
+        """The mapping ``ckr6_scoped_publisher`` compares field by field."""
+        fields = asdict(self)
+        del fields["repository"], fields["issue_number"]
+        return {"authorized": True, "authorization_ref": "refs/heads/" + self.grant_branch,
+                "authorization_oid": ref_oid, **fields}
+
+    def _bindings(self) -> dict[str, object]:
+        content = {**asdict(self), "allowed_paths": list(self.allowed_paths),
+                   "authorization_ref": "refs/heads/" + self.grant_branch}
+        return {
+            "repository": self.repository,
+            "issue_number": self.issue_number,
+            "expected_candidate_packet_id": domain_digest(
+                _PUBLICATION_DOMAIN, content, prefix="ckr6-result-publication"),
+            # The request, not the assignment: this record must never supersede
+            # the coding approval, which is current per assignment ID.
+            "expected_invocation_id": self.request_id,
+            "expected_operation": CKR6_PUBLICATION_OPERATION,
+            "expected_request_fingerprint": self.worker_result_id,
+            "expected_command_plan_id": CKR6_PUBLICATION_PLAN,
+            "expected_sha": self.expected_head_sha,
+        }
+
+
+def publication_authorization_comment(
+    scope: ResultPublicationScope, *, owner_login: str, authorized_at: str, expires_at: str,
+) -> str:
+    """Render the publication record for the owner to post. Inert until they do."""
+    b = scope._bindings()
+    return serialize_execution_authorization_comment(
+        issue_number=scope.issue_number, authorizer_id=owner_login,
+        authorized_candidate_packet_id=b["expected_candidate_packet_id"],
+        authorized_invocation_id=b["expected_invocation_id"],
+        authorized_operation=b["expected_operation"],
+        request_fingerprint=b["expected_request_fingerprint"],
+        command_plan_id=b["expected_command_plan_id"], repository=scope.repository,
+        expected_sha=scope.expected_head_sha, authorized_at=authorized_at,
+        expires_at=expires_at, execution_authorized=True)
+
+
 def strict_owner_read_json(read_json: Callable[..., object]) -> Callable[..., object]:
     """Apply the mutation gate's owner predicate to the authorization source reads.
 
@@ -187,6 +256,14 @@ class OwnerAuthorizedIntake:
     def require_current(self, approval: ScopedTaskApproval) -> None:
         """Raise unless the owner's current record authorizes exactly ``approval``."""
         require_owner_current(self._transport, approval, evaluated_at=self._now())
+
+    def publication_is_current(self, scope: ResultPublicationScope) -> bool:
+        """True only while the owner's current record grants exactly ``scope``."""
+        if type(scope) is not ResultPublicationScope:
+            raise TaskApprovalBlocked("ckr6-publication-scope-invalid")
+        result = reacquire_execution_authorization(
+            transport=self._transport, evaluated_at=self._now(), **scope._bindings())
+        return result.status is ExecutionAuthorizationSourceStatus.CURRENT
 
     def read_intake_approval(self, proposal: ScopedTaskApproval) -> ScopedTaskApproval:
         """Admit a host-built proposal only when the owner authorized it exactly."""
