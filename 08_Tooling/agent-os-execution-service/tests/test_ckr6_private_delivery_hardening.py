@@ -80,7 +80,8 @@ def test_strict_json_accepts_bounded_depth_and_exact_types():
 
 # --- bounded regular files --------------------------------------------------
 
-def test_bounded_file_rejects_symlink_dangling_fifo_and_oversize(tmp_path):
+def test_bounded_file_rejects_symlink_dangling_fifo_and_oversize(
+        tmp_path, monkeypatch):
     target = tmp_path / "task.txt"
     target.write_text("synthetic")
     alias = tmp_path / "alias.txt"
@@ -94,8 +95,19 @@ def test_bounded_file_rejects_symlink_dangling_fifo_and_oversize(tmp_path):
             handoff.read_bounded_regular_file(str(path), max_bytes=64)
     fifo = tmp_path / "fifo"
     os.mkfifo(fifo)
+    real_open = os.open
+
+    def guarded_open(path, flags, *args, **kwargs):
+        if path == "fifo" and not flags & os.O_NONBLOCK:
+            # Fail fast: delegating would block forever on the FIFO.
+            raise AssertionError(
+                f"FIFO opened without O_NONBLOCK: flags={flags:#o}")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(handoff.os, "open", guarded_open)
     with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
         handoff.read_bounded_regular_file(str(fifo), max_bytes=64)
+    monkeypatch.undo()
     with pytest.raises(ValueError, match="^bounded-file-size-invalid$"):
         handoff.read_bounded_regular_file(str(target), max_bytes=4)
     assert handoff.read_bounded_regular_file(str(target), max_bytes=9) == b"synthetic"
