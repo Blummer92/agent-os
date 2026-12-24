@@ -510,6 +510,20 @@ def _fake_report_run(results):
     def run(command, **kwargs):
         if command[:2] == ["mutmut", "results"]:
             return types.SimpleNamespace(returncode=0, stdout=results, stderr="")
+        if command[:2] == ["mutmut", "export-cicd-stats"]:
+            # Mimic the exporter as well as the textual inventory. The report
+            # intentionally rejects missing or truncated generated statistics.
+            statuses = [
+                line.strip().partition(": ")[2]
+                for line in results.splitlines() if "__mutmut_" in line
+            ]
+            stats_file = Path("mutants/mutmut-cicd-stats.json")
+            stats_file.parent.mkdir(parents=True, exist_ok=True)
+            stats_file.write_text(json.dumps({
+                "total": len(statuses),
+                "killed": statuses.count("killed"),
+                "survived": statuses.count("survived"),
+            }), encoding="utf-8")
         if command[:2] == ["mutmut", "show"]:
             return types.SimpleNamespace(
                 returncode=0, stdout=f"diff for {command[2]}\n", stderr="")
@@ -802,6 +816,24 @@ def test_phase2_pr4454_mutation_gate_rejects_survivors_and_unverified_status():
 
 
 
+def test_generated_mutant_inventory_rejects_truncation_duplicates_and_unknown_states():
+    import pytest
+    from scripts.quality_ci import mutmut_campaign as campaign
+
+    prefix = "agent_memory_context_manager.semantic_discovery_shadow.x__validate_hint__mutmut_"
+    valid = [prefix + "1: killed", prefix + "2: not checked"]
+    assert campaign.verify_complete_mutant_inventory(valid, {"total": 2, "killed": 1}) == 2
+    for invalid, stats in (
+        (valid[:1], {"total": 2}),
+        (valid + [valid[0]], {"total": 3}),
+        ([prefix + "1: suspiciously green"], {"total": 1}),
+        (valid, {"total": 0}),
+        (valid, {"total": 2, "killed": 3}),
+    ):
+        with pytest.raises(ValueError, match="Campaign incomplete"):
+            campaign.verify_complete_mutant_inventory(invalid, stats)
+
+
 def test_pr4466_mutation_scope_exhausts_private_handoff_module():
     module = c.PACKAGE + '.ckr6_private_github_handoff'
     source = (Path(__file__).resolve().parents[2] / c.SERVICE
@@ -820,4 +852,291 @@ def test_pr4466_mutation_scope_exhausts_private_handoff_module():
         assert not set(funcs) & found
         found.update(funcs)
         assert len(c.patterns(config)) == len(funcs)
+    # F6: functions added to this module by PR #4467 are gated by the
+    # ckr6-pr4467 lanes (or explicitly excluded there with a reason);
+    # completeness is over the union, so no function escapes either gate.
+    for lane in ('positive', 'negative'):
+        for name in c.CAMPAIGNS['ckr6-pr4467'][lane]['targets'].get(module, []):
+            if '.' not in name:
+                found.add(name)
+    for name in c.PR4467_MUTATION_EXCLUSIONS.get(module, {}):
+        if '.' not in name:
+            found.add(name)
     assert found == expected, (sorted(found - expected), sorted(expected - found))
+
+
+def test_incomplete_mutation_triage_preserves_survivors_and_timeouts(tmp_path, monkeypatch):
+    """A failed gate must still emit complete, correctly scoped evidence."""
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    beta = c.PACKAGE + ".beta.x_broad_fn__mutmut_"
+    lines = [
+        f"{alpha}1: killed",
+        f"{alpha}2: survived",
+        f"{alpha}3: timeout",
+        f"{alpha}4: not checked",
+        f"{beta}1: survived",
+        f"{beta}2: skipped",
+        "other.x_unscoped__mutmut_1: not checked",
+    ]
+    seen = []
+    def fake_show(command, **kwargs):
+        assert command[:2] == ["mutmut", "show"]
+        seen.append(command[2])
+        return types.SimpleNamespace(stdout=f"diff for {command[2]}\n")
+    monkeypatch.setattr(c.subprocess, "run", fake_show)
+    c.capture_mutation_triage(tmp_path, lines, _DIAGNOSTIC_CONFIG)
+    result = json.loads((tmp_path / "mutation-triage.json").read_text())
+    assert result["focused_survivors"] == [alpha + "2"]
+    assert result["diagnostic_survivors"] == [beta + "1"]
+    assert result["unverified"] == [
+        {"scope": "focused", "mutant": alpha + "3", "state": "timeout"},
+        {"scope": "focused", "mutant": alpha + "4", "state": "not checked"},
+        {"scope": "diagnostic", "mutant": beta + "2", "state": "skipped"},
+    ]
+    assert seen == [alpha + "2", beta + "1"]
+    diffs = (tmp_path / "finding-diffs.txt").read_text()
+    assert f"=== focused: {alpha}2 ===" in diffs
+    assert f"=== diagnostic: {beta}1 ===" in diffs
+    with pytest.raises(ValueError, match="unverified state"):
+        c.classify_results(lines, c.patterns(_DIAGNOSTIC_CONFIG))
+
+
+def test_incomplete_report_emits_triage_without_success_summary(tmp_path, monkeypatch):
+    config = {key: value for key, value in _DIAGNOSTIC_CONFIG.items()
+              if key != "diagnostic_targets"}
+    (tmp_path / "selection.json").write_text(json.dumps(config))
+    alpha = c.PACKAGE + ".alpha.x_focused_fn__mutmut_"
+    results = f"{alpha}1: killed\n{alpha}2: survived\n{alpha}3: timeout\n"
+    monkeypatch.setattr(c.subprocess, "run", _fake_report_run(results))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="unverified state"):
+        c.report(tmp_path)
+    triage = json.loads((tmp_path / "mutation-triage.json").read_text())
+    assert triage["focused_survivors"] == [alpha + "2"]
+    assert triage["unverified"] == [
+        {"scope": "focused", "mutant": alpha + "3", "state": "timeout"}]
+    assert not (tmp_path / "summary.json").exists()
+    assert f"=== {alpha}2 ===" in (tmp_path / "finding-diffs.txt").read_text()
+
+
+def _ast_functions(path):
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    names = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names.extend(
+                f"{node.name}.{item.name}" for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    return names
+
+
+def _lane_targets(campaign):
+    targets = {}
+    for lane in c.CAMPAIGNS[campaign].values():
+        for module, functions in c.campaign_targets(lane).items():
+            targets.setdefault(module, []).extend(functions)
+    return targets
+
+
+def test_pr4467_mutation_scope_is_complete():
+    """F6: every function in scope is targeted or explicitly excluded.
+
+    A new function in a scope module fails this test until it is assigned
+    to a lane or added to PR4467_MUTATION_EXCLUSIONS with a reason; a
+    stale exclusion (function gone, or also targeted) also fails.
+    """
+    root = Path(__file__).resolve().parents[2]
+    targets = _lane_targets("ckr6-pr4467")
+    for module, relative in c.PR4467_SCOPE_MODULES.items():
+        functions = _ast_functions(root / relative)
+        targeted = targets.get(module, [])
+        excluded = c.PR4467_MUTATION_EXCLUSIONS.get(module, {})
+        assert len(targeted) == len(set(targeted)), module
+        assert not set(targeted) & set(excluded), module
+        assert set(functions) == set(targeted) | set(excluded), (
+            module,
+            sorted(set(functions) - set(targeted) - set(excluded)),
+            sorted((set(targeted) | set(excluded)) - set(functions)),
+        )
+        assert all(isinstance(reason, str) and reason.strip()
+                   for reason in excluded.values())
+    # No scope module may be dropped from the registry silently.
+    assert set(targets) <= set(c.PR4467_SCOPE_MODULES)
+    for lane in c.CAMPAIGNS["ckr6-pr4467"].values():
+        assert lane["verify_killed"] is True
+
+
+def test_semantic_phase5_mutation_scope_is_complete():
+    """F6/F7: both semantic modules are fully targeted, no exclusions."""
+    root = Path(__file__).resolve().parents[2]
+    targets = _lane_targets("semantic-phase5-shadow")
+    assert set(targets) == set(c.SEMANTIC_PHASE5_SCOPE_MODULES)
+    for module, relative in c.SEMANTIC_PHASE5_SCOPE_MODULES.items():
+        functions = _ast_functions(root / relative)
+        assert sorted(targets[module]) == sorted(functions), module
+
+
+def _shard_evidence(tmp_path, lane="positive", shards=4, head="a" * 40):
+    """Simulated complete sharded evidence for the ckr6-pr4467 lane."""
+    config = dict(c.CAMPAIGNS["ckr6-pr4467"][lane])
+    config["campaign"] = "ckr6-pr4467"
+    config["targets"] = c.campaign_targets(config)
+    directories = []
+    for shard in range(shards):
+        directory = tmp_path / f"shard-{shard}"
+        directory.mkdir()
+        (directory / "selection.json").write_text(json.dumps(config))
+        c.apply_shard(directory, shard, shards)
+        killed = shard + 2
+        rows = [{"name": f"m.x_fn__mutmut_{shard}_{i}",
+                 "classification": "kill", "status": "DIRECT_TEST_FAILURE",
+                 "exit_code": 1} for i in range(killed)]
+        (directory / "summary.json").write_text(json.dumps({
+            "head": head, "lane": lane, "campaign": "ckr6-pr4467",
+            "states": {"killed": killed}, "findings": [],
+            "reported_target_results": killed,
+            "independently_verified_assertion_kills": killed,
+            "independent_kill_replay_total": killed}))
+        (directory / "direct-survivor-replay.json").write_text(json.dumps({
+            "head": head, "lane": lane, "campaign": "ckr6-pr4467",
+            "results": rows}))
+        directories.append(directory)
+    return directories
+
+
+def test_shard_selection_partitions_lane_targets_exactly():
+    for lane in ("positive", "negative"):
+        config = dict(c.CAMPAIGNS["ckr6-pr4467"][lane])
+        config["targets"] = c.campaign_targets(config)
+        union = {}
+        for shard in range(4):
+            trimmed = c.shard_selection(config, shard, 4)
+            assert c.campaign_targets(trimmed)
+            for module, functions in c.campaign_targets(trimmed).items():
+                assert not set(functions) & set(union.get(module, []))
+                union.setdefault(module, []).extend(functions)
+        assert {m: sorted(f) for m, f in union.items()} == {
+            m: sorted(f) for m, f in c.campaign_targets(config).items()}
+    with pytest.raises(ValueError, match="Invalid mutation shard"):
+        c.shard_selection(config, 4, 4)
+
+
+def test_merge_shards_accepts_complete_exact_head_evidence(tmp_path):
+    directories = _shard_evidence(tmp_path)
+    merged = c.merge_shards(directories, expected_head="a" * 40,
+                            lane="positive", campaign="ckr6-pr4467", shards=4)
+    assert merged == {
+        "head": "a" * 40, "lane": "positive", "campaign": "ckr6-pr4467",
+        "shards": 4, "states": {"killed": 14},
+        "reported_target_results": 14,
+        "independently_verified_assertion_kills": 14,
+        "unique_kill_rows": 14}
+
+
+@pytest.mark.parametrize("damage", [
+    "missing-shard", "duplicate-shard", "survivor", "duplicate-row",
+    "head-mismatch", "unverified-row", "dropped-target",
+])
+def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
+    directories = _shard_evidence(tmp_path)
+    if damage == "missing-shard":
+        directories = directories[:3]
+    elif damage == "duplicate-shard":
+        (directories[3] / "shard.json").write_text(
+            json.dumps({"shard": 0, "shards": 4}))
+    elif damage == "survivor":
+        summary = json.loads((directories[0] / "summary.json").read_text())
+        summary["states"] = {"killed": 2, "survived": 1}
+        (directories[0] / "summary.json").write_text(json.dumps(summary))
+    elif damage == "duplicate-row":
+        replay = json.loads(
+            (directories[1] / "direct-survivor-replay.json").read_text())
+        replay["results"][0]["name"] = "m.x_fn__mutmut_0_0"
+        (directories[1] / "direct-survivor-replay.json").write_text(
+            json.dumps(replay))
+    elif damage == "head-mismatch":
+        summary = json.loads((directories[2] / "summary.json").read_text())
+        summary["head"] = "b" * 40
+        (directories[2] / "summary.json").write_text(json.dumps(summary))
+    elif damage == "unverified-row":
+        replay = json.loads(
+            (directories[0] / "direct-survivor-replay.json").read_text())
+        replay["results"][0]["status"] = "DIRECT_SURVIVED"
+        (directories[0] / "direct-survivor-replay.json").write_text(
+            json.dumps(replay))
+    elif damage == "dropped-target":
+        trimmed = json.loads((directories[0] / "selection.json").read_text())
+        module = sorted(trimmed["targets"])[0]
+        trimmed["targets"][module] = trimmed["targets"][module][1:]
+        if not trimmed["targets"][module]:
+            del trimmed["targets"][module]
+        (directories[0] / "selection.json").write_text(json.dumps(trimmed))
+    with pytest.raises(ValueError, match="Mutation shard merge"):
+        c.merge_shards(directories, expected_head="a" * 40, lane="positive",
+                       campaign="ckr6-pr4467", shards=4)
+
+
+def _survivor_inventory(tmp_path):
+    config = dict(c.CAMPAIGNS["ckr6-pr4467"]["negative"])
+    config["campaign"] = "ckr6-pr4467"
+    config["targets"] = c.campaign_targets(config)
+    module, functions = sorted(config["targets"].items())[0]
+    pattern = c._target_patterns({module: [functions[0]]})[0]
+    names = [pattern.replace("*", str(i)) for i in (1, 2, 3, 4)]
+    record = {"campaign": "ckr6-pr4467", "source_head": "b" * 40,
+              "lanes": {"negative": {
+                  "survivors": names,
+                  "equivalents": {names[3]: "unreachable branch"}}}}
+    inventory = tmp_path / "survivors.json"
+    inventory.write_text(json.dumps(record))
+    directories = []
+    for shard in range(2):
+        directory = tmp_path / f"survivor-shard-{shard}"
+        directory.mkdir()
+        (directory / "selection.json").write_text(json.dumps(config))
+        c.apply_survivors(directory, inventory, "negative", shard, 2)
+        shard_names = [n for i, n in enumerate(sorted(names)) if i % 2 == shard]
+        killed = [n for n in shard_names if n != names[3]]
+        survived = [n for n in shard_names if n == names[3]]
+        (directory / "summary.json").write_text(json.dumps({
+            "head": "a" * 40, "lane": "negative", "campaign": "ckr6-pr4467",
+            "states": {"killed": len(killed),
+                       **({"survived": len(survived)} if survived else {})},
+            "findings": survived,
+            "reported_target_results": len(shard_names),
+            "independently_verified_assertion_kills": len(killed),
+            "independent_kill_replay_total": len(killed)}))
+        (directory / "direct-survivor-replay.json").write_text(json.dumps({
+            "head": "a" * 40, "lane": "negative", "campaign": "ckr6-pr4467",
+            "results": [{"name": n, "classification": "kill",
+                         "status": "DIRECT_TEST_FAILURE", "exit_code": 1}
+                        for n in killed]}))
+        directories.append(directory)
+    return inventory, directories, names
+
+
+def test_survivor_targeting_partitions_exact_mutants(tmp_path):
+    inventory, directories, names = _survivor_inventory(tmp_path)
+    targeted = []
+    for directory in directories:
+        targeted += (directory / "targets.txt").read_text().splitlines()
+    assert sorted(targeted) == sorted(names)
+    merged = c.merge_survivors(
+        directories, expected_head="a" * 40, lane="negative",
+        campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
+    assert merged["targeted"] == 4 and merged["killed"] == 3
+    assert merged["survived_equivalent"] == 1
+    assert merged["unclassified_survivors"] == 0
+
+
+def test_survivor_merge_refuses_unclassified_survivor(tmp_path):
+    inventory, directories, names = _survivor_inventory(tmp_path)
+    record = json.loads(inventory.read_text())
+    record["lanes"]["negative"]["equivalents"] = {}
+    inventory.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="unclassified survivors"):
+        c.merge_survivors(
+            directories, expected_head="a" * 40, lane="negative",
+            campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
