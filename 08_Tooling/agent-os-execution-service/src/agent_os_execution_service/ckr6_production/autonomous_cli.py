@@ -41,6 +41,10 @@ Commands
   publication-record --request ID   print the record the OWNER must author to grant
                                     publishing one settled result, and on stderr the
                                     grant ref they must create; grants nothing itself
+  host-preflight --qualified-sha SHA
+                                    read-only: one result per host requirement, exit 4
+                                    unless all pass; run with the reconcile unit's
+                                    settings, also while the kill switch is off
   scheduler-bootstrap               create the Scheduler store once
   prepare-assignment --proposal F --worker-request F --packet F
                      --confirm TASK_APPROVAL_ID [--dry-run]
@@ -830,6 +834,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     sub.add_parser("publish-result", help="Publish one settled coding output (separate process)")
     publication = sub.add_parser("publication-record", help="Print an inert publication record")
     publication.add_argument("--request", required=True)
+    preflight = sub.add_parser("host-preflight", help="Read-only host checks")
+    preflight.add_argument("--qualified-sha", required=True)
     sub.add_parser("scheduler-bootstrap")
     prepare = sub.add_parser("prepare-assignment", help="Provision one owner-approved task")
     for name in ("--proposal", "--worker-request", "--packet", "--confirm"):
@@ -846,6 +852,14 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 _proposal(args.proposal), owner_login=args.owner,
                 execution_authorized=not args.revoke))
             return 0
+        if args.command == "host-preflight":
+            # Read-only, and most useful before the switch below is turned on.
+            from .host_preflight import host_preflight
+
+            results = host_preflight(env, qualified_sha=args.qualified_sha)
+            for result in results:
+                _emit(result)
+            return 0 if all(result["passed"] for result in results) else _EXIT_CONFIG
         if env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
             _emit({"state": "disabled"})
             return _EXIT_DISABLED
