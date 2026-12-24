@@ -75,7 +75,7 @@ def test_every_service_has_resource_limits_and_the_worker_keeps_its_full_time():
     assert int(unit["Service"]["TimeoutStartSec"]) >= 2 * WORKER_TIMEOUT_SECONDS
 
 
-def test_the_documented_binding_is_the_shipped_composition():
+def test_the_documented_binding_matches_the_code_it_calls():
     from agent_os_execution_service.ckr6_production import installed_assignment
 
     (source,) = [block for block in re.findall(
