@@ -34,6 +34,9 @@ dependencies = [
   # #3308: the host reconciliation adapter imports the canonical registry classifier.
   "agent-os-navigation-registry>=0.1.0,<0.2.0",
   "mcp>=2.3,<2.4",
+  # Ed25519 receipt transport: an owner-pinned verification key authenticates
+  # the Actions publisher without exporting guidance or attestation publicly.
+  "cryptography>=43,<48",
 ]
 
 [project.scripts]
