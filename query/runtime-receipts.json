@@ -1,10 +1,8 @@
 {
  "collection": {
-  "collected_at": "2026-12-23T23:18:21Z",
+  "collected_at": "2026-12-24T06:27:40Z",
   "malformed_dropped": 0,
-  "refused": {
-   "ckr6-producer-result-blocked": 2
-  },
+  "refused": {},
   "status": "collected"
  },
  "commit": "6376b483b5cb54753cf9fce29ca35fbfccb0d05d",
