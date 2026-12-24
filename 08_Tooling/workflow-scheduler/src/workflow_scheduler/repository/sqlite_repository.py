@@ -182,6 +182,16 @@ def _current_holder_cgroup() -> str | None:
     return None
 
 
+def current_holder_cgroup() -> str | None:
+    """The cgroup a claim taken by this process would be bound to (read-only).
+
+    Host preflight uses it to refuse a host where a claim could never be
+    recovered: ``None`` means unknown, and the cgroup v2 root is never removed.
+    """
+    path = _current_holder_cgroup()
+    return None if path == _CGROUP_V2_ROOT else path
+
+
 def _holder_cgroup_removed(path: object) -> bool:
     """Kernel proof that the bound holder cgroup is empty and gone.
 
@@ -226,6 +236,7 @@ class HolderTerminationAttestation:
     def __post_init__(self) -> None:
         from workflow_scheduler.execution.posix_process_adapter import (
             ContainedTerminationEvidence,
+            ServiceInvocationTerminationEvidence,
         )
 
         for name in ("task_id", "request_id", "review_evidence_identity"):
@@ -234,8 +245,11 @@ class HolderTerminationAttestation:
                 raise ValueError(f"{name} must be a bounded non-empty string")
         if not _is_sha256_hex(self.claim_token_sha256):
             raise ValueError("claim_token_sha256 must be lowercase sha256 hex")
-        if type(self.termination_evidence) is not ContainedTerminationEvidence:
-            raise TypeError("termination_evidence must be an exact ContainedTerminationEvidence")
+        if type(self.termination_evidence) not in (
+                ContainedTerminationEvidence, ServiceInvocationTerminationEvidence):
+            raise TypeError(
+                "termination_evidence must be an exact ContainedTerminationEvidence "
+                "or ServiceInvocationTerminationEvidence")
 
     def proves_termination_of(self, task_id: str, request_id: str, claim_token: str) -> bool:
         return (self.task_id == task_id
@@ -1501,6 +1515,82 @@ class SQLiteRepository:
             ).fetchone()
             return found is not None
 
+    def _claim_of_terminated_holder(
+        self, conn: sqlite3.Connection, task_id: str, request_id: str,
+        attestation: HolderTerminationAttestation,
+    ) -> tuple[dict[str, Any], str, dict[str, Any]] | None:
+        """(row, claim token, payload) of a held claim whose holder is provably gone.
+
+        Shared by both recovery writers and called inside their transaction,
+        so the holder proof and the write see one row.
+        """
+        row = conn.execute(
+            "SELECT status, payload, workflow_id, action, mode, "
+            "execution_claim_token, lease_lock FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+        fields = _exact_sqlite_fields(row, (
+            "status", "payload", "workflow_id", "action", "mode",
+            "execution_claim_token", "lease_lock",
+        ))
+        claim_token = None if fields is None else fields["execution_claim_token"]
+        # _holds_original_execution_claim already refuses a non-string
+        # or empty token, so the attestation only ever sees a held one.
+        if (fields is None
+                or not _holds_original_execution_claim(row, claim_token)
+                or not attestation.proves_termination_of(task_id, request_id, claim_token)
+                or fields["mode"] != TaskMode.PRODUCTION.value
+                or type(fields["action"]) is not str
+                or not fields["action"].startswith("coding-worker:")):
+            return None
+        try:
+            payload = json.loads(fields["payload"])
+        except (TypeError, ValueError):
+            return None
+        if type(payload) is not dict:
+            return None
+        # Q-02: the attestation is a caller-built object, so it is
+        # never proof by itself. The holder is the cgroup bound when
+        # this exact claim was taken; the attested invocation must be
+        # that cgroup, and the kernel must show it removed now.
+        holder = conn.execute(
+            "SELECT holder_cgroup FROM coding_worker_claim_holders "
+            "WHERE task_id = ? AND claim_token_sha256 = ?",
+            (task_id, hashlib.sha256(claim_token.encode()).hexdigest()),
+        ).fetchone()
+        holder = _exact_sqlite_fields(holder, ("holder_cgroup",))
+        if (holder is None
+                or holder["holder_cgroup"]
+                != attestation.termination_evidence.invocation_cgroup_path
+                or not _holder_cgroup_removed(holder["holder_cgroup"])):
+            return None
+        return fields, claim_token, payload
+
+    def _audit_claim_blocked(
+        self, conn: sqlite3.Connection, task_id: str, workflow_id: object, stamp: str,
+        attestation: HolderTerminationAttestation, details: dict[str, Any],
+    ) -> None:
+        """The one audit row of a recovery writer, inside its transaction."""
+        self._insert_event(
+            # workflow_id None: _insert_event takes it from this same
+            # locked task row, so the audit row cannot disagree with it.
+            conn.cursor(), "task_governance_blocked", task_id, None, {
+                "__workflow_scheduler_audit_envelope_version__": 1,
+                "timestamp": stamp,
+                "event_type": "task_governance_blocked",
+                "task_id": task_id,
+                "workflow_id": workflow_id,
+                "status_before": TaskStatus.RUNNING.value,
+                "status_after": TaskStatus.GOVERNANCE_BLOCKED.value,
+                "details": {
+                    **details,
+                    "review_evidence_identity": attestation.review_evidence_identity,
+                    "holder_invocation":
+                        attestation.termination_evidence.invocation_cgroup_path,
+                },
+            },
+        )
+
     def recover_stranded_coding_worker_claim(
         self, task_id: str, request_id: str, *,
         attestation: HolderTerminationAttestation,
@@ -1526,53 +1616,14 @@ class SQLiteRepository:
             conn = self._get_connection()
             conn.execute("BEGIN IMMEDIATE")
             try:
-                row = conn.execute(
-                    "SELECT status, payload, workflow_id, action, mode, "
-                    "execution_claim_token, lease_lock FROM tasks WHERE id = ?",
-                    (task_id,),
-                ).fetchone()
-                fields = _exact_sqlite_fields(row, (
-                    "status", "payload", "workflow_id", "action", "mode",
-                    "execution_claim_token", "lease_lock",
-                ))
-                claim_token = None if fields is None else fields["execution_claim_token"]
-                # _holds_original_execution_claim already refuses a non-string
-                # or empty token, so the attestation only ever sees a held one.
-                if (fields is None
-                        or not _holds_original_execution_claim(row, claim_token)
-                        or not attestation.proves_termination_of(task_id, request_id, claim_token)
-                        or fields["mode"] != TaskMode.PRODUCTION.value
-                        or type(fields["action"]) is not str
-                        or not fields["action"].startswith("coding-worker:")):
-                    conn.rollback()
-                    return False
-                try:
-                    payload = json.loads(fields["payload"])
-                except (TypeError, ValueError):
-                    conn.rollback()
-                    return False
+                held = self._claim_of_terminated_holder(conn, task_id, request_id, attestation)
                 # The exact request ID and the 'unconfirmed' state are both
                 # enforced by the conditional UPDATE below, in this same
                 # transaction (PR #4437 writer mutation lane).
-                if type(payload) is not dict or "guidance_delivery" in payload:
+                if held is None or "guidance_delivery" in held[2]:
                     conn.rollback()
                     return False
-                # Q-02: the attestation is a caller-built object, so it is
-                # never proof by itself. The holder is the cgroup bound when
-                # this exact claim was taken; the attested invocation must be
-                # that cgroup, and the kernel must show it removed now.
-                holder = conn.execute(
-                    "SELECT holder_cgroup FROM coding_worker_claim_holders "
-                    "WHERE task_id = ? AND claim_token_sha256 = ?",
-                    (task_id, hashlib.sha256(claim_token.encode()).hexdigest()),
-                ).fetchone()
-                holder = _exact_sqlite_fields(holder, ("holder_cgroup",))
-                if (holder is None
-                        or holder["holder_cgroup"]
-                        != attestation.termination_evidence.invocation_cgroup_path
-                        or not _holder_cgroup_removed(holder["holder_cgroup"])):
-                    conn.rollback()
-                    return False
+                fields, claim_token, payload = held
                 reason = "stranded-original-claim-recovered-after-holder-termination"
                 unexpected = sorted(
                     set(payload) - {"coding_worker_request_id", "external_execution_state"})
@@ -1595,26 +1646,68 @@ class SQLiteRepository:
                 if changed.rowcount != 1:
                     conn.rollback()
                     return False
-                self._insert_event(
-                    # workflow_id None: _insert_event takes it from this same
-                    # locked task row, so the audit row cannot disagree with it.
-                    conn.cursor(), "task_governance_blocked", task_id, None, {
-                        "__workflow_scheduler_audit_envelope_version__": 1,
-                        "timestamp": stamp,
-                        "event_type": "task_governance_blocked",
-                        "task_id": task_id,
-                        "workflow_id": fields["workflow_id"],
-                        "status_before": TaskStatus.RUNNING.value,
-                        "status_after": TaskStatus.GOVERNANCE_BLOCKED.value,
-                        "details": {
-                            "reason": reason,
-                            "review_evidence_identity": attestation.review_evidence_identity,
-                            "holder_invocation":
-                                attestation.termination_evidence.invocation_cgroup_path,
-                            "unexpected_payload_keys": unexpected,
-                        },
-                    },
+                self._audit_claim_blocked(conn, task_id, fields["workflow_id"], stamp, attestation, {
+                    "reason": reason, "unexpected_payload_keys": unexpected,
+                })
+                conn.commit()
+                return True
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def quarantine_unreceipted_coding_worker_claim(
+        self, task_id: str, request_id: str, *,
+        attestation: HolderTerminationAttestation, receipt_absent: bool,
+    ) -> bool:
+        """Block one reserved claim whose holder terminated without a receipt.
+
+        A reserved launch may have reached the provider, so its outcome is
+        unknown and stays unknown: the claim moves ONCE to a terminal
+        governance block, audited in the same transaction as
+        ``provider-outcome-unknown``. It is never released for another launch,
+        settled as a result or published. ``receipt_absent`` is the caller's
+        own completed read of the output store; anything but ``True`` refuses,
+        because a claim with a receipt belongs to ordinary settlement. The
+        holder proof is the one ``recover_stranded_coding_worker_claim`` needs.
+        """
+        if type(attestation) is not HolderTerminationAttestation:
+            raise TypeError("an exact HolderTerminationAttestation is required")
+        if (receipt_absent is not True
+                or any(type(v) is not str or not v for v in (task_id, request_id))):
+            return False
+        with self._lock:
+            conn = self._get_connection()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                held = self._claim_of_terminated_holder(conn, task_id, request_id, attestation)
+                if held is None:
+                    conn.rollback()
+                    return False
+                fields, claim_token, payload = held
+                reason = "provider-outcome-unknown"
+                payload.pop("external_execution_state", None)
+                payload["error"] = reason
+                stamp = utc_storage_string(utc_now())
+                changed = conn.execute(
+                    "UPDATE tasks SET status = ?, payload = ?, updated_at = ?, "
+                    "execution_claim_token = NULL, lease_lock = NULL "
+                    "WHERE id = ? AND status = ? "
+                    "AND execution_claim_token = ? AND lease_lock IS NOT NULL "
+                    "AND json_extract(payload, '$.external_execution_state') = 'dispatch_reserved' "
+                    "AND json_extract(payload, '$.coding_worker_request_id') = ?",
+                    (TaskStatus.GOVERNANCE_BLOCKED.value, json.dumps(payload), stamp,
+                     task_id, TaskStatus.RUNNING.value, claim_token, request_id),
                 )
+                if changed.rowcount != 1:
+                    conn.rollback()
+                    return False
+                authorized = conn.execute(
+                    "SELECT 1 FROM coding_worker_dispatch_authorizations WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone() is not None
+                self._audit_claim_blocked(conn, task_id, fields["workflow_id"], stamp, attestation, {
+                    "reason": reason, "provider_dispatch_authorized": authorized,
+                })
                 conn.commit()
                 return True
             except BaseException:

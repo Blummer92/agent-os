@@ -1,0 +1,181 @@
+"""Quarantine of a reserved coding-worker claim whose holder stopped without a receipt."""
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import sqlite3
+
+import pytest
+from workflow_scheduler.execution.posix_process_adapter import PosixProcessAdapterError
+from workflow_scheduler.repository import (
+    HolderTerminationAttestation, SQLiteRepository, current_holder_cgroup,
+)
+
+from _holder_cgroup import FakeHolderCgroup
+from _scheduler_fixtures import BIND, REQ, claim_coding_worker, coding_worker_task, raw, schema, write
+
+UNIT = "agent-os-ckr6-reconcile.service"
+
+
+@pytest.fixture
+def holder(monkeypatch, tmp_path):
+    return FakeHolderCgroup(monkeypatch, tmp_path, SQLiteRepository, "/system.slice/" + UNIT)
+
+
+@pytest.fixture
+def db(tmp_path):
+    return str(tmp_path / "claims.sqlite")
+
+
+def service_evidence(path, **changes):
+    evidence = importlib.import_module(
+        "workflow_scheduler.execution.posix_process_adapter").ServiceInvocationTerminationEvidence
+    return evidence(**{**dict(
+        invocation_cgroup_path=path, unit_name=UNIT, active_state="inactive",
+        main_process_exited=True), **changes})
+
+
+def attest(token, evidence, **changes):
+    return HolderTerminationAttestation(**{**dict(
+        task_id="job", request_id=REQ, claim_token_sha256=hashlib.sha256(token.encode()).hexdigest(),
+        termination_evidence=evidence, review_evidence_identity="review-7"), **changes})
+
+
+def claimed(db, **chain):
+    repo = SQLiteRepository(db)
+    coding_worker_task(repo)
+    return repo, claim_coding_worker(repo, **chain)
+
+
+def state(db):
+    task = raw(db, "SELECT status, payload, lease_lock, execution_claim_token FROM tasks WHERE id='job'")[0]
+    return task, raw(db, "SELECT * FROM audit_log WHERE event_type='task_governance_blocked'")
+
+
+def quarantine(repo, attestation, *, request_id=REQ, receipt_absent=True):
+    return repo.quarantine_unreceipted_coding_worker_claim(
+        "job", request_id, attestation=attestation, receipt_absent=receipt_absent)
+
+
+@pytest.mark.parametrize("chain, authorized", [
+    (dict(reserve=True), False),
+    (dict(guidance=True), False),
+    (dict(guidance=True, authorize=True), True),
+    (dict(authorize=True), True),
+])
+def test_a_reserved_claim_ends_once_as_an_unknown_provider_outcome(db, holder, chain, authorized):
+    repo, token = claimed(db, **chain)
+    holder.terminate()
+    proof = attest(token, service_evidence(holder.path))
+    assert quarantine(repo, proof) is True
+    task, events = state(db)
+    payload = json.loads(task["payload"])
+    assert (task["status"], task["lease_lock"], task["execution_claim_token"]) == (
+        "governance_blocked", None, None)
+    assert payload["error"] == "provider-outcome-unknown"
+    assert payload["coding_worker_request_id"] == REQ and "external_execution_state" not in payload
+    assert payload.get("guidance_delivery") == (BIND if chain.get("guidance") else None)
+    assert [json.loads(event["details"])["details"] for event in events] == [{
+        "reason": "provider-outcome-unknown", "provider_dispatch_authorized": authorized,
+        "review_evidence_identity": "review-7", "holder_invocation": holder.path}]
+    # A repeat changes nothing, and nothing can claim the task again.
+    assert quarantine(repo, proof) is False
+    assert repo.try_claim_execution("job", prearm_external_reconciliation=True) is None
+    assert state(db) == (task, events)
+    repo.close()
+
+
+@pytest.mark.parametrize("wrong", [
+    dict(evidence=dict(active_state="activating")),
+    dict(evidence=dict(active_state="active")),
+    dict(evidence=dict(main_process_exited=False)),
+    dict(evidence=dict(unit_name="agent-os-ckr6-qa-sweep.service")),
+    dict(evidence=dict(invocation_cgroup_path="/other/" + UNIT)),
+    dict(attestation=dict(task_id="job-2")),
+    dict(attestation=dict(request_id="req-other")),
+    dict(attestation=dict(claim_token_sha256="0" * 64)),
+    dict(request_id="req-other"),
+    dict(receipt_absent=False), dict(receipt_absent=1), dict(receipt_absent=None),
+])
+def test_any_unproven_binding_leaves_the_claim_held(db, holder, wrong):
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    before = state(db)
+    evidence = service_evidence(holder.path, **wrong.get("evidence", {}))
+    assert quarantine(
+        repo, attest(token, evidence, **wrong.get("attestation", {})),
+        request_id=wrong.get("request_id", REQ),
+        receipt_absent=wrong.get("receipt_absent", True)) is False
+    assert state(db) == before
+    repo.close()
+
+
+def test_a_live_holder_cgroup_overrules_the_service_manager(db, holder):
+    repo, token = claimed(db, authorize=True)
+    before = state(db)
+    assert quarantine(repo, attest(token, service_evidence(holder.path))) is False
+    assert state(db) == before
+    repo.close()
+
+
+def test_a_task_with_an_altered_request_is_refused(db, holder):
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    write(db, "UPDATE tasks SET payload=json_set(payload,'$.coding_worker_request_id','other') WHERE id='job'")
+    assert quarantine(repo, attest(token, service_evidence(holder.path))) is False
+    repo.close()
+
+
+def test_an_unreserved_claim_belongs_to_stranded_recovery_only(db, holder):
+    repo, token = claimed(db)
+    holder.terminate()
+    proof = attest(token, service_evidence(holder.path))
+    assert quarantine(repo, proof) is False
+    assert repo.recover_stranded_coding_worker_claim("job", REQ, attestation=proof) is True
+    assert quarantine(repo, proof) is False
+    assert len(state(db)[1]) == 1
+    repo.close()
+
+
+def test_a_failed_audit_write_rolls_the_quarantine_back(db, holder):
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    before = state(db)
+    schema(db, "CREATE TRIGGER fail BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'injected'); END")
+    with pytest.raises(sqlite3.Error):
+        quarantine(repo, attest(token, service_evidence(holder.path)))
+    assert state(db) == before
+    repo.close()
+
+
+def test_only_the_two_exact_evidence_types_are_accepted(db, holder):
+    proof = attest("tok", service_evidence(holder.path))
+
+    class Forged(type(proof.termination_evidence)):
+        pass
+
+    forged = Forged(invocation_cgroup_path=holder.path, unit_name=UNIT,
+                    active_state="inactive", main_process_exited=True)
+    for value in (forged, object(), None):
+        with pytest.raises(TypeError):
+            attest("tok", value)
+    repo = SQLiteRepository(db)
+    with pytest.raises(TypeError):
+        quarantine(repo, object())
+    repo.close()
+
+
+@pytest.mark.parametrize("changes", [
+    dict(unit_name=""), dict(active_state=None), dict(invocation_cgroup_path=""),
+    dict(invocation_cgroup_path="/" + "x" * 1024), dict(main_process_exited=1),
+])
+def test_malformed_service_evidence_is_refused(changes):
+    with pytest.raises(PosixProcessAdapterError, match="must be"):
+        service_evidence("/sys/fs/cgroup/system.slice/" + UNIT, **changes)
+
+
+def test_a_claim_in_the_root_cgroup_is_reported_as_unrecoverable(holder):
+    assert current_holder_cgroup() == holder.path
+    holder.become("/")
+    assert current_holder_cgroup() is None

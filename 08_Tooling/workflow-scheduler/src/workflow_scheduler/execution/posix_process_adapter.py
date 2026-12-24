@@ -512,6 +512,38 @@ class ContainedTerminationEvidence:
         )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ServiceInvocationTerminationEvidence:
+    """A service manager's readback that one stopped unit ran in one cgroup.
+
+    For a holder that was a systemd service rather than a contained child of
+    this adapter. It says only what the manager reports about the exact unit:
+    its state and that it has no main process. It is never proof on its own;
+    the repository still requires the kernel to show the bound cgroup removed.
+    """
+
+    invocation_cgroup_path: str
+    unit_name: str
+    active_state: str
+    main_process_exited: bool
+
+    def __post_init__(self) -> None:
+        for name in ("invocation_cgroup_path", "unit_name", "active_state"):
+            value = getattr(self, name)
+            if type(value) is not str or not value or len(value) > MAX_CGROUP_PATH_LENGTH:
+                raise PosixProcessAdapterError(f"{name} must be a bounded non-empty string")
+        if type(self.main_process_exited) is not bool:
+            raise PosixProcessAdapterError("main_process_exited must be an exact bool")
+
+    @property
+    def termination_proven(self) -> bool:
+        """The unit is settled, has no main process, and owns this cgroup."""
+        return (self.active_state in ("inactive", "failed")
+                and self.main_process_exited
+                and self.unit_name.endswith(".service")
+                and self.invocation_cgroup_path.endswith("/" + self.unit_name))
+
+
 def contained_termination_evidence(
     result: PosixProcessExecutionResult,
 ) -> ContainedTerminationEvidence:
