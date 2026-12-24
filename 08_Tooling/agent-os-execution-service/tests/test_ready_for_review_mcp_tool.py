@@ -277,3 +277,100 @@ def test_3350_tool_refuses_unknown_mode_with_named_reason() -> None:
     assert result["reason_codes"] == ["unknown-validation-admission-mode"]
     assert result["next_action"] == "supply-canonical-validation-admission-mode"
     assert result["merge_authorized"] is False
+
+
+
+def test_ready_projection_base_preserves_exact_caller_supplied_evidence():
+    original = mcp_server._ready_review_projection_base(
+        repository="Org/Test-Repo",
+        pr_number=27182,
+        expected_head_sha="1" * 40,
+        observed_head_sha="2" * 40,
+        validation_head_sha="3" * 40,
+        expected_body_revision="expected-revision",
+        observed_body_revision="observed-revision",
+        reason_codes=("synthetic-reason", "another-reason"),
+        next_action="manual-validate-first",
+    )
+    assert original == {
+        "repository": "Org/Test-Repo",
+        "pr_number": 27182,
+        "expected_head_sha": "1" * 40,
+        "observed_head_sha": "2" * 40,
+        "validation_head_sha": "3" * 40,
+        "expected_body_revision": "expected-revision",
+        "observed_body_revision": "observed-revision",
+        "transition_admissible": False,
+        "provisional_ready": False,
+        "rollback_to_draft_required": False,
+        "reason_codes": ["synthetic-reason", "another-reason"],
+        "next_action": "manual-validate-first",
+        "authorized_closing_targets": [],
+        "ready_for_review_authorized": False,
+        "merge_authorized": False,
+        "issue_closure_authorized": False,
+        "workflow_authorized": False,
+        "protected_setting_authorized": False,
+        "production_authorized": False,
+        "external_system_write_authorized": False,
+    }
+
+
+def test_ready_evaluator_receives_every_unmodified_argument(monkeypatch):
+    from types import SimpleNamespace
+
+    received = []
+
+    def observe_evaluation(**kwargs):
+        received.append(kwargs)
+        return SimpleNamespace(
+            transition_admissible=True,
+            provisional_ready=False,
+            rollback_to_draft_required=False,
+            reason_codes=("test-admitted",),
+            next_action="synthetic-ready-next-action",
+        )
+
+    monkeypatch.setattr(
+        mcp_server, "evaluate_ready_for_review_admission", observe_evaluation)
+    args = _ready_kwargs(
+        pr_title="Distinct adversarial title",
+        pr_body="Refs #1234, contextual only",
+        focused_status="pending",
+        aggregate_status="pending",
+        requested_changes=True,
+        blocking_unresolved=3,
+        ready_for_review_authority_supplied=False,
+        validation_admission_mode="draft-focused-provisional",
+        expected_body_revision="rev-4",
+        observed_body_revision="rev-4",
+    )
+    response = mcp_server.admit_agent_os_ready_for_review_tool(**args)
+    assert received == [{
+        "repository": args["repository"],
+        "pr_number": args["pr_number"],
+        "pr_lifecycle_state": args["pr_lifecycle_state"],
+        "expected_head_sha": args["expected_head_sha"],
+        "observed_head_sha": args["observed_head_sha"],
+        "validation_head_sha": args["validation_head_sha"],
+        "validation_admission_mode": args["validation_admission_mode"],
+        "aggregate_status": args["aggregate_status"],
+        "focused_status": args["focused_status"],
+        "requested_changes": args["requested_changes"],
+        "blocking_unresolved": args["blocking_unresolved"],
+        "ready_for_review_authority_supplied": args["ready_for_review_authority_supplied"],
+        "pr_title": args["pr_title"],
+        "pr_body": args["pr_body"],
+        "closure_admissions": (),
+    }]
+    assert response["transition_admissible"] is True
+    assert response["provisional_ready"] is False
+    assert response["rollback_to_draft_required"] is False
+    assert response["reason_codes"] == ["test-admitted"]
+    assert response["next_action"] == "synthetic-ready-next-action"
+    assert response["expected_body_revision"] == response["observed_body_revision"] == "rev-4"
+    assert response["authorized_closing_targets"] == []
+    for key in ("ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
+                "workflow_authorized", "protected_setting_authorized",
+                "production_authorized", "external_system_write_authorized"):
+        assert response[key] is False
