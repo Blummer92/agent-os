@@ -1138,3 +1138,364 @@ def test_load_protected_host_delegates_to_fixed_bindings_file(monkeypatch):
                         lambda path: seen.append(path) or sentinel)
     assert host._load_protected_host() is sentinel
     assert seen == [host._HOST_BINDINGS_FILE]
+
+
+# --- PR4467 negative-lane survivors: load_owner_installed_module / main ---
+
+def _fstat_variant(source, **overrides):
+    import os
+    real = os.stat(source)
+    fields = {name: getattr(real, name) for name in
+              ("st_mode", "st_ino", "st_dev", "st_nlink", "st_uid", "st_size")}
+    fields.update(overrides)
+    return SimpleNamespace(**fields)
+
+
+def test_owner_module_open_flags_and_read_bound_are_exact(monkeypatch, tmp_path):
+    import os
+    source = _bindings_source(monkeypatch, tmp_path)
+    opened = []
+    real_open, real_fdopen = os.open, os.fdopen
+    reads = []
+
+    def recording_open(path, flags, *args):
+        opened.append((path, flags))
+        return real_open(path, flags, *args)
+
+    def recording_fdopen(fd, mode):
+        handle = real_fdopen(fd, mode)
+        real_read = handle.read
+        handle.read = lambda n=-1: reads.append(n) or real_read(n)
+        return handle
+
+    monkeypatch.setattr(host.os, "open", recording_open)
+    monkeypatch.setattr(host.os, "fdopen", recording_fdopen)
+    module = host.load_owner_installed_module(source)
+    assert opened == [(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)]
+    assert reads == [host._MAX_HOST_SOURCE_BYTES + 1]
+    assert module.__name__ == host._BINDINGS_MODULE_NAME
+    assert module.__file__ == str(source)
+    assert module.value == 41
+
+
+@pytest.mark.parametrize("overrides", [
+    {"st_mode": 0o600},  # not a regular file (no S_IFREG)
+    {"st_ino": -1},
+    {"st_dev": -1},
+    {"st_nlink": 2},
+    {"st_uid": 424242},
+    {"st_size": 0},
+    {"st_size": host._MAX_HOST_SOURCE_BYTES + 1},
+])
+def test_owner_module_fstat_single_fault_refused_exactly(
+        monkeypatch, tmp_path, overrides):
+    import os
+    import stat as stat_module
+    source = _bindings_source(monkeypatch, tmp_path)
+    if "st_mode" in overrides:
+        overrides = {"st_mode": overrides["st_mode"]}  # bare perms, not regular
+    else:
+        overrides = dict(overrides)
+    if overrides.get("st_uid") == 424242:
+        overrides["st_mode"] = stat_module.S_IFREG | 0o644
+    observed = _fstat_variant(source, **overrides)
+    closed = []
+    real_close = os.close
+    monkeypatch.setattr(host.os, "fstat", lambda fd: observed)
+    monkeypatch.setattr(host.os, "close",
+                        lambda fd: closed.append(fd) or real_close(fd))
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-untrusted",)
+    assert len(closed) == 1 and closed[0] >= 0
+    assert host._BINDINGS_MODULE_NAME not in host.sys.modules
+
+
+def test_owner_module_untrusted_mode_single_fault_refused(monkeypatch, tmp_path):
+    import os
+    import stat as stat_module
+    source = _bindings_source(monkeypatch, tmp_path)
+    observed = _fstat_variant(
+        source, st_mode=stat_module.S_IFREG | 0o666, st_uid=os.geteuid())
+    monkeypatch.setattr(host.os, "fstat", lambda fd: observed)
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-untrusted",)
+
+
+def test_owner_module_root_owned_readable_shape_loads(monkeypatch, tmp_path):
+    import os
+    import stat as stat_module
+    source = _bindings_source(monkeypatch, tmp_path)
+    real = os.stat(source)
+    file_stat = SimpleNamespace(
+        st_mode=stat_module.S_IFREG | 0o644, st_uid=0, st_nlink=1,
+        st_ino=real.st_ino, st_dev=real.st_dev, st_size=real.st_size)
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: (
+        file_stat if Path(path) == source else SimpleNamespace(
+            st_mode=stat_module.S_IFDIR | 0o755, st_uid=0, st_nlink=1)))
+    monkeypatch.setattr(host.os, "fstat", lambda fd: file_stat)
+    assert host.load_owner_installed_module(source).value == 41
+
+
+def test_owner_module_size_boundaries_exact(monkeypatch, tmp_path):
+    one = _bindings_source(monkeypatch, tmp_path, "1")
+    assert host.load_owner_installed_module(one).__file__ == str(one)
+
+
+def test_owner_module_maximum_size_loads_and_executes_tail(monkeypatch, tmp_path):
+    tail = "\nvalue = 41\n"
+    text = "#" + "x" * (host._MAX_HOST_SOURCE_BYTES - len(tail) - 1) + tail
+    assert len(text.encode()) == host._MAX_HOST_SOURCE_BYTES
+    source = _bindings_source(monkeypatch, tmp_path, text)
+    assert host.load_owner_installed_module(source).value == 41
+
+
+def test_owner_module_empty_source_is_invalid_exactly(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path, "")
+    # fstat claims a valid size; the bytes actually read are empty.
+    monkeypatch.setattr(host.os, "fstat",
+                        lambda fd: _fstat_variant(source, st_size=10))
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-invalid",)
+
+
+def test_owner_module_open_oserror_is_invalid_exactly(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path)
+
+    def denied(path, flags):
+        raise PermissionError("synthetic")
+
+    monkeypatch.setattr(host.os, "open", denied)
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-invalid",)
+
+
+def test_owner_module_fd_zero_is_closed_on_refusal(monkeypatch, tmp_path):
+    source = _bindings_source(monkeypatch, tmp_path)
+    observed = _fstat_variant(source, st_nlink=2)
+    closed = []
+    monkeypatch.setattr(host.os, "open", lambda path, flags: 0)
+    monkeypatch.setattr(host.os, "fstat", lambda fd: observed)
+    monkeypatch.setattr(host.os, "close", lambda fd: closed.append(fd))
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-untrusted",)
+    assert closed == [0]
+
+
+def test_owner_module_code_filename_is_exact_path(monkeypatch, tmp_path):
+    source = _bindings_source(
+        monkeypatch, tmp_path,
+        "def where():\n    return where.__code__.co_filename\n"
+        "seen_file = __file__\n")
+    module = host.load_owner_installed_module(source)
+    assert module.where() == str(source)
+    assert module.seen_file == str(source)
+
+
+def test_owner_module_self_deleting_exec_failure_is_invalid(monkeypatch, tmp_path):
+    source = _bindings_source(
+        monkeypatch, tmp_path,
+        "import sys\nsys.modules.pop(__name__)\nraise RuntimeError('boom')\n")
+    with pytest.raises(host.ProtectedHostBlocked) as error:
+        host.load_owner_installed_module(source)
+    assert error.value.args == ("ckr6-host-installation-invalid",)
+    assert host._BINDINGS_MODULE_NAME not in host.sys.modules
+
+
+def _main_harness(monkeypatch):
+    import os
+    calls = {"read": [], "admitted": [], "prewrite": [], "guarded": [],
+             "client": [], "transport": [], "provider": [], "reader": [],
+             "load": 0}
+    event = {"kind": "event", "nested": {"n": 1}}
+    receipt = {"kind": "receipt", "nested": {"n": 2}}
+    monkeypatch.setenv("GITHUB_REPOSITORY", host.GITHUB_REPOSITORY)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "issue_comment")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic-token-value")
+
+    def read(path):
+        calls["read"].append(path)
+        return event if path == "e.json" else receipt
+
+    monkeypatch.setattr(host, "_read_bounded_json", read)
+    monkeypatch.setattr(host, "receipt_is_admitted", lambda r, e: (
+        calls["admitted"].append((r, e)) or True))
+    monkeypatch.setattr(host, "prewrite_decision", lambda e, **kw: (
+        calls["prewrite"].append((e, kw)) or receipt))
+
+    def client(**kwargs):
+        calls["client"].append(kwargs)
+        return SimpleNamespace(kind="client")
+
+    def transport(client_obj, **kwargs):
+        calls["transport"].append((client_obj, kwargs))
+        return SimpleNamespace(kind="transport")
+
+    def provider(env):
+        calls["provider"].append(env)
+        return SimpleNamespace(kind="provider")
+
+    def reader(**kwargs):
+        calls["reader"].append(kwargs)
+        return SimpleNamespace(kind="reader")
+
+    monkeypatch.setattr(host, "UrllibHttpClient", client)
+    monkeypatch.setattr(host, "GitHubRestTransport", transport)
+    monkeypatch.setattr(host, "_EnvTokenProvider", provider)
+    monkeypatch.setattr(host, "PaginatedIssueCommentReader", reader)
+
+    def load():
+        calls["load"] += 1
+        calls["token_at_load"] = os.environ.get("GITHUB_TOKEN")
+        return SimpleNamespace(kind="host")
+
+    monkeypatch.setattr(host, "_load_protected_host", load)
+    monkeypatch.setattr(host, "run_guarded_host", lambda e, r, **kw: (
+        calls["guarded"].append((e, r, kw)) or SimpleNamespace(status="pass")))
+    calls["event"], calls["receipt"] = event, receipt
+    return calls
+
+
+_BLOCKED_FALSE = ('{"github_write_authorized": false, "status": "blocked", '
+                  '"worker_executed": false}\n')
+_BLOCKED_NULL = ('{"github_write_authorized": false, "status": "blocked", '
+                 '"worker_executed": null}\n')
+_PASS = ('{"github_write_authorized": false, "status": "pass", '
+         '"worker_executed": true}\n')
+
+
+@pytest.mark.parametrize("argv", [[], ["--receipt", "r.json"],
+                                  ["--event", "e.json"]])
+def test_host_main_event_and_receipt_are_required(argv, capsys):
+    with pytest.raises(SystemExit) as error:
+        host.main(argv)
+    assert error.value.code == 2
+    assert "required" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("GITHUB_REPOSITORY", "other/repo"),
+    ("GITHUB_EVENT_NAME", "push"),
+    ("GITHUB_REF", "refs/heads/feature"),
+    ("RUNNER_ENVIRONMENT", "github-hosted"),
+])
+def test_host_main_each_untrusted_env_value_blocks_alone(
+        monkeypatch, capsys, name, value):
+    calls = _main_harness(monkeypatch)
+    monkeypatch.setenv(name, value)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_FALSE
+    assert calls["read"] == [] and calls["load"] == 0
+
+
+def test_host_main_success_exact_wiring_and_stdout(monkeypatch, capsys):
+    import os
+    calls = _main_harness(monkeypatch)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 0
+    assert capsys.readouterr().out == _PASS
+    assert calls["read"] == ["e.json", "r.json"]
+    assert calls["admitted"] == [(calls["receipt"], calls["event"])]
+    assert calls["client"] == [{"timeout": 15,
+                                "max_response_bytes": 4 * 1024 * 1024}]
+    (client_obj, transport_kw), = calls["transport"]
+    assert client_obj.kind == "client"
+    assert transport_kw["repository"] == host.GITHUB_REPOSITORY
+    assert transport_kw["token_source"]() == "synthetic-token-value"
+    assert calls["provider"] == [{"GITHUB_TOKEN": "synthetic-token-value"}]
+    reader_kw, = calls["reader"]
+    assert reader_kw["token_provider"].kind == "provider"
+    (pre_event, pre_kw), = calls["prewrite"]
+    assert pre_event is calls["event"]
+    assert pre_kw["transport"].kind == "transport"
+    assert pre_kw["reader"].kind == "reader"
+    assert calls["load"] == 1 and calls["token_at_load"] is None
+    assert "GITHUB_TOKEN" not in os.environ
+    (guarded_event, guarded_receipt, guarded_kw), = calls["guarded"]
+    assert guarded_event == calls["event"]
+    assert guarded_event is not calls["event"]
+    assert guarded_event["nested"] is not calls["event"]["nested"]
+    assert guarded_receipt == calls["receipt"]
+    assert guarded_receipt is not calls["receipt"]
+    assert guarded_kw["transport"].kind == "transport"
+    assert guarded_kw["reader"].kind == "reader"
+    assert guarded_kw["host"].kind == "host"
+
+
+def test_host_main_missing_token_blocks_before_transport(monkeypatch, capsys):
+    calls = _main_harness(monkeypatch)
+    monkeypatch.delenv("GITHUB_TOKEN")
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_FALSE
+    assert calls["read"] == ["e.json", "r.json"]
+    assert calls["client"] == [] and calls["transport"] == []
+    assert calls["load"] == 0
+
+
+def test_host_main_unadmitted_receipt_blocks_before_prewrite(monkeypatch, capsys):
+    calls = _main_harness(monkeypatch)
+    monkeypatch.setattr(host, "receipt_is_admitted", lambda r, e: False)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_FALSE
+    assert calls["prewrite"] == [] and calls["load"] == 0
+
+
+def test_host_main_stale_prewrite_blocks_before_load(monkeypatch, capsys):
+    calls = _main_harness(monkeypatch)
+    monkeypatch.setattr(host, "prewrite_decision",
+                        lambda e, **kw: {"kind": "other"})
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_FALSE
+    assert calls["load"] == 0 and calls["guarded"] == []
+
+
+def test_host_main_token_already_popped_still_proceeds(monkeypatch, capsys):
+    import os
+    calls = _main_harness(monkeypatch)
+    receipt = calls["receipt"]
+
+    def prewrite(e, **kw):
+        os.environ.pop("GITHUB_TOKEN", None)
+        return receipt
+
+    monkeypatch.setattr(host, "prewrite_decision", prewrite)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 0
+    assert capsys.readouterr().out == _PASS
+
+
+def test_host_main_load_failure_reports_worker_unknown(monkeypatch, capsys):
+    _main_harness(monkeypatch)
+
+    def load():
+        raise RuntimeError("synthetic load failure")
+
+    monkeypatch.setattr(host, "_load_protected_host", load)
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_NULL
+
+
+@pytest.mark.parametrize("status", ["fail", 123, None])
+def test_host_main_non_pass_status_blocks_unknown(monkeypatch, capsys, status):
+    _main_harness(monkeypatch)
+    monkeypatch.setattr(host, "run_guarded_host",
+                        lambda e, r, **kw: SimpleNamespace(status=status))
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_NULL
+
+
+def test_host_main_pass_status_subclass_is_not_exact_pass(monkeypatch, capsys):
+    _main_harness(monkeypatch)
+
+    class Pass(str):
+        pass
+
+    monkeypatch.setattr(host, "run_guarded_host",
+                        lambda e, r, **kw: SimpleNamespace(status=Pass("pass")))
+    assert host.main(["--event", "e.json", "--receipt", "r.json"]) == 1
+    assert capsys.readouterr().out == _BLOCKED_NULL

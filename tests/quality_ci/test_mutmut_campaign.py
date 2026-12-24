@@ -1076,3 +1076,67 @@ def test_merge_shards_fails_closed_on_incomplete_evidence(tmp_path, damage):
     with pytest.raises(ValueError, match="Mutation shard merge"):
         c.merge_shards(directories, expected_head="a" * 40, lane="positive",
                        campaign="ckr6-pr4467", shards=4)
+
+
+def _survivor_inventory(tmp_path):
+    config = dict(c.CAMPAIGNS["ckr6-pr4467"]["negative"])
+    config["campaign"] = "ckr6-pr4467"
+    config["targets"] = c.campaign_targets(config)
+    module, functions = sorted(config["targets"].items())[0]
+    pattern = c._target_patterns({module: [functions[0]]})[0]
+    names = [pattern.replace("*", str(i)) for i in (1, 2, 3, 4)]
+    record = {"campaign": "ckr6-pr4467", "source_head": "b" * 40,
+              "lanes": {"negative": {
+                  "survivors": names,
+                  "equivalents": {names[3]: "unreachable branch"}}}}
+    inventory = tmp_path / "survivors.json"
+    inventory.write_text(json.dumps(record))
+    directories = []
+    for shard in range(2):
+        directory = tmp_path / f"survivor-shard-{shard}"
+        directory.mkdir()
+        (directory / "selection.json").write_text(json.dumps(config))
+        c.apply_survivors(directory, inventory, "negative", shard, 2)
+        shard_names = [n for i, n in enumerate(sorted(names)) if i % 2 == shard]
+        killed = [n for n in shard_names if n != names[3]]
+        survived = [n for n in shard_names if n == names[3]]
+        (directory / "summary.json").write_text(json.dumps({
+            "head": "a" * 40, "lane": "negative", "campaign": "ckr6-pr4467",
+            "states": {"killed": len(killed),
+                       **({"survived": len(survived)} if survived else {})},
+            "findings": survived,
+            "reported_target_results": len(shard_names),
+            "independently_verified_assertion_kills": len(killed),
+            "independent_kill_replay_total": len(killed)}))
+        (directory / "direct-survivor-replay.json").write_text(json.dumps({
+            "head": "a" * 40, "lane": "negative", "campaign": "ckr6-pr4467",
+            "results": [{"name": n, "classification": "kill",
+                         "status": "DIRECT_TEST_FAILURE", "exit_code": 1}
+                        for n in killed]}))
+        directories.append(directory)
+    return inventory, directories, names
+
+
+def test_survivor_targeting_partitions_exact_mutants(tmp_path):
+    inventory, directories, names = _survivor_inventory(tmp_path)
+    targeted = []
+    for directory in directories:
+        targeted += (directory / "targets.txt").read_text().splitlines()
+    assert sorted(targeted) == sorted(names)
+    merged = c.merge_survivors(
+        directories, expected_head="a" * 40, lane="negative",
+        campaign="ckr6-pr4467", shards=2, survivors_file=inventory)
+    assert merged["targeted"] == 4 and merged["killed"] == 3
+    assert merged["survived_equivalent"] == 1
+    assert merged["unclassified_survivors"] == 0
+
+
+def test_survivor_merge_refuses_unclassified_survivor(tmp_path):
+    inventory, directories, names = _survivor_inventory(tmp_path)
+    record = json.loads(inventory.read_text())
+    record["lanes"]["negative"]["equivalents"] = {}
+    inventory.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="unclassified survivors"):
+        c.merge_survivors(
+            directories, expected_head="a" * 40, lane="negative",
+            campaign="ckr6-pr4467", shards=2, survivors_file=inventory)

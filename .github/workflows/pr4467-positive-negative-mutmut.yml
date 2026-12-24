@@ -53,14 +53,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [positive, negative]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        include:
+          - {lane: positive, shard: 0, shards: 4}
+          - {lane: positive, shard: 1, shards: 4}
+          - {lane: positive, shard: 2, shards: 4}
+          - {lane: positive, shard: 3, shards: 4}
+          - {lane: negative, shard: 0, shards: 8}
+          - {lane: negative, shard: 1, shards: 8}
+          - {lane: negative, shard: 2, shards: 8}
+          - {lane: negative, shard: 3, shards: 8}
+          - {lane: negative, shard: 4, shards: 8}
+          - {lane: negative, shard: 5, shards: 8}
+          - {lane: negative, shard: 6, shards: 8}
+          - {lane: negative, shard: 7, shards: 8}
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       CAMPAIGN: ckr6-pr4467
       LANE: ${{ matrix.lane }}
       SHARD: ${{ matrix.shard }}
-      SHARDS: 8
+      SHARDS: ${{ matrix.shards }}
       SERVICE: 08_Tooling/agent-os-execution-service
     steps:
       - name: Checkout exact PR head without credentials
@@ -189,11 +200,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [positive, negative]
+        include:
+          - {lane: positive, shards: 4}
+          - {lane: negative, shards: 8}
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       CAMPAIGN: ckr6-pr4467
       LANE: ${{ matrix.lane }}
+      SHARDS: ${{ matrix.shards }}
     steps:
       - name: Checkout exact PR head without credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -215,11 +229,11 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           args=()
-          for shard in 0 1 2 3 4 5 6 7; do
+          for shard in $(seq 0 $((SHARDS - 1))); do
             dir="$RUNNER_TEMP/pr4467-merge/pr4467-$LANE-shard$shard-$EXPECTED_HEAD-$GITHUB_RUN_ATTEMPT"
             test -d "$dir"
             args+=(--evidence "$dir")
           done
           python scripts/quality_ci/mutmut_campaign.py merge "${args[@]}" \
             --expected-head "$EXPECTED_HEAD" --lane "$LANE" \
-            --campaign "$CAMPAIGN" --shards 8
+            --campaign "$CAMPAIGN" --shards "$SHARDS"

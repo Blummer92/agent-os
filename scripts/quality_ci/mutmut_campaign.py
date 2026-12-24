@@ -1816,6 +1816,152 @@ def merge_shards(directories, *, expected_head: str, lane: str,
     }
 
 
+def _survivor_lane(record: dict, lane: str, campaign: str) -> tuple[list, dict]:
+    if record.get("campaign") != campaign:
+        raise ValueError("Survivor inventory campaign mismatch")
+    lane_record = record.get("lanes", {}).get(lane)
+    if type(lane_record) is not dict:
+        raise ValueError("Survivor inventory lane missing")
+    survivors = lane_record.get("survivors")
+    equivalents = lane_record.get("equivalents", {})
+    if type(survivors) is not list or not survivors \
+            or any(type(name) is not str or not name for name in survivors) \
+            or len(set(survivors)) != len(survivors) \
+            or type(equivalents) is not dict \
+            or any(type(k) is not str or type(v) is not str or not v.strip()
+                   for k, v in equivalents.items()) \
+            or not set(equivalents) <= set(survivors):
+        raise ValueError("Invalid survivor inventory")
+    return sorted(survivors), equivalents
+
+
+def apply_survivors(directory: Path, survivors_file: Path, lane: str,
+                    shard: int, shards: int) -> None:
+    """Trim a prepared lane to exact previously-surviving mutants, one shard.
+
+    Iteration aid only: the full lane remains the gate, because a targeted
+    run cannot prove a new test did not un-kill a previously killed mutant.
+    Equivalents stay in the inventory with reasons; merge_survivors reports
+    unclassified survivors instead of failing forever on unkillable mutants.
+    """
+    if type(shard) is not int or type(shards) is not int \
+            or not 0 <= shard < shards:
+        raise ValueError("Invalid mutation shard selection")
+    config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    record = json.loads(survivors_file.read_text(encoding="utf-8"))
+    survivors, equivalents = _survivor_lane(record, lane, config.get("campaign"))
+    lane_patterns = patterns(config)
+    unknown = [name for name in survivors
+               if not any(fnmatchcase(name, pattern) for pattern in lane_patterns)]
+    if unknown:
+        raise ValueError("Survivor inventory outside lane targets: "
+                         + ", ".join(unknown[:5]))
+    names = [name for index, name in enumerate(survivors)
+             if index % shards == shard]
+    if not names:
+        raise ValueError("Mutation shard has no targets")
+    functions: dict[str, list[str]] = {}
+    for module, fns in campaign_targets(config).items():
+        for fn in fns:
+            pattern = _target_patterns({module: [fn]})[0]
+            if any(fnmatchcase(name, pattern) for name in names):
+                functions.setdefault(module, []).append(fn)
+    trimmed = dict(config)
+    trimmed["targets"] = functions
+    trimmed.pop("diagnostic_targets", None)
+    (directory / "full-selection.json").write_text(
+        json.dumps(config, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "selection.json").write_text(
+        json.dumps(trimmed, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "targets.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+    (directory / "shard.json").write_text(json.dumps(
+        {"shard": shard, "shards": shards}, sort_keys=True), encoding="utf-8")
+    (directory / "survivor-selection.json").write_text(json.dumps({
+        "lane": lane, "campaign": config.get("campaign"),
+        "source_head": record.get("source_head"), "names": names,
+        "equivalents": {name: equivalents[name] for name in names
+                        if name in equivalents},
+    }, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def merge_survivors(directories, *, expected_head: str, lane: str,
+                    campaign: str, shards: int, survivors_file: Path) -> dict:
+    """Fail-closed merge of survivor-targeted shard evidence.
+
+    The shards must partition the recorded survivor inventory exactly.
+    Every targeted mutant is accounted killed or survived; kills are
+    independently replay-verified; survivors must all be classified
+    equivalents with reasons, otherwise the merge refuses.
+    """
+    if type(shards) is not int or shards < 1 or len(directories) != shards:
+        raise ValueError("Survivor merge: incomplete shard set")
+    record = json.loads(survivors_file.read_text(encoding="utf-8"))
+    survivors, equivalents = _survivor_lane(record, lane, campaign)
+    seen_shards, seen_names, kill_names = set(), set(), set()
+    totals = Counter()
+    unclassified = []
+    for directory in directories:
+        directory = Path(directory)
+        shard_record = json.loads((directory / "shard.json").read_text(encoding="utf-8"))
+        shard = shard_record.get("shard")
+        if shard_record.get("shards") != shards or type(shard) is not int \
+                or not 0 <= shard < shards or shard in seen_shards:
+            raise ValueError("Survivor merge: duplicate or invalid shard")
+        seen_shards.add(shard)
+        selection = json.loads(
+            (directory / "survivor-selection.json").read_text(encoding="utf-8"))
+        expected_names = [name for index, name in enumerate(survivors)
+                          if index % shards == shard]
+        if selection.get("names") != expected_names \
+                or selection.get("lane") != lane \
+                or selection.get("campaign") != campaign:
+            raise ValueError("Survivor merge: shard selection mismatch")
+        seen_names.update(expected_names)
+        summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+        replay = json.loads(
+            (directory / "direct-survivor-replay.json").read_text(encoding="utf-8"))
+        states = summary.get("states", {})
+        killed = states.get("killed", 0)
+        survived = states.get("survived", 0)
+        if summary.get("head") != expected_head or summary.get("lane") != lane \
+                or summary.get("campaign") != campaign \
+                or replay.get("head") != expected_head \
+                or replay.get("lane") != lane \
+                or replay.get("campaign") != campaign:
+            raise ValueError("Survivor merge: head/lane/campaign mismatch")
+        if set(states) - {"killed", "survived"} \
+                or killed + survived != len(expected_names) \
+                or summary.get("reported_target_results") != len(expected_names) \
+                or summary.get("independently_verified_assertion_kills") != killed \
+                or summary.get("independent_kill_replay_total") != killed \
+                or len(summary.get("findings", [])) != survived:
+            raise ValueError("Survivor merge: incomplete targeted evidence")
+        rows = [row for row in replay.get("results", [])
+                if type(row) is dict and row.get("classification") == "kill"]
+        if len(rows) != killed or any(
+                row.get("status") != "DIRECT_TEST_FAILURE"
+                or row.get("exit_code") != 1
+                or type(row.get("name")) is not str
+                or row["name"] in kill_names for row in rows):
+            raise ValueError("Survivor merge: unverified or duplicate kill row")
+        kill_names.update(row["name"] for row in rows)
+        unclassified += [name for name in summary["findings"]
+                         if name not in equivalents]
+        totals["killed"] += killed
+        totals["survived"] += survived
+    if seen_shards != set(range(shards)) or seen_names != set(survivors):
+        raise ValueError("Survivor merge: inventory incomplete")
+    if unclassified:
+        raise ValueError("Survivor merge: unclassified survivors: "
+                         + ", ".join(sorted(unclassified)[:10]))
+    return {
+        "head": expected_head, "lane": lane, "campaign": campaign,
+        "shards": shards, "targeted": len(survivors),
+        "killed": totals["killed"], "survived_equivalent": totals["survived"],
+        "unclassified_survivors": 0,
+    }
+
+
 def main() -> None:
     cli = argparse.ArgumentParser()
     commands = cli.add_subparsers(dest="command", required=True)
@@ -1839,6 +1985,19 @@ def main() -> None:
     merge.add_argument("--lane", choices=sorted(LANES), required=True)
     merge.add_argument("--campaign", choices=sorted(CAMPAIGNS), required=True)
     merge.add_argument("--shards", type=int, required=True)
+    survivors = commands.add_parser("survivors")
+    survivors.add_argument("--evidence", type=Path, required=True)
+    survivors.add_argument("--file", type=Path, required=True)
+    survivors.add_argument("--lane", choices=sorted(LANES), required=True)
+    survivors.add_argument("--shard", type=int, required=True)
+    survivors.add_argument("--shards", type=int, required=True)
+    merge_survivors_cmd = commands.add_parser("merge-survivors")
+    merge_survivors_cmd.add_argument("--evidence", type=Path, action="append", required=True)
+    merge_survivors_cmd.add_argument("--file", type=Path, required=True)
+    merge_survivors_cmd.add_argument("--expected-head", required=True)
+    merge_survivors_cmd.add_argument("--lane", choices=sorted(LANES), required=True)
+    merge_survivors_cmd.add_argument("--campaign", choices=sorted(CAMPAIGNS), required=True)
+    merge_survivors_cmd.add_argument("--shards", type=int, required=True)
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.lane, args.scratch, args.evidence, campaign=args.campaign)
@@ -1848,6 +2007,13 @@ def main() -> None:
         report(args.evidence)
     elif args.command == "shard":
         apply_shard(args.evidence, args.shard, args.shards)
+    elif args.command == "survivors":
+        apply_survivors(args.evidence, args.file, args.lane, args.shard, args.shards)
+    elif args.command == "merge-survivors":
+        print(json.dumps(merge_survivors(
+            args.evidence, expected_head=args.expected_head, lane=args.lane,
+            campaign=args.campaign, shards=args.shards,
+            survivors_file=args.file), sort_keys=True))
     elif args.command == "merge":
         print(json.dumps(merge_shards(
             args.evidence, expected_head=args.expected_head, lane=args.lane,

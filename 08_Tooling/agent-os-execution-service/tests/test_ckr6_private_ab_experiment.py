@@ -510,3 +510,298 @@ def test_safe_output_dir_accepted_fd_pins_private_directory(tmp_path):
         assert info.st_mode & 0o777 == 0o700
     finally:
         ab.os.close(dir_fd)
+
+
+# --- survivor-targeted exactness: _manifest_pair / _write_pair / _rollback_pair ---
+
+def _pair_dir(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    return ab, directory, ab._safe_output_dir(str(directory))
+
+
+@pytest.mark.parametrize("bad", [[], "manifest", None, 7])
+@pytest.mark.parametrize("side", ["control", "lesson"])
+def test_manifest_pair_single_non_dict_arm_refused_exactly(bad, side):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    control, lesson = observed_pair()
+    if side == "control":
+        control = bad
+    else:
+        lesson = bad
+    with pytest.raises(ValueError) as exc:
+        ab._manifest_pair(control, lesson)
+    assert str(exc.value) == "experiment-manifest-invalid"
+
+
+def test_manifest_pair_dict_subclass_refused_exactly():
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+
+    class Forged(dict):
+        pass
+
+    control, lesson = observed_pair()
+    with pytest.raises(ValueError) as exc:
+        ab._manifest_pair(Forged(control), lesson)
+    assert str(exc.value) == "experiment-manifest-invalid"
+
+
+@pytest.mark.parametrize("field", [
+    "base_sha", "task_sha256", "setup_sha256", "rubric_sha256",
+    "lesson_id", "lesson_revision", "guidance_sha256",
+])
+@pytest.mark.parametrize("side", ["control", "lesson"])
+def test_manifest_pair_missing_plan_field_refused_exactly(field, side):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    control, lesson = observed_pair()
+    del (control if side == "control" else lesson)[field]
+    with pytest.raises(ValueError) as exc:
+        ab._manifest_pair(control, lesson)
+    assert str(exc.value) == "experiment-plan-mismatch"
+
+
+def test_write_pair_non_ascii_bytes_and_exact_open_contract(tmp_path, monkeypatch):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    manifests = pair()
+    manifests["control"]["lesson_id"] = "LL-café-☃"
+    manifests["lesson"]["lesson_id"] = "LL-café-☃"
+    stat_calls, open_calls, fsync_calls = [], [], []
+    real_stat, real_open, real_fsync = ab.os.stat, ab.os.open, ab.os.fsync
+
+    def recording_stat(path, *args, **kwargs):
+        stat_calls.append((path, args, kwargs))
+        return real_stat(path, *args, **kwargs)
+
+    def recording_open(path, flags, *args, **kwargs):
+        open_calls.append((path, flags, args, kwargs))
+        return real_open(path, flags, *args, **kwargs)
+
+    def recording_fsync(fd):
+        fsync_calls.append(fd)
+        return real_fsync(fd)
+
+    monkeypatch.setattr(ab.os, "stat", recording_stat)
+    monkeypatch.setattr(ab.os, "open", recording_open)
+    monkeypatch.setattr(ab.os, "fsync", recording_fsync)
+    try:
+        ab._write_pair(dir_fd, manifests)
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    # Both arms pre-checked in the pinned dir, never following symlinks.
+    assert stat_calls == [
+        ("control.json", (), {"dir_fd": dir_fd, "follow_symlinks": False}),
+        ("lesson.json", (), {"dir_fd": dir_fd, "follow_symlinks": False}),
+    ]
+    expected_flags = (ab.os.O_WRONLY | ab.os.O_CREAT | ab.os.O_EXCL
+                      | ab.os.O_NOFOLLOW | ab.os.O_CLOEXEC)
+    assert open_calls == [
+        ("control.json", expected_flags, (0o600,), {"dir_fd": dir_fd}),
+        ("lesson.json", expected_flags, (0o600,), {"dir_fd": dir_fd}),
+    ]
+    # File fsyncs precede the directory fsync, which is last and exact.
+    assert len(fsync_calls) == 3
+    assert fsync_calls[-1] == dir_fd
+    assert all(fd != dir_fd for fd in fsync_calls[:2])
+    for arm in ("control", "lesson"):
+        raw = (directory / (arm + ".json")).read_bytes()
+        assert "café-☃".encode("utf-8") in raw
+        assert b"\\u00e9" not in raw and b"\\u2603" not in raw
+        assert raw == (json.dumps(manifests[arm], indent=2, sort_keys=True,
+                                  ensure_ascii=False, allow_nan=False)
+                       + "\n").encode("utf-8")
+        assert (directory / (arm + ".json")).stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda m: m["control"].update(end_to_end_tokens=float("nan")),
+    lambda m: m["lesson"].update(end_to_end_ms=float("inf")),
+    lambda m: m.pop("lesson"),
+    lambda m: m["control"].update(payload=object()),
+])
+def test_write_pair_unserializable_refused_before_creating(tmp_path, mutate):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    manifests = pair()
+    mutate(manifests)
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, manifests)
+    finally:
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-write-failed"
+    assert list(directory.iterdir()) == []
+
+
+@pytest.mark.parametrize("existing", ["control.json", "lesson.json"])
+def test_write_pair_existing_arm_refused_exactly_without_opening(
+        tmp_path, monkeypatch, existing):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    (directory / existing).write_text("pre-existing")
+    opened = []
+    monkeypatch.setattr(ab.os, "open",
+                        lambda *a, **kw: opened.append(a) or pytest.fail(
+                            "existing manifest must refuse before open"))
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-exists"
+    assert opened == []
+    assert (directory / existing).read_text() == "pre-existing"
+    assert [p.name for p in directory.iterdir()] == [existing]
+
+
+def test_write_pair_dangling_symlink_arm_refused_exactly(tmp_path):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    (directory / "lesson.json").symlink_to(directory / "absent-target")
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-exists"
+    assert (directory / "lesson.json").is_symlink()
+    assert not (directory / "control.json").exists()
+
+
+def test_write_pair_stat_oserror_refused_exactly_without_opening(
+        tmp_path, monkeypatch):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    monkeypatch.setattr(
+        ab.os, "stat",
+        lambda *a, **kw: (_ for _ in ()).throw(PermissionError("denied")))
+    monkeypatch.setattr(ab.os, "open",
+                        lambda *a, **kw: pytest.fail("stat failure opened"))
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-write-failed"
+    assert list(directory.iterdir()) == []
+
+
+@pytest.mark.parametrize("fault", ["non-regular", "hardlink", "foreign", "mode"])
+def test_write_pair_created_file_single_fault_refused_exactly(
+        tmp_path, monkeypatch, fault):
+    from types import SimpleNamespace
+    import stat as stat_module
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    real_fstat = ab.os.fstat
+    info = SimpleNamespace(
+        st_mode=stat_module.S_IFREG | 0o600, st_nlink=1,
+        st_uid=ab.os.geteuid(), st_dev=7, st_ino=4242)
+    if fault == "non-regular":
+        info.st_mode = stat_module.S_IFDIR | 0o600
+    elif fault == "hardlink":
+        info.st_nlink = 2
+    elif fault == "foreign":
+        info.st_uid = ab.os.geteuid() + 1
+    else:
+        info.st_mode = stat_module.S_IFREG | 0o644
+    monkeypatch.setattr(
+        ab.os, "fstat",
+        lambda fd: info if fd != dir_fd else real_fstat(fd))
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-write-failed"
+    # Validation precedes the created-inode record, so the empty private
+    # file remains and a retry fails closed as exists; lesson never made.
+    assert (directory / "control.json").read_bytes() == b""
+    assert not (directory / "lesson.json").exists()
+
+
+def test_write_pair_value_error_after_first_arm_rolls_back_exact_inode(
+        tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import stat as stat_module
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    real_fstat = ab.os.fstat
+    calls = []
+
+    def second_file_foreign(fd):
+        if fd == dir_fd:
+            return real_fstat(fd)
+        calls.append(fd)
+        if len(calls) == 1:
+            return real_fstat(fd)
+        return SimpleNamespace(
+            st_mode=stat_module.S_IFREG | 0o600, st_nlink=1,
+            st_uid=ab.os.geteuid() + 1, st_dev=7, st_ino=9999)
+
+    monkeypatch.setattr(ab.os, "fstat", second_file_foreign)
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-write-failed"
+    # Rollback removes the exact control inode this call created; the
+    # unvalidated lesson file was never recorded and remains empty.
+    assert not (directory / "control.json").exists()
+    assert (directory / "lesson.json").read_bytes() == b""
+
+
+def test_write_pair_fd_zero_is_closed_on_failure(tmp_path, monkeypatch):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    closed = []
+    monkeypatch.setattr(ab.os, "open", lambda *a, **kw: 0)
+    monkeypatch.setattr(
+        ab.os, "fchmod",
+        lambda *a, **kw: (_ for _ in ()).throw(OSError("synthetic")))
+    monkeypatch.setattr(ab.os, "close", lambda fd: closed.append(fd))
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-write-failed"
+    assert closed == [0]
+    assert list(directory.iterdir()) == []
+
+
+def test_rollback_pair_unlinks_only_exact_inode_and_never_symlink_target(
+        tmp_path, monkeypatch):
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    target = directory / "target.json"
+    target.write_text("keep")
+    link = directory / "control.json"
+    link.symlink_to(target)
+    other = directory / "lesson.json"
+    other.write_text("keep-too")
+    created = [
+        ("control.json", link.lstat().st_dev, link.lstat().st_ino),
+        ("lesson.json", other.stat().st_dev, other.stat().st_ino + 1),
+        ("absent.json", 7, 4242),
+    ]
+    stat_calls = []
+    real_stat = ab.os.stat
+
+    def recording_stat(path, *args, **kwargs):
+        stat_calls.append((path, args, kwargs))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(ab.os, "stat", recording_stat)
+    try:
+        ab._rollback_pair(dir_fd, created)
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert stat_calls == [
+        (name, (), {"dir_fd": dir_fd, "follow_symlinks": False})
+        for name in ("control.json", "lesson.json", "absent.json")
+    ]
+    assert not link.exists() and not link.is_symlink()
+    assert target.read_text() == "keep"
+    assert other.read_text() == "keep-too"

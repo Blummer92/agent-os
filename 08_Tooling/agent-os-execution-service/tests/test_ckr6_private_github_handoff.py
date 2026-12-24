@@ -1756,3 +1756,512 @@ def test_main_receipt_file_exact_publish_and_commit_calls(
         ("publish", "Blummer92/private-ckr6", "token", record),
         ("commit", receipt, "Blummer92/private-ckr6", 4340, 777),
     ]
+
+
+# --- survivor-targeted exact coverage: attestation file / reservation ---
+
+def _attestation_file(tmp_path, raw=None, *, parent_mode=0o700):
+    import os
+    directory = _receipt_dir(tmp_path)
+    directory.chmod(parent_mode)
+    target = directory / "receipt.json"
+    target.write_bytes(json.dumps(_receipt()).encode() if raw is None else raw)
+    target.chmod(0o600)
+    return directory, target
+
+
+def _load_pin(path):
+    return handoff.private_attestation_from_file(
+        path, repository="Blummer92/private-ckr6", thread=4340,
+        request_id=777)
+
+
+def _fake_fstats(monkeypatch, fakes):
+    """Replace os.fstat with queued fakes; later calls use the real one."""
+    import os
+    real = os.fstat
+    queue = list(fakes)
+    calls = []
+
+    def fake(fd):
+        calls.append(fd)
+        if queue:
+            return queue.pop(0)
+        return real(fd)
+
+    monkeypatch.setattr(handoff.os, "fstat", fake)
+    return calls
+
+
+def _stat_fake(mode, uid, *, nlink=1, size=0):
+    return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=nlink,
+                           st_size=size, st_dev=7, st_ino=4242)
+
+
+def test_attestation_file_path_type_and_relative_single_faults(
+        tmp_path, monkeypatch):
+    directory, target = _attestation_file(tmp_path)
+    assert _load_pin(str(target)) is not None
+    assert _load_pin("") is None
+    assert _load_pin(None) is None
+    assert _load_pin(123) is None
+
+    class AbsoluteStr(str):
+        pass
+
+    # Exact str type required even for a valid absolute path.
+    assert _load_pin(AbsoluteStr(str(target))) is None
+    # Relative path to a valid receipt in cwd still refused.
+    monkeypatch.chdir(directory)
+    assert _load_pin("receipt.json") is None
+    assert _load_pin("./receipt.json") is None
+
+
+@pytest.mark.parametrize("parent_uid,parent_mode,accepted", [
+    ("foreign", 0o700, False),   # foreign parent alone
+    (1, 0o700, False),           # uid 1 is not root
+    ("euid", 0o720, False),      # group-write alone
+    ("euid", 0o702, False),      # other-write alone
+    ("euid", 0o701, True),       # other-execute alone is allowed
+    (0, 0o700, True),            # root parent allowed
+])
+def test_attestation_file_parent_owner_mode_exact(
+        tmp_path, monkeypatch, parent_uid, parent_mode, accepted):
+    import os
+    import stat
+    directory, target = _attestation_file(tmp_path)
+    uid = os.geteuid() + 1 if parent_uid == "foreign" else (
+        os.geteuid() if parent_uid == "euid" else parent_uid)
+    raw_len = len(target.read_bytes())
+    _fake_fstats(monkeypatch, [
+        _stat_fake(stat.S_IFDIR | parent_mode, uid),
+        _stat_fake(stat.S_IFREG | 0o600, os.geteuid(), size=raw_len),
+    ])
+    pin = _load_pin(str(target))
+    assert (pin is not None) is accepted
+    if accepted:
+        assert pin.commit_sha == "a" * 40
+
+
+def test_attestation_file_open_flags_exact(tmp_path, monkeypatch):
+    import os
+    directory, target = _attestation_file(tmp_path)
+    real_open = os.open
+    calls = []
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        calls.append((path, flags, args, kwargs, fd))
+        return fd
+
+    monkeypatch.setattr(handoff.os, "open", recording_open)
+    assert _load_pin(str(target)) is not None
+    file_calls = [c for c in calls if c[0] == "receipt.json"]
+    assert len(file_calls) == 1
+    _, flags, args, kwargs, _ = file_calls[0]
+    assert flags == (os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+                     | os.O_NONBLOCK)
+    assert args == ()
+    assert set(kwargs) == {"dir_fd"}
+    assert kwargs["dir_fd"] in [c[4] for c in calls[:-1]]
+
+
+@pytest.mark.parametrize("file_uid,file_size,accepted", [
+    (1, None, False),        # uid 1 is not root
+    (0, None, True),         # root-owned file allowed
+    ("euid", 1, True),       # st_size lower bound inclusive
+    ("euid", 4096, True),    # st_size upper bound inclusive
+    ("euid", 4097, False),   # st_size above bound refused
+    ("euid", 0, False),
+])
+def test_attestation_file_owner_and_size_bounds_exact(
+        tmp_path, monkeypatch, file_uid, file_size, accepted):
+    import os
+    import stat
+    directory, target = _attestation_file(tmp_path)
+    uid = os.geteuid() if file_uid == "euid" else file_uid
+    size = len(target.read_bytes()) if file_size is None else file_size
+    _fake_fstats(monkeypatch, [
+        _stat_fake(stat.S_IFDIR | 0o700, os.geteuid()),
+        _stat_fake(stat.S_IFREG | 0o600, uid, size=size),
+    ])
+    pin = _load_pin(str(target))
+    assert (pin is not None) is accepted
+
+
+def test_attestation_file_read_sizes_and_chunk_join_exact(
+        tmp_path, monkeypatch):
+    import os
+    directory, target = _attestation_file(tmp_path)
+    raw_len = len(target.read_bytes())
+    real_read = os.read
+    sizes = []
+
+    def capped_read(fd, size):
+        sizes.append(size)
+        return real_read(fd, min(size, 100))
+
+    monkeypatch.setattr(handoff.os, "read", capped_read)
+    pin = _load_pin(str(target))
+    assert pin is not None and pin.record_sha256 == "c" * 64
+    expected = []
+    remaining = 4097
+    consumed = 0
+    while remaining > 0:
+        expected.append(remaining)
+        chunk = min(100, remaining, raw_len - consumed)
+        if chunk == 0:
+            break
+        consumed += chunk
+        remaining -= chunk
+    assert sizes == expected
+
+
+def test_attestation_file_final_read_at_remaining_one(tmp_path, monkeypatch):
+    import os
+    raw = json.dumps(_receipt()).encode()
+    raw = raw + b" " * (4096 - len(raw))  # exactly 4096, valid JSON
+    directory, target = _attestation_file(tmp_path, raw)
+    real_read = os.read
+    sizes = []
+
+    def recording_read(fd, size):
+        sizes.append(size)
+        return real_read(fd, size)
+
+    monkeypatch.setattr(handoff.os, "read", recording_read)
+    assert _load_pin(str(target)) is not None
+    assert sizes == [4097, 1]
+
+
+@pytest.mark.parametrize("raw_len,accepted", [
+    (1, True), (4096, True), (4097, False),
+])
+def test_attestation_file_raw_length_bounds_exact(
+        tmp_path, monkeypatch, raw_len, accepted):
+    import os
+    import stat
+    directory, target = _attestation_file(tmp_path, b"x" * raw_len)
+    _fake_fstats(monkeypatch, [
+        _stat_fake(stat.S_IFDIR | 0o700, os.geteuid()),
+        _stat_fake(stat.S_IFREG | 0o600, os.geteuid(),
+                   size=min(raw_len, 4096)),
+    ])
+    strict_calls = []
+
+    def fake_strict(raw, *, max_bytes):
+        strict_calls.append((len(raw), max_bytes))
+        return _receipt()
+
+    monkeypatch.setattr(handoff, "strict_json_loads", fake_strict)
+    pin = _load_pin(str(target))
+    assert (pin is not None) is accepted
+    if accepted:
+        assert strict_calls == [(raw_len, 4096)]
+    else:
+        assert strict_calls == []
+
+
+def test_reservation_enter_path_single_faults_exact_code(tmp_path, monkeypatch):
+    directory = _receipt_dir(tmp_path)
+    for bad in (None, 123, "", "/", "receipt.json", "./receipt.json"):
+        reservation = handoff._ReceiptReservation(bad)
+        with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+            reservation.__enter__()
+        assert str(exc.value) == "handoff-receipt-unavailable"
+        assert exc.value.args == ("handoff-receipt-unavailable",)
+    # Relative name in a trusted cwd still refused, creates nothing.
+    monkeypatch.chdir(directory)
+    with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+        handoff._ReceiptReservation("receipt.json").__enter__()
+    assert str(exc.value) == "handoff-receipt-unavailable"
+    assert list(directory.iterdir()) == []
+
+
+@pytest.mark.parametrize("parent_uid,parent_mode,accepted", [
+    ("foreign", 0o700, False),
+    (1, 0o700, False),
+    ("euid", 0o720, False),
+    ("euid", 0o702, False),
+    ("euid", 0o701, True),
+    (0, 0o700, True),
+])
+def test_reservation_enter_parent_owner_mode_exact(
+        tmp_path, monkeypatch, parent_uid, parent_mode, accepted):
+    import os
+    import stat
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    uid = os.geteuid() + 1 if parent_uid == "foreign" else (
+        os.geteuid() if parent_uid == "euid" else parent_uid)
+    real_fstat = os.fstat
+    calls = []
+
+    def fake_fstat(fd):
+        calls.append(fd)
+        if len(calls) == 1:
+            return _stat_fake(stat.S_IFDIR | parent_mode, uid)
+        return real_fstat(fd)
+
+    monkeypatch.setattr(handoff.os, "fstat", fake_fstat)
+    reservation = handoff._ReceiptReservation(str(target))
+    if accepted:
+        reservation.__enter__()
+        reservation.abort()
+        assert list(directory.iterdir()) == []
+    else:
+        with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+            reservation.__enter__()
+        assert str(exc.value) == "handoff-receipt-unavailable"
+        assert list(directory.iterdir()) == []
+
+
+def test_reservation_enter_dangling_symlink_destination_refused(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    target.symlink_to(directory / "absent.json")
+    with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+        handoff._ReceiptReservation(str(target)).__enter__()
+    assert str(exc.value) == "handoff-receipt-unavailable"
+    assert target.is_symlink()
+    assert [p.name for p in directory.iterdir()] == ["receipt.json"]
+
+
+def test_reservation_enter_temp_name_flags_mode_exact(tmp_path, monkeypatch):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    token_args = []
+
+    def fake_token_hex(n):
+        token_args.append(n)
+        return "ab" * 16
+
+    monkeypatch.setattr(handoff.secrets, "token_hex", fake_token_hex)
+    real_open = os.open
+    calls = []
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        calls.append((path, flags, args, kwargs, fd))
+        return fd
+
+    monkeypatch.setattr(handoff.os, "open", recording_open)
+    reservation = handoff._ReceiptReservation(str(target))
+    reservation.__enter__()
+    try:
+        assert token_args == [16]
+        assert reservation._temp_name == "receipt.json.tmp-" + "ab" * 16
+        temp_calls = [c for c in calls if c[0] == reservation._temp_name]
+        assert len(temp_calls) == 1
+        _, flags, args, kwargs, _ = temp_calls[0]
+        assert flags == (os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                         | os.O_NOFOLLOW | os.O_CLOEXEC)
+        assert args == (0o600,)
+        assert kwargs == {"dir_fd": reservation._parent_fd}
+        info = os.fstat(reservation._temp_fd)
+        assert info.st_mode & 0o777 == 0o600
+        assert info.st_nlink == 1
+        assert reservation._temp_identity == (info.st_dev, info.st_ino)
+    finally:
+        reservation.abort()
+
+
+@pytest.mark.parametrize("mode,uid,nlink", [
+    ("dir", "euid", 1),      # non-regular alone
+    ("reg600", "euid", 2),   # hardlink count alone
+    ("reg600", "foreign", 1),  # foreign owner alone
+    ("reg640", "euid", 1),   # wrong mode alone
+])
+def test_reservation_enter_temp_identity_single_faults(
+        tmp_path, monkeypatch, mode, uid, nlink):
+    import os
+    import stat
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    modes = {"dir": stat.S_IFDIR | 0o700,
+             "reg600": stat.S_IFREG | 0o600,
+             "reg640": stat.S_IFREG | 0o640}
+    real_fstat = os.fstat
+    calls = []
+
+    def fake_fstat(fd):
+        calls.append(fd)
+        if len(calls) == 1:
+            return real_fstat(fd)
+        return _stat_fake(
+            modes[mode],
+            os.geteuid() + 1 if uid == "foreign" else os.geteuid(),
+            nlink=nlink)
+
+    monkeypatch.setattr(handoff.os, "fstat", fake_fstat)
+    with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+        handoff._ReceiptReservation(str(target)).__enter__()
+    assert str(exc.value) == "handoff-receipt-unavailable"
+    # Identity was never recorded, so abort cannot prove ownership and
+    # leaves exactly the one temp file for reconciliation.
+    remaining = list(directory.iterdir())
+    assert len(remaining) == 1
+    assert remaining[0].name.startswith("receipt.json.tmp-")
+
+
+def test_reservation_enter_open_oserror_exact_code(tmp_path, monkeypatch):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    real_open = os.open
+
+    def failing_open(path, flags, *args, **kwargs):
+        if isinstance(path, str) and ".tmp-" in path:
+            raise OSError("simulated temp open failure")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(handoff.os, "open", failing_open)
+    with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+        handoff._ReceiptReservation(str(target)).__enter__()
+    assert str(exc.value) == "handoff-receipt-unavailable"
+    assert exc.value.__cause__ is None
+    assert list(directory.iterdir()) == []
+
+
+def test_reservation_commit_invalid_receipt_exact_code(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    with handoff._ReceiptReservation(str(target)) as reservation:
+        with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+            reservation.commit(_receipt(blob_sha="xyz"),
+                               repository="Blummer92/private-ckr6",
+                               thread=4340, request_id=777)
+    assert str(exc.value) == "handoff-receipt-persist-failed"
+    assert not target.exists()
+
+
+def test_reservation_commit_partial_and_single_byte_writes(tmp_path, monkeypatch):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    real_write = os.write
+    sequence = [10, 1]
+    calls = []
+
+    def partial_write(fd, data):
+        calls.append(len(data))
+        if sequence:
+            amount = sequence.pop(0)
+            return real_write(fd, bytes(data[:amount]))
+        return real_write(fd, data)
+
+    monkeypatch.setattr(handoff.os, "write", partial_write)
+    reservation = handoff._ReceiptReservation(str(target))
+    reservation.__enter__()
+    reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                       thread=4340, request_id=777)
+    raw = handoff._canonical(_receipt()) + b"\n"
+    assert target.read_bytes() == raw
+    assert calls == [len(raw), len(raw) - 10, len(raw) - 11]
+    assert reservation._temp_fd is None
+    assert reservation._temp_name is None
+    assert reservation._parent_fd is None
+    assert list(directory.iterdir()) == [target]
+
+
+def test_reservation_commit_zero_write_is_persist_failed(tmp_path, monkeypatch):
+    import os
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    real_write = os.write
+    calls = []
+
+    def zero_then_real(fd, data):
+        calls.append(len(data))
+        if len(calls) == 1:
+            return 0
+        return real_write(fd, data)
+
+    monkeypatch.setattr(handoff.os, "write", zero_then_real)
+    reservation = handoff._ReceiptReservation(str(target))
+    reservation.__enter__()
+    with pytest.raises(handoff.PrivateHandoffRefused) as exc:
+        reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                           thread=4340, request_id=777)
+    assert str(exc.value) == "handoff-receipt-persist-failed"
+    assert len(calls) == 1  # stalled write never retried
+    assert not target.exists()
+
+
+def test_publish_failed_repair_receipt_attempt_id_exact():
+    entry, _, _ = _record()
+    entry = {**entry, "operation": "failed-repair",
+             "attempt_id": "attempt-42"}
+
+    def private(method, path, token, payload=None):
+        if method == "GET":
+            return 200, _repo()
+        return 201, {"content": {"path": handoff.private_path(4340, 777),
+                                  "sha": _blob_sha(entry)},
+                     "commit": {"sha": "a" * 40}}
+
+    receipt = handoff.publish_private_record(
+        "Blummer92/private-ckr6", "secret", entry, api=private)
+    assert receipt["operation"] == "failed-repair"
+    assert receipt["attempt_id"] == "attempt-42"
+
+
+def test_open_pinned_dir_child_dir_fd_exact(tmp_path, monkeypatch):
+    import os
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    real_open = os.open
+    calls = []
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        calls.append((path, kwargs.get("dir_fd", "absent"), fd))
+        return fd
+
+    monkeypatch.setattr(handoff.os, "open", recording_open)
+    fd = handoff._open_pinned_dir(nested)
+    try:
+        assert os.fstat(fd).st_ino == nested.stat().st_ino
+        # Root open has no dir_fd; every component open is relative to
+        # the previously pinned parent descriptor, never cwd/None.
+        assert calls[0][0] == "/"
+        assert calls[0][1] == "absent"
+        for index in range(1, len(calls)):
+            assert calls[index][1] == calls[index - 1][2]
+        assert calls[-1][0] == "b"
+        assert calls[-1][2] == fd
+    finally:
+        os.close(fd)
+
+
+def test_open_pinned_dir_raced_creation_reopen_dir_fd_exact(
+        tmp_path, monkeypatch):
+    import os
+    real_mkdir, real_open = os.mkdir, os.open
+    open_calls = []
+
+    def racing_mkdir(path, mode=0o777, *, dir_fd=None):
+        real_mkdir(path, 0o755, dir_fd=dir_fd)
+        raise FileExistsError(path)
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        open_calls.append((path, kwargs.get("dir_fd", "absent"), fd))
+        return fd
+
+    monkeypatch.setattr(handoff.os, "mkdir", racing_mkdir)
+    monkeypatch.setattr(handoff.os, "open", recording_open)
+    raced = tmp_path / "raced"
+    fd = handoff._open_pinned_dir(raced, create_missing=True)
+    try:
+        assert os.fstat(fd).st_ino == raced.stat().st_ino
+        raced_calls = [c for c in open_calls if c[0] == "raced"]
+        assert len(raced_calls) == 1
+        # Re-open after raced creation is relative to the pinned parent,
+        # never cwd (dir_fd omitted/None).
+        parent_fd = open_calls[open_calls.index(raced_calls[0]) - 1][2]
+        assert raced_calls[0][1] == parent_fd
+        assert raced_calls[0][2] == fd
+    finally:
+        os.close(fd)
