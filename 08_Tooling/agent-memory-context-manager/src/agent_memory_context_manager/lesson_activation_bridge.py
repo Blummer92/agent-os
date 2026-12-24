@@ -412,7 +412,8 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
 
 
 def _bound_relevant_lessons_with_order(
-    request: CodingKnowledgeRequest, lessons: Sequence[LessonRecordEvidence]
+    request: CodingKnowledgeRequest, lessons: Sequence[LessonRecordEvidence],
+    *, _matched_buckets: dict[str, int] | None = None,
 ) -> tuple[tuple[LessonRecordEvidence, ...], tuple[str, ...]]:
     """Keep the five-identity bound and original full-pool ranking.
 
@@ -432,6 +433,8 @@ def _bound_relevant_lessons_with_order(
         )
         if bucket:
             lesson_id = lesson.lesson_id
+            if _matched_buckets is not None:
+                _matched_buckets[lesson_id] = max(bucket, _matched_buckets.get(lesson_id, 0))
             ranked.append((bucket, (lesson_id.casefold(), lesson_id), lesson))
 
     if ranked:

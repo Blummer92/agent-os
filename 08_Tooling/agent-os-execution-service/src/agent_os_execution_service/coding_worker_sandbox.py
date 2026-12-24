@@ -125,11 +125,11 @@ def require_installed(launcher: str, checkout: str) -> None:
     The file is compared, never run: at this path the Claude program itself would
     start unconfined.
     """
-    from .ckr6_actions_protected_host import ProtectedHostBlocked, require_owner_installed
+    from .ckr6_actions_protected_host import ProtectedHostBlocked, require_owner_service_file
 
     def trusted(path: str, reason: str) -> None:
         try:
-            require_owner_installed(Path(path))
+            require_owner_service_file(Path(path))
         except ProtectedHostBlocked:
             raise SandboxUnavailable(reason) from None
 

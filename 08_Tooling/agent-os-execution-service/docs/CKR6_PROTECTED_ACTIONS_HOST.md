@@ -55,8 +55,10 @@ Before enabling the host job, the administrator must:
 - Provide an **approved coding engine** and authentication (for example a
   supported Codex provider on an isolated host) without embedding credentials
   in PR checkout code, test commands, workflow inputs or logs.
-- Install the host bindings module in `/opt/agent-os`, root or host-owner
-  owned, non-writable by group/other; install the rest of the bound host
+- Install the host bindings module in `/opt/agent-os` as root-owned mode
+  0644 (readable by the non-root service, writable by nobody else) or
+  service-owned mode 0600/0400; root-owned 0600 is refused for a non-root
+  service because it cannot be opened. Install the rest of the bound host
   provider **outside the repository checkout**. The host module must return
   a real `ExecutionBindings` from
   `agent_os_execution_service.ckr6_actions_protected_host`.
@@ -64,6 +66,12 @@ Before enabling the host job, the administrator must:
   directory that survive **different jobs, process crashes and runner
   restarts**. A GitHub-hosted runner temp file is not durable. Implement
   read-only uncertain-outcome reconciliation; never relaunch a reserved task.
+- Isolate the host process from other same-uid processes: the host pops
+  `GITHUB_TOKEN` from `os.environ` before loading owner bindings so children
+  do not inherit it, but that does **not** erase the initial
+  `/proc/<pid>/environ` snapshot, which a same-uid process can still read.
+  Same-uid isolation (dedicated service user, no untrusted same-uid code)
+  is a deployment requirement, not something the pop provides.
 - Configure the restricted self-hosted runner label and protected GitHub
   Environment approval; prevent untrusted PR workflow code and arbitrary
   users from obtaining the runner or its persistent storage. Ensure only

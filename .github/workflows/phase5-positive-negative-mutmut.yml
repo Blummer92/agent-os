@@ -1,26 +1,39 @@
-# Exact-head phase4 positive and negative mutmut. All scoped mutants gate.
+# Exact-head phase5 positive and negative mutmut. All scoped mutants gate.
 # No sampling, exclusions, missing targets, skipped states or survivors.
-name: Phase 4 handoff positive and negative mutmut
+name: Phase 5 semantic shadow positive and negative mutmut
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
+    paths:
+      - '.github/workflows/phase5-positive-negative-mutmut.yml'
+      - '08_Tooling/agent-memory-context-manager/**'
+      - 'scripts/quality_ci/mutmut_campaign.py'
+      - 'tests/quality_ci/test_semantic_shadow_mutation.py'
+      - 'tests/quality_ci/test_mutmut_campaign.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5-positive-negative-mutmut.yml'
+      - '08_Tooling/agent-memory-context-manager/**'
+      - 'scripts/quality_ci/mutmut_campaign.py'
+      - 'tests/quality_ci/test_semantic_shadow_mutation.py'
+      - 'tests/quality_ci/test_mutmut_campaign.py'
 
 permissions:
   contents: read
 
 concurrency:
-  group: phase4-mutmut-${{ github.event.pull_request.head.sha }}
+  group: phase5-mutmut-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
   mutation:
     if: >-
       ${{ github.repository == 'Blummer92/agent-os' &&
-          github.event.pull_request.number == 4461 &&
-          github.event.pull_request.draft &&
-          github.event.pull_request.head.repo.full_name == github.repository }}
-    name: phase4 ${{ matrix.lane }} mutmut
+          (github.event_name == 'push' ||
+           github.event.pull_request.head.repo.full_name == github.repository) }}
+    name: phase5 ${{ matrix.lane }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 85
     strategy:
@@ -28,11 +41,11 @@ jobs:
       matrix:
         lane: [positive, negative]
     env:
-      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-      EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       LANE: ${{ matrix.lane }}
-      CAMPAIGN: ckr6-phase4-handoff
-      SERVICE: 08_Tooling/agent-os-execution-service
+      CAMPAIGN: semantic-phase5-shadow
+      SERVICE: 08_Tooling/agent-memory-context-manager
     steps:
       - name: Check out exact PR head (no persisted credentials)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,26 +62,23 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           test -z "$(git status --porcelain)"
-          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager \
-            -e 08_Tooling/workflow-scheduler \
-            -e src -e . -e "$SERVICE"
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' 'mutmut==3.10.0' \
+            -e 08_Tooling/agent-memory-context-manager
           python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
           mutmut --version
       - name: Create disposable exact-head mutation workspace and inventories
         shell: bash
         run: |
           set -euo pipefail
-          scratch="$RUNNER_TEMP/phase4-$LANE"
-          evidence="$RUNNER_TEMP/phase4-$LANE-evidence"
+          scratch="$RUNNER_TEMP/phase5-$LANE"
+          evidence="$RUNNER_TEMP/phase5-$LANE-evidence"
           mkdir -p "$scratch" "$evidence"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           mkdir -p "$scratch/src"
-          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          cp -a "$scratch/$SERVICE/src/agent_memory_context_manager" "$scratch/src/"
           python scripts/quality_ci/mutmut_campaign.py prepare \
             --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
           mapfile -t tests < "$evidence/tests.txt"
@@ -139,7 +149,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ckr6-pr4453-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/phase4-${{ matrix.lane }}-evidence/
+          name: phase5-${{ matrix.lane }}-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/phase5-${{ matrix.lane }}-evidence/
           if-no-files-found: warn
           retention-days: 14
