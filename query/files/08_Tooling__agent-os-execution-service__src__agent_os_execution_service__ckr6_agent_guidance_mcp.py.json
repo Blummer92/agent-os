@@ -1,0 +1,350 @@
+{
+ "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "id": "agent_os_execution_service.ckr6_agent_guidance_mcp",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "ckr6_agent_guidance_mcp",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "id": "agent_os_execution_service.ckr6_agent_guidance_mcp._blocked",
+   "incoming": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 66,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L66"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L147"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_blocked",
+   "line": 40,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "reason"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L40"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "id": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+   "incoming": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L160"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "read_verified_guidance_for_agent",
+   "line": 50,
+   "outgoing": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 66,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L66"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 122,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_private_coder_delivery.PrivateCoderDeliveryRefused",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L122"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_private_coder_delivery._pr_is_current_open_draft",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L85"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 88,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_private_coder_delivery.resolve_verified_private_guidance",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L88"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 62,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_private_github_handoff.PrivateRecordAttestation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L62"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 79,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "target": "agent_os_execution_service.ckr6_private_github_handoff.valid_credential",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L79"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "attestation",
+    "expected_head_sha",
+    "kind",
+    "private_http",
+    "private_repository",
+    "private_token",
+    "public_reader",
+    "public_transport",
+    "repository",
+    "request_id",
+    "thread"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L50"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "id": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+   "incoming": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.register_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L173"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "retrieve_agent_os_verified_guidance_tool",
+   "line": 130,
+   "outgoing": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L147"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp.read_verified_guidance_for_agent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L160"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_private_github_handoff.private_attestation_from_host_config",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L148"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 145,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_private_github_handoff.valid_credential",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L145"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L156"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L156"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 163,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.gate_reader",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L163"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 158,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.github_transport.env_token_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L158"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 154,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L154"
+    },
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 154,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L154"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "expected_head_sha",
+    "kind",
+    "repository",
+    "request_id",
+    "thread"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L130"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "id": "agent_os_execution_service.ckr6_agent_guidance_mcp.register_verified_guidance_tool",
+   "incoming": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1658,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.mcp_server.main",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp.register_verified_guidance_tool",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L1658"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "register_verified_guidance_tool",
+   "line": 171,
+   "outgoing": [
+    {
+     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_agent_guidance_mcp.register_verified_guidance_tool",
+     "target": "agent_os_execution_service.ckr6_agent_guidance_mcp.retrieve_agent_os_verified_guidance_tool",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L173"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "server"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py#L171"
+  }
+ ]
+}

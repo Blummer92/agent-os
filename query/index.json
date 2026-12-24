@@ -1,9 +1,9 @@
 {
- "commit": "6376b483b5cb54753cf9fce29ca35fbfccb0d05d",
+ "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
  "counts": {
-  "edges": 7019,
-  "nodes": 4699,
-  "source_files": 115
+  "edges": 7346,
+  "nodes": 4910,
+  "source_files": 118
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -29,12 +29,17 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_protected_host.py.json",
-   "symbols": 9
+   "symbols": 13
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_receipt_guard.py.json",
    "symbols": 4
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_agent_guidance_mcp.py.json",
+   "symbols": 5
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py",
@@ -124,7 +129,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/provider.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__provider.py.json",
-   "symbols": 19
+   "symbols": 20
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/rpc.py",
@@ -147,9 +152,19 @@
    "symbols": 27
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_ab_experiment.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_ab_experiment.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_coder_delivery.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json",
+   "symbols": 21
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_github_handoff.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
-   "symbols": 10
+   "symbols": 31
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
@@ -474,7 +489,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_server.py.json",
-   "symbols": 13
+   "symbols": 14
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py",
