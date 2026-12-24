@@ -212,12 +212,15 @@ This is opt-in and does not create a second lesson selector or coding worker.
 
 1. Owner designates a dedicated PRIVATE inbox repository, separate from the
    `test-ckr` qualification sandbox, and installs a narrowly scoped private
-   GitHub App credential for publisher contents writes and separate read
-   credentials on the trusted Ubuntu host. The source workflow requires
+   GitHub App installation for publisher contents writes and separate
+   read credentials on the trusted Ubuntu host. The source workflow requires
    `AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED=enabled` and
    `AGENT_OS_CKR6_PRIVATE_REPOSITORY=Blummer92/<approved-private-inbox>`.
-   It reads the publisher credential from the pre-existing secret
-   `AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN`. Do not paste tokens into logs or PRs.
+   It mints a **one-job short-lived** token from App client ID repository
+   variable `AGENT_OS_CKR6_INBOX_APP_CLIENT_ID` and App private-key secret
+   `AGENT_OS_CKR6_INBOX_APP_PRIVATE_KEY`, scoped to **only that private
+   inbox** and Contents:write. No long-lived cross-repository token is stored
+   in Actions. Do not paste tokens into logs or PRs.
 2. Owner generates a new Ed25519 key pair on the trusted host (e.g. Python
    `cryptography`), installs the **private** 32-byte key as 64 lowercase
    hex characters in Actions secret `AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY`,
