@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pr4470-refactor-mutmut-${{ github.sha }}
-  cancel-in-progress: false
+  group: pr4470-refactor-mutmut-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   mutation:
     if: ${{ github.repository == 'Blummer92/agent-os' }}
