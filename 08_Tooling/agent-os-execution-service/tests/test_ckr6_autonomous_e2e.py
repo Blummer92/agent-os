@@ -2301,3 +2301,89 @@ def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
 
     assert autonomous_cli.main(["reconcile"], env=env) == 0
     assert len(world.gh.dispatches) == 1
+
+
+
+@pytest.mark.parametrize("failure", ("none", "status", "binding-changed", "dispatch"))
+def test_produce_stage_preserves_reservation_status_and_dispatch_order(
+    failure,
+):
+    """Synthetic host only: mutation proof of reservation/launch sequencing.
+
+    A failed dispatch is ambiguous and must not release its reserved attempt;
+    an unissued dispatch on a failed status/binding check must release it.
+    """
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    calls = []
+    stable_binding = object()
+    conflicting_binding = object()
+    binding_reads = []
+
+    def binding(pr, head):
+        assert (pr, head) == (PR, A)
+        binding_reads.append(True)
+        if failure == "binding-changed" and len(binding_reads) > 1:
+            return conflicting_binding
+        return stable_binding
+
+    def reserve(**kwargs):
+        calls.append(("reserve", kwargs))
+        return "synthetic-reservation"
+
+    def release(reservation, *, now):
+        calls.append(("release", reservation, now))
+
+    def status(head, *, state, context, description):
+        calls.append(("status", head, state, context, description))
+        if failure == "status":
+            raise RuntimeError("synthetic status failure")
+
+    def dispatch(workflow, *, ref, inputs):
+        calls.append(("dispatch", workflow, ref, inputs))
+        if failure == "dispatch":
+            raise RuntimeError("synthetic ambiguous dispatch")
+
+    host._dispatcher = SimpleNamespace(
+        due_stage=lambda **kw: (A, "produce"),
+        record_dispatch=reserve,
+        _release_undispatched=release,
+    )
+    host._status = SimpleNamespace(create_commit_status=status)
+    host._transport = SimpleNamespace(dispatch_workflow=dispatch)
+    host._current_binding = binding
+    host._require_status_identity = lambda: calls.append(("status-identity",))
+    host._withdraw_if_revoked = lambda *_: None
+    host._produce_lease = 75
+    host._max_attempts = 3
+
+    result = host.advance(PR, now=120)
+    assert calls[0] == ("status-identity",)
+    assert calls[1] == ("reserve", {
+        "repository": service_mod.GITHUB_REPOSITORY,
+        "pr_number": PR,
+        "head_sha": A,
+        "now": 120,
+        "until": 195,
+        "max_dispatches": 3,
+    })
+    assert calls[2] == (
+        "status", A, "pending", service_mod._CONTEXT,
+        "ckr6 evaluation required",
+    )
+    if failure == "none":
+        assert len(binding_reads) == 2
+        assert calls[3] == ("dispatch", service_mod.PRODUCER_WORKFLOW_FILE,
+                            "main", {"pr_number": str(PR)})
+        assert len(calls) == 4
+        assert (result.state, result.head_sha) == ("producer-dispatched", A)
+    elif failure in ("status", "binding-changed"):
+        assert not any(call[0] == "dispatch" for call in calls)
+        assert calls[-1] == ("release", "synthetic-reservation", 120)
+        assert result.state in ("blocked", "retry-pending")
+        assert (result.state == "blocked") is (failure == "binding-changed")
+    else:
+        assert len(binding_reads) == 2
+        assert calls[3] == ("dispatch", service_mod.PRODUCER_WORKFLOW_FILE,
+                            "main", {"pr_number": str(PR)})
+        assert not any(call[0] == "release" for call in calls)
+        assert result.state == "retry-pending"
