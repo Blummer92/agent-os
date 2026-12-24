@@ -805,3 +805,69 @@ def test_rollback_pair_unlinks_only_exact_inode_and_never_symlink_target(
     assert not link.exists() and not link.is_symlink()
     assert target.read_text() == "keep"
     assert other.read_text() == "keep-too"
+
+
+# --- survivor-targeted exactness: _project single faults / _write_pair race ---
+
+@pytest.mark.parametrize("mutate", [
+    # Arm mismatch alone: every other observation field is valid.
+    lambda r: r.update(arm="lesson"),
+    # Blank run_id alone (isolation_id stays a valid string).
+    lambda r: r.update(run_id="  "),
+    # Blank isolation_id alone (guidance_observed stays non-None).
+    lambda r: r.update(isolation_id=" \t"),
+    # guidance_observed None alone.
+    lambda r: r.update(guidance_observed=None),
+    # Non-string run_id / isolation_id alone.
+    lambda r: r.update(run_id=7),
+    lambda r: r.update(isolation_id=7),
+], ids=["arm-mismatch", "blank-run-id", "blank-isolation-id",
+        "guidance-none", "non-str-run-id", "non-str-isolation-id"])
+def test_project_single_fault_refused_exactly(mutate):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    control, lesson = observed_pair()
+    plan = ab._manifest_pair(control, lesson)
+    record = deepcopy(control)
+    mutate(record)
+    with pytest.raises(ValueError) as exc:
+        ab._project(record, plan, "control")
+    assert str(exc.value) == "experiment-observation-invalid"
+    assert exc.value.args == ("experiment-observation-invalid",)
+
+
+@pytest.mark.parametrize("race_at", ["control.json", "lesson.json"])
+def test_write_pair_open_race_refused_exactly_and_rolls_back(
+        tmp_path, monkeypatch, race_at):
+    # The pre-check stat sees no manifest; a concurrent creator wins the
+    # race before the exclusive open, which raises FileExistsError.
+    ab, directory, dir_fd = _pair_dir(tmp_path)
+    real_open = ab.os.open
+    open_calls = []
+
+    def racing_open(path, flags, *args, **kwargs):
+        open_calls.append((path, flags, args, kwargs))
+        if path == race_at:
+            raise FileExistsError("concurrent creator")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(ab.os, "open", racing_open)
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._write_pair(dir_fd, pair())
+    finally:
+        monkeypatch.undo()
+        ab.os.close(dir_fd)
+    assert str(exc.value) == "experiment-manifest-exists"
+    assert exc.value.args == ("experiment-manifest-exists",)
+    assert exc.value.__suppress_context__ is True
+    expected_flags = (ab.os.O_WRONLY | ab.os.O_CREAT | ab.os.O_EXCL
+                      | ab.os.O_NOFOLLOW | ab.os.O_CLOEXEC)
+    expected_names = (["control.json"] if race_at == "control.json"
+                      else ["control.json", "lesson.json"])
+    assert open_calls == [
+        (name, expected_flags, (0o600,), {"dir_fd": dir_fd})
+        for name in expected_names
+    ]
+    # Nothing this call created survives: a first-arm race created
+    # nothing, a second-arm race rolls back the exact control file.
+    assert list(directory.iterdir()) == []

@@ -719,3 +719,106 @@ def test_resolve_forwards_exact_operation_and_attempt_to_select_and_verify(
     assert seen["select"]["expected_attempt_id"] == "attempt-42"
     assert seen["producer"]["expected_operation"] == "failed-repair"
     assert seen["producer"]["expected_attempt_id"] == "attempt-42"
+
+
+def test_main_claims_fence_with_exact_dispatch_identity(tmp_path, capsys,
+                                                          monkeypatch):
+    """The one-use fence identity binds thread, request, kind and head.
+
+    Each field is non-None and distinct here (PR kind), so substituting
+    None for any one of them mints a different fence file and fails.
+    """
+    head = "a" * 40
+    fence = tmp_path / "dispatch-fence"
+    fence.mkdir(mode=0o700)
+    fence.chmod(0o700)
+    (tmp_path / "task.txt").write_text("Do the bounded coding task.")
+    for key, value in {
+            "GITHUB_TOKEN": "public-token",
+            "AGENT_OS_CKR6_PRIVATE_REPOSITORY": REPOSITORY,
+            "AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN": "private-token",
+            "AGENT_OS_CKR6_PROVIDER_CREDENTIAL": "provider-token",
+            "AGENT_OS_CKR6_PROVIDER_MODEL": "synthetic-model",
+            "AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(fence)}.items():
+        monkeypatch.setenv(key, value)
+    attestation = synthetic_attestation()
+    monkeypatch.setattr(
+        subject, "private_attestation_from_host_config",
+        lambda env, **kw: attestation)
+
+    class Transport:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def gate_reader(self):
+            return object()
+
+        def read_pull(self, number):
+            assert number == THREAD
+            return {"state": "open", "draft": True, "head": {"sha": head}}
+
+        def read_comment(self, number):
+            assert number == REQUEST
+            body = "/agent-os ckr6 " + json.dumps({
+                "issue_number": THREAD, "operation": "issue-start",
+                "repository": "Blummer92/agent-os",
+                "task_reference": f"PR #{THREAD} {head}",
+            }, sort_keys=True, separators=(",", ":"))
+            return {"id": REQUEST, "body": body,
+                    "user": {"login": "Blummer92", "id": 32861845},
+                    "created_at": CREATED, "updated_at": CREATED,
+                    "issue_url": f"{API}/repos/Blummer92/agent-os/issues/{THREAD}"}
+
+    monkeypatch.setattr(subject, "GitHubRestTransport", Transport)
+    monkeypatch.setattr(subject, "UrllibHttpClient", lambda *a, **kw: object())
+    monkeypatch.setattr(subject, "env_token_source", lambda: object())
+    monkeypatch.setattr(
+        subject, "resolve_verified_private_guidance",
+        lambda **kw: (guidance(), {"thread": THREAD,
+                                   "request_comment_id": REQUEST,
+                                   "guidance_identity_sha256": "b" * 64}))
+    monkeypatch.setattr(subject, "HttpProviderBackend",
+                        lambda *a, **kw: object())
+    monkeypatch.setattr(
+        subject, "deliver_verified_guidance",
+        lambda **kw: ("proposed patch", {
+            "classification": "request-bytes-sent-and-http-acknowledged",
+            "provider_request_id": "provider_request_1234",
+            "context_sha256": "c" * 64}))
+    identity_calls = []
+    real_identity = subject._dispatch_identity
+
+    def recording_identity(**kwargs):
+        identity_calls.append(kwargs)
+        return real_identity(**kwargs)
+
+    monkeypatch.setattr(subject, "_dispatch_identity", recording_identity)
+    assert subject.main([
+        "--live", "--thread", str(THREAD), "--confirm-thread", str(THREAD),
+        "--request-id", str(REQUEST), "--kind", "pr", "--head", head,
+        "--task-file", str(tmp_path / "task.txt"),
+        "--output", str(tmp_path / "output.txt"),
+        "--receipt", str(tmp_path / "receipt.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == \
+        "request-bytes-sent-and-http-acknowledged"
+    assert identity_calls == [{
+        "thread": THREAD, "request_id": REQUEST, "kind": "pr",
+        "head": head, "attestation": attestation}]
+    expected_identity = hashlib.sha256(json.dumps({
+        "schema": "agent-os-ckr6-dispatch-fence/v1",
+        "repository": "Blummer92/agent-os",
+        "thread": THREAD, "request_id": REQUEST, "kind": "pr",
+        "head": head,
+        "private_repository": attestation.repository,
+        "private_repository_id": attestation.repository_id,
+        "private_record_path": attestation.path,
+        "private_record_commit_sha": attestation.commit_sha,
+        "private_record_blob_sha": attestation.blob_sha,
+        "private_record_sha256": attestation.record_sha256,
+    }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    fence_files = list(fence.iterdir())
+    assert [path.name for path in fence_files] == [expected_identity + ".json"]
+    assert json.loads(fence_files[0].read_bytes()) == {
+        "schema": "agent-os-ckr6-dispatch-fence/v1",
+        "identity_sha256": expected_identity, "state": "dispatch-uncertain"}
+    assert fence_files[0].stat().st_mode & 0o777 == 0o600

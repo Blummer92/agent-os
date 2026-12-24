@@ -2265,3 +2265,115 @@ def test_open_pinned_dir_raced_creation_reopen_dir_fd_exact(
         assert raced_calls[0][2] == fd
     finally:
         os.close(fd)
+
+
+# --- replay-timeout mutants: exact bounded-file open/read contract ---
+# Mutants that drop O_NONBLOCK (or otherwise change the final-component
+# open flags / fstat refusal) hang independent replay on the FIFO case in
+# the hardening suite: opening a FIFO O_RDONLY without O_NONBLOCK blocks
+# forever. These tests pin the exact contract and fail fast instead: the
+# FIFO open is intercepted and a missing O_NONBLOCK raises immediately
+# rather than delegating to a blocking open.
+
+def test_bounded_file_open_flags_fdopen_and_read_size_exact(
+        tmp_path, monkeypatch):
+    import os
+    target = tmp_path / "data.txt"
+    target.write_bytes(b"synthetic")
+    real_open = os.open
+    open_calls = []
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        open_calls.append((path, flags, args, kwargs, fd))
+        return fd
+
+    fdopen_calls = []
+    read_sizes = []
+
+    class RecordingStream:
+        def __init__(self, fd):
+            self._fd = fd
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            os.close(self._fd)
+            return False
+
+        def fileno(self):
+            return self._fd
+
+        def read(self, size):
+            read_sizes.append(size)
+            return os.read(self._fd, size)
+
+    def recording_fdopen(fd, mode):
+        fdopen_calls.append((fd, mode))
+        return RecordingStream(fd)
+
+    monkeypatch.setattr(handoff.os, "open", recording_open)
+    monkeypatch.setattr(handoff.os, "fdopen", recording_fdopen)
+    assert handoff.read_bounded_regular_file(
+        str(target), max_bytes=64) == b"synthetic"
+    file_calls = [c for c in open_calls if c[0] == "data.txt"]
+    assert len(file_calls) == 1
+    _, flags, args, kwargs, file_fd = file_calls[0]
+    assert flags == (os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+                     | os.O_NONBLOCK)
+    assert args == ()
+    assert set(kwargs) == {"dir_fd"}
+    # Final component opened relative to the pinned parent descriptor,
+    # and that parent descriptor is closed before returning.
+    assert kwargs["dir_fd"] in [c[4] for c in open_calls[:-1]]
+    with pytest.raises(OSError):
+        os.fstat(kwargs["dir_fd"])
+    assert fdopen_calls == [(file_fd, "rb")]
+    assert read_sizes == [65]
+    with pytest.raises(OSError):
+        os.fstat(file_fd)
+
+
+def test_bounded_file_fifo_refused_without_blocking_open(
+        tmp_path, monkeypatch):
+    import os
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    real_open = os.open
+    file_flags = []
+
+    def guarded_open(path, flags, *args, **kwargs):
+        if path == "fifo":
+            file_flags.append(flags)
+            if not flags & os.O_NONBLOCK:
+                # Fail fast: delegating would block forever on the FIFO.
+                raise AssertionError(
+                    f"FIFO opened without O_NONBLOCK: flags={flags:#o}")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(handoff.os, "open", guarded_open)
+    with pytest.raises(ValueError, match="^bounded-file-not-regular$"):
+        handoff.read_bounded_regular_file(str(fifo), max_bytes=64)
+    assert file_flags == [os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+                          | os.O_NONBLOCK]
+
+
+def test_attestation_file_read_loop_stops_at_remaining_zero(
+        tmp_path, monkeypatch):
+    # mutmut_82: `while remaining > 0` -> `>= 0` adds a read(fd, 0) call
+    # once exactly 4097 bytes have been consumed. Pin the exact sequence.
+    import os
+    directory, target = _attestation_file(tmp_path)
+    chunks = [b"x" * 4096, b"y"]
+    sizes = []
+
+    def fake_read(fd, size):
+        sizes.append(size)
+        if len(sizes) > 2:
+            raise AssertionError(f"extra os.read call: sizes={sizes}")
+        return chunks.pop(0)
+
+    monkeypatch.setattr(handoff.os, "read", fake_read)
+    assert _load_pin(str(target)) is None  # 4097 raw bytes: oversized
+    assert sizes == [4097, 1]
