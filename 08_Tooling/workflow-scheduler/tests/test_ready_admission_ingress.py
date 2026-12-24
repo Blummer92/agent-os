@@ -76,6 +76,7 @@ def test_trigger_id_is_deterministic_and_binds_head_and_body() -> None:
         f"/agent-os ready-admit https://github.com/Blummer92/agent-os/pull/3481 {HEAD} {BODY}",
         f"/agent-os ready-admit 12345678901 {HEAD} {BODY}",
     ],
+    ids=["zero-pr","zero-padded-pr","truncated-head","uppercase-head","truncated-body","extra-token","shell-injection","newline","missing-body","missing-arguments","url-instead-number","oversized-pr"],
 )
 def test_malformed_or_extended_requests_are_never_accepted(body: str) -> None:
     result = admit(event(body))

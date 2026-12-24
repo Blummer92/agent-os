@@ -14,7 +14,7 @@ from scripts.agent_os_issue_labels import validation
     ("external-write: unsafe request", validation.DraftReasonCode.UNSAFE_EXTERNAL_WRITE),
     ("unsupported control", validation.DraftReasonCode.ISSUE_FORM_SCHEMA_DRIFT),
     ("unknown synthetic review reason", validation.DraftReasonCode.UNKNOWN_OR_UNSUPPORTED_VALUE),
-])
+], ids=["missing-field","missing-checkbox","malformed-map","duplicate-field","unavailable-label","owner-conflict","unsafe-write","schema-drift","unknown"])
 def test_draft_reason_selection_is_exact_and_ordered(reason, expected):
     draft = SimpleNamespace(
         manual_review_reasons=(reason,),

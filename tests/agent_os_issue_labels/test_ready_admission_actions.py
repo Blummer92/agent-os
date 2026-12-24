@@ -105,7 +105,7 @@ def test_stale_body_refused():
     assert "stale-body-revision" in receipt["reason_codes"]
 
 
-@pytest.mark.parametrize("body", ["Closes #2880", "fixes #1", "Resolves https://github.com/Blummer92/agent-os/issues/7"])
+@pytest.mark.parametrize("body", ["Closes #2880", "fixes #1", "Resolves https://github.com/Blummer92/agent-os/issues/7"], ids=["closes","fixes","resolves-url"])
 def test_unauthorized_closing_reference_refused(body):
     receipt = run(t=transport(ready_admission_body_sha256_or_none=ra.body_revision(body)), snap=snapshot(body=body))
     assert receipt["transition_admissible"] is False
