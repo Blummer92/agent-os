@@ -1684,8 +1684,14 @@ class SQLiteRepository:
                     conn.rollback()
                     return False
                 fields, claim_token, payload = held
+                # Refuse missing or altered reservation state before editing
+                # the candidate payload. The conditional SQL UPDATE remains
+                # the independent atomic check of the persisted reservation.
+                if payload.get("external_execution_state") != "dispatch_reserved":
+                    conn.rollback()
+                    return False
                 reason = "provider-outcome-unknown"
-                payload.pop("external_execution_state", None)
+                payload.pop("external_execution_state")
                 payload["error"] = reason
                 stamp = utc_storage_string(utc_now())
                 changed = conn.execute(

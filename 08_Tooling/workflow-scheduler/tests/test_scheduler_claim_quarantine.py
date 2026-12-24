@@ -13,7 +13,10 @@ from workflow_scheduler.repository import (
 )
 
 from _holder_cgroup import FakeHolderCgroup
-from _scheduler_fixtures import BIND, REQ, claim_coding_worker, coding_worker_task, raw, schema, write
+from _scheduler_fixtures import (
+    BIND, REQ, claim_coding_worker, coding_worker_task, noncanonical, raw, schema,
+    traced, write,
+)
 
 UNIT = "agent-os-ckr6-reconcile.service"
 
@@ -161,7 +164,7 @@ def test_only_the_two_exact_evidence_types_are_accepted(db, holder):
         with pytest.raises(TypeError):
             attest("tok", value)
     repo = SQLiteRepository(db)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"^an exact HolderTerminationAttestation is required$"):
         quarantine(repo, object())
     repo.close()
 
@@ -173,6 +176,71 @@ def test_only_the_two_exact_evidence_types_are_accepted(db, holder):
 def test_malformed_service_evidence_is_refused(changes):
     with pytest.raises(PosixProcessAdapterError, match="must be"):
         service_evidence("/sys/fs/cgroup/system.slice/" + UNIT, **changes)
+
+
+
+@pytest.mark.parametrize(("task_id", "request_id"), [
+    ("", REQ),
+    ("job", ""),
+    (["job"], REQ),
+    ("job", [REQ]),
+])
+def test_quarantine_refuses_malformed_identity_before_database_access(
+    db, holder, monkeypatch, task_id, request_id,
+):
+    """An invalid identity must not enter the protected SQLite transaction."""
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    proof = attest(token, service_evidence(holder.path))
+    before = state(db)
+    with monkeypatch.context() as patch:
+        def forbidden_connection():
+            pytest.fail("malformed quarantine identity reached the database")
+        patch.setattr(repo, "_get_connection", forbidden_connection)
+        assert repo.quarantine_unreceipted_coding_worker_claim(
+            task_id, request_id, attestation=proof, receipt_absent=True,
+        ) is False
+    assert state(db) == before
+    repo.close()
+
+
+def test_quarantine_audit_matches_the_exact_task_workflow_and_write_stamp(db, holder):
+    """The durable audit envelope must identify the one row actually blocked."""
+    repo, token = claimed(db, guidance=True, authorize=True)
+    holder.terminate()
+    assert quarantine(repo, attest(token, service_evidence(holder.path))) is True
+    [event] = raw(
+        db, "SELECT event_type, task_id, workflow_id, details FROM audit_log "
+            "WHERE event_type = 'task_governance_blocked'",
+    )
+    [task] = raw(db, "SELECT status, updated_at FROM tasks WHERE id='job'")
+    envelope = json.loads(event["details"])
+    assert (event["event_type"], event["task_id"], event["workflow_id"]) == (
+        "task_governance_blocked", "job", "wf",
+    )
+    assert (envelope["event_type"], envelope["task_id"], envelope["workflow_id"]) == (
+        "task_governance_blocked", "job", "wf",
+    )
+    assert envelope["timestamp"] == task["updated_at"]
+    assert envelope["status_before"] == "running"
+    assert envelope["status_after"] == task["status"] == "governance_blocked"
+    assert envelope["details"]["reason"] == "provider-outcome-unknown"
+    assert envelope["details"]["provider_dispatch_authorized"] is True
+    repo.close()
+
+
+def test_quarantine_uses_the_existing_canonical_sql_spelling(db, holder):
+    """Apply the same SQL spelling contract enforced for other writers."""
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    outcome, statements = traced(
+        repo, lambda: quarantine(repo, attest(token, service_evidence(holder.path))),
+    )
+    assert outcome is True
+    assert any(statement.startswith("BEGIN IMMEDIATE") for statement in statements)
+    assert any(statement.startswith("UPDATE tasks SET status") for statement in statements)
+    assert noncanonical(statements) == {}
+    repo.close()
 
 
 def test_a_claim_in_the_root_cgroup_is_reported_as_unrecoverable(holder):
