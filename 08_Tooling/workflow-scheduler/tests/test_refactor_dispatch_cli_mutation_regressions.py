@@ -72,3 +72,58 @@ def test_cli_failure_is_reported_and_repository_is_closed(monkeypatch, capsys):
     assert result["status"] == "fail"
     assert result["checks_failed"] == ["command_failed"]
     assert result["error"] == "synthetic lookup failed"
+
+
+
+def test_unknown_command_has_specific_refusal_without_invoking_cli():
+    class NoCalls:
+        def __getattr__(self, name):
+            raise AssertionError("unexpected CLI method access: " + name)
+
+    assert module._dispatch_cli_command(
+        NoCalls(), SimpleNamespace(command="invalid-test-command")
+    ) == {
+        "status": "fail",
+        "error": "Unknown command: invalid-test-command",
+    }
+
+
+@pytest.mark.parametrize(
+    ("workflow_id", "task_id"), [
+        ("wf-specific", "task-specific"),
+        ("wf-specific", None),
+        (None, "task-specific"),
+        (None, None),
+    ],
+)
+def test_audit_dispatch_preserves_optional_filter_identity(workflow_id, task_id):
+    seen = []
+
+    class FakeCLI:
+        def show_audit_log(self, *, workflow_id, task_id):
+            seen.append((workflow_id, task_id))
+            return {"status": "pass", "records": []}
+
+    args = SimpleNamespace(command="audit")
+    if workflow_id is not None:
+        args.workflow_id = workflow_id
+    if task_id is not None:
+        args.task_id = task_id
+    assert module._dispatch_cli_command(FakeCLI(), args) == {"status": "pass", "records": []}
+    assert seen == [(workflow_id, task_id)]
+
+
+def test_dispatch_returns_original_handler_result_without_interpreting_it():
+    output = {"status": "fail", "reason": "synthetic-authorization-rejected", "details": [1, 2]}
+    seen = []
+
+    class FakeCLI:
+        def cancel_task(self, task_id, reason):
+            seen.append((task_id, reason))
+            return output
+
+    returned = module._dispatch_cli_command(
+        FakeCLI(), SimpleNamespace(command="cancel-task", task_id="task-test", reason="no")
+    )
+    assert returned is output
+    assert seen == [("task-test", "no")]
