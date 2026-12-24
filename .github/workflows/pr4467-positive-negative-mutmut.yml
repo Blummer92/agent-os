@@ -54,13 +54,13 @@ jobs:
       fail-fast: false
       matrix:
         lane: [positive, negative]
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       CAMPAIGN: ckr6-pr4467
       LANE: ${{ matrix.lane }}
       SHARD: ${{ matrix.shard }}
-      SHARDS: 4
+      SHARDS: 8
       SERVICE: 08_Tooling/agent-os-execution-service
     steps:
       - name: Checkout exact PR head without credentials
@@ -215,11 +215,11 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           args=()
-          for shard in 0 1 2 3; do
+          for shard in 0 1 2 3 4 5 6 7; do
             dir="$RUNNER_TEMP/pr4467-merge/pr4467-$LANE-shard$shard-$EXPECTED_HEAD-$GITHUB_RUN_ATTEMPT"
             test -d "$dir"
             args+=(--evidence "$dir")
           done
           python scripts/quality_ci/mutmut_campaign.py merge "${args[@]}" \
             --expected-head "$EXPECTED_HEAD" --lane "$LANE" \
-            --campaign "$CAMPAIGN" --shards 4
+            --campaign "$CAMPAIGN" --shards 8

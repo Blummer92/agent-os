@@ -839,6 +839,234 @@ def test_owner_service_module_refuses_untrusted_and_broken_files(tmp_path):
         host.load_owner_service_module(broken)
 
 
+
+@pytest.mark.parametrize(("mode", "uid", "euid", "trusted"), [
+    (0o644, 0, 1000, True), (0o444, 0, 1000, True), (0o604, 0, 1000, True),
+    (0o600, 0, 0, True),      # root service can open root-owned private file
+    (0o600, 0, 1, False),     # euid 1 is not root: no other-read, refused
+    (0o640, 0, 1000, False), (0o600, 0, 1000, False),
+    (0o664, 0, 1000, False), (0o646, 0, 1000, False),
+    (0o755, 0, 1000, False), (0o645, 0, 1000, False),
+    (0o600, 1000, 1000, True), (0o400, 1000, 1000, True),
+    (0o644, 1000, 1000, False), (0o700, 1000, 1000, False),
+    (0o644, 2000, 1000, False),  # foreign owner, direct predicate
+    (0o600, 2000, 1000, False), (0o400, 0, 1000, False),
+])
+def test_bindings_file_trusted_exact_matrix(mode, uid, euid, trusted):
+    import stat as stat_module
+    assert host._bindings_file_trusted(
+        stat_module.S_IFREG | mode, uid, euid) is trusted
+
+
+@pytest.mark.parametrize(("file_uid", "file_mode", "parent_uid",
+                          "parent_mode", "parent_is_dir", "accepted"), [
+    (0, 0o400, 0, 0o500, True, True),
+    (1000, 0o777, 1000, 0o777, True, False),
+    (0, 0o755, 0, 0o775, True, False),   # parent group-writable only
+    (0, 0o755, 0, 0o757, True, False),   # parent other-writable only
+    (0, 0o775, 0, 0o755, True, False),   # file group-writable only
+    (0, 0o757, 0, 0o755, True, False),   # file other-writable only
+    (1, 0o755, 0, 0o755, True, False),   # uid 1 is not root
+    (0, 0o755, 1, 0o755, True, False),
+    (0, 0o755, 0, 0o755, False, False),  # parent is not a directory
+])
+def test_owner_service_file_exact_recheck_matrix(
+        monkeypatch, file_uid, file_mode, parent_uid, parent_mode,
+        parent_is_dir, accepted):
+    import stat as stat_module
+    source = Path("/opt/synthetic-service/launcher")
+    monkeypatch.setattr(host.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(host.os, "lstat", lambda path: SimpleNamespace(
+        st_mode=((stat_module.S_IFREG | file_mode) if path == source else
+                 (stat_module.S_IFDIR if parent_is_dir else stat_module.S_IFREG)
+                 | parent_mode),
+        st_uid=file_uid if path == source else parent_uid, st_nlink=1))
+    if accepted:
+        assert host.require_owner_service_file(source) is None
+    else:
+        with pytest.raises(host.ProtectedHostBlocked,
+                           match="^ckr6-host-installation-untrusted$"):
+            host.require_owner_service_file(source)
+
+
+def _observed_load(monkeypatch, source, **overrides):
+    """Load with a faked fstat observation; returns (outcome, close_calls)."""
+    import os
+    import stat as stat_module
+    real = os.lstat(source)
+    observed = SimpleNamespace(
+        st_mode=stat_module.S_IFREG | 0o600, st_ino=real.st_ino,
+        st_dev=real.st_dev, st_uid=os.geteuid())
+    for key, value in overrides.items():
+        setattr(observed, key, value)
+    real_fstat, real_close = os.fstat, os.close
+    closes = []
+    monkeypatch.setattr(host.os, "fstat",
+                        lambda fd: observed)
+    monkeypatch.setattr(host.os, "close",
+                        lambda fd: closes.append(fd))
+    try:
+        return host.load_owner_service_module(source), closes
+    except host.ProtectedHostBlocked as exc:
+        return exc, closes
+    finally:
+        monkeypatch.setattr(host.os, "fstat", real_fstat)
+        monkeypatch.setattr(host.os, "close", real_close)
+
+
+@pytest.mark.parametrize("overrides", [
+    {"st_ino": -1},                       # inode swapped after validation
+    {"st_dev": -1},                       # device swapped
+    {"st_uid": 2000},                     # foreign owner on the open fd
+    {"st_uid": 1},                        # uid 1 is not root
+    {"st_mode": 0o100620},                # group-writable on the open fd
+    {"st_mode": 0o100602},                # other-writable on the open fd
+    {"st_mode": 0o040600},                # not a regular file
+])
+def test_owner_service_module_fstat_single_fault_refused_exactly(
+        monkeypatch, tmp_path, overrides):
+    source = _service_file(tmp_path)
+    outcome, closes = _observed_load(monkeypatch, source, **overrides)
+    assert isinstance(outcome, host.ProtectedHostBlocked)
+    assert str(outcome) == "ckr6-host-installation-untrusted"
+    assert len(closes) == 1 and closes[0] >= 0
+
+
+def test_owner_service_module_fstat_root_owned_and_executable_admitted(
+        monkeypatch, tmp_path):
+    import stat as stat_module
+    source = _service_file(tmp_path, mode=0o755)
+    outcome, closes = _observed_load(
+        monkeypatch, source, st_uid=0,
+        st_mode=stat_module.S_IFREG | 0o755)
+    assert outcome.value == 41
+    assert closes == []  # fdopen owns the fd; no extra close on success
+
+
+def test_owner_service_module_open_flags_and_fdopen_mode_exact(
+        monkeypatch, tmp_path):
+    import os
+    source = _service_file(tmp_path)
+    real_open, real_fdopen = os.open, os.fdopen
+    seen = {}
+
+    def recording_open(path, flags, *args, **kwargs):
+        if Path(path) == source:
+            seen["flags"] = flags
+        return real_open(path, flags, *args, **kwargs)
+
+    def recording_fdopen(fd, mode="r", *args, **kwargs):
+        seen["fdopen_mode"] = mode
+        return real_fdopen(fd, mode, *args, **kwargs)
+
+    monkeypatch.setattr(host.os, "open", recording_open)
+    monkeypatch.setattr(host.os, "fdopen", recording_fdopen)
+    module = host.load_owner_service_module(source)
+    assert module.value == 41
+    assert seen == {
+        "flags": os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        "fdopen_mode": "rb",
+    }
+    assert module.__dict__["__builtins__"] is not None
+
+
+def test_owner_service_module_code_filename_and_empty_source(
+        monkeypatch, tmp_path):
+    source = _service_file(tmp_path, "def probe():\n    return 1\n")
+    module = host.load_owner_service_module(source)
+    assert module.probe.__code__.co_filename == str(source)
+    assert module.probe() == 1
+    (tmp_path / "empty").mkdir()
+    empty = _service_file(tmp_path / "empty", "")
+    loaded = host.load_owner_service_module(empty)
+    assert loaded.__name__ == "agent_os_owner_service_bindings"
+    assert loaded.__file__ == str(empty)
+    assert host.sys.modules[host._SERVICE_MODULE_NAME] is loaded
+
+
+def test_owner_service_module_open_oserror_is_exactly_invalid(
+        monkeypatch, tmp_path):
+    import os
+    source = _service_file(tmp_path)
+    real_open = os.open
+
+    def denied(path, flags, *args, **kwargs):
+        if Path(path) == source:
+            raise PermissionError("denied")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(host.os, "open", denied)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_service_module(source)
+
+
+def test_owner_service_module_closes_fd_zero_on_refusal(monkeypatch, tmp_path):
+    import os
+    import stat as stat_module
+    source = _service_file(tmp_path)
+    real_open, real_fstat, real_close = os.open, os.fstat, os.close
+    closes = []
+    monkeypatch.setattr(
+        host.os, "open",
+        lambda path, flags, *a, **k: 0 if Path(path) == source
+        else real_open(path, flags, *a, **k))
+    monkeypatch.setattr(
+        host.os, "fstat",
+        lambda fd: SimpleNamespace(
+            st_mode=stat_module.S_IFREG | 0o600, st_ino=-1, st_dev=-1,
+            st_uid=os.geteuid()) if fd == 0 else real_fstat(fd))
+    monkeypatch.setattr(
+        host.os, "close",
+        lambda fd: closes.append(fd) if fd == 0 else real_close(fd))
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-untrusted$"):
+        host.load_owner_service_module(source)
+    assert closes == [0]
+
+
+def _broken_service_file(tmp_path, text="raise RuntimeError('broken')\n"):
+    folder = tmp_path / "broken"
+    folder.mkdir(mode=0o755)
+    broken = folder / "service_bindings.py"
+    broken.write_text(text)
+    broken.chmod(0o600)
+    return broken
+
+
+def test_owner_service_module_failure_restores_previous_registration(
+        monkeypatch, tmp_path):
+    sentinel = object()
+    monkeypatch.setitem(host.sys.modules, host._SERVICE_MODULE_NAME, sentinel)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_service_module(_broken_service_file(tmp_path))
+    assert host.sys.modules[host._SERVICE_MODULE_NAME] is sentinel
+
+
+def test_owner_service_module_failure_clears_registration_without_previous(
+        monkeypatch, tmp_path):
+    monkeypatch.delitem(host.sys.modules, host._SERVICE_MODULE_NAME,
+                        raising=False)
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_service_module(_broken_service_file(tmp_path))
+    assert host._SERVICE_MODULE_NAME not in host.sys.modules
+
+
+def test_owner_service_module_self_deleting_failure_still_exact(
+        monkeypatch, tmp_path):
+    monkeypatch.delitem(host.sys.modules, host._SERVICE_MODULE_NAME,
+                        raising=False)
+    broken = _broken_service_file(
+        tmp_path,
+        "import sys\ndel sys.modules[__name__]\nraise RuntimeError('x')\n")
+    with pytest.raises(host.ProtectedHostBlocked,
+                       match="^ckr6-host-installation-invalid$"):
+        host.load_owner_service_module(broken)
+    assert host._SERVICE_MODULE_NAME not in host.sys.modules
+
+
 def test_owner_installed_rejects_path_subclass_with_lying_ne(monkeypatch, tmp_path):
     source = _bindings_source(monkeypatch, tmp_path)
 

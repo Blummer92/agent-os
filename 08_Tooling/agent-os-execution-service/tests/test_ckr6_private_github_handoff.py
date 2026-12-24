@@ -1552,3 +1552,207 @@ def test_open_pinned_dir_raced_open_failure_exact_code(tmp_path, monkeypatch):
     monkeypatch.setattr(handoff.os, "open", failing_open)
     with pytest.raises(ValueError, match="^bounded-file-unavailable$"):
         handoff._open_pinned_dir(tmp_path / "raced", create_missing=True)
+
+
+# --- Negative-lane survivor regressions: exact single-fault behavior ---
+
+def _attest(receipt, thread=4340, request_id=777):
+    return handoff._attestation_from_receipt(
+        receipt, repository="Blummer92/private-ckr6",
+        thread=thread, request_id=request_id)
+
+
+def test_attestation_from_receipt_repository_id_exact_bounds():
+    assert _attest(_receipt(repository_id=1)) is not None
+    assert _attest(_receipt(repository_id=10 ** 19 - 1)) is not None
+    assert _attest(_receipt(repository_id=10 ** 19)) is None
+    assert _attest(_receipt(repository_id=0)) is None
+    # Wrong type refuses as None, never raises from the range comparison.
+    assert _attest(_receipt(repository_id="424242")) is None
+    assert _attest(_receipt(repository_id=True)) is None
+
+
+@pytest.mark.parametrize("overrides,thread,request_id", [
+    ({"issue_number": 4341}, 4340, 777),          # issue mismatch alone
+    ({"issue_number": True}, 1, 777),             # bool issue alone
+    ({"request_comment_id": 778}, 4340, 777),     # request mismatch alone
+    ({"request_comment_id": True}, 4340, 1),      # bool request alone
+    ({"operation": "bogus"}, 4340, 777),          # unknown operation alone
+    ({"record_sha256": 123}, 4340, 777),          # non-str digest alone
+    ({"record_sha256": "xyz"}, 4340, 777),        # malformed digest alone
+])
+def test_attestation_from_receipt_single_fault_refuses(
+        overrides, thread, request_id):
+    receipt = _receipt(**overrides)
+    if thread == 1:
+        receipt["path"] = "ckr6/v1/issues/1/requests/777.json"
+    if request_id == 1:
+        receipt["path"] = "ckr6/v1/issues/4340/requests/1.json"
+    assert _attest(receipt, thread=thread, request_id=request_id) is None
+
+
+def test_attestation_from_receipt_failed_repair_exact_attempt():
+    pin = _attest(_receipt(operation="failed-repair", attempt_id="attempt-1"))
+    assert pin is not None
+    assert pin.record_sha256 == "c" * 64
+    assert _attest(_receipt(operation="failed-repair",
+                            attempt_id="  ")) is None
+    assert _attest(_receipt(operation="failed-repair",
+                            attempt_id=7)) is None
+
+
+def test_attestation_matches_record_sha256_must_be_exact_digest():
+    base = handoff.PrivateRecordAttestation(
+        repository="Blummer92/private-ckr6", repository_id=424242,
+        owner_id=32861845, path="ckr6/v1/issues/4340/requests/777.json",
+        commit_sha="a" * 40, blob_sha="b" * 40, record_sha256="c" * 64)
+    kwargs = {"repository": "Blummer92/private-ckr6", "thread": 4340,
+              "request_id": 777}
+    assert handoff.attestation_matches(base, **kwargs) is True
+    for bad in ("xyz", "C" * 64, 123, ""):
+        from dataclasses import replace
+        altered = replace(base, record_sha256=bad)
+        assert handoff.attestation_matches(altered, **kwargs) is False
+
+
+def _committed_receipt(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    with handoff._ReceiptReservation(str(target)) as reservation:
+        reservation.commit(_receipt(), repository="Blummer92/private-ckr6",
+                           thread=4340, request_id=777)
+    return target
+
+
+def test_host_config_empty_receipt_file_uses_env_pin(tmp_path):
+    env = {"AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE": "",
+           "AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID": "424242",
+           "AGENT_OS_CKR6_PRIVATE_OWNER_ID": "32861845",
+           "AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA": "a" * 40,
+           "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA": "b" * 40}
+    pin = handoff.private_attestation_from_host_config(
+        env, repository="Blummer92/private-ckr6", thread=4340,
+        request_id=777)
+    assert pin is not None
+    assert pin.record_sha256 is None
+    assert pin.commit_sha == "a" * 40 and pin.blob_sha == "b" * 40
+
+
+@pytest.mark.parametrize("name", [
+    "AGENT_OS_CKR6_PRIVATE_REPOSITORY_ID",
+    "AGENT_OS_CKR6_PRIVATE_OWNER_ID",
+    "AGENT_OS_CKR6_PRIVATE_RECORD_COMMIT_SHA",
+    "AGENT_OS_CKR6_PRIVATE_RECORD_BLOB_SHA",
+])
+def test_host_config_each_env_pin_var_alone_must_agree(tmp_path, name):
+    target = _committed_receipt(tmp_path)
+    env = {"AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE": str(target),
+           name: "disagreeing-value"}
+    assert handoff.private_attestation_from_host_config(
+        env, repository="Blummer92/private-ckr6", thread=4340,
+        request_id=777) is None
+
+
+def test_receipt_reservation_abort_exact_state_and_idempotent(tmp_path):
+    directory = _receipt_dir(tmp_path)
+    target = directory / "receipt.json"
+    reservation = handoff._ReceiptReservation(str(target))
+    reservation.__enter__()
+    reservation.abort()
+    assert reservation._temp_fd is None
+    assert reservation._temp_name is None
+    assert reservation._parent_fd is None
+    reservation.abort()  # second abort is a no-op, never an error
+    assert list(directory.iterdir()) == []
+
+
+def test_receipt_reservation_abort_identity_without_temp_is_noop(tmp_path):
+    reservation = handoff._ReceiptReservation(str(tmp_path / "receipt.json"))
+    reservation._temp_identity = (1, 2)
+    reservation.abort()  # must not stat a missing temp name
+    assert reservation._parent_fd is None
+
+
+def test_receipt_reservation_abort_never_follows_temp_symlink(tmp_path):
+    import os
+    directory = _receipt_dir(tmp_path)
+    real = directory / "real.json"
+    real.write_text("{}")
+    link = directory / "receipt.json.tmp-link"
+    link.symlink_to(real)
+    reservation = handoff._ReceiptReservation(
+        str(directory / "receipt.json"))
+    reservation._parent_fd = os.open(directory, os.O_RDONLY)
+    reservation._temp_name = link.name
+    info = real.stat()
+    reservation._temp_identity = (info.st_dev, info.st_ino)
+    reservation.abort()
+    # lstat identity of the symlink differs from the target identity, so
+    # abort must leave both the symlink and its target untouched.
+    assert link.is_symlink()
+    assert real.read_text() == "{}"
+
+
+def test_main_receipt_file_help_text_exact(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(sys, "argv", ["handoff", "--help"])
+    with pytest.raises(SystemExit) as exc:
+        handoff.main()
+    assert exc.value.code == 0
+    normalized = " ".join(capsys.readouterr().out.split())
+    assert ("--receipt-file RECEIPT_FILE owner-specified absolute path; "
+            "the text-free "
+            "producer receipt is reserved before publish and persisted "
+            "0600 there for the reader pin (never printed or uploaded)"
+            in normalized)
+
+
+def test_main_receipt_file_exact_publish_and_commit_calls(
+        monkeypatch, tmp_path, capsys):
+    import sys
+    ev, rs = tmp_path / "event.json", tmp_path / "result.json"
+    ev.write_text("{}")
+    rs.write_text('{"status":"sufficient"}')
+    receipt_path = str(tmp_path / "pin" / "receipt.json")
+    monkeypatch.setattr(sys, "argv", [
+        "handoff", "--event", str(ev), "--result", str(rs),
+        "--receipt-file", receipt_path])
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED", "enabled")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY",
+                       "Blummer92/private-ckr6")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "token")
+    monkeypatch.setattr(handoff, "resolve_lesson_read_route",
+                        lambda: SimpleNamespace(execute_read=lambda q: {}))
+    record = {"issue_number": 4340, "request_comment_id": 777}
+    monkeypatch.setattr(handoff, "build_private_record",
+                        lambda event, result, read: record)
+    calls = []
+    receipt = {"schema": handoff.RECEIPT_SCHEMA}
+
+    def publish(target, token, rec):
+        calls.append(("publish", target, token, rec))
+        return receipt
+
+    class FakeReservation:
+        def __init__(self, path):
+            calls.append(("reserve", path))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def commit(self, rec, *, repository, thread, request_id):
+            calls.append(("commit", rec, repository, thread, request_id))
+
+    monkeypatch.setattr(handoff, "publish_private_record", publish)
+    monkeypatch.setattr(handoff, "_ReceiptReservation", FakeReservation)
+    assert handoff.main() == 0
+    assert capsys.readouterr().out == (
+        "ckr6-private-handoff: published-private-verified\n")
+    assert calls == [
+        ("reserve", receipt_path),
+        ("publish", "Blummer92/private-ckr6", "token", record),
+        ("commit", receipt, "Blummer92/private-ckr6", 4340, 777),
+    ]

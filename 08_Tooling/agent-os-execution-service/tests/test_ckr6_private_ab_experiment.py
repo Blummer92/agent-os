@@ -441,3 +441,72 @@ def test_compare_rejects_extra_keys_and_swapped_arm():
     del control["arm"]
     with pytest.raises(ValueError, match="^experiment-manifest-invalid$"):
         ab.compare_observations(control, lesson)
+
+
+def test_safe_output_dir_relative_path_refused_exactly():
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    with pytest.raises(ValueError) as exc:
+        ab._safe_output_dir("relative/private")
+    assert str(exc.value) == "experiment-output-directory-untrusted"
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o750, 0o705, 0o701, 0o710, 0o740])
+def test_safe_output_dir_group_or_other_bits_refused_exactly(tmp_path, mode):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "shared"
+    directory.mkdir(mode=0o700)
+    directory.chmod(mode)
+    with pytest.raises(ValueError) as exc:
+        ab._safe_output_dir(str(directory))
+    assert str(exc.value) == "experiment-output-directory-untrusted"
+
+
+def test_safe_output_dir_foreign_owner_refused_exactly(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import stat as stat_module
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    real_fstat = ab.os.fstat
+    monkeypatch.setattr(ab.os, "fstat", lambda fd: SimpleNamespace(
+        st_mode=stat_module.S_IFDIR | 0o700,
+        st_uid=ab.os.geteuid() + 1))
+    try:
+        with pytest.raises(ValueError) as exc:
+            ab._safe_output_dir(str(directory))
+    finally:
+        monkeypatch.setattr(ab.os, "fstat", real_fstat)
+    assert str(exc.value) == "experiment-output-directory-untrusted"
+
+
+def test_safe_output_dir_non_directory_fd_refused_and_closed(
+        tmp_path, monkeypatch):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    regular = tmp_path / "regular"
+    regular.write_text("not a directory")
+    regular.chmod(0o600)
+    fd = ab.os.open(regular, ab.os.O_RDONLY)
+    monkeypatch.setattr(ab, "_open_pinned_dir",
+                        lambda directory, create_missing: fd)
+    with pytest.raises(ValueError) as exc:
+        ab._safe_output_dir(str(tmp_path / "private"))
+    assert str(exc.value) == "experiment-output-directory-untrusted"
+    # The refused descriptor is closed, never leaked to the caller.
+    with pytest.raises(OSError):
+        ab.os.fstat(fd)
+
+
+def test_safe_output_dir_accepted_fd_pins_private_directory(tmp_path):
+    from agent_os_execution_service import ckr6_private_ab_experiment as ab
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    dir_fd = ab._safe_output_dir(str(directory))
+    try:
+        info = ab.os.fstat(dir_fd)
+        assert info.st_ino == directory.stat().st_ino
+        assert info.st_uid == ab.os.geteuid()
+        assert info.st_mode & 0o777 == 0o700
+    finally:
+        ab.os.close(dir_fd)

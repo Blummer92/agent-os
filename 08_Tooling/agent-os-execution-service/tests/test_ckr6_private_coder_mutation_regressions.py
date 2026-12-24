@@ -500,3 +500,222 @@ def test_private_response_at_byte_limit_is_accepted():
     assert subject._json_response(
         http, path="/repos/Blummer92/private-lessons", token="private-token",
     ) == {"private": True}
+
+
+# --- Dispatch fence exactness (negative-lane survivors) ---
+
+_FENCE_IDENTITY = "a" * 64
+_FENCE_PAYLOAD = (
+    b'{"identity_sha256": "' + b"a" * 64 + b'", '
+    b'"schema": "agent-os-ckr6-dispatch-fence/v1", '
+    b'"state": "dispatch-uncertain"}'
+)
+
+
+def _fence_dir(tmp_path, mode=0o700):
+    path = tmp_path / "dispatch-fence"
+    path.mkdir(mode=mode)
+    path.chmod(mode)
+    return path
+
+
+def test_claim_dispatch_fence_exact_file_flags_mode_and_payload(tmp_path, monkeypatch):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    opens, fsyncs = [], []
+    real_open, real_fsync = os.open, os.fsync
+    def recording_open(name, flags, mode=0o777, *, dir_fd=None):
+        opens.append((name, flags, mode, dir_fd))
+        return real_open(name, flags, mode, dir_fd=dir_fd)
+    monkeypatch.setattr(subject.os, "open", recording_open)
+    monkeypatch.setattr(subject.os, "fsync",
+                        lambda fd: (fsyncs.append(fd), real_fsync(fd))[1])
+    try:
+        subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+    finally:
+        monkeypatch.undo()
+    expected_flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                      | os.O_NOFOLLOW | os.O_CLOEXEC)
+    assert opens == [(_FENCE_IDENTITY + ".json", expected_flags, 0o600, dir_fd)]
+    entries = list(fence.iterdir())
+    assert [entry.name for entry in entries] == [_FENCE_IDENTITY + ".json"]
+    assert entries[0].read_bytes() == _FENCE_PAYLOAD
+    assert entries[0].stat().st_mode & 0o777 == 0o600
+    # File fsync first, then the containing directory fsync.
+    assert len(fsyncs) == 2 and fsyncs[1] == dir_fd and fsyncs[0] != dir_fd
+    os.close(dir_fd)
+
+
+@pytest.mark.parametrize("identity", [
+    "A" * 64, "a" * 63, "a" * 65, "g" * 64, "", None, 123, b"a" * 64,
+    "a" * 63 + "\n",
+])
+def test_claim_dispatch_fence_refuses_non_sha256_identity_exactly(tmp_path, identity):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    try:
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._claim_dispatch_fence(dir_fd, identity)
+    finally:
+        os.close(dir_fd)
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    assert list(fence.iterdir()) == []
+
+
+def test_claim_dispatch_fence_second_claim_and_symlink_refuse_exactly(tmp_path):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    try:
+        subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+        assert str(exc.value) == "provider-dispatch-already-fenced"
+        other = "b" * 64
+        (fence / (other + ".json")).symlink_to(fence / (_FENCE_IDENTITY + ".json"))
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._claim_dispatch_fence(dir_fd, other)
+        assert str(exc.value) == "provider-dispatch-already-fenced"
+    finally:
+        os.close(dir_fd)
+    assert (fence / (_FENCE_IDENTITY + ".json")).read_bytes() == _FENCE_PAYLOAD
+
+
+def test_claim_dispatch_fence_open_oserror_refuses_exactly(tmp_path):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    os.close(dir_fd)  # stale dir_fd: open fails with EBADF, not EEXIST
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    assert list(fence.iterdir()) == []
+
+
+def test_claim_dispatch_fence_write_failure_refuses_and_stays_fenced(
+        tmp_path, monkeypatch):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    monkeypatch.setattr(subject, "_write_all",
+                        lambda fd, raw: (_ for _ in ()).throw(OSError("disk")))
+    try:
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+    finally:
+        monkeypatch.undo()
+        os.close(dir_fd)
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    # The fence file exists despite the failed payload write: fail closed.
+    assert [entry.name for entry in fence.iterdir()] == [_FENCE_IDENTITY + ".json"]
+
+
+def test_claim_dispatch_fence_dir_fsync_failure_refuses_exactly(
+        tmp_path, monkeypatch):
+    fence = _fence_dir(tmp_path)
+    dir_fd = os.open(fence, os.O_RDONLY)
+    real_fsync = os.fsync
+    def failing_dir_fsync(fd):
+        if fd == dir_fd:
+            raise OSError("dir fsync")
+        return real_fsync(fd)
+    monkeypatch.setattr(subject.os, "fsync", failing_dir_fsync)
+    try:
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._claim_dispatch_fence(dir_fd, _FENCE_IDENTITY)
+    finally:
+        monkeypatch.undo()
+        os.close(dir_fd)
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    assert (fence / (_FENCE_IDENTITY + ".json")).read_bytes() == _FENCE_PAYLOAD
+
+
+@pytest.mark.parametrize("raw", [None, "", "relative/fence", 123, b"/tmp/fence"])
+def test_open_dispatch_fence_dir_refuses_unconfigured_exactly(raw, monkeypatch):
+    pinned = []
+    monkeypatch.setattr(subject, "_open_pinned_dir",
+                        lambda path: pinned.append(path))
+    env = {} if raw is None else {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": raw}
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject._open_dispatch_fence_dir(env)
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    assert pinned == []
+
+
+def test_open_dispatch_fence_dir_missing_and_wrong_mode_refuse_exactly(tmp_path):
+    with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+        subject._open_dispatch_fence_dir(
+            {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(tmp_path / "absent")})
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    for mode in (0o755, 0o750, 0o707, 0o777):
+        fence = tmp_path / f"fence-{mode:o}"
+        fence.mkdir(mode=mode)
+        fence.chmod(mode)
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._open_dispatch_fence_dir(
+                {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(fence)})
+        assert str(exc.value) == "dispatch-fence-unconfigured", oct(mode)
+
+
+def test_open_dispatch_fence_dir_valid_returns_pinned_dir_fd(tmp_path):
+    fence = _fence_dir(tmp_path)
+    fd = subject._open_dispatch_fence_dir(
+        {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(fence)})
+    try:
+        info = os.fstat(fd)
+        assert info.st_ino == fence.stat().st_ino
+        assert info.st_mode & 0o777 == 0o700
+    finally:
+        os.close(fd)
+
+
+def test_open_dispatch_fence_dir_fstat_failure_closes_fd_and_refuses_exactly(
+        tmp_path, monkeypatch):
+    fence = _fence_dir(tmp_path)
+    closed = []
+    real_close = os.close
+    # Isolate the post-open fstat branch from the pinned-dir walk.
+    monkeypatch.setattr(subject, "_open_pinned_dir",
+                        lambda path: os.open(path, os.O_RDONLY))
+    monkeypatch.setattr(subject.os, "fstat",
+                        lambda fd: (_ for _ in ()).throw(OSError("fstat")))
+    monkeypatch.setattr(subject.os, "close",
+                        lambda fd: (closed.append(fd), real_close(fd))[1])
+    try:
+        with pytest.raises(subject.PrivateCoderDeliveryRefused) as exc:
+            subject._open_dispatch_fence_dir(
+                {"AGENT_OS_CKR6_DISPATCH_FENCE_DIR": str(fence)})
+    finally:
+        monkeypatch.undo()
+    assert str(exc.value) == "dispatch-fence-unconfigured"
+    assert len(closed) == 1 and type(closed[0]) is int
+
+
+def test_resolve_forwards_exact_operation_and_attempt_to_select_and_verify(
+        monkeypatch):
+    seen = {}
+    selected = producer_result()
+    record = {"lessons": [{
+        "lesson_id": x.lesson_id, "source_revision": x.source_revision,
+        "what_to_do_next_time": x.what_to_do_next_time,
+        "guardrail": x.guardrail, "guidance_sha256": x.digest,
+    } for x in guidance()]}
+    monkeypatch.setattr(
+        subject, "_owner_request_envelope",
+        lambda req, *, thread, request_id: SimpleNamespace(
+            operation="failed-repair", attempt_id="attempt-42"))
+    def select(comments, **kw):
+        seen["select"] = kw
+        return selected
+    def producer(transport, reader, **kwargs):
+        seen["producer"] = kwargs
+        return 888
+    monkeypatch.setattr(subject, "select_ckr6_result_comment", select)
+    monkeypatch.setattr(subject, "verify_producer", producer)
+    monkeypatch.setattr(subject, "read_private_guidance_record",
+                        lambda **kwargs: record)
+    monkeypatch.setattr(subject, "verify_private_record",
+                        lambda *args: True)
+    lessons, evidence = resolve()
+    assert lessons == guidance()
+    assert seen["select"]["expected_operation"] == "failed-repair"
+    assert seen["select"]["expected_attempt_id"] == "attempt-42"
+    assert seen["producer"]["expected_operation"] == "failed-repair"
+    assert seen["producer"]["expected_attempt_id"] == "attempt-42"
