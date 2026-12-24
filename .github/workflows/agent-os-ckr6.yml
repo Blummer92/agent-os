@@ -171,6 +171,20 @@ jobs:
             --retrieval-required true \
             --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]+"${evidence[@]}"}"
 
+      # The private writer is a short-lived GitHub App installation token,
+      # minted only when the owner explicitly enables the private handoff.
+      # Never use github.token or a long-lived broad PAT for cross-repo writes.
+      - name: Mint private CKR6 inbox App token
+        id: ckr6_inbox_token
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENT_OS_CKR6_INBOX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_OS_CKR6_INBOX_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
+          permission-contents: write
+
       # Separate, owner-controlled cross-repo delivery. No source code here
       # can supply the private token or turn this feature on. The target
       # must be a verified PRIVATE repository before any content write.
@@ -180,7 +194,7 @@ jobs:
         env:
           AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED: ${{ vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED }}
           AGENT_OS_CKR6_PRIVATE_REPOSITORY: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
-          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ secrets.AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN }}
+          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ steps.ckr6_inbox_token.outputs.token }}
           AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY: ${{ secrets.AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
