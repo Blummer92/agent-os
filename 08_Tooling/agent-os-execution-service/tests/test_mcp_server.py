@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
-import re
 
 import pytest
 
@@ -87,13 +87,15 @@ EXPECTED_TOOLS = frozenset(
 
 
 def test_mcp_server_exposes_only_bounded_agent_os_tools() -> None:
-    source = inspect.getsource(mcp_server)
-    exposed = set(re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)", source))
+    # Ask the server what it serves. Any registration form counts, and a tool
+    # that is only written in the source but never registered does not.
+    served = [tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())]
+    exposed = set(served)
     assert exposed == EXPECTED_TOOLS, (
         "MCP tool surface drifted; "
         f"added={sorted(exposed - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - exposed)}"
     )
-    assert source.count("@mcp.tool()") == len(EXPECTED_TOOLS)
+    assert len(served) == len(exposed)
 
 
 def test_mcp_server_contains_no_execution_or_store_primitives() -> None:

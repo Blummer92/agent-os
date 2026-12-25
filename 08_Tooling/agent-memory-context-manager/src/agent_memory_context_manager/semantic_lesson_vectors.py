@@ -72,18 +72,19 @@ def _unit_vector(value: object, dimension: int) -> tuple[float, ...]:
     if type(value) not in (list, tuple) or len(value) != dimension:
         raise SemanticVectorUnavailable("vector-dimension-invalid")
     if any(
-        type(x) not in (int, float) or
-        (type(x) is int and x.bit_length() > 40) or
-        not math.isfinite(x) or abs(x) > 1e8 for x in value
+        # The bound comes first: comparing any int with a float is exact, while
+        # math.isfinite raises OverflowError for an int beyond float range.
+        type(x) not in (int, float) or abs(x) > 1e8 or
+        not math.isfinite(x) for x in value
     ):
         raise SemanticVectorUnavailable("vector-component-invalid")
     scale = max(abs(float(x)) for x in value)
     if scale == 0:
         raise SemanticVectorUnavailable("vector-zero-invalid")
     scaled = tuple(float(x) / scale for x in value)
+    # The largest scaled coordinate is exactly +/-1 and the dimension is
+    # bounded, so this norm is always finite and at least 1.
     norm = math.hypot(*scaled)
-    if not math.isfinite(norm) or norm == 0:
-        raise SemanticVectorUnavailable("vector-norm-invalid")
     return tuple(v / norm for v in scaled)
 
 
@@ -137,11 +138,10 @@ class LoopbackOllamaEmbeddings:
                 or any(type(s) is not str or not 1 <= len(s) <= MAX_TEXT_CHARS
                        for s in inputs)):
             raise SemanticVectorUnavailable("vector-input-invalid")
-        try:
-            payload = json.dumps({"model": self.model, "input": inputs,
-                                  "truncate": False}).encode("utf-8")
-        except (ValueError, UnicodeError):
-            raise SemanticVectorUnavailable("vector-input-invalid") from None
+        # Exact strings only (checked above), and json.dumps escapes to ASCII,
+        # so neither serialization nor encoding can fail here.
+        payload = json.dumps({"model": self.model, "input": inputs,
+                              "truncate": False}).encode()
         if len(payload) > MAX_REQUEST_BYTES:
             raise SemanticVectorUnavailable("vector-request-oversized")
         # Enforce custody at the actual data-egress boundary, not only in
@@ -150,24 +150,21 @@ class LoopbackOllamaEmbeddings:
         _require_owner_approval(self, self.dimensions)
         conn = http.client.HTTPConnection("127.0.0.1", self.port,
                                           timeout=self.timeout_seconds)
-        raw = None
-        status = None
-        failed = False
+        reply = None
         try:
             conn.request("POST", "/api/embed", body=payload,
                          headers={"Content-Type": "application/json",
                                   "Accept": "application/json"})
             response = conn.getresponse()
-            status = response.status
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            reply = response.status, response.read(MAX_RESPONSE_BYTES + 1)
         except (OSError, TimeoutError, ValueError, http.client.HTTPException):
-            failed = True
+            pass  # Refused below, outside the except scope: no private context.
         finally:
             conn.close()
-        if failed or status != 200 or raw is None or len(raw) > MAX_RESPONSE_BYTES:
+        if reply is None or reply[0] != 200 or len(reply[1]) > MAX_RESPONSE_BYTES:
             raise SemanticVectorUnavailable("vector-model-unavailable")
         try:
-            result = _strict_json(raw)
+            result = _strict_json(reply[1])
         except (ValueError, UnicodeError, RecursionError, OverflowError):
             raise SemanticVectorUnavailable("vector-response-invalid") from None
         if (type(result) is not dict or result.get("model") != self.model
@@ -240,7 +237,8 @@ def _document(lesson: LessonRecordEvidence) -> str:
     if any(type(part) is not str for part in parts):
         raise SemanticVectorUnavailable("vector-document-invalid")
     document = "\n".join(parts)
-    if not 1 <= len(document) <= MAX_TEXT_CHARS:
+    # At least five parts are joined, so a document is never empty.
+    if len(document) > MAX_TEXT_CHARS:
         raise SemanticVectorUnavailable("vector-document-oversized")
     return document
 
@@ -250,16 +248,13 @@ def _batches(texts: tuple[str, ...], model: str):
     batch: list[str] = []
     for text in texts:
         proposed = (*batch, text)
-        try:
-            size = len(json.dumps({"model": model, "input": proposed,
-                                   "truncate": False}).encode("utf-8"))
-        except (ValueError, UnicodeError):
-            raise SemanticVectorUnavailable("vector-input-invalid") from None
+        size = len(json.dumps({"model": model, "input": proposed,
+                               "truncate": False}).encode())
         if batch and (len(proposed) > EMBED_BATCH_SIZE or size > MAX_REQUEST_BYTES):
             yield tuple(batch)
             batch = [text]
             size = len(json.dumps({"model": model, "input": batch,
-                                   "truncate": False}).encode("utf-8"))
+                                   "truncate": False}).encode())
         else:
             batch = list(proposed)
         if size > MAX_REQUEST_BYTES:
@@ -334,21 +329,20 @@ def find_real_lesson_vectors(
     # One embedding per DISTINCT exact text. Query and identical document
     # share the same vector; no retry resends text on ambiguous failure.
     texts = tuple(dict.fromkeys((query, *(doc for _, _, doc in candidates))))
-    model = embed_local.model if type(embed_local) is LoopbackOllamaEmbeddings else "M" * 128
+    model = embed_local.model if type(embed_local) is LoopbackOllamaEmbeddings else "0" * 128
     vectors_by_text: dict[str, tuple[float, ...]] = {}
     for batch in _batches(texts, model):
-        failed = False
-        safe_reason = "vector-model-unavailable"
+        refusal = None
         try:
             result = embed_local(batch)
         except Exception as exc:
+            refusal = "vector-model-unavailable"
             if type(exc) is SemanticVectorUnavailable and str(exc) in _SAFE_REASONS:
-                safe_reason = str(exc)
-            failed = True
-        if failed:
+                refusal = str(exc)
+        if refusal is not None:
             # Out of the except scope: __context__ and __cause__ expose no
             # confidential embedder exception object to callers.
-            raise SemanticVectorUnavailable(safe_reason)
+            raise SemanticVectorUnavailable(refusal)
         if type(result) not in (tuple, list) or len(result) != len(batch):
             raise SemanticVectorUnavailable("vector-response-invalid")
         for text, row in zip(batch, result):
@@ -358,11 +352,14 @@ def find_real_lesson_vectors(
     scored = []
     for lesson_id, revision, document in candidates:
         vector = vectors_by_text[document]
-        score = max(-1.0, min(1.0, math.fsum(a * b for a, b in zip(reference, vector))))
+        # Rounding can lift a unit dot product just above 1. The threshold is
+        # positive, so only the upper bound is observable.
+        score = min(1.0, math.fsum(a * b for a, b in zip(reference, vector)))
         rounded = round(score, 12)
         # A reported lead must itself satisfy the published threshold.
         if score >= minimum_similarity and rounded >= minimum_similarity:
             scored.append((score, lesson_id, revision, rounded))
-    scored.sort(key=lambda item: (-item[0], item[1], item[2]))
+    # Lesson identities are unique here, so they settle every score tie.
+    scored.sort(key=lambda item: (-item[0], item[1]))
     return tuple(RealLessonVectorLead(lesson_id, revision, float(rounded))
                  for _, lesson_id, revision, rounded in scored[:top_k])

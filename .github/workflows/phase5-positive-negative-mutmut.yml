@@ -3,7 +3,9 @@
 name: Phase 5 semantic shadow positive and negative mutmut
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # Not ready_for_review: it carries no new head, so it would only cancel and
+    # repeat an up-to-85-minute campaign on the same commit.
+    types: [opened, synchronize, reopened]
     branches: [main]
     paths:
       - '.github/workflows/phase5-positive-negative-mutmut.yml'
@@ -24,7 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: phase5-mutmut-${{ github.event.pull_request.head.sha || github.sha }}
+  # One campaign per PR: a new head replaces the campaign of the head it supersedes.
+  group: phase5-mutmut-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:

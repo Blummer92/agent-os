@@ -564,6 +564,12 @@ def _review(clones: list, files: dict) -> tuple[list, dict, int, int]:
 
 
 
+def pair_signature(row: dict) -> tuple:
+    """Position-independent identity of one clone pair: format, paths and exact text."""
+    return (row["format"],*sorted((row[k]["name"],row[k]["span_sha256"])
+                                  for k in ("firstFile","secondFile")))
+
+
 def compare_baseline(report: dict, baseline: Path, expected_sha: str, expected_digest: str) -> dict:
     """Compare pair signatures only to a caller-pinned, same-profile artifact."""
     try:
@@ -579,8 +585,7 @@ def compare_baseline(report: dict, baseline: Path, expected_sha: str, expected_d
                 before["statistics"]["total"]["clones"]!=len(before["duplicates"])):
             return {"status":"incompatible"}
         def signatures(rows):
-            return Counter((r["format"],*sorted((r[k]["name"],r[k]["span_sha256"])
-                           for k in ("firstFile","secondFile"))) for r in rows)
+            return Counter(map(pair_signature, rows))
         old,new=signatures(before["duplicates"]),signatures(report["duplicates"])
         return {"status":"compared","base_sha":expected_sha,"new_pairs":sum((new-old).values()),
                 "removed_or_changed_pairs":sum((old-new).values()),

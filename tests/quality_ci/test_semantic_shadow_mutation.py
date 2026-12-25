@@ -33,4 +33,4 @@ for _name in ("test_semantic_discovery_shadow.py",
             assert name not in globals(), f"duplicate fixture name: {name}"
             globals()[name] = fn
 globals().update(_tests)
-assert len(_tests) == 125
+assert len(_tests) == 134

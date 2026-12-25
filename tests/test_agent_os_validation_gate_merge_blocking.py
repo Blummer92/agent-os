@@ -260,6 +260,7 @@ else:
         AUTHORITATIVE="true", VALIDATE_RESULT=outcome, AGGREGATE_OUTCOME=outcome,
         PLAN_RESULT="success", FRONTEND_RESULT="success", FRONTEND_REQUIRED="true",
         FRONTEND_EXPECTED_SHA=_SHA, FRONTEND_TESTED_SHA=_SHA,
+        DUPLICATE_RESULT="success", DUPLICATE_REQUIRED="true", DUPLICATE_TESTED_SHA=_SHA,
         MAIN_HEALTH_OUTCOME="", MAIN_RECOVERY_STOP_OUTCOME="", REUSED="false",
     )
     result = subprocess.run(["bash", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, text=True)

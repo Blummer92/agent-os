@@ -308,3 +308,15 @@ def test_malformed_final_receipt_is_uncertain(tmp_path):
     assert report["write_attempts"] is None
     assert report["execution_receipt_present"] is True
     assert report["safe_to_retry"] is False
+
+
+def test_phase5_campaign_is_not_repeated_or_cancelled_without_a_new_head():
+    """Marking a PR ready changes no code: it must not restart a long campaign."""
+    flow = _workflow("phase5-positive-negative-mutmut.yml")
+    triggers = flow.get("on", flow.get(True, {}))
+    assert triggers["pull_request"]["types"] == ["opened", "synchronize", "reopened"]
+    scope = flow["concurrency"]
+    assert scope["cancel-in-progress"] is True
+    # Keyed by PR, so only the superseded head's campaign is replaced.
+    assert "github.event.pull_request.number" in scope["group"]
+    assert "head.sha" not in scope["group"]

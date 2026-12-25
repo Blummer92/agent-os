@@ -51,5 +51,24 @@ negative controls for broken coordinates and different layouts before
 proposing a scanner pin or workflow change. Report strict mode as its own
 baseline. No production cutover is included here.
 
+## Duplicate-code gate (#4484)
+
+`duplicate_gate.sh CHECKOUT EXACT_HEAD BASE_COMMIT NEW_OUTPUT_DIR` builds the same
+scanner once (`scanner_build.sh`) and runs `scripts/jscpd_duplicate_gate.py`. The
+`duplicate-code` job of the validation workflow calls it, and `aggregate-gate`
+requires that job's exact success on pull requests and dispatches.
+
+- Compared: every `production` source at the exact head and at its merge base,
+  5 lines/40 tokens, strict mode, one policy for both sides.
+- Exit 0: qualified, no new pair. Exit 1: verified new production duplication.
+  Exit 2: evidence missing, incomplete or incompatible; never a pass.
+- Existing duplicates do not fail. Moving, renaming or re-cutting them does not
+  either, as long as the base already held both texts as many times as the head.
+- The same edit made in both copies of an old clone counts as new duplication:
+  extract the shared code instead. There is no allowlist.
+- The 3-line/25-token comparison is stored next to the verdict for reviewers only.
+- Strict mode compares exact token streams, so a copy that is reformatted or has
+  renamed identifiers is not detected.
+
 Patch base: [upstream source commit](https://github.com/kucherenko/jscpd/tree/e8381ad59d3b0b8d8699b3c3e63df8f5ba56161e).
 Upstream MIT license is included alongside the patch.
