@@ -22,10 +22,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from .ckr6_private_github_handoff import (
-    _BRANCH, _OWNER_ID, _PRIVATE_REPO, _RECEIPT_FIELDS,
+    _BRANCH, _OWNER_ID, _PRIVATE_REPO,
     _attestation_from_receipt, _canonical, _open_pinned_dir,
     private_attestation_from_file, read_bounded_regular_file,
-    github_api, strict_json_loads, valid_credential, RECEIPT_SCHEMA,
+    github_api, strict_json_loads, valid_credential,
     SOURCE_REPOSITORY,
 )
 
