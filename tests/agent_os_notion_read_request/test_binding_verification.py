@@ -924,3 +924,30 @@ def test_reviewed_lesson_source_link_format_is_not_provenance(source_link, prese
     if source_link is not None:
         assert source_link not in json.dumps(result)
     assert result["notion_writes_performed"] is False
+
+
+def test_transport_reader_uses_one_bounded_regular_file_snapshot(tmp_path):
+    path = tmp_path / "transport.json"
+    path.write_text('{"status":"accepted"}', encoding="utf-8")
+    assert binding_verification_module._read_transport(path) == {"status": "accepted"}
+
+
+def test_transport_reader_refuses_symlink_even_to_valid_json(tmp_path):
+    source = tmp_path / "valid.json"
+    source.write_text('{"status":"accepted"}', encoding="utf-8")
+    link = tmp_path / "untrusted.json"
+    link.symlink_to(source)
+    with pytest.raises(NotionReadRequestError, match="transport evidence unavailable"):
+        binding_verification_module._read_transport(link)
+
+
+def test_transport_reader_refuses_oversized_file_and_malformed_json(tmp_path):
+    from scripts.agent_os_notion_read_request.runner import MAX_TRANSPORT_BYTES
+
+    path = tmp_path / "transport.json"
+    path.write_bytes(b" " * (MAX_TRANSPORT_BYTES + 1))
+    with pytest.raises(NotionReadRequestError, match="byte bound"):
+        binding_verification_module._read_transport(path)
+    path.write_text('{"incomplete":', encoding="utf-8")
+    with pytest.raises(NotionReadRequestError, match="malformed"):
+        binding_verification_module._read_transport(path)
