@@ -21,6 +21,7 @@ from .evidence_bundle import (
     _BUNDLE_STATUSES,
     _bundle_payload,
     _canonical_bytes,
+    _canonical_labels,
     _closed_dict,
     _identifier,
     _reconstruct_command_results,
@@ -284,6 +285,14 @@ def reconstruct_pre_pr_validation_evidence_bundle(
     for name in _ID_FIELDS + ("bundle_id", "runner_id", "started_at", "completed_at"):
         _text(value[name], name)
     plan = deserialize_pre_pr_validation_plan(value["validation_plan"])
+    # Fail on the root binding before decoding child command evidence: a
+    # forged plan ID must not be mislabeled as a child result mismatch.
+    if value["plan_id"] != pre_pr_validation_plan_id(plan):
+        raise ValueError("plan.plan-id-mismatch")
+    # Validate canonical ordered error evidence before dataclass construction;
+    # otherwise its passed-state invariant masks the stronger wire diagnosis.
+    _canonical_labels(value["reason_codes"], "reason-codes")
+    _canonical_labels(value["details"], "details")
     raw_repository = value["repository_identity"]
     if type(raw_repository) is not dict:
         raise TypeError("repository_identity must be an exact object")
@@ -293,6 +302,8 @@ def reconstruct_pre_pr_validation_evidence_bundle(
     evidence_type = RepositoryEvidenceType(value["repository_evidence_type"])
     _validate_expected_projection(value, repository, evidence_type, expected_projection)
     normalized = _read_results(value, plan)
+    if value["status"] == "passed" and len(normalized) != len(plan.commands):
+        raise ValueError("results.missing")
     fields = {name: value[name] for name in _BUNDLE_SERIALIZED_KEYS - set(_AUTHORITY) - {
         "repository_identity", "repository_evidence_type", "validation_plan", "command_results",
         "reason_codes", "details",
