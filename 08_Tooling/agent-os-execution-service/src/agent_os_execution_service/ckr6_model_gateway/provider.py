@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import re
 import socket
 import ssl
@@ -54,7 +55,7 @@ PROVIDER_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,128}")
 
 @dataclass(frozen=True, slots=True)
 class ProviderDelivery:
-    """What the provider acknowledged receiving for ONE successful request.
+    """Request-bytes-sent + HTTP-acknowledgment evidence for ONE request.
 
     ``received_prompt`` is parsed back from the exact request bytes that were
     transmitted and answered with HTTP 200, not from the caller's prompt
@@ -67,6 +68,18 @@ class ProviderDelivery:
     received_prompt: str = field(repr=False)
     request_body_sha256: str
     provider_request_id: str | None
+
+    def __post_init__(self) -> None:
+        # Evidence invariants at construction: a malformed receipt object
+        # can never be presented as provider acknowledgment downstream.
+        if (type(self.received_prompt) is not str
+                or type(self.request_body_sha256) is not str
+                or not re.fullmatch(r"[0-9a-f]{64}", self.request_body_sha256)
+                or (self.provider_request_id is not None
+                    and (type(self.provider_request_id) is not str
+                         or not PROVIDER_REQUEST_ID.fullmatch(
+                             self.provider_request_id)))):
+            raise ValueError("provider-delivery-invalid")
 
 
 class ProviderError(RuntimeError):
@@ -83,7 +96,8 @@ class HttpProviderBackend:
                  max_tokens: int = 4096, max_response_bytes: int = 4 * 1024 * 1024,
                  ca_file: str | None = None, base_path: str = "",
                  ca_data: str | bytes | None = None) -> None:
-        if type(credential) is not str or not credential or any(c in credential for c in "\r\n\0"):
+        if (type(credential) is not str or not 1 <= len(credential) <= 512
+                or any(not 33 <= ord(c) <= 126 for c in credential)):
             raise ValueError("provider credential is required and must be a single header-safe line")
         if type(host) is not str or not _HOST.fullmatch(host):
             raise ValueError("provider host is invalid")
@@ -100,8 +114,9 @@ class HttpProviderBackend:
             raise ValueError("provider max_response_bytes is invalid")
         if wire not in WIRES:
             raise ValueError("provider wire is invalid")
-        if wire == "anthropic-messages" and (type(model) is not str or not model.strip()
-                                             or any(c in model for c in "\r\n\0")):
+        if wire == "anthropic-messages" and (
+                type(model) is not str
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model)):
             raise ValueError("provider model is required for the anthropic-messages wire")
         if type(max_tokens) is not int or isinstance(max_tokens, bool) or not 0 < max_tokens <= _MAX_TOKENS_CEILING:
             raise ValueError("provider max_tokens is invalid")
@@ -189,9 +204,17 @@ class HttpProviderBackend:
 
     @staticmethod
     def _json(data: bytes) -> object:
+        """Parse provider replies through the existing bounded CKR6 JSON contract.
+
+        Reuse the private handoff's strict parser: duplicate keys, malformed
+        Unicode, nonfinite numbers, overdeep content and oversized numeric
+        literals are refused identically at both private-data boundaries.
+        Keep provider-specific failure reasons and never surface input text.
+        """
+        from ..ckr6_private_github_handoff import strict_json_loads
         try:
-            return json.loads(data.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError, RecursionError):
+            return strict_json_loads(data, max_bytes=MAX_RESPONSE_BYTES_CEILING)
+        except ValueError:
             raise ProviderError("provider-response-invalid") from None
 
     # -------------------------------------------------------------------- calls
@@ -199,7 +222,7 @@ class HttpProviderBackend:
         return self.complete_with_receipt(prompt)[0]
 
     def complete_with_receipt(self, prompt: str) -> tuple[str, ProviderDelivery]:
-        """One request; the output plus what the provider acknowledged receiving."""
+        """One request; output plus bytes-sent/HTTP-ack evidence (not consumption proof)."""
         if type(prompt) is not str:
             raise ProviderError("provider-request-invalid")
         sent: list[bytes] = []

@@ -17,7 +17,9 @@ from .issue_start_lesson_preflight import guidance_digest
 from .lesson_reader_composition import LessonReadUnavailableError, validate_selected_lesson_rows
 
 _OPEN, _CLOSE = "<<<ADVISORY-LESSON", "ADVISORY-LESSON>>>"
-MAX_GUIDANCE_BLOCK_BYTES = 16 * 1024
+# Holds any selection the lesson contract allows: at most 5 lessons, two fields of
+# 2048 characters each, 4 UTF-8 bytes per character (81,920 bytes), plus framing.
+MAX_GUIDANCE_BLOCK_BYTES = 96 * 1024
 
 
 class DeliveryRefused(RuntimeError):

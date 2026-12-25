@@ -1882,6 +1882,7 @@ _CHATGPT_CKR6_OPT_IN_TOOLS = frozenset(
 _MCP_PUBLICATION_PROFILES: dict[str, frozenset[str]] = {
     _CHATGPT_PUBLICATION_PROFILE: _CHATGPT_PUBLICATION_TOOLS,
     _CHATGPT_CKR6_OPT_IN_PROFILE: _CHATGPT_CKR6_OPT_IN_TOOLS,
+    "ckr6-verified-guidance": frozenset({"retrieve_agent_os_verified_guidance_tool"}),
 }
 
 
@@ -1929,6 +1930,10 @@ def main() -> None:
             raise RuntimeError("Agent OS structural profile tool containment failed")
         local.run(transport="stdio")
         return
+    elif profile == "ckr6-verified-guidance":
+        from .ckr6_agent_guidance_mcp import register_verified_guidance_tool
+        register_verified_guidance_tool(mcp)
+        _apply_publication_profile(mcp, profile)
     elif profile in _MCP_PUBLICATION_PROFILES:
         _apply_publication_profile(mcp, profile)
     else:

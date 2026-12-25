@@ -68,6 +68,14 @@ _WITHDRAWN = frozenset({
 })
 
 
+def _continuation_reason(error: Exception) -> str:
+    """Name a launch refused before the claim; everything else stays unconfirmed."""
+    text = str(error)
+    if isinstance(error, ValueError) and text.startswith("ckr6-guidance-launch-refused: "):
+        return text
+    return "ckr6-autonomy-coding-continuation-unconfirmed"
+
+
 def producer_run_title(pr_number: int) -> str:
     """Must equal the producer workflow's ``run-name``."""
     return f"ckr6-direct pr-{pr_number}"
@@ -436,10 +444,10 @@ class Ckr6AutonomyService:
             return completed
         try:
             self._continue_coding(proof)
-        except Exception:
+        except Exception as exc:
             return ReconcileOutcome(
                 pr_number, "coding-continuation-pending", head,
-                "ckr6-autonomy-coding-continuation-unconfirmed")
+                _continuation_reason(exc))
         return None
 
     def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome:
@@ -594,7 +602,9 @@ class Ckr6AutonomyService:
                 self._status.create_commit_status(
                     sha, state="failure", context=_CONTEXT,
                     description="ckr6 owner authorization withdrawn")
-            self._refresh_gate(pull, admitted=False)
+            if pull.get("state") == "open":
+                # A closed PR has no merge to stop, and its gate cannot be re-run.
+                self._refresh_gate(pull, admitted=False)
             self._store.revoke(repository, pr_number)
             return ReconcileOutcome(pr_number, "withdrawn", head, reason)
         except Exception:

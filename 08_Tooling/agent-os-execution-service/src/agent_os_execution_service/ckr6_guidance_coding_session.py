@@ -333,7 +333,7 @@ def build_guidance_coding_session(
         request_id=request.request_id,
         base_sha=request.base_sha,
         invocation_id=invocation.native_invocation.invocation_id,
-        launch_prompt_sha256=_sha256_text(invocation.native_invocation.argv[2]),
+        launch_prompt_sha256=_sha256_text(invocation.native_invocation.prompt),
     )
     return GuidanceCodingSession(invocation=invocation, evidence=evidence)
 

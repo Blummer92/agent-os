@@ -1406,7 +1406,7 @@ def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world
 
 @pytest.mark.parametrize("phase", ("restart", "published"))
 @pytest.mark.parametrize("scenario", (
-    "acknowledged", "already-completed", "completion-error", "continuation-error",
+    "acknowledged", "already-completed", "completion-error", "continuation-error", "launch-refused",
 ))
 def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
     monkeypatch, phase, scenario,
@@ -1438,6 +1438,8 @@ def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
     def continue_coding(receipt):
         assert receipt is proof
         seen.append("continue")
+        if scenario == "launch-refused":
+            raise ValueError("ckr6-guidance-launch-refused: synthetic")
         if scenario == "continuation-error":
             raise RuntimeError("temporary callback failure")
 
@@ -1453,11 +1455,15 @@ def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
         "already-completed": "qa-pending",
         "completion-error": "completion-pending",
         "continuation-error": "coding-continuation-pending",
+        "launch-refused": "coding-continuation-pending",
     }
+    assert result.pr_number == PR
     assert result.state == expected[scenario]
     assert result.head_sha == A
     assert seen == (["complete"] if scenario in (
         "already-completed", "completion-error") else ["complete", "continue"])
+    if scenario == "launch-refused":
+        assert result.reason == "ckr6-guidance-launch-refused: synthetic"
     if scenario == "completion-error":
         assert result.reason == "ckr6-autonomy-completion-unconfirmed"
     if scenario == "continuation-error":
@@ -2357,6 +2363,7 @@ def test_produce_stage_preserves_reservation_status_and_dispatch_order(
     host._max_attempts = 3
 
     result = host.advance(PR, now=120)
+    assert result.pr_number == PR
     assert calls[0] == ("status-identity",)
     assert calls[1] == ("reserve", {
         "repository": service_mod.GITHUB_REPOSITORY,
@@ -2379,6 +2386,9 @@ def test_produce_stage_preserves_reservation_status_and_dispatch_order(
     elif failure in ("status", "binding-changed"):
         assert not any(call[0] == "dispatch" for call in calls)
         assert calls[-1] == ("release", "synthetic-reservation", 120)
+        assert result.reason == ("ckr6-autonomy-dispatch-binding-changed"
+                                 if failure == "binding-changed"
+                                 else "ckr6-autonomy-advance-unavailable")
         assert result.state in ("blocked", "retry-pending")
         assert (result.state == "blocked") is (failure == "binding-changed")
     else:
@@ -2387,3 +2397,79 @@ def test_produce_stage_preserves_reservation_status_and_dispatch_order(
                             "main", {"pr_number": str(PR)})
         assert not any(call[0] == "release" for call in calls)
         assert result.state == "retry-pending"
+
+
+@pytest.mark.parametrize("stage", ["restart", "publish"])
+@pytest.mark.parametrize("revoked", [True, False])
+def test_reverification_failure_preserves_head_and_withdrawal_scope(monkeypatch, stage, revoked):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    due = Mock(return_value=None if stage == "restart" else (A, "publish"))
+    host._dispatcher = SimpleNamespace(due_stage=due)
+    host._transport = Mock()
+    host._transport.read_pull.return_value = {"head": {"sha": B}}
+    host._on_verified_head = Mock()
+    host.verify_coding_head = Mock(side_effect=ValueError("unverified"))
+    withdrawn = service_mod.ReconcileOutcome(PR, "withdrawn", B)
+    host._withdraw_if_revoked = Mock(return_value=withdrawn if revoked else None)
+    host._require_status_identity = Mock()
+    host._cycle_args = Mock(return_value={"clock": 3})
+    host._publish_lease = 71
+    host._refresh_checks = Mock()
+    run = Mock(return_value=service_mod.ReconcileOutcome(PR, "verified-current-head", C))
+    monkeypatch.setattr(service_mod, "run_once", run)
+
+    result = host.advance(PR, now=17)
+    due.assert_called_once_with(repository=service_mod.GITHUB_REPOSITORY, pr_number=PR, now=17)
+    host._on_verified_head.assert_not_called()
+    if stage == "restart":
+        host._transport.read_pull.assert_called_once_with(PR)
+        host.verify_coding_head.assert_called_once_with(PR, B)
+        host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+        assert result == (withdrawn if revoked else service_mod.ReconcileOutcome(PR, "idle"))
+        run.assert_not_called()
+    else:
+        host._cycle_args.assert_called_once_with(PR, 17)
+        callback = run.call_args.kwargs["after_publish"]
+        run.assert_called_once_with(clock=3, stage="publish", trusted_run_id="0",
+                                    lease_seconds=71, after_publish=callback)
+        callback(B)
+        host._refresh_checks.assert_called_once_with(PR, B)
+        host.verify_coding_head.assert_called_once_with(PR, C)
+        host._withdraw_if_revoked.assert_not_called()
+        assert result == service_mod.ReconcileOutcome(
+            PR, "coding-continuation-pending", C, "ckr6-autonomy-coding-continuation-unconfirmed")
+
+
+@pytest.mark.parametrize("state", ["blocked", "retry-pending", "verified-current-head"])
+def test_publish_without_continuation_only_checks_withdrawal_for_failed_states(monkeypatch, state):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    host._dispatcher = SimpleNamespace(due_stage=lambda **kw: (A, "publish"))
+    host._require_status_identity = Mock()
+    host._cycle_args = Mock(return_value={})
+    host._publish_lease = 60
+    host._on_verified_head = None
+    host._withdraw_if_revoked = Mock(return_value=None)
+    outcome = service_mod.ReconcileOutcome(PR, state, B, "specific-reason")
+    monkeypatch.setattr(service_mod, "run_once", lambda **kw: outcome)
+    assert host.advance(PR, now=3) == outcome
+    if state == "verified-current-head":
+        host._withdraw_if_revoked.assert_not_called()
+    else:
+        host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+
+
+@pytest.mark.parametrize("error", [service_mod.ProtectedStateBlocked, service_mod.TaskApprovalBlocked,
+                                   service_mod.DispatchBlocked])
+def test_advance_blocked_preserves_reason_and_withdrawal_target(error):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    reason = "ckr6-policy-blocked"
+    host._dispatcher = SimpleNamespace(due_stage=Mock(side_effect=error(reason)))
+    host._withdraw_if_revoked = Mock(return_value=None)
+    assert host.advance(PR, now=1) == service_mod.ReconcileOutcome(PR, "blocked", None, reason)
+    host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)

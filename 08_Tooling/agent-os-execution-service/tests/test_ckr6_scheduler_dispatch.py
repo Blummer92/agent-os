@@ -543,7 +543,8 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
     expected = verified_result(request)
 
     def invoke_native(argv, **kwargs):
-        launched.append(argv)
+        launched.append(kwargs["stdin_bytes"].decode())
+        assert all("Reproduce" not in argument for argument in argv)
         workspace["paths"] = expected.files_changed
         return _process_result()
 
@@ -598,8 +599,8 @@ def test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch(
             )
             assert status == "pass"
             assert len(launched) == 1
-            assert "Reproduce before editing" in launched[0][2]
-            assert "verified_ci_failure" in launched[0][2]
+            assert "Reproduce before editing" in launched[0]
+            assert "verified_ci_failure" in launched[0]
             assert received[request.request_id] == expected
             assert repository.get_task(request.task_id).status is TaskStatus.COMPLETED
             assert len(reading) >= 2

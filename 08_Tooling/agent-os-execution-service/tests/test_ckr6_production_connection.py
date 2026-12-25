@@ -78,7 +78,7 @@ def find(value):
     for item in value if isinstance(value, list) else ():
         hit = find(item)
         if hit: return hit
-prompt = sys.argv[2]
+prompt = sys.stdin.read()
 packet = next(hit for i, ch in enumerate(prompt) if ch == "{{"
               for hit in [find(json.JSONDecoder().raw_decode(prompt[i:])[0])] if hit)
 r = CodingWorkerRequest.from_dict(packet)
@@ -306,10 +306,36 @@ class Connected(replay.Assignment):
     def _install(self):
         module = self.tmp_path / "worker" / "bindings" / "ckr6_host_bindings.py"
         module.parent.mkdir(mode=0o755)
+        # Delegate dynamically: the re-entrant loader executes the bindings
+        # once per process, so captured bound methods would freeze the run.
         module.write_text("import ckr6_connection_under_test as t\n"
-                          "load_autonomous_continuation = t.run.load_autonomous_continuation\n"
-                          "load_result_publication = t.run.load_result_publication\n")
-        module.chmod(0o644)
+                          "def load_autonomous_continuation(service):\n"
+                          "    return t.run.load_autonomous_continuation(service)\n"
+                          "def load_result_publication(service):\n"
+                          "    return t.run.load_result_publication(service)\n")
+        # Service-owned private bindings, as the strict host contract requires;
+        # a service-owned 0644 file must stay refused in production.
+        module.chmod(0o600)
+        # Synthesize only the owner-installed ancestry (the production /opt
+        # chain), never relax the real ancestor checks for CI temp dirs.
+        import os
+        import stat as stat_module
+        real_lstat = os.lstat
+        ancestors = frozenset(module.parents)
+
+        def owner_lstat(path, *args, **kwargs):
+            if not args and not kwargs and isinstance(path, (str, os.PathLike)) \
+                    and Path(path) in ancestors:
+                return SimpleNamespace(st_mode=stat_module.S_IFDIR | 0o755,
+                                       st_uid=os.geteuid(), st_nlink=1)
+            return real_lstat(path, *args, **kwargs)
+
+        self.monkeypatch.setattr(protected_host.os, "lstat", owner_lstat)
+        # Each test installs its own bindings file; the re-entrant loader
+        # cache is per-process production state, reset for test isolation.
+        self.monkeypatch.delitem(sys.modules, protected_host._BINDINGS_MODULE_NAME,
+                                 raising=False)
+        self.monkeypatch.setattr(protected_host, "_LOADED_BINDINGS", {})
         self.monkeypatch.setitem(sys.modules, "ckr6_connection_under_test", SimpleNamespace(run=self))
         self.monkeypatch.setattr(protected_host, "_HOST_BINDINGS_FILE", module)
 
@@ -1041,7 +1067,8 @@ def test_a_missing_publication_binding_is_a_configuration_error(connected):
     module = Path(protected_host._HOST_BINDINGS_FILE)
     assert run.publish_result() == (4, "agent_os_ckr6_result_publish-bindings-invalid")
     module.write_text("pass\n")
-    assert run.publish_result() == (4, "agent_os_ckr6_result_publish-bindings-missing")
+    # Changed bindings identity fails closed; the new file is never executed.
+    assert run.publish_result() == (4, "agent_os_ckr6_result_publish-unavailable")
     module.chmod(0o666)
     assert run.publish_result() == (4, "agent_os_ckr6_result_publish-unavailable")
     assert run.git.writes == []

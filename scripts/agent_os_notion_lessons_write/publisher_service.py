@@ -90,8 +90,9 @@ def run_and_report(*, stream=None, **ports):
 def _installed_ports():
     """The owner-installed providers, or none.
 
-    ``PROVIDERS_FILE`` must pass the same ownership and mode checks as the CKR6
-    host bindings, and its ``load_publication_ports()`` must return exactly the
+    ``PROVIDERS_FILE`` must pass the generic owner-installed ownership and
+    mode checks (not the stricter CKR6 bindings contract), and its
+    ``load_publication_ports()`` must return exactly the
     four callables. It is not read while publishing is switched off.
     """
     none = {"policy_is_current": None}
@@ -99,10 +100,10 @@ def _installed_ports():
         return none
     try:
         from agent_os_execution_service.ckr6_actions_protected_host import (
-            load_owner_installed_module,
+            load_owner_service_module,
         )
 
-        ports = load_owner_installed_module(PROVIDERS_FILE).load_publication_ports()
+        ports = load_owner_service_module(PROVIDERS_FILE).load_publication_ports()
         if (type(ports) is dict and set(ports) == _PORTS
                 and all(callable(port) for port in ports.values())):
             return ports

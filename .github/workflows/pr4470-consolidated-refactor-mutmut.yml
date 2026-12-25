@@ -22,7 +22,7 @@ jobs:
         scope: [ready, scheduler, execution, acceptance, dispatch]
     env:
       EXPECTED_HEAD: ${{ github.sha }}
-      BASE_SHA: 6376b483b5cb54753cf9fce29ca35fbfccb0d05d
+      BASE_SHA: 858c64b1be73594c9f54e07150355af7bfbdd5c6
       SCOPE: ${{ matrix.scope }}
     steps:
       - name: Checkout immutable head with full history

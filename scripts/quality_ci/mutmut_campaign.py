@@ -300,6 +300,66 @@ def _pr4379_campaign(scope):
     }
 
 
+# PR #4467 mutation scope completeness (F6). Every top-level function and
+# class method in these modules must be targeted by the ckr6-pr4467 lanes
+# or appear here with a specific reason. The AST test in
+# tests/quality_ci/test_mutmut_campaign.py enforces this, so a new
+# function cannot silently escape the gate and a stale exclusion fails.
+PR4467_SCOPE_MODULES = {
+    PACKAGE + ".ckr6_private_ab_experiment":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_ab_experiment.py",
+    PACKAGE + ".ckr6_private_coder_delivery":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_coder_delivery.py",
+    PACKAGE + ".ckr6_agent_guidance_mcp":
+        SERVICE + "/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+    PACKAGE + ".ckr6_actions_protected_host":
+        SERVICE + "/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+    PACKAGE + ".ckr6_private_github_handoff":
+        SERVICE + "/src/agent_os_execution_service/ckr6_private_github_handoff.py",
+    PACKAGE + ".ckr6_model_gateway.provider":
+        SERVICE + "/src/agent_os_execution_service/ckr6_model_gateway/provider.py",
+}
+PR4467_MUTATION_EXCLUSIONS = {
+    PACKAGE + ".ckr6_private_github_handoff": {
+        "_canonical": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "_digest": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "private_path": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "build_private_record": "pre-existing at merge-base; gated by ckr6-pr4466 positive lane",
+        "_ReceiptReservation.__init__":
+            "field initialization only; behavior gated via __enter__/commit/abort targets",
+        "_ReceiptReservation.__exit__":
+            "delegation to abort() on uncommitted reservation; abort is targeted",
+        "_ReceiptReservation._close_parent":
+            "fd cleanup helper; exercised by targeted commit/abort paths",
+    },
+    PACKAGE + ".ckr6_model_gateway.provider": {
+        # Only __post_init__, __init__ credential/model checks and _json
+        # changed in #4467 and all three are targeted. The rest of this
+        # pre-existing module is unchanged by the PR.
+        "ProviderError.reason": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.__repr__": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._connection": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._headers": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._post": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._read_bounded": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.complete": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.complete_with_receipt":
+            "unchanged by #4467; receipt boundary gated via delivery deliver_verified_guidance",
+        "HttpProviderBackend._request_id": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._sent_prompt": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._anthropic_text": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend.stream": "unchanged by #4467 (pre-existing module)",
+        "HttpProviderBackend._iter_stream": "unchanged by #4467 (pre-existing module)",
+    },
+}
+SEMANTIC_PHASE5_SCOPE_MODULES = {
+    "agent_memory_context_manager.semantic_discovery_shadow":
+        "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/semantic_discovery_shadow.py",
+    "agent_memory_context_manager.semantic_lesson_vectors":
+        "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/semantic_lesson_vectors.py",
+}
+
+
 # The existing manually dispatched pilot remains the default. Other campaigns
 # configure behavior, not a copy of the mutation harness.
 CAMPAIGNS = {
@@ -308,16 +368,128 @@ CAMPAIGNS = {
         "positive": {
             "targets": {PACKAGE + ".ckr6_private_github_handoff": [
                 "_canonical", "_digest", "private_path", "build_private_record",
+                "private_attestation_from_env",
             ]},
-            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+            ],
             "intent": "exact selected guidance and request/result binding",
         },
         "negative": {
             "targets": {PACKAGE + ".ckr6_private_github_handoff": [
                 "verify_private_record", "github_api", "publish_private_record", "main",
+                "valid_credential", "strict_json_loads",
+                "read_bounded_regular_file", "attestation_matches",
             ]},
-            "tests": [SERVICE + "/tests/test_ckr6_private_github_handoff.py"],
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+            ],
             "intent": "reject forged or public lesson disclosure and unsafe publication",
+        },
+    },
+    # PR #4467: both lanes gate the added/modified private-to-Coder,
+    # protected-host, MCP, AB-experiment and provider-boundary functions.
+    # Scope completeness is machine-checked: every function in
+    # PR4467_SCOPE_MODULES is either targeted below or listed in
+    # PR4467_MUTATION_EXCLUSIONS with a reason (see
+    # test_pr4467_mutation_scope_is_complete). No diagnostic exemptions:
+    # every selected survivor is a CI failure, and verify_killed audits
+    # every claimed kill through independent pytest XML.
+    "ckr6-pr4467": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_private_ab_experiment": ["prepare"],
+                PACKAGE + ".ckr6_private_coder_delivery": [
+                    "read_private_guidance_record", "deliver_verified_guidance",
+                    "_dispatch_identity",
+                ],
+                PACKAGE + ".ckr6_agent_guidance_mcp": [
+                    "read_verified_guidance_for_agent",
+                ],
+                PACKAGE + ".ckr6_private_github_handoff": [
+                    "private_attestation_from_env",
+                ],
+                PACKAGE + ".ckr6_actions_protected_host": [
+                    "_load_protected_host",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
+                SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_cli_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_positive_survivor_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_negative_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_agent_guidance_mcp.py",
+                SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
+                SERVICE + "/tests/test_ckr6_actions_protected_host.py",
+                SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+            ],
+            "intent": "matched lesson experiment identity and verified private GitHub guidance reach the exact model receiving boundary",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {
+                PACKAGE + ".ckr6_private_ab_experiment": [
+                    "compare_observations", "main", "_read_json_file",
+                    "_private_ref_valid", "_manifest_pair", "_project",
+                    "_safe_output_dir", "_write_pair", "_rollback_pair",
+                ],
+                PACKAGE + ".ckr6_private_coder_delivery": [
+                    "_refuse", "_json_response", "_pr_is_current_open_draft",
+                    "_owner_request_envelope", "_owner_pr_reference_exact",
+                    "_write_all", "resolve_verified_private_guidance",
+                    "bind_private_guidance_to_coding_worker", "main",
+                    "_open_dispatch_fence_dir", "_claim_dispatch_fence",
+                ],
+                PACKAGE + ".ckr6_agent_guidance_mcp": [
+                    "_blocked", "retrieve_agent_os_verified_guidance_tool",
+                    "register_verified_guidance_tool",
+                ],
+                PACKAGE + ".ckr6_actions_protected_host": [
+                    "run_guarded_host", "_read_bounded_json",
+                    "require_owner_installed", "_strict_input_json",
+                    "_bindings_file_trusted", "load_owner_installed_module",
+                    "require_owner_service_file", "load_owner_service_module",
+                    "main",
+                ],
+                PACKAGE + ".ckr6_private_github_handoff": [
+                    "valid_credential", "strict_json_loads",
+                    "read_bounded_regular_file", "attestation_matches",
+                    "verify_private_record", "github_api",
+                    "publish_private_record", "main",
+                    "_open_pinned_dir", "_attestation_from_receipt",
+                    "private_attestation_from_file",
+                    "private_attestation_from_host_config",
+                    "_ReceiptReservation.__enter__",
+                    "_ReceiptReservation.commit",
+                    "_ReceiptReservation.abort",
+                ],
+                PACKAGE + ".ckr6_model_gateway.provider": [
+                    "ProviderDelivery.__post_init__",
+                    "HttpProviderBackend._json",
+                    "HttpProviderBackend.__init__",
+                ],
+            },
+            "tests": [
+                SERVICE + "/tests/test_ckr6_private_ab_experiment.py",
+                SERVICE + "/tests/test_ckr6_private_coder_delivery.py",
+                SERVICE + "/tests/test_ckr6_private_coder_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_cli_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_private_negative_mutation_regressions.py",
+                SERVICE + "/tests/test_ckr6_agent_guidance_mcp.py",
+                SERVICE + "/tests/test_ckr6_private_guided_worker_binding.py",
+                SERVICE + "/tests/test_ckr6_actions_protected_host.py",
+                SERVICE + "/tests/test_ckr6_scheduler_dispatch.py",
+                SERVICE + "/tests/test_ckr6_private_github_handoff.py",
+                SERVICE + "/tests/test_ckr6_private_delivery_hardening.py",
+            ],
+            "intent": "stale or forged records, missing approval, invalid guidance and fake execution evidence fail closed before native Coder launches",
         },
     },
     # PR #4453: two real, all-survivors-gating mutation lanes, scoped to
@@ -450,6 +622,43 @@ CAMPAIGNS = {
                 "tests/quality_ci/test_pr_history_index_mutation.py",
             ],
             "intent": "malformed or stale PR evidence, untrusted path, bogus digest and corrupt FTS5 snapshot remain unavailable or unscorable without an authoritative lead",
+        },
+    },
+    # PR #4462 Phase 5 (now inside #4467, shadow-only): every function in
+    # both semantic modules is gating -- completeness is machine-checked
+    # by test_semantic_phase5_mutation_scope_is_complete. The adapter
+    # test file loads both canonical semantic test suites unchanged.
+    "semantic-phase5-shadow": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.semantic_discovery_shadow": [
+                    "evaluate_synthetic_semantic_discovery", "_embed_vector",
+                ],
+                "agent_memory_context_manager.semantic_lesson_vectors": [
+                    "find_real_lesson_vectors", "_document", "_batches",
+                ],
+            },
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
+            "intent": "deterministic local synthetic semantic discovery and text-free unqualified ranking",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.semantic_discovery_shadow": [
+                    "_validate_hint", "_vector",
+                    "_validate_synthetic_identity",
+                    "UnqualifiedSemanticLead.__post_init__",
+                ],
+                "agent_memory_context_manager.semantic_lesson_vectors": [
+                    "RealLessonVectorLead.__post_init__", "_unit_vector",
+                    "_strict_json", "LoopbackOllamaEmbeddings.__post_init__",
+                    "LoopbackOllamaEmbeddings.__call__",
+                    "_require_owner_approval",
+                ],
+            },
+            "tests": ["tests/quality_ci/test_semantic_shadow_mutation.py"],
+            "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
     },
     # PR #4461 Phase 4: every new production function is a gating mutant.
@@ -834,7 +1043,9 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
         isinstance(module, str) and (
             module.startswith(PACKAGE + ".")
             or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
-                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER}
+                          PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER,
+                          "agent_memory_context_manager.semantic_discovery_shadow",
+                          "agent_memory_context_manager.semantic_lesson_vectors"}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -973,6 +1184,35 @@ def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[s
     return dict(states), findings
 
 
+def verify_complete_mutant_inventory(lines: list[str], stats: dict) -> int:
+    """Reject truncated/malformed mutmut results before reporting any gate."""
+    generated = stats.get("total")
+    if type(generated) is not int or generated <= 0:
+        raise ValueError("Campaign incomplete: missing generated mutant count")
+    known = {"killed", "survived", "not checked", "skipped", "suspicious",
+             "timeout", "no tests", "segfault"}
+    seen: set[str] = set()
+    for line in lines:
+        name, sep, status = line.strip().partition(": ")
+        if not sep or "__mutmut_" not in name:
+            raise ValueError("Campaign incomplete: malformed mutant inventory")
+        if name in seen or status not in known:
+            raise ValueError("Campaign incomplete: duplicate or unknown mutant result")
+        seen.add(name)
+    if len(seen) != generated:
+        raise ValueError("Campaign incomplete: truncated generated mutant inventory")
+    # Exported totals may include mutants not run in the focused lane.
+    for state in ("killed", "survived", "no_tests", "skipped", "suspicious",
+                  "timeout", "segfault"):
+        value = stats.get(state, 0)
+        if type(value) is not int or value < 0:
+            raise ValueError("Campaign incomplete: invalid exported mutant counts")
+    if sum(stats.get(k, 0) for k in ("killed", "survived", "no_tests",
+                                   "skipped", "suspicious", "timeout", "segfault")) > generated:
+        raise ValueError("Campaign incomplete: impossible exported mutant counts")
+    return generated
+
+
 def inventory(path: Path) -> list[tuple[str, str, str]]:
     root = ET.parse(path).getroot()
     cases = []
@@ -1081,7 +1321,7 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3"}:
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1145,6 +1385,50 @@ def _sectioned_results(lines: list[str], config: dict) -> str:
     )
 
 
+def capture_mutation_triage(directory: Path, lines: list[str], config: dict) -> None:
+    """Retain complete survivor evidence even when the strict gate refuses.
+
+    This is diagnostic only. It cannot turn timeouts, skips or survivors into
+    kills and does not publish a passing summary for an incomplete campaign.
+    """
+    focused = patterns(config)
+    diagnostic = diagnostic_patterns(config)
+    triage: dict[str, list] = {
+        "focused_survivors": [], "diagnostic_survivors": [], "unverified": [],
+    }
+    scoped_survivors: list[tuple[str, str]] = []
+    for line in lines:
+        mutant, sep, status = line.strip().partition(": ")
+        if not sep or "__mutmut_" not in mutant:
+            continue
+        scope = ("focused" if any(fnmatchcase(mutant, p) for p in focused)
+                 else "diagnostic" if any(fnmatchcase(mutant, p) for p in diagnostic)
+                 else None)
+        if scope is None:
+            continue
+        if status == "survived":
+            triage[f"{scope}_survivors"].append(mutant)
+            scoped_survivors.append((scope, mutant))
+        elif status != "killed":
+            triage["unverified"].append({
+                "scope": scope, "mutant": mutant, "state": status,
+            })
+    (directory / "mutation-triage.json").write_text(
+        json.dumps(triage, sort_keys=True, indent=2), encoding="utf-8")
+    with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
+        # Export every scoped survivor, not a first-100 sample. Preserve
+        # diagnostic/focused labels exactly as in the complete report.
+        for scope, name in scoped_survivors:
+            header = (f"=== {scope}: {name} ===\n" if diagnostic
+                      else f"=== {name} ===\n")
+            try:
+                delta = subprocess.run(["mutmut", "show", name], capture_output=True,
+                                       text=True, check=True, timeout=10)
+                stream.write(header + delta.stdout[:1600] + "\n")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                stream.write(header + "Diff unavailable\n")
+
+
 def report(directory: Path) -> None:
     config = json.loads((directory / "selection.json").read_text())
     output = subprocess.run(["mutmut", "results", "--all", "true"],
@@ -1153,6 +1437,7 @@ def report(directory: Path) -> None:
         _sectioned_results(output.stdout.splitlines(), config)
         if diagnostic_targets(config) else output.stdout,
         encoding="utf-8")
+    capture_mutation_triage(directory, output.stdout.splitlines(), config)
     counts, findings = classify_results(output.stdout.splitlines(), patterns(config))
     diagnostic = diagnostic_targets(config)
     # Diagnostic classification fails closed on the same terms as the
@@ -1164,8 +1449,11 @@ def report(directory: Path) -> None:
         if diagnostic else ({}, []))
     subprocess.run(["mutmut", "export-cicd-stats"], check=True, timeout=60)
     stats = Path("mutants/mutmut-cicd-stats.json")
-    if stats.is_file():
-        (directory / "all-generated-stats.json").write_bytes(stats.read_bytes())
+    if not stats.is_file():
+        raise ValueError("Campaign incomplete: missing generated mutant statistics")
+    generated_count = verify_complete_mutant_inventory(
+        output.stdout.splitlines(), json.loads(stats.read_text(encoding="utf-8")))
+    (directory / "all-generated-stats.json").write_bytes(stats.read_bytes())
     result = {
         "head": os.environ.get("EXPECTED_HEAD"),
         "lane": os.environ.get("LANE"),
@@ -1173,6 +1461,7 @@ def report(directory: Path) -> None:
         "campaign": config.get("campaign", "pilot"),
         "intent": config["intent"],
         "reported_target_results": sum(counts.values()),
+        "generated_mutant_inventory": generated_count,
         "states": counts,
         "findings": findings,
         # Do not advertise the replay-baseline layout exclusion as no exclusions.
@@ -1188,23 +1477,6 @@ def report(directory: Path) -> None:
             "classification": DIAGNOSTIC_CLASSIFICATION_NOTE,
         })
     (directory / "summary.json").write_text(json.dumps(result, sort_keys=True, indent=2))
-    with (directory / "finding-diffs.txt").open("w", encoding="utf-8") as stream:
-        # A first-100 truncation silently hid v9 guardrail mutations when
-        # legacy parser wording mutants dominated the ordered result list.
-        # Export every scoped survivor, with a bounded per-diff excerpt.
-        # With diagnostic targets the header carries the scope
-        # ("=== focused: <mutant> ===" / "=== diagnostic: <mutant> ===");
-        # without them the historical header is unchanged.
-        scoped = [("focused", name) for name in findings]
-        scoped += [("diagnostic", name) for name in diagnostic_findings]
-        for scope, name in scoped:
-            header = f"=== {scope}: {name} ===\n" if diagnostic else f"=== {name} ===\n"
-            try:
-                delta = subprocess.run(["mutmut", "show", name], capture_output=True,
-                                       text=True, check=True, timeout=10)
-                stream.write(header + delta.stdout[:1600] + "\n")
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                stream.write(header + "Diff unavailable\n")
     location = os.environ.get("GITHUB_STEP_SUMMARY")
     if location:
         with Path(location).open("a", encoding="utf-8") as summary:
@@ -1413,6 +1685,283 @@ def replay(directory: Path, scratch: Path) -> None:
 
 
 
+def _shard_targets(targets: dict, shard: int, shards: int) -> dict:
+    """Deterministic round-robin partition of (module, function) targets."""
+    pairs = sorted(
+        (module, fn) for module, functions in targets.items() for fn in functions)
+    selected: dict[str, list[str]] = {}
+    for index, (module, fn) in enumerate(pairs):
+        if index % shards == shard:
+            selected.setdefault(module, []).append(fn)
+    return selected
+
+
+def shard_selection(config: dict, shard: int, shards: int) -> dict:
+    """One bounded shard of a lane selection; union of shards is the lane.
+
+    Sharding exists so a lane's mutation plus independent kill replay fits
+    inside one job's timeout with intermediate evidence per shard. It never
+    drops a target: merge_shards refuses unless the shards partition the
+    full campaign target inventory exactly.
+    """
+    if type(shard) is not int or type(shards) is not int \
+            or not 0 <= shard < shards:
+        raise ValueError("Invalid mutation shard selection")
+    trimmed = dict(config)
+    trimmed["targets"] = _shard_targets(campaign_targets(config), shard, shards)
+    if not trimmed["targets"]:
+        raise ValueError("Mutation shard has no targets")
+    diagnostic = diagnostic_targets(config)
+    if diagnostic:
+        trimmed_diagnostic = _shard_targets(diagnostic, shard, shards)
+        if trimmed_diagnostic:
+            trimmed["diagnostic_targets"] = trimmed_diagnostic
+        else:
+            trimmed.pop("diagnostic_targets", None)
+    return trimmed
+
+
+def apply_shard(directory: Path, shard: int, shards: int) -> None:
+    """Trim a prepared evidence directory to one shard, keeping the full
+    selection beside it for the fail-closed merge."""
+    config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    trimmed = shard_selection(config, shard, shards)
+    (directory / "full-selection.json").write_text(
+        json.dumps(config, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "selection.json").write_text(
+        json.dumps(trimmed, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "targets.txt").write_text(
+        "\n".join(all_patterns(trimmed)) + "\n", encoding="utf-8")
+    (directory / "shard.json").write_text(json.dumps(
+        {"shard": shard, "shards": shards}, sort_keys=True), encoding="utf-8")
+
+
+def merge_shards(directories, *, expected_head: str, lane: str,
+                 campaign: str, shards: int) -> dict:
+    """Fail-closed merge of sharded lane evidence.
+
+    Every shard must be present exactly once, bound to the same head, lane
+    and campaign, and the trimmed selections must partition the campaign's
+    full target inventory with no overlap or omission. Each shard's summary
+    and independent kill replay must agree exactly: reported results are
+    all killed, every kill independently replayed as a direct test
+    failure, mutant names unique across shards, no survivors or findings.
+    """
+    if type(shards) is not int or shards < 1 or len(directories) != shards:
+        raise ValueError("Mutation shard merge: incomplete shard set")
+    full_targets = campaign_targets(CAMPAIGNS[campaign][lane])
+    seen_shards = set()
+    union: dict[str, list[str]] = {}
+    names: set[str] = set()
+    totals = Counter()
+    for directory in directories:
+        directory = Path(directory)
+        shard_record = json.loads((directory / "shard.json").read_text(encoding="utf-8"))
+        shard = shard_record.get("shard")
+        if shard_record.get("shards") != shards or type(shard) is not int \
+                or not 0 <= shard < shards or shard in seen_shards:
+            raise ValueError("Mutation shard merge: duplicate or invalid shard")
+        seen_shards.add(shard)
+        full = json.loads((directory / "full-selection.json").read_text(encoding="utf-8"))
+        if campaign_targets(full) != full_targets \
+                or full.get("campaign") != campaign:
+            raise ValueError("Mutation shard merge: full selection mismatch")
+        trimmed = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+        expected_trimmed = shard_selection(full, shard, shards)
+        if campaign_targets(trimmed) != campaign_targets(expected_trimmed):
+            raise ValueError("Mutation shard merge: shard selection mismatch")
+        for module, functions in campaign_targets(trimmed).items():
+            overlap = set(functions) & set(union.get(module, []))
+            if overlap:
+                raise ValueError("Mutation shard merge: overlapping targets")
+            union.setdefault(module, []).extend(functions)
+        summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+        replay = json.loads(
+            (directory / "direct-survivor-replay.json").read_text(encoding="utf-8"))
+        killed = summary.get("states", {}).get("killed", 0)
+        rows = replay.get("results")
+        if summary.get("head") != expected_head or summary.get("lane") != lane \
+                or summary.get("campaign") != campaign \
+                or replay.get("head") != expected_head \
+                or replay.get("lane") != lane \
+                or replay.get("campaign") != campaign:
+            raise ValueError("Mutation shard merge: head/lane/campaign mismatch")
+        if set(summary.get("states", {})) != {"killed"} or not killed \
+                or summary.get("findings") != [] \
+                or summary.get("reported_target_results") != killed \
+                or summary.get("independently_verified_assertion_kills") != killed \
+                or summary.get("independent_kill_replay_total") != killed \
+                or type(rows) is not list or len(rows) != killed:
+            raise ValueError("Mutation shard merge: incomplete kill evidence")
+        for row in rows:
+            if type(row) is not dict or row.get("classification") != "kill" \
+                    or row.get("status") != "DIRECT_TEST_FAILURE" \
+                    or row.get("exit_code") != 1 \
+                    or type(row.get("name")) is not str or not row["name"] \
+                    or row["name"] in names:
+                raise ValueError("Mutation shard merge: unverified or duplicate kill row")
+            names.add(row["name"])
+        totals["killed"] += killed
+        totals["reported_target_results"] += summary["reported_target_results"]
+    if seen_shards != set(range(shards)) \
+            or {m: sorted(f) for m, f in union.items()} \
+            != {m: sorted(f) for m, f in full_targets.items()}:
+        raise ValueError("Mutation shard merge: target inventory incomplete")
+    return {
+        "head": expected_head, "lane": lane, "campaign": campaign,
+        "shards": shards, "states": {"killed": totals["killed"]},
+        "reported_target_results": totals["reported_target_results"],
+        "independently_verified_assertion_kills": totals["killed"],
+        "unique_kill_rows": len(names),
+    }
+
+
+def _survivor_lane(record: dict, lane: str, campaign: str) -> tuple[list, dict]:
+    if record.get("campaign") != campaign:
+        raise ValueError("Survivor inventory campaign mismatch")
+    lane_record = record.get("lanes", {}).get(lane)
+    if type(lane_record) is not dict:
+        raise ValueError("Survivor inventory lane missing")
+    survivors = lane_record.get("survivors")
+    equivalents = lane_record.get("equivalents", {})
+    if type(survivors) is not list or not survivors \
+            or any(type(name) is not str or not name for name in survivors) \
+            or len(set(survivors)) != len(survivors) \
+            or type(equivalents) is not dict \
+            or any(type(k) is not str or type(v) is not str or not v.strip()
+                   for k, v in equivalents.items()) \
+            or not set(equivalents) <= set(survivors):
+        raise ValueError("Invalid survivor inventory")
+    return sorted(survivors), equivalents
+
+
+def apply_survivors(directory: Path, survivors_file: Path, lane: str,
+                    shard: int, shards: int) -> None:
+    """Trim a prepared lane to exact previously-surviving mutants, one shard.
+
+    Iteration aid only: the full lane remains the gate, because a targeted
+    run cannot prove a new test did not un-kill a previously killed mutant.
+    Equivalents stay in the inventory with reasons; merge_survivors reports
+    unclassified survivors instead of failing forever on unkillable mutants.
+    """
+    if type(shard) is not int or type(shards) is not int \
+            or not 0 <= shard < shards:
+        raise ValueError("Invalid mutation shard selection")
+    config = json.loads((directory / "selection.json").read_text(encoding="utf-8"))
+    record = json.loads(survivors_file.read_text(encoding="utf-8"))
+    survivors, equivalents = _survivor_lane(record, lane, config.get("campaign"))
+    lane_patterns = patterns(config)
+    unknown = [name for name in survivors
+               if not any(fnmatchcase(name, pattern) for pattern in lane_patterns)]
+    if unknown:
+        raise ValueError("Survivor inventory outside lane targets: "
+                         + ", ".join(unknown[:5]))
+    names = [name for index, name in enumerate(survivors)
+             if index % shards == shard]
+    if not names:
+        raise ValueError("Mutation shard has no targets")
+    functions: dict[str, list[str]] = {}
+    for module, fns in campaign_targets(config).items():
+        for fn in fns:
+            pattern = _target_patterns({module: [fn]})[0]
+            if any(fnmatchcase(name, pattern) for name in names):
+                functions.setdefault(module, []).append(fn)
+    trimmed = dict(config)
+    trimmed["targets"] = functions
+    trimmed.pop("diagnostic_targets", None)
+    (directory / "full-selection.json").write_text(
+        json.dumps(config, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "selection.json").write_text(
+        json.dumps(trimmed, indent=2, sort_keys=True), encoding="utf-8")
+    (directory / "targets.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+    (directory / "shard.json").write_text(json.dumps(
+        {"shard": shard, "shards": shards}, sort_keys=True), encoding="utf-8")
+    (directory / "survivor-selection.json").write_text(json.dumps({
+        "lane": lane, "campaign": config.get("campaign"),
+        "source_head": record.get("source_head"), "names": names,
+        "equivalents": {name: equivalents[name] for name in names
+                        if name in equivalents},
+    }, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def merge_survivors(directories, *, expected_head: str, lane: str,
+                    campaign: str, shards: int, survivors_file: Path) -> dict:
+    """Fail-closed merge of survivor-targeted shard evidence.
+
+    The shards must partition the recorded survivor inventory exactly.
+    Every targeted mutant is accounted killed or survived; kills are
+    independently replay-verified; survivors must all be classified
+    equivalents with reasons, otherwise the merge refuses.
+    """
+    if type(shards) is not int or shards < 1 or len(directories) != shards:
+        raise ValueError("Survivor merge: incomplete shard set")
+    record = json.loads(survivors_file.read_text(encoding="utf-8"))
+    survivors, equivalents = _survivor_lane(record, lane, campaign)
+    seen_shards, seen_names, kill_names = set(), set(), set()
+    totals = Counter()
+    unclassified = []
+    for directory in directories:
+        directory = Path(directory)
+        shard_record = json.loads((directory / "shard.json").read_text(encoding="utf-8"))
+        shard = shard_record.get("shard")
+        if shard_record.get("shards") != shards or type(shard) is not int \
+                or not 0 <= shard < shards or shard in seen_shards:
+            raise ValueError("Survivor merge: duplicate or invalid shard")
+        seen_shards.add(shard)
+        selection = json.loads(
+            (directory / "survivor-selection.json").read_text(encoding="utf-8"))
+        expected_names = [name for index, name in enumerate(survivors)
+                          if index % shards == shard]
+        if selection.get("names") != expected_names \
+                or selection.get("lane") != lane \
+                or selection.get("campaign") != campaign:
+            raise ValueError("Survivor merge: shard selection mismatch")
+        seen_names.update(expected_names)
+        summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+        replay = json.loads(
+            (directory / "direct-survivor-replay.json").read_text(encoding="utf-8"))
+        states = summary.get("states", {})
+        killed = states.get("killed", 0)
+        survived = states.get("survived", 0)
+        if summary.get("head") != expected_head or summary.get("lane") != lane \
+                or summary.get("campaign") != campaign \
+                or replay.get("head") != expected_head \
+                or replay.get("lane") != lane \
+                or replay.get("campaign") != campaign:
+            raise ValueError("Survivor merge: head/lane/campaign mismatch")
+        if set(states) - {"killed", "survived"} \
+                or killed + survived != len(expected_names) \
+                or summary.get("reported_target_results") != len(expected_names) \
+                or summary.get("independently_verified_assertion_kills") != killed \
+                or summary.get("independent_kill_replay_total") != killed \
+                or len(summary.get("findings", [])) != survived:
+            raise ValueError("Survivor merge: incomplete targeted evidence")
+        rows = [row for row in replay.get("results", [])
+                if type(row) is dict and row.get("classification") == "kill"]
+        if len(rows) != killed or any(
+                row.get("status") != "DIRECT_TEST_FAILURE"
+                or row.get("exit_code") != 1
+                or type(row.get("name")) is not str
+                or row["name"] in kill_names for row in rows):
+            raise ValueError("Survivor merge: unverified or duplicate kill row")
+        kill_names.update(row["name"] for row in rows)
+        unclassified += [name for name in summary["findings"]
+                         if name not in equivalents]
+        totals["killed"] += killed
+        totals["survived"] += survived
+    if seen_shards != set(range(shards)) or seen_names != set(survivors):
+        raise ValueError("Survivor merge: inventory incomplete")
+    if unclassified:
+        raise ValueError("Survivor merge: unclassified survivors: "
+                         + ", ".join(sorted(unclassified)[:10]))
+    return {
+        "head": expected_head, "lane": lane, "campaign": campaign,
+        "shards": shards, "targeted": len(survivors),
+        "killed": totals["killed"], "survived_equivalent": totals["survived"],
+        "unclassified_survivors": 0,
+    }
+
+
 def main() -> None:
     cli = argparse.ArgumentParser()
     commands = cli.add_subparsers(dest="command", required=True)
@@ -1426,6 +1975,29 @@ def main() -> None:
     rerun = commands.add_parser("replay")
     rerun.add_argument("--scratch", type=Path, required=True)
     rerun.add_argument("--evidence", type=Path, required=True)
+    shard = commands.add_parser("shard")
+    shard.add_argument("--evidence", type=Path, required=True)
+    shard.add_argument("--shard", type=int, required=True)
+    shard.add_argument("--shards", type=int, required=True)
+    merge = commands.add_parser("merge")
+    merge.add_argument("--evidence", type=Path, action="append", required=True)
+    merge.add_argument("--expected-head", required=True)
+    merge.add_argument("--lane", choices=sorted(LANES), required=True)
+    merge.add_argument("--campaign", choices=sorted(CAMPAIGNS), required=True)
+    merge.add_argument("--shards", type=int, required=True)
+    survivors = commands.add_parser("survivors")
+    survivors.add_argument("--evidence", type=Path, required=True)
+    survivors.add_argument("--file", type=Path, required=True)
+    survivors.add_argument("--lane", choices=sorted(LANES), required=True)
+    survivors.add_argument("--shard", type=int, required=True)
+    survivors.add_argument("--shards", type=int, required=True)
+    merge_survivors_cmd = commands.add_parser("merge-survivors")
+    merge_survivors_cmd.add_argument("--evidence", type=Path, action="append", required=True)
+    merge_survivors_cmd.add_argument("--file", type=Path, required=True)
+    merge_survivors_cmd.add_argument("--expected-head", required=True)
+    merge_survivors_cmd.add_argument("--lane", choices=sorted(LANES), required=True)
+    merge_survivors_cmd.add_argument("--campaign", choices=sorted(CAMPAIGNS), required=True)
+    merge_survivors_cmd.add_argument("--shards", type=int, required=True)
     args = cli.parse_args()
     if args.command == "prepare":
         prepare(args.lane, args.scratch, args.evidence, campaign=args.campaign)
@@ -1433,6 +2005,19 @@ def main() -> None:
         print(f"Verified {verify_baselines(args.evidence)} canonical/isolated test cases")
     elif args.command == "report":
         report(args.evidence)
+    elif args.command == "shard":
+        apply_shard(args.evidence, args.shard, args.shards)
+    elif args.command == "survivors":
+        apply_survivors(args.evidence, args.file, args.lane, args.shard, args.shards)
+    elif args.command == "merge-survivors":
+        print(json.dumps(merge_survivors(
+            args.evidence, expected_head=args.expected_head, lane=args.lane,
+            campaign=args.campaign, shards=args.shards,
+            survivors_file=args.file), sort_keys=True))
+    elif args.command == "merge":
+        print(json.dumps(merge_shards(
+            args.evidence, expected_head=args.expected_head, lane=args.lane,
+            campaign=args.campaign, shards=args.shards), sort_keys=True))
     else:
         replay(args.evidence, args.scratch)
 
