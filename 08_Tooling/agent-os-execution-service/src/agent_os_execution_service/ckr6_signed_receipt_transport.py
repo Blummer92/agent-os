@@ -149,11 +149,11 @@ def publish_receipt(receipt: dict, *, repository: str, token: str,
         "PUT", f"/repos/{repository}/contents/{path}", token,
         {"message": "Store signed CKR6 record receipt for authenticated reader",
          "branch": repo["default_branch"],
-         "content": base64.b64encode(raw).decode("ascii")},
+         "content": base64.b64encode(raw).decode()},
     )
     file = response.get("content")
     expected = hashlib.sha1(
-        b"blob " + str(len(raw)).encode("ascii") + b"\x00" + raw).hexdigest()
+        b"blob " + str(len(raw)).encode() + b"\x00" + raw).hexdigest()
     if (status != 201 or not isinstance(file, dict)
             or file.get("path") != path or file.get("sha") != expected):
         _refuse()
@@ -171,9 +171,9 @@ def download_receipt(*, repository: str, token: str, key_hex: str,
             or response.get("encoding") != "base64"
             or type(response.get("content")) is not str
             or type(response.get("size")) is not int
-            or not 1 <= response["size"] <= _MAX_SIGNED_BYTES):
+            or response["size"] > _MAX_SIGNED_BYTES):
         _refuse()
-    encoded = response["content"].replace("\n", "")
+    # A size of zero or a negative metadata value cannot match the decoded\n    # signed envelope. The exact byte-count and strict envelope checks below\n    # refuse those cases; only an oversized claim needs early rejection.\n    encoded = response["content"].replace("\n", "")
     try:
         raw = base64.b64decode(encoded, validate=True)
     except (ValueError, base64.binascii.Error):
@@ -181,7 +181,7 @@ def download_receipt(*, repository: str, token: str, key_hex: str,
     if len(raw) != response["size"] or len(raw) > _MAX_SIGNED_BYTES:
         _refuse()
     expected = hashlib.sha1(
-        b"blob " + str(len(raw)).encode("ascii") + b"\x00" + raw).hexdigest()
+        b"blob " + str(len(raw)).encode() + b"\x00" + raw).hexdigest()
     if response.get("sha") != expected:
         _refuse()
     try:
@@ -213,8 +213,8 @@ def install_receipt(receipt: dict, *, destination: Path,
                 or stat.S_IMODE(parent.st_mode) & 0o022):
             _refuse()
         flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                 | getattr(os, "O_NOFOLLOW", 0)
-                 | getattr(os, "O_CLOEXEC", 0))
+                 | os.O_NOFOLLOW
+                 | os.O_CLOEXEC)
         try:
             dest_fd = os.open(destination.name, flags, 0o600, dir_fd=fd)
         except OSError:

@@ -600,8 +600,9 @@ def test_install_accepts_exact_receipt_size_limit(monkeypatch, tmp_path):
     assert destination.read_bytes() == raw
 
 
+@pytest.mark.parametrize("untrusted_uid", [-1, 1])
 def test_install_refuses_untrusted_parent_owner_without_creating_file(
-    monkeypatch, tmp_path,
+    monkeypatch, tmp_path, untrusted_uid,
 ):
     import os
     from types import SimpleNamespace
@@ -619,10 +620,11 @@ def test_install_refuses_untrusted_parent_owner_without_creating_file(
     def fstat(fd):
         info = original_fstat(fd)
         if fd in pinned:
-            return SimpleNamespace(st_uid=-1, st_mode=info.st_mode)
+            return SimpleNamespace(st_uid=untrusted_uid, st_mode=info.st_mode)
         return info
 
     monkeypatch.setattr(subject, "_open_pinned_dir", open_parent)
+    # UID 1 is not root and must never be accepted as a trusted owner.\n    monkeypatch.setattr(subject.os, "geteuid", lambda: 10001)
     monkeypatch.setattr(subject.os, "fstat", fstat)
     with pytest.raises(subject.SignedReceiptRefused):
         subject.install_receipt(
