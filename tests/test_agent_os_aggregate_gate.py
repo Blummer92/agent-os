@@ -88,6 +88,7 @@ import json  # noqa: E402
 import yaml  # noqa: E402
 
 from scripts.agent_os_aggregate_gate import (  # noqa: E402
+    DuplicateEvidence,
     AUTHORITATIVE_STATUS_CONTEXT,
     SHA,
     decide_terminal_status,
@@ -795,7 +796,7 @@ _FRONTEND_OK = dict(frontend_result="success", frontend_required=True, frontend_
 def _gate_with_duplicates(result, tested=SHA_A, required=True):
     return evaluate_aggregate_gate(
         "success", "success", **_FRONTEND_OK,
-        duplicate_result=result, duplicate_required=required, duplicate_tested_sha=tested,
+        duplicate=DuplicateEvidence(result, required, tested),
     )
 
 
@@ -804,8 +805,8 @@ def test_required_duplicate_gate_non_success_closes_gate_and_status(result):
     gate_open, message = _gate_with_duplicates(result)
     assert gate_open is False and "Duplicate-code gate" in message
     for reused in (False, True):
-        decision = _decide(reused=reused, **_FRONTEND_OK, duplicate_result=result,
-                           duplicate_required=True, duplicate_tested_sha=SHA_A)
+        decision = _decide(reused=reused, **_FRONTEND_OK,
+                           duplicate=DuplicateEvidence(result, True, SHA_A))
         assert decision.state == ("failure" if result == "failure" else "error")
         assert len(decision.description) <= 140
 
@@ -814,8 +815,7 @@ def test_duplicate_gate_success_must_name_the_verdict_sha():
     assert _gate_with_duplicates("success")[0] is True
     assert _gate_with_duplicates("success", SHA_B)[0] is False
     assert _gate_with_duplicates("success", "")[0] is False
-    assert _decide(**_FRONTEND_OK, duplicate_result="success", duplicate_required=True,
-                   duplicate_tested_sha=SHA_A).state == "success"
+    assert _decide(**_FRONTEND_OK, duplicate=DuplicateEvidence("success", True, SHA_A)).state == "success"
 
 
 def test_duplicate_gate_on_push_is_neutral_when_skipped_but_never_ignored_when_failed():
@@ -844,7 +844,9 @@ def test_workflow_binds_the_duplicate_gate_to_both_gate_steps_and_the_exact_head
     assert len(steps) == 2
     for step in steps:
         assert step["env"]["DUPLICATE_RESULT"] == "${{ needs.duplicate-code.result }}"
-        assert step["env"]["DUPLICATE_REQUIRED"] == "${{ github.event_name != 'push' }}"
+        assert step["env"]["DUPLICATE_REQUIRED"] == (
+            "${{ github.event_name != 'push' && github.event_name != 'schedule' }}"
+        )
         assert step["env"]["DUPLICATE_TESTED_SHA"] == "${{ needs.duplicate-code.outputs.tested_sha }}"
     job = jobs["duplicate-code"]
     # Every event that can mint a verdict runs it, Draft included; no condition can turn it off.

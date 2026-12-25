@@ -1509,7 +1509,7 @@ jobs:
           FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
-          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' }}
+          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           DUPLICATE_TESTED_SHA: ${{ needs.duplicate-code.outputs.tested_sha }}
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
@@ -1555,7 +1555,7 @@ jobs:
           FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
-          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' }}
+          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           DUPLICATE_TESTED_SHA: ${{ needs.duplicate-code.outputs.tested_sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}

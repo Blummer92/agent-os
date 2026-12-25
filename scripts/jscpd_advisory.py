@@ -393,7 +393,8 @@ def _token_match_proof(left: tuple, right: tuple, min_tokens: int) -> dict | Non
 
 
 def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = False,
-                token_matches: list | None = None, min_tokens: int = 60
+                token_matches: list | None = None, min_tokens: int = 60,
+                embedded_matches: list | None = None
                 ) -> tuple[list, dict, dict, list]:
     if not isinstance(report, dict) or not isinstance(report.get("duplicates"), list):
         raise ScanError("invalid-native-report")
@@ -440,13 +441,14 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
             fragments = []
             locations = []
             token_proof = None
+            embedded = embedded_matches is not None and _is_embedded_row(d, staging, files, clone_sources)
             for name in ("firstFile","secondFile"):
                 loc=d.get(name)
                 if not isinstance(loc,dict):
                     raise ScanError("invalid-clone-location")
                 key=_file_key(loc.get("name"),staging,files)
                 ent=files[key]
-                if (d["format"],key) not in clone_sources or not _format_matches(key,d["format"]):
+                if (d["format"],key) not in clone_sources or not (embedded or _format_matches(key,d["format"])):
                     raise ScanError("unbound-clone-format")
                 a,b=loc.get("start"),loc.get("end")
                 if not _integer(a,1) or not _integer(b,a) or b>ent["physical_lines"]:
@@ -469,7 +471,8 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
                 row[name]={"name":ent["path"],"start":a,"end":b,"blob_sha":ent["blob"],
                            "span_sha256":span_hash}
             second = row["secondFile"]
-            if second["end"] - second["start"] + 1 != row["lines"]:
+            embedded = embedded and not _same_contiguous_code(*fragments)
+            if not embedded and second["end"] - second["start"] + 1 != row["lines"]:
                 if row["format"] != "python" or any(
                     len(fragment) > MAX_UNEQUAL_SPAN_BYTES for fragment in fragments
                 ):
@@ -500,12 +503,40 @@ def _normalized(report: dict, files: dict, staging: Path, *, quarantine: bool = 
             signature = tuple(sorted(_span(row[k]) for k in ("firstFile","secondFile")))
             if signature not in seen_spans:
                 seen_spans.add(signature)
-                if token_proof is None:
+                if embedded:
+                    row["reported_first_lines"] = row.pop("lines")
+                    embedded_matches.append(row)
+                elif token_proof is None:
                     normalized.append(row)
                 else:
                     row["reported_first_lines"] = row.pop("lines")
                     token_matches.append({**row, **token_proof})
     return normalized,total,sources,invalid
+
+
+def _is_embedded_row(row: dict, staging: Path, files: dict, clone_sources: set) -> bool:
+    """A JavaScript row between JSX hosts that the scanner also covered as a whole.
+
+    The engine gives the ``{...}`` expressions of a TSX/JSX file a second token
+    map without the markup between them. Such a row can therefore join
+    expressions across different markup.
+    """
+    if row["format"] != "javascript":
+        return False
+    for side in ("firstFile", "secondFile"):
+        if not isinstance(row.get(side), dict):
+            return False
+        key = _file_key(row[side].get("name"), staging, files)
+        host = PurePosixPath(key).suffix.removeprefix(".")
+        if host not in ("tsx", "jsx") or (host, key) not in clone_sources:
+            return False
+    return True
+
+
+def _same_contiguous_code(left: bytes, right: bytes) -> bool:
+    """Whether the lines inside both spans agree; outer lines can be shared with other code."""
+    a, b = left.split(b"\n"), right.split(b"\n")
+    return len(a) == len(b) and a[1:-1] == b[1:-1]
 
 
 def _format_matches(key: str, fmt: str) -> bool:
@@ -710,10 +741,12 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 raise ScanError("native-report-budget-exceeded")
             native=json.loads(raw.read_bytes(),parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
             token_matches = []
+            embedded_matches = []
             clones,total,sources,invalid=_normalized(
                 native, files, stage, quarantine=True,
                 token_matches=token_matches if active_mode == "mild" else None,
                 min_tokens=bounds["min_tokens"],
+                embedded_matches=embedded_matches if active_mode == "strict" else None,
             )
             clones,components,groups,cross=_review(clones,files)
             full={"head_sha":head,"profile":profile,"version":VERSION,"thresholds":bounds,"mode":active_mode,
@@ -726,6 +759,9 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
             if token_matches:
                 full["verified_token_matches"] = token_matches
                 evidence["verified_token_match_count"] = len(token_matches)
+            if embedded_matches:
+                full["embedded_expression_matches"] = embedded_matches
+                evidence["embedded_expression_match_count"] = len(embedded_matches)
             if invalid:
                 evidence.update(scan_status="incomplete", scanned_files=len(files),
                                 native_report_sha256=hashlib.sha256(raw.read_bytes()).hexdigest(),
@@ -743,7 +779,7 @@ def scan(root: Path, output: Path, *, sha: str | None = None, command: str = "np
                 raw_destination.unlink()
                 raise ScanError("normalized-report-budget-exceeded")
             evidence.update(status="ok",scan_status="complete",scanned_files=len(files),native_token_maps=len(sources),
-                            native_candidate_count=total["clones"], duplicate_clone_count=total["clones"]-len(clones)-len(token_matches),
+                            native_candidate_count=total["clones"], duplicate_clone_count=total["clones"]-len(clones)-len(token_matches)-len(embedded_matches),
                             candidate_count=len(clones),candidates=clones[:SUMMARY_LIMIT],
                             truncated=len(clones)>SUMMARY_LIMIT,raw_full=True,linked_span_groups=groups,
                             cross_component_pairs=cross,statistics=total,

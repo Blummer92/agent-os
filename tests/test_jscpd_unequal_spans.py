@@ -166,3 +166,57 @@ def test_staged_candidate_bytes_must_match_the_recorded_git_blob(tmp_path):
     clones, _, _, rejected = scanner._normalized(report, files, stage, quarantine=True)
     assert not clones
     assert [row["reason"] for row in rejected] == ["staged-clone-blob-mismatch"]
+
+
+def _jsx_report(stage, left, right, host="tsx", covered=True, second_end=None):
+    report, files = _report(stage, left, right, fmt="javascript", second_end=second_end)
+    names = {name: name.replace(".js", f".{host}") for name in files}
+    for old, new in names.items():
+        (stage / old).rename(stage / new)
+        files[new] = files.pop(old)
+    sides = [report["duplicates"][0][side] for side in ("firstFile", "secondFile")]
+    for side in sides:
+        side["name"] = names[side["name"]]
+    formats, total = report["statistics"]["formats"], report["statistics"]["total"]
+    formats["javascript"]["sources"] = {names[k]: v for k, v in formats["javascript"]["sources"].items()}
+    if covered:
+        formats[host] = {"sources": {k: dict(v) for k, v in formats["javascript"]["sources"].items()}}
+        total.update(sources=4, lines=total["lines"] * 2, tokens=400)
+    return report, files
+
+
+@pytest.mark.parametrize("host", ["tsx", "jsx"])
+@pytest.mark.parametrize("extra", [0, 3])
+def test_embedded_expressions_across_different_markup_are_listed_apart(tmp_path, host, extra):
+    left = [b"<div>{call(%d)}</div>" % n for n in range(8)]
+    right = [b"<p>{call(%d)}</p>" % n for n in range(8)] + [b"<hr />"] * extra
+    stage = tmp_path / "inputs"
+    report, files = _jsx_report(stage, left, right, host)
+    embedded = []
+    clones, _, _, rejected = scanner._normalized(report, files, stage, quarantine=True, embedded_matches=embedded)
+    assert (clones, rejected, len(embedded)) == ([], [], 1)
+    assert embedded[0]["secondFile"]["end"] == 8 + extra
+    # Without the separate list (the mild advisory) the row stays quarantined.
+    assert scanner._normalized(report, files, stage, quarantine=True)[-1][0]["reason"] == "unbound-clone-format"
+
+
+def test_copied_handler_inside_jsx_is_still_a_clone(tmp_path):
+    body = [b"  step(%d);" % n for n in range(8)]
+    stage = tmp_path / "inputs"
+    report, files = _jsx_report(stage, [b"<a onClick={() => {", *body, b"}}>"], [b"<b onBlur={() => {", *body, b"}}/>"])
+    embedded = []
+    clones, _, _, rejected = scanner._normalized(report, files, stage, quarantine=True, embedded_matches=embedded)
+    assert (len(clones), rejected, embedded) == (1, [], [])
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"covered": False}, "unbound-clone-format"),
+    ({"host": "ts"}, "unbound-clone-format"),
+    ({"second_end": 900}, "out-of-range-clone-location"),
+])
+def test_embedded_rows_need_a_covered_jsx_host_and_real_coordinates(tmp_path, change, reason):
+    stage = tmp_path / "inputs"
+    report, files = _jsx_report(stage, [b"<i>{f(%d)}</i>" % n for n in range(8)], [b"<b>{f(%d)}</b>" % n for n in range(8)], **change)
+    embedded = []
+    clones, _, _, rejected = scanner._normalized(report, files, stage, quarantine=True, embedded_matches=embedded)
+    assert not clones and not embedded and [row["reason"] for row in rejected] == [reason]

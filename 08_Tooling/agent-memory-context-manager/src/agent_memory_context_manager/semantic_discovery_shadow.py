@@ -76,6 +76,15 @@ def _validate_synthetic_identity(value: object) -> str:
     return value
 
 
+def _to_unit_length(value: Sequence[float], scale: float) -> tuple[float, ...]:
+    """Normalize checked coordinates; ``scale`` is their largest magnitude."""
+    scaled = tuple(float(x) / scale for x in value)
+    # The largest scaled coordinate is exactly +/-1 and the dimension is
+    # bounded, so this norm is always finite and at least 1.
+    norm = math.hypot(*scaled)
+    return tuple(x / norm for x in scaled)
+
+
 def _vector(value: object) -> tuple[float, ...]:
     if type(value) is not tuple or not 1 <= len(value) <= MAX_DIMENSIONS:
         raise ValueError("semantic-vector-invalid")
@@ -85,11 +94,7 @@ def _vector(value: object) -> tuple[float, ...]:
     scale = max(abs(float(x)) for x in value)
     if scale == 0.0:
         raise ValueError("semantic-vector-invalid")
-    scaled = tuple(float(x) / scale for x in value)
-    # The largest scaled coordinate is exactly +/-1 and the dimension is
-    # bounded, so this norm is always finite and at least 1.
-    norm = math.hypot(*scaled)
-    return tuple(x / norm for x in scaled)
+    return _to_unit_length(value, scale)
 
 
 def _embed_vector(embed_local: Callable[[str], tuple[float, ...]], hint: str) -> tuple[float, ...]:

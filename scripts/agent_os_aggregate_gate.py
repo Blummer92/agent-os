@@ -22,7 +22,7 @@ import json
 import os
 import re
 import sys
-from typing import Iterable, Mapping, NamedTuple
+from typing import Callable, Iterable, Mapping, NamedTuple
 
 AGGREGATE_JOB_NAME = "Run aggregate validation"
 
@@ -133,12 +133,21 @@ def frontend_blocker(
     return None
 
 
-def duplicate_blocker(
-    duplicate_result: str,
-    duplicate_required: bool,
-    tested_sha: str = "",
-    expected_sha: str = "",
-) -> FrontendBlock | None:
+class DuplicateEvidence(NamedTuple):
+    """What the ``duplicate-code`` job of this run reported (#4484)."""
+
+    result: str = ""
+    required: bool = False
+    tested_sha: str = ""
+
+
+def _duplicate_from_env(env: Callable[[str, str], str]) -> DuplicateEvidence:
+    return DuplicateEvidence(
+        env("DUPLICATE_RESULT", ""), _required_from_env(env, "DUPLICATE_REQUIRED"), env("DUPLICATE_TESTED_SHA", ""),
+    )
+
+
+def duplicate_blocker(evidence: DuplicateEvidence, expected_sha: str = "") -> FrontendBlock | None:
     """Return why the duplicate-code gate job (#4484) closes the gate, or ``None``.
 
     Same contract as :func:`frontend_blocker`: when required, only an exact
@@ -146,7 +155,7 @@ def duplicate_blocker(
     (``scripts/jscpd_duplicate_gate.py``) fails on verified new duplication and on
     missing, incomplete or mismatched evidence, so neither can arrive as success.
     """
-    block = frontend_blocker(duplicate_result, duplicate_required, tested_sha, expected_sha)
+    block = frontend_blocker(evidence.result, evidence.required, evidence.tested_sha, expected_sha)
     if block is None:
         return None
     return block._replace(reason=block.reason.replace("Frontend checks", "Duplicate-code gate"))
@@ -215,13 +224,11 @@ def evaluate_aggregate_gate(
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
     ckr6_state: str = "not-applicable",
-    duplicate_result: str = "",
-    duplicate_required: bool = False,
-    duplicate_tested_sha: str = "",
+    duplicate: DuplicateEvidence = DuplicateEvidence(),
 ) -> tuple[bool, str]:
     """Decide the gate disposition from the authoritative aggregate job result.
 
-    ``frontend_required`` and ``duplicate_required`` default to ``False`` only so
+    ``frontend_required`` and ``duplicate.required`` default to ``False`` only so
     earlier callers keep their meaning; the sole production callers are
     :func:`main` and :func:`status_main`, whose
     environment parsing fails closed (see :func:`_required_from_env`), and a
@@ -243,7 +250,7 @@ def evaluate_aggregate_gate(
     block = frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
     if block is not None:
         return False, _frontend_message(block)
-    block = duplicate_blocker(duplicate_result, duplicate_required, duplicate_tested_sha, frontend_expected_sha)
+    block = duplicate_blocker(duplicate, frontend_expected_sha)
     if block is not None:
         return False, _duplicate_message(block)
     if validate_result == "success" and ckr6_state not in _CKR6_OPEN:
@@ -291,9 +298,7 @@ def decide_terminal_status(
     frontend_expected_sha: str = "",
     ckr6_state: str = "not-applicable",
     aggregate_reused_from_run: str = "",
-    duplicate_result: str = "",
-    duplicate_required: bool = False,
-    duplicate_tested_sha: str = "",
+    duplicate: DuplicateEvidence = DuplicateEvidence(),
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -310,7 +315,7 @@ def decide_terminal_status(
         return TerminalStatus(state, f"Focused validation plan {plan_result} on this exact head; no verdict can pass")
     block = (
         frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
-        or duplicate_blocker(duplicate_result, duplicate_required, duplicate_tested_sha, frontend_expected_sha)
+        or duplicate_blocker(duplicate, frontend_expected_sha)
     )
     if block is not None:
         # Same supersession rule as the plan: newest status wins, so this also
@@ -482,9 +487,7 @@ def status_main() -> int:
         frontend_expected_sha=env("FRONTEND_EXPECTED_SHA", ""),
         ckr6_state=_ckr6_state_from_env(env),
         aggregate_reused_from_run=env("AGGREGATE_REUSED_FROM_RUN", ""),
-        duplicate_result=env("DUPLICATE_RESULT", ""),
-        duplicate_required=_required_from_env(env, "DUPLICATE_REQUIRED"),
-        duplicate_tested_sha=env("DUPLICATE_TESTED_SHA", ""),
+        duplicate=_duplicate_from_env(env),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))
@@ -500,12 +503,10 @@ def main() -> int:
     tested_sha = os.environ.get("FRONTEND_TESTED_SHA", "")
     expected_sha = os.environ.get("FRONTEND_EXPECTED_SHA", "")
     ckr6_state = _ckr6_state_from_env(os.environ.get)
-    duplicate_result = os.environ.get("DUPLICATE_RESULT", "")
-    duplicate_required = _required_from_env(os.environ.get, "DUPLICATE_REQUIRED")
-    duplicate_tested = os.environ.get("DUPLICATE_TESTED_SHA", "")
+    duplicate = _duplicate_from_env(os.environ.get)
     gate_open, message = evaluate_aggregate_gate(
         validate_result, plan_result, frontend_result, frontend_required, tested_sha, expected_sha,
-        ckr6_state, duplicate_result, duplicate_required, duplicate_tested,
+        ckr6_state, duplicate,
     )
     print(f"CKR6 direct evidence: {ckr6_state}")
     print(f"plan job result: {plan_result or 'unreported'}")
@@ -514,8 +515,8 @@ def main() -> int:
         f"tested SHA: {tested_sha or 'none'}; verdict SHA: {expected_sha or 'none'}"
     )
     print(
-        f"duplicate-code job result: {duplicate_result or 'unreported'} (required: {duplicate_required}); "
-        f"tested SHA: {duplicate_tested or 'none'}"
+        f"duplicate-code job result: {duplicate.result or 'unreported'} (required: {duplicate.required}); "
+        f"tested SHA: {duplicate.tested_sha or 'none'}"
     )
     print(f"aggregate job result: {validate_result or 'unreported'}")
     print(message, file=sys.stderr if not gate_open else sys.stdout)

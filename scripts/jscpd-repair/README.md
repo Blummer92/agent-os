@@ -67,6 +67,11 @@ requires that job's exact success on pull requests and dispatches.
 - The same edit made in both copies of an old clone counts as new duplication:
   extract the shared code instead. There is no allowlist.
 - The 3-line/25-token comparison is stored next to the verdict for reviewers only.
+- The engine tokenizes the `{...}` expressions of a TSX/JSX file a second time,
+  without the markup between them. A row from that extra map counts as a clone only
+  when the code inside both spans is the same. Otherwise it is listed under
+  `embedded_expression_matches` and does not affect the verdict; the whole file is
+  still compared as TSX/JSX.
 - Strict mode compares exact token streams, so a copy that is reformatted or has
   renamed identifiers is not detected.
 

@@ -315,6 +315,9 @@ def compare(
         "base_report_sha256": base_digest,
         "base_pairs": len(base_report["duplicates"]),
         "head_pairs": len(head_report["duplicates"]),
+        "embedded_expression_matches": head_report.get(
+            "embedded_expression_matches", []
+        ),
         "unmatched_pairs": counts["new_pairs"],
         "retained_pairs": counts["retained_pairs"],
         "removed_or_changed_pairs": counts["removed_or_changed_pairs"],
@@ -438,6 +441,11 @@ def summary(result: dict) -> str:
             f"- Pairs: {result['base_pairs']} at base, {result['head_pairs']} at head, "
             f"{len(result['new_pairs'])} new, {len(result['carried_pairs'])} moved or re-cut"
         )
+    if result.get("embedded_expression_matches"):
+        lines.append(
+            f"- JSX expression matches across different markup (listed, not judged): "
+            f"{len(result['embedded_expression_matches'])}"
+        )
     if result.get("policy_changed_paths"):
         lines.append(
             "- This change edits the gate's own policy: "
@@ -450,22 +458,26 @@ def summary(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: list[str] | None = None) -> int:
+def _options(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--head", required=True)
-    parser.add_argument(
-        "--base",
-        required=True,
-        help="target branch commit; the merge base is what gets scanned",
-    )
-    parser.add_argument("--executable", required=True, help="the repaired jscpd build")
-    parser.add_argument("--output", type=Path, required=True)
+    needed = {
+        "root": "checkout of the exact head",
+        "head": "full SHA the checkout must be at",
+        "base": "target branch commit; the merge base is what gets scanned",
+        "executable": "the repaired jscpd build",
+        "output": "new directory for the evidence",
+    }
+    for name, meaning in needed.items():
+        parser.add_argument(f"--{name}", required=True, help=meaning)
     parser.add_argument("--sensitivity", choices=sorted(THRESHOLDS), default="balanced")
-    args = parser.parse_args(argv)
-    output = args.output.absolute()
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _options(argv)
+    output = Path(args.output).absolute()
     result = run(
-        args.root.resolve(),
+        Path(args.root).resolve(),
         output,
         head=args.head,
         base=args.base,
