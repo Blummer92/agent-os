@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
 import re
 
@@ -90,13 +91,26 @@ EXPECTED_TOOLS = frozenset(
 
 def test_mcp_server_exposes_only_bounded_agent_os_tools() -> None:
     source = inspect.getsource(mcp_server)
-    exposed = set(re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)", source))
-    assert exposed == EXPECTED_TOOLS, (
-        "MCP tool surface drifted; "
-        f"added={sorted(exposed - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - exposed)}"
+    # Two equivalent SDK registration forms are used. The explicit form keeps
+    # the undecorated function body visible to mutmut instrumentation.
+    decorators = re.findall(r"@mcp\\.tool\\(\\)\\s*\\ndef (\\w+)", source)
+    explicit = re.findall(
+        r"(?m)^([A-Za-z_]\\w*)\\s*=\\s*mcp\\.tool\\(\\)\\(\\1\\)\\s*$", source
     )
-    assert source.count("@mcp.tool()") == len(EXPECTED_TOOLS)
-
+    declared = set(decorators) | set(explicit)
+    assert declared == EXPECTED_TOOLS, (
+        "MCP registration source drifted; "
+        f"added={sorted(declared - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - declared)}"
+    )
+    assert len(decorators) + len(explicit) == len(EXPECTED_TOOLS)
+    # Source matching alone cannot certify registered behavior; inspect the
+    # MCP instance that the server will actually publish.
+    registered = {tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())}
+    assert registered == EXPECTED_TOOLS, (
+        "MCP registered surface drifted; "
+        f"added={sorted(registered - EXPECTED_TOOLS)} "
+        f"removed={sorted(EXPECTED_TOOLS - registered)}"
+    )
 
 def test_mcp_server_contains_no_execution_or_store_primitives() -> None:
     source = inspect.getsource(mcp_server)
