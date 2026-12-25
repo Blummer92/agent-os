@@ -1,9 +1,9 @@
 {
- "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+ "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._valid_service_account_email",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -33,10 +33,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._service_accounts",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._valid_service_account_email",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L66"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 246,
@@ -44,7 +44,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._valid_service_account_email",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L246"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L246"
     }
    ],
    "incoming_not_shown": 0,
@@ -56,7 +56,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L22"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L22"
   },
   {
    "fields": [],
@@ -64,7 +64,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._run_json",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 126,
@@ -72,10 +72,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._run_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L126"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L126"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 222,
@@ -83,7 +83,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._run_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L222"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L222"
     }
    ],
    "incoming_not_shown": 0,
@@ -97,7 +97,7 @@
     "reason",
     "run"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L28"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L28"
   },
   {
    "fields": [],
@@ -105,7 +105,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._instance_service_accounts",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 230,
@@ -113,7 +113,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._instance_service_accounts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L230"
     }
    ],
    "incoming_not_shown": 0,
@@ -125,7 +125,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L41"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L41"
   },
   {
    "fields": [],
@@ -133,7 +133,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._service_accounts",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 258,
@@ -141,7 +141,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._service_accounts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L258"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L258"
     }
    ],
    "incoming_not_shown": 0,
@@ -150,7 +150,7 @@
    "line": 54,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -158,14 +158,14 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._service_accounts",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._valid_service_account_email",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L66"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L54"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L54"
   },
   {
    "fields": [],
@@ -173,7 +173,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._bindings",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -181,10 +181,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._bindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L144"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -192,7 +192,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._bindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
     }
    ],
    "incoming_not_shown": 0,
@@ -205,7 +205,7 @@
     "reject_conditions",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L75"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L75"
   },
   {
    "fields": [],
@@ -213,7 +213,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._runtime_member",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 120,
@@ -221,10 +221,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._runtime_member",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L120"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L120"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 100,
@@ -232,7 +232,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._relevant_binding",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._runtime_member",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L100"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L100"
     }
    ],
    "incoming_not_shown": 0,
@@ -244,7 +244,7 @@
    "parameters": [
     "runtime_email"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L95"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L95"
   },
   {
    "fields": [],
@@ -252,7 +252,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._relevant_binding",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -260,7 +260,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._relevant_binding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
     }
    ],
    "incoming_not_shown": 0,
@@ -269,7 +269,7 @@
    "line": 99,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 100,
@@ -277,7 +277,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._relevant_binding",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._runtime_member",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L100"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L100"
     }
    ],
    "outgoing_not_shown": 0,
@@ -285,7 +285,7 @@
     "bindings",
     "runtime_email"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L99"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L99"
   },
   {
    "fields": [],
@@ -293,7 +293,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._stop_permission_base",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 119,
@@ -301,10 +301,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._stop_permission_base",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L119"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 212,
@@ -312,7 +312,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._stop_permission_base",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L212"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L212"
     }
    ],
    "incoming_not_shown": 0,
@@ -322,7 +322,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L104"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L104"
   },
   {
    "fields": [],
@@ -330,7 +330,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 236,
@@ -338,7 +338,7 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L236"
     }
    ],
    "incoming_not_shown": 0,
@@ -347,7 +347,7 @@
    "line": 118,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -355,10 +355,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._bindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L144"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 126,
@@ -366,10 +366,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._run_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L126"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L126"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 120,
@@ -377,10 +377,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._runtime_member",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L120"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L120"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 119,
@@ -388,14 +388,14 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._stop_permission_base",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L119"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L119"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "run"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L118"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L118"
   },
   {
    "fields": [],
@@ -403,7 +403,7 @@
    "id": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 239,
@@ -411,7 +411,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L239"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L239"
     }
    ],
    "incoming_not_shown": 0,
@@ -420,7 +420,7 @@
    "line": 201,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -428,10 +428,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._bindings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 236,
@@ -439,10 +439,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._effective_stop_permission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L236"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L236"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 230,
@@ -450,10 +450,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._instance_service_accounts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L230"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -461,10 +461,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._relevant_binding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L268"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 222,
@@ -472,10 +472,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._run_json",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L222"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L222"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 258,
@@ -483,10 +483,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._service_accounts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L258"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L258"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 212,
@@ -494,10 +494,10 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._stop_permission_base",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L212"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L212"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 246,
@@ -505,14 +505,14 @@
      "source": "workflow_scheduler.governance.cloud_identity_inspection.collect_cloud_identity",
      "target": "workflow_scheduler.governance.cloud_identity_inspection._valid_service_account_email",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L246"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L246"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "run"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L201"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py#L201"
   }
  ]
 }

@@ -1,9 +1,9 @@
 {
- "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+ "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py"
   },
   {
    "fields": [],
@@ -25,27 +25,27 @@
    "id": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -53,7 +53,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L111"
     }
    ],
    "incoming_not_shown": 0,
@@ -62,19 +62,19 @@
    "line": 24,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
   },
   {
    "fields": [],
@@ -87,7 +87,7 @@
    "line": 43,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -95,10 +95,10 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.__post_init__",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L46"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 56,
@@ -106,12 +106,12 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.__post_init__",
      "target": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L56"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L43"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L43"
   },
   {
    "fields": [],
@@ -124,7 +124,7 @@
    "line": 62,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 63,
@@ -132,12 +132,12 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.to_dict",
      "target": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L63"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L63"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L62"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L62"
   },
   {
    "fields": [],
@@ -145,7 +145,7 @@
    "id": "workflow_scheduler.governance.governed_invocation_binding._payload",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 63,
@@ -153,10 +153,10 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.to_dict",
      "target": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L63"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L63"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -164,7 +164,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "target": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L98"
     }
    ],
    "incoming_not_shown": 0,
@@ -173,14 +173,14 @@
    "line": 66,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
     }
    ],
    "outgoing_not_shown": 0,
@@ -188,7 +188,7 @@
     "include_id",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L66"
   },
   {
    "fields": [],
@@ -196,7 +196,7 @@
    "id": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 56,
@@ -204,7 +204,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.__post_init__",
      "target": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L56"
     }
    ],
    "incoming_not_shown": 0,
@@ -213,17 +213,17 @@
    "line": 94,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -231,14 +231,14 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding._binding_id",
      "target": "workflow_scheduler.governance.governed_invocation_binding._payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L98"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L94"
   },
   {
    "fields": [],
@@ -246,7 +246,7 @@
    "id": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
    "incoming": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 264,
@@ -254,7 +254,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L264"
     }
    ],
    "incoming_not_shown": 0,
@@ -263,7 +263,7 @@
    "line": 107,
    "outgoing": [
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -271,10 +271,10 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L110"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 108,
@@ -282,10 +282,10 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.github_issue_comment_ingress.IssueCommentIngressResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L108"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L108"
     },
     {
-     "commit": "afe99eed3df51e28d599c517f27ab44ba8abffbc",
+     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -293,7 +293,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L111"
     }
    ],
    "outgoing_not_shown": 0,
@@ -301,7 +301,7 @@
     "ingress",
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/afe99eed3df51e28d599c517f27ab44ba8abffbc/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L107"
+   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L107"
   }
  ]
 }
