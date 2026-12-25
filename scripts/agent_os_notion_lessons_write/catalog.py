@@ -7,6 +7,7 @@ update entry, bind the exact current revision of its reviewed target lesson.
 """
 from types import MappingProxyType
 import re
+import unicodedata
 
 REQUEST_ID = "ckr6-execution-path-2026-10-05"
 LL93_METADATA_REQUEST_ID = "ll-93-descriptive-metadata-2026-10-08"
@@ -176,7 +177,27 @@ def entry_for(request_id: str) -> MappingProxyType:
     entry = LESSONS.get(request_id)
     if entry is None:
         raise ValueError("reviewed-request-unknown")
-    return validate_entry(entry)
+    checked = validate_entry(entry)
+    if checked["target_lesson_id"] is None:
+        # A reviewed create is not safe to admit when another *reviewed*
+        # request can create the same canonical title. Notion still needs its
+        # independent live duplicate scan: this protects catalog onboarding,
+        # not the external store's concurrency or full historical contents.
+        title = unicodedata.normalize(
+            "NFKC", checked["properties"]["Lesson Learned"]
+        ).casefold().strip()
+        for other_id, other in LESSONS.items():
+            if other_id == request_id:
+                continue
+            candidate = validate_entry(other)
+            if candidate["target_lesson_id"] is not None:
+                continue
+            other_title = unicodedata.normalize(
+                "NFKC", candidate["properties"]["Lesson Learned"]
+            ).casefold().strip()
+            if title == other_title:
+                raise ValueError("reviewed-create-title-duplicate")
+    return checked
 
 
 def lesson_for(request_id: str):
