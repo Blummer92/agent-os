@@ -159,6 +159,7 @@ ROOT_TESTS = {
     ],
     4126: [
         "tests/test_2049_release_evidence_strictness.py",
+        "tests/test_2149_release_lifecycle_admission.py",
         "tests/test_release_wrapper_contract.py",
     ],
 }

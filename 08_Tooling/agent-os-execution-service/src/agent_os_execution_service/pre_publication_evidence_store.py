@@ -13,7 +13,7 @@ from pathlib import Path
 
 from scripts.agent_os_execution_checkpoint.store import (
     CheckpointStoreIntegrityConflict,
-    _atomic_write,
+    _append_bounded_record,
     _read_immutable_record,
     load_checkpoint_by_id,
 )
@@ -98,9 +98,16 @@ def append_pre_publication_evidence(
         raise CheckpointStoreIntegrityConflict("producer evidence identity changed")
     if checked.phase == CHECKPOINT_BOUND_PHASE:
         _verify_durable_checkpoint(store_root, checked)
-    path, already_present = _atomic_write(
+    # The canonical store owns a serialized capacity check and an atomic,
+    # content-addressed publication. Do not depend on the removed legacy
+    # _atomic_write(capacity=...) keyword from the older checkpoint store.
+    path, already_present = _append_bounded_record(
         _directory(store_root), _filename(capsule.capsule_id), payload,
-        capacity=(MAX_CAPSULES, MAX_CAPSULE_STORE_BYTES),
+        max_record_bytes=MAX_CAPSULE_BYTES,
+        max_records=MAX_CAPSULES,
+        max_store_bytes=MAX_CAPSULE_STORE_BYTES,
+        oversized_message="producer evidence capsule exceeds the size limit",
+        capacity_message="producer evidence store is at capacity",
     )
     return AppendPrePublicationEvidenceOutcome(capsule.capsule_id, path, already_present)
 
