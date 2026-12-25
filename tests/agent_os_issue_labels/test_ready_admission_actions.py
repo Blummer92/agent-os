@@ -752,3 +752,22 @@ def test_main_requires_each_canonical_input(missing, tmp_path, capsys):
     assert caught.value.code == 2
     assert missing in capsys.readouterr().err
     assert not (tmp_path / "out.json").exists()
+
+
+@pytest.mark.parametrize("snap", [
+    snapshot(draft=False),
+    snapshot(draft=True, state="closed"),
+    snapshot(draft=True, merged=True, state="closed"),
+])
+def test_non_draft_snapshots_use_canonical_lifecycle_contract(monkeypatch, snap):
+    """The evaluator's exact non-Draft vocabulary is part of the Ready contract."""
+    from unittest.mock import Mock
+
+    evaluator = Mock(wraps=ra.evaluate_ready_for_review_admission)
+    monkeypatch.setattr(ra, "evaluate_ready_for_review_admission", evaluator)
+    receipt = run(snap=snap)
+    evaluator.assert_called_once()
+    assert evaluator.call_args.kwargs["pr_lifecycle_state"] == "not-draft"
+    assert "pr-not-draft" in receipt["reason_codes"]
+    assert receipt["transition_admissible"] is False
+    assert_non_authorizing(receipt)
