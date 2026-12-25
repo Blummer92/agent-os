@@ -304,6 +304,20 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
         if anchor not in guard:
             raise ValueError("mutation import guard signature changed")
         guard = guard.replace(anchor, patch + anchor, 1)
+    # Install the mutated mirror before test conftests import editable packages.
+    # Preserve the exact-module and function-instrumentation checks below.
+    guard = guard.replace(
+        "def pytest_sessionstart(session):",
+        "def pytest_load_initial_conftests(early_config, parser, args):\n"
+        "    import sys\n"
+        "    mutated = (Path(os.environ['SCRATCH']) / 'mutants' / 'src').resolve()\n"
+        "    if not mutated.is_dir():\n"
+        "        raise pytest.UsageError('Mutation source tree missing')\n"
+        "    sys.path[:] = [str(mutated)] + [p for p in sys.path if Path(p).resolve() != mutated]\n"
+        "\n"
+        "def pytest_sessionstart(session):",
+        1,
+    )
     (scratch / "src/qa_mutation_import_guard.py").write_text(guard)
     selection = {"pr": pr, "lane": lane, "head": head, "base": base,
                  "candidates": candidates, "selected_sources": chosen,
