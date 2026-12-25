@@ -306,6 +306,31 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
         guard = guard.replace(anchor, patch + anchor, 1)
     # Install the mutated mirror before test conftests import editable packages.
     # Preserve the exact-module and function-instrumentation checks below.
+    # Initial conftest loads can prepend editable package paths *after* the
+    # early hook. At sessionstart, but before collection, enforce the exact
+    # instrumented package graph and discard earlier uninstrumented imports.
+    # This runs in mutation workers only, never in production or clean tests.
+    original_start = '    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])'
+    guarded_start = (
+        "    import sys\n"
+        "    mutant_src = (Path(os.environ['SCRATCH']) / 'mutants' / 'src').resolve()\n"
+        "    if not mutant_src.is_dir():\n"
+        "        raise pytest.UsageError('mutmut instrumented source absent')\n"
+        "    sys.path[:] = [str(mutant_src)] + [p for p in sys.path if Path(p or '.').resolve() != mutant_src]\n"
+        "    importlib.invalidate_caches()\n"
+        + original_start + "\n"
+        "    target_roots = {name.partition('.')[0] for name in targets}\n"
+        "    for loaded_name in tuple(sys.modules):\n"
+        "        if not any(loaded_name == root or loaded_name.startswith(root + '.') for root in target_roots):\n"
+        "            continue\n"
+        "        loaded = sys.modules[loaded_name]\n"
+        "        location = getattr(loaded, '__file__', None)\n"
+        "        if not location or not Path(location).resolve().is_relative_to(mutant_src):\n"
+        "            sys.modules.pop(loaded_name, None)\n"
+    )
+    if guard.count(original_start) != 1:
+        raise ValueError("mutmut session guard entrypoint changed")
+    guard = guard.replace(original_start, guarded_start, 1)
     guard = guard.replace(
         "def pytest_sessionstart(session):",
         "def pytest_load_initial_conftests(early_config, parser, args):\n"
@@ -316,6 +341,11 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
         "    sys.path[:] = [str(mutated)] + [p for p in sys.path if Path(p).resolve() != mutated]\n"
         "\n"
         "def pytest_sessionstart(session):",
+        1,
+    )
+    guard = guard.replace(
+        "\ndef pytest_sessionstart(session):",
+        "\n@pytest.hookimpl(trylast=True)\ndef pytest_sessionstart(session):",
         1,
     )
     (scratch / "qa_mutation_import_guard.py").write_text(guard)
