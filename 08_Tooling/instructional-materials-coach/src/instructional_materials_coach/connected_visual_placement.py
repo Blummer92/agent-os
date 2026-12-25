@@ -452,7 +452,7 @@ def _verify_insertion_against_artifact(
                 continue
             for part in paragraph.get("elements", ()):
                 obj = part.get("inlineObjectElement") if isinstance(part, Mapping) else None
-                if isinstance(obj, Mapping) and obj.get("embeddedObjectId") == inserted_element_id:
+                if isinstance(obj, Mapping) and obj.get("inlineObjectId") == inserted_element_id:
                     referenced = True
                     break
             if referenced:
@@ -953,7 +953,7 @@ def execute_artifact_visual_placements(
                     binding,kind,artifact_id,'failed',reason=reason),))
     outcomes: list[BindingOutcome] = []
     placed: list[tuple[VisualPlacementBinding, BindingOutcome, dict[str, Any]]] = []
-    recovered: list[VisualPlacementBinding] = []
+    recovered_bindings: list[VisualPlacementBinding] = []
     for binding in bindings:
         # Recovery first (#3252): a verified receipt for this exact binding
         # means the visual is already placed -- recover it instead of
@@ -1044,7 +1044,7 @@ def execute_artifact_visual_placements(
                     outcomes.append(BindingOutcome(binding,kind,artifact_id,'failed',reason=str(exc)))
                     continue
             outcomes.append(BindingOutcome(binding, kind, artifact_id, "recovered", record=recovered))
-            recovered.append(binding)
+            recovered_bindings.append(binding)
             continue
         matches = by_binding.get((binding.role_id, binding.slot_id), [])
         if not matches:
@@ -1094,7 +1094,7 @@ def execute_artifact_visual_placements(
     _reconcile_completed_batch(
         receipts_dir=receipts_dir,idempotency_key=idempotency_key,
         artifact_type=kind,artifact_id=artifact_id,bindings=bindings,
-        placed=tuple(placed),recovered=tuple(recovered),
+        placed=tuple(placed),recovered=tuple(recovered_bindings),
         initial_observation=initial_observation,artifact_service=artifact_service,
         pre_run_records=stored,
     )
