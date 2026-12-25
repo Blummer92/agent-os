@@ -129,7 +129,14 @@ def test_four_placements_reject_external_revision_drift(tmp_path):
 
 def test_four_placements_reject_deleted_middle_image(tmp_path):
     docs, receipts_dir, expected, _ = _four_placements(tmp_path)
+    # Removing persisted image bytes also removes their structural position.
+    # Otherwise the fake would still render that image through the paragraph.
     docs.docs['doc-1']['inline_objects'].remove('img-2')
+    docs.docs['doc-1']['image_at_paragraph'] = {
+        index: image_id
+        for index, image_id in docs.docs['doc-1']['image_at_paragraph'].items()
+        if image_id != 'img-2'
+    }
     result = _run(docs=docs, receipts_dir=receipts_dir, expectations=expected)
     assert result.state != QA_STATE_VERIFIED
     assert any(f.code == 'qa-visual-element-mismatch' for f in result.worksheet.findings)
@@ -221,7 +228,10 @@ def test_four_placements_reject_broken_revision_chain(tmp_path):
     payload['records'][2]['artifact_revision_id'] = 'unaccounted-r3'
     path.write_text(json.dumps(payload), encoding='utf-8')
     result = _run(docs=docs, receipts_dir=root, expectations=expected)
-    assert result.worksheet.state == QA_STATE_ARTIFACT_STALE
+    # The strict batch-proof verifier classifies an attestation contradicting
+    # its recorded revision edge as artifact-conflict (stronger than stale).
+    assert result.worksheet.state == "artifact-conflict"
+    assert any(f.code == "qa-batch-proof-invalid" for f in result.worksheet.findings)
     assert result.state != QA_STATE_VERIFIED
 
 

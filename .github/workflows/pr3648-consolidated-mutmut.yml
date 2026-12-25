@@ -46,6 +46,14 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
+      - name: Install Poppler for physical PDF evidence tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+          command -v pdfimages
+          command -v pdftoppm
       - name: Install pinned mutmut and canonical dependency graph
         shell: bash
         run: |

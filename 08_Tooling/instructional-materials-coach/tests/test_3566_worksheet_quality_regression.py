@@ -232,7 +232,8 @@ def test_day1_verified_visual_placement_passes() -> None:
         "initial_revision_id": observation.revision_id,
         "final_revision_id": observation.revision_id,
         "ordered_members": [
-            {**{k: r[k] for k in fields}, "member_source": "recovered"}
+            {**{k: r[k] for k in fields if k in r},
+             "member_source": "recovered"}
             for r in records
         ],
         "insertion_continuity": [], "reconciled_at": "synthetic-test",

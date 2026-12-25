@@ -25,6 +25,7 @@ line illustration).
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -510,7 +511,6 @@ def _diagram_candidate() -> dict[str, Any]:
     illustrations placed where photographs were required)."""
     cand = _repo_fixture("valid_visual_asset_compatibility_v2.json")
     cand["compatibility_evidence"]["cohesion_profile"]["representation_class"] = "diagram"
-    cand["image_provenance"] = {"origin_kind": "ai-generated"}
     return cand
 
 
@@ -523,7 +523,13 @@ def _plan_and_bind(requirement: dict[str, Any], candidates: list[dict[str, Any]]
         teacher_decisions=(),
     )
     assert plan.outcome == "visuals-ready"
-    return plan_visual_placement_bindings(plan)
+    # Add synthetic provenance at the presentation/test boundary, never as an
+    # undeclared field on a signed compatibility candidate. The separate
+    # image-provenance suite verifies producer/selection evidence transport.
+    return tuple(
+        replace(binding, image_provenance=ImageProvenance("ai-generated"))
+        for binding in plan_visual_placement_bindings(plan)
+    )
 
 
 def _receipt_from_binding(binding: VisualPlacementBinding, image_id: str) -> dict[str, Any]:
