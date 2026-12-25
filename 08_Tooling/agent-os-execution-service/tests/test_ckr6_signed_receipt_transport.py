@@ -859,3 +859,44 @@ def test_cli_verified_installed_receipt_is_read_only(monkeypatch, tmp_path, caps
     assert json.loads(capsys.readouterr().out) == {
         "status": "installed-receipt-source-matches",
     }
+
+
+
+def test_verify_installed_receipt_preserves_every_download_and_local_pin_binding(
+    monkeypatch, tmp_path,
+):
+    """A missing or changed identity argument breaks signed-source reconciliation.
+
+    The real download/file-reader are tested independently; these transport
+    seams must pass the exact caller-selected repository, credential,
+    verification key, thread, request and absolute destination unchanged.
+    """
+    destination = tmp_path / "signed-receipt.json"
+    record = receipt()
+    expected_pin = subject._validated_receipt(
+        record, repository=REPO, thread=THREAD, request_id=REQUEST,
+    )
+    calls = []
+
+    def download(*, repository, token, key_hex, thread, request_id):
+        assert (repository, token, key_hex, thread, request_id) == (
+            REPO, "reader-token", PUBLIC, THREAD, REQUEST,
+        )
+        calls.append("authenticated-private-download")
+        return record
+
+    def local(path, *, repository, thread, request_id):
+        assert (path, repository, thread, request_id) == (
+            str(destination), REPO, THREAD, REQUEST,
+        )
+        calls.append("protected-local-pin")
+        return expected_pin
+
+    monkeypatch.setattr(subject, "download_receipt", download)
+    monkeypatch.setattr(subject, "private_attestation_from_file", local)
+    subject.verify_installed_receipt(
+        destination=destination, repository=REPO,
+        token="reader-token", key_hex=PUBLIC,
+        thread=THREAD, request_id=REQUEST,
+    )
+    assert calls == ["authenticated-private-download", "protected-local-pin"]
