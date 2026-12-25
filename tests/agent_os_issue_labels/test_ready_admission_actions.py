@@ -617,13 +617,14 @@ def test_cli_serializes_the_bound_receipt_and_uses_read_only_provider(tmp_path, 
     monkeypatch.setattr(ra, "PyGithubReadyAdmissionProvider", factory)
     from types import SimpleNamespace
     monkeypatch.setattr(ra, "os", SimpleNamespace(environ={"SYNTHETIC": "only"}))
-    src, dst = tmp_path / "in.json", tmp_path / "nested" / "out.json"
-    src.write_text(json.dumps(transport()), encoding="utf-8")
+    src, dst = tmp_path / "in.json", tmp_path / "nested" / "receipts" / "out.json"
+    request = transport(logical_trigger_id_or_none="issue-comment-trigger:café")
+    src.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
     args = ["--transport", str(src), "--repository", REPO, "--output", str(dst)]
     assert ra.main(args) == 0
     build.assert_called_once_with({"SYNTHETIC": "only"}, user_agent="agent-os-ready-admission/1")
     factory.assert_called_once_with(client)
-    expected = run()
+    expected = ra.consume_ready_admission_envelope(request, repository=REPO, provider=Provider(snapshot()))
     assert dst.read_bytes() == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode()
     assert capsys.readouterr().out == json.dumps(expected, sort_keys=True) + "\n"
     src.write_text("{", encoding="utf-8")
@@ -731,12 +732,13 @@ def test_canonical_receipt_preserves_status_and_action_even_when_refused(snap):
     assert_non_authorizing(receipt)
 
 
-def test_main_help_documentation_is_stable_and_side_effect_free(capsys):
+def test_main_help_documentation_is_stable_and_side_effect_free(capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "80")
     with pytest.raises(SystemExit) as caught:
         ra.main(["--help"])
     assert caught.value.code == 0
     out = capsys.readouterr()
-    assert "Evaluate one fixed Ready-for-Review admission request" in out.out
+    assert "Evaluate one fixed Ready-for-Review admission request" in out.out.splitlines()
     for flag in ("--transport", "--repository", "--output"):
         assert flag in out.out
 

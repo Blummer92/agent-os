@@ -96,7 +96,7 @@ class ReadyAdmissionEvidenceProvider(Protocol):
     def read_pull_request(self, repository: str, pr_number: int) -> PullRequestReadySnapshot: ...
 
 
-def parse_trigger(transport: object, *, repository: str) -> tuple[ReadyAdmissionTrigger | None, str | None]:
+def parse_trigger(transport: object, *, repository: str) -> tuple[ReadyAdmissionTrigger, None] | tuple[None, str]:
     """Re-validate the ingress record; return (trigger, refusal_reason)."""
     if type(transport) is not dict:
         return None, "transport-malformed"
@@ -158,10 +158,11 @@ def consume_ready_admission_envelope(transport: object, *, repository: str,
     Only the canonical ``evaluate_ready_for_review_admission`` evaluates
     Ready admissibility; this function reacquires evidence and emits a receipt.
     """
-    trigger, refusal = parse_trigger(transport, repository=repository)
-    if trigger is None:
-        return _receipt(None, repository=repository, admitted=False, reasons=(refusal or "transport-malformed",),
+    parsed = parse_trigger(transport, repository=repository)
+    if parsed[0] is None:
+        return _receipt(None, repository=repository, admitted=False, reasons=(parsed[1],),
                         next_action="resubmit-fixed-ready-admission-request")
+    trigger = parsed[0]
     try:
         snap = provider.read_pull_request(repository, trigger.pr_number)
     except Exception:
@@ -529,7 +530,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        transport = json.loads(args.transport.read_text(encoding="utf-8"))
+        transport = json.loads(args.transport.read_bytes().decode())
     except (OSError, ValueError):
         transport = None
     try:
@@ -541,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
         provider = _UnavailableProvider()
     receipt = consume_ready_admission_envelope(transport, repository=args.repository, provider=provider)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    args.output.write_bytes((json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n").encode())
     print(json.dumps(receipt, sort_keys=True))
     return 0
 
