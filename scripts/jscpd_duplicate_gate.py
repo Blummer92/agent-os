@@ -50,7 +50,6 @@ THRESHOLDS = {
 }
 # The repaired engine is qualified in strict mode only (scripts/jscpd-repair/README.md).
 MODE = "strict"
-EXIT = {"pass": 0, "fail": 1, "not-qualified": 2}
 POLICY_PATHS = (
     "scripts/jscpd-repair",
     "scripts/jscpd-advisory-profiles.json",
@@ -427,6 +426,21 @@ def _place(spot: dict) -> str:
     return f"{spot['name']}:{spot['start']}-{spot['end']}"
 
 
+def _options(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    needed = {
+        "root": "checkout of the exact head",
+        "head": "full SHA the checkout must be at",
+        "base": "target branch commit; the merge base is what gets scanned",
+        "executable": "the repaired jscpd build",
+        "output": "new directory for the evidence",
+    }
+    for name, meaning in needed.items():
+        parser.add_argument(f"--{name}", required=True, help=meaning)
+    parser.add_argument("--sensitivity", choices=sorted(THRESHOLDS), default="balanced")
+    return parser.parse_args(argv)
+
+
 def summary(result: dict) -> str:
     lines = [
         f"# Duplicate-code gate: {result['verdict']}",
@@ -458,19 +472,7 @@ def summary(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _options(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    needed = {
-        "root": "checkout of the exact head",
-        "head": "full SHA the checkout must be at",
-        "base": "target branch commit; the merge base is what gets scanned",
-        "executable": "the repaired jscpd build",
-        "output": "new directory for the evidence",
-    }
-    for name, meaning in needed.items():
-        parser.add_argument(f"--{name}", required=True, help=meaning)
-    parser.add_argument("--sensitivity", choices=sorted(THRESHOLDS), default="balanced")
-    return parser.parse_args(argv)
+EXIT = {"pass": 0, "fail": 1, "not-qualified": 2}
 
 
 def main(argv: list[str] | None = None) -> int:
