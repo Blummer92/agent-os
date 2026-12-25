@@ -306,7 +306,16 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         "    for module_name, functions in targets.items():",
         1,
     )
-    # Keep strict instrumentation verification, but identify each missing\n    # target so a decorated/non-mutated function cannot masquerade as\n    # successful coverage or an anonymous harness failure.\n    guard = guard.replace(\n        '        if not all(_instrumented(module, fn) for fn in functions):\\n'\n        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)',\n        '        missing = [fn for fn in functions if not _instrumented(module, fn)]\\n'\n        '        if missing:\\n'\n        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',\n    )\n    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
+    # Keep strict instrumentation verification, but identify each missing
+    # target so a decorated/non-mutated function cannot masquerade as
+    # successful coverage or an anonymous harness failure.
+    guard = guard.replace(
+        '        if not all(_instrumented(module, fn) for fn in functions):\\n'
+        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)',
+        '        missing = [fn for fn in functions if not _instrumented(module, fn)]\\n'
+        '        if missing:\\n'
+        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',
+    )\n    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
