@@ -59,6 +59,16 @@ POLICY_PATHS = (
     "scripts/agent_os_ci_source_inventory.py",
 )
 _SIDES = ("firstFile", "secondFile")
+# Inventory outcomes of a file that the production profile did select.
+_SELECTED = frozenset(
+    {
+        "eligible",
+        "empty-source",
+        "below-engine-minimum-lines",
+        "unsupported-encoding",
+        "unsupported-binary",
+    }
+)
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -161,16 +171,98 @@ def _occurrences(corpus: bytes, lines: bytes) -> int:
     return count
 
 
-def _interior(lines: dict[str, list[bytes]], spot: dict) -> bytes:
-    """A clone's own lines, without the first and last one.
+def _own_lines(lines: dict[str, list[bytes]], row: dict) -> list[bytes]:
+    """The text of both sides, without an outer line that the sides do not share.
 
-    A native span can begin or end in the middle of a line, so its outer lines can
-    hold neighbouring code that is not part of the clone.
+    A native span can begin or end in the middle of a line. Such a line differs
+    between the sides and holds neighbouring code, so only then is it left out. A
+    shared outer line is part of the clone and always counts.
     """
-    fragment = lines[spot["name"]][spot["start"] - 1 : spot["end"]]
-    if hashlib.sha256(b"\n".join(fragment)).hexdigest() != spot["span_sha256"]:
-        raise NotQualified("clone-text-does-not-match-its-digest")
-    return b"\n".join(fragment[1:-1])
+    texts = []
+    for side in _SIDES:
+        spot = row[side]
+        text = lines[spot["name"]][spot["start"] - 1 : spot["end"]]
+        if hashlib.sha256(b"\n".join(text)).hexdigest() != spot["span_sha256"]:
+            raise NotQualified("clone-text-does-not-match-its-digest")
+        texts.append(text)
+    first = int(texts[0][0] != texts[1][0])
+    last = int(texts[0][-1] != texts[1][-1])
+    return [b"\n".join(text[first : len(text) - last]) for text in texts]
+
+
+def _require_whole_population(head_dir: Path, base_dir: Path) -> None:
+    """A source this change adds or edits must have been scanned, not skipped as unreadable."""
+
+    def unreadable(directory: Path) -> dict[str, str]:
+        entries = json.loads((directory / "raw/source-inventory.json").read_bytes())[
+            "entries"
+        ]
+        return {
+            entry["blob"]: entry["path"]
+            for entry in entries
+            if entry["reason"] in ("unsupported-encoding", "unsupported-binary")
+        }
+
+    before = unreadable(base_dir)
+    added = sorted(
+        path for blob, path in unreadable(head_dir).items() if blob not in before
+    )
+    if added:
+        raise NotQualified(f"production-source-cannot-be-scanned: {added[0]}")
+
+
+_BASE_POLICY = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import jscpd_advisory as policy
+config = policy._load_config(policy.PROFILES.read_bytes())
+files = policy.discover(Path(sys.argv[2]), sys.argv[3]).files
+print(json.dumps({f.path: f.blob for f in files if policy.classify(f, "production", config)[0]}))
+"""
+
+
+def _require_no_policy_escape(
+    root: Path, head: str, head_dir: Path, base_root: Path, base_dir: Path
+) -> None:
+    """A change may not edit the policy to hide a source that it also adds or edits."""
+    try:
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                _BASE_POLICY,
+                str(base_root / "scripts"),
+                str(root),
+                head,
+            ],
+            capture_output=True,
+            timeout=120,
+            check=True,
+        )
+        expected = json.loads(done.stdout)
+        entries = {
+            side: json.loads((directory / "raw/source-inventory.json").read_bytes())[
+                "entries"
+            ]
+            for side, directory in (("head", head_dir), ("base", base_dir))
+        }
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        raise NotQualified("base-policy-unreadable") from None
+    selected = {
+        entry["path"]
+        for entry in entries["head"]
+        if entry["profile"] == PROFILE and entry["reason"] in _SELECTED
+    }
+    before = {entry["blob"] for entry in entries["base"]}
+    hidden = sorted(
+        path
+        for path, blob in expected.items()
+        if path not in selected and blob not in before
+    )
+    if hidden:
+        raise NotQualified(f"policy-change-hides-changed-source: {hidden[0]}")
 
 
 def compare(
@@ -206,7 +298,7 @@ def compare(
             before, _ = _corpus(base_root, base_dir)
             after, lines = _corpus(head_root, head_dir)
             for row in unmatched:
-                texts = [_interior(lines, row[side]) for side in _SIDES]
+                texts = _own_lines(lines, row)
                 old = all(
                     text.strip()
                     and _occurrences(before, text) >= _occurrences(after, text)
@@ -310,6 +402,14 @@ def run(
                         sensitivity,
                     )
                 )
+                _require_whole_population(output / "head", output / "base")
+                if any(
+                    path.endswith((".json", ".py"))
+                    for path in result["policy_changed_paths"]
+                ):
+                    _require_no_policy_escape(
+                        root, head, output / "head", base_root, output / "base"
+                    )
             finally:
                 _git(root, "worktree", "remove", "--force", str(base_root))
     except NotQualified as exc:

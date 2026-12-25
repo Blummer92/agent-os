@@ -386,10 +386,99 @@ def test_cli_exit_codes_and_evidence_on_every_outcome(
     )  # stale output is never reused
 
 
-def test_policy_edits_are_reported(repo, tmp_path):
-    write(repo, "scripts/jscpd-advisory-profiles.json", "{}\n")
-    commit(repo, "touch policy")
-    result = run(repo, tmp_path)
+def test_line_added_to_both_copies_of_a_legacy_clone_is_new(repo, tmp_path):
+    for name in ("src/a/one.py", "src/b/two.py"):
+        text = (repo / name).read_text()
+        write(repo, name, text.replace("tail_", "legacy_grown = 1\ntail_", 1))
+    commit(repo, "grow both copies")
+    assert run(repo, tmp_path)["verdict"] == "fail"
+
+
+def test_clone_completed_around_shared_middle_lines_is_new(repo, tmp_path):
+    middle = block("middle", 3)
+    write(
+        repo,
+        "src/a/left.py",
+        block("own_left") + "first = 1\n" + middle + "last = 1\n" + block("end_left"),
+    )
+    right = block("own_right") + "FIRST\n" + middle + "LAST\n" + block("end_right")
+    write(repo, "src/b/right.py", right)
+    base = commit(repo, "three shared lines are below the threshold")
+    write(
+        repo,
+        "src/b/right.py",
+        right.replace("FIRST", "first = 1").replace("LAST", "last = 1"),
+    )
+    commit(repo, "complete the clone")
+    result = run(repo, tmp_path, base)
+    assert result["base_pairs"] == 1 and result["verdict"] == "fail"
+
+
+def test_partly_matched_outer_lines_do_not_make_an_old_clone_new():
+    old = [b"def old(a):", b"x = 1", b"y = 2", b"z = 3"]
+    lines = {"a.py": old, "b.py": [b"def new(b):", *old[1:]]}
+    digest = {
+        name: gate.hashlib.sha256(b"\n".join(text)).hexdigest()
+        for name, text in lines.items()
+    }
+    row = {
+        side: {"name": name, "start": 1, "end": 4, "span_sha256": digest[name]}
+        for side, name in (("firstFile", "a.py"), ("secondFile", "b.py"))
+    }
+    assert gate._own_lines(lines, row) == [b"x = 1\ny = 2\nz = 3"] * 2
+
+
+def test_unreadable_new_source_is_not_qualified_but_an_old_one_is_not_blamed(
+    repo, tmp_path
+):
+    (repo / "src/b/legacy_latin.py").write_bytes(b"# \xe9\n" + block("latin").encode())
+    commit(repo, "unreadable")
+    result = run(repo, tmp_path, name="added")
+    assert result["verdict"] == "not-qualified"
+    assert (
+        result["reason"] == "production-source-cannot-be-scanned: src/b/legacy_latin.py"
+    )
+    write(repo, "src/a/fresh.py", block("fresh"))
+    commit(repo, "unrelated")
+    assert run(repo, tmp_path, name="later")["verdict"] == "pass"
+
+
+@pytest.fixture
+def policy_repo(repo):
+    for name in (
+        "jscpd-advisory-profiles.json",
+        "jscpd_advisory.py",
+        "agent_os_ci_source_inventory.py",
+    ):
+        write(repo, f"scripts/{name}", (Path(gate.__file__).parent / name).read_text())
+    commit(repo, "carry the policy")
+    return repo
+
+
+def exclude(root, monkeypatch, pattern):
+    path = root / "scripts/jscpd-advisory-profiles.json"
+    config = json.loads(path.read_text())
+    config["profiles"]["production"]["exclude_globs"].append(pattern)
+    path.write_text(json.dumps(config, indent=2))
+    monkeypatch.setattr(
+        gate.advisory, "PROFILES", path
+    )  # CI runs the head's own scripts
+
+
+def test_policy_edit_cannot_hide_the_source_it_adds(policy_repo, tmp_path, monkeypatch):
+    write(policy_repo, "src/b/copied.py", block("own_copied") + block("plain"))
+    exclude(policy_repo, monkeypatch, "src/b/copied.py")
+    commit(policy_repo, "copy and exclude")
+    result = run(policy_repo, tmp_path)
+    assert result["verdict"] == "not-qualified"
+    assert result["reason"] == "policy-change-hides-changed-source: src/b/copied.py"
+
+
+def test_policy_edit_alone_is_reported_and_judged(policy_repo, tmp_path, monkeypatch):
+    exclude(policy_repo, monkeypatch, "src/a/plain.py")
+    commit(policy_repo, "policy only")
+    result = run(policy_repo, tmp_path)
+    assert result["verdict"] == "pass", result.get("reason")
     assert result["policy_changed_paths"] == ["scripts/jscpd-advisory-profiles.json"]
     assert "edits the gate's own policy" in gate.summary(result)
 
