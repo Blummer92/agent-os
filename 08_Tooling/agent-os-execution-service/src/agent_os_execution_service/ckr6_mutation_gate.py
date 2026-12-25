@@ -938,13 +938,15 @@ class GateRun:
 def decide(
     argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
     protected_completion: Callable[[str, int, int, str], str] | None = None,
+    event_payload: Mapping[str, object] | None = None,
 ) -> GateRun:
     """Evaluate the gate without printing; ``main`` is the CLI wrapper."""
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(
         description="Fail-closed CKR6 mutation-boundary gate (landing only)."
     )
-    parser.add_argument("--event", required=True, help="Path to the GitHub event payload JSON")
+    parser.add_argument("--event", required=event_payload is None,
+                        help="Path to the GitHub event payload JSON")
     parser.add_argument("--repository", required=True)
     parser.add_argument(
         "--issue-number",
@@ -958,7 +960,9 @@ def decide(
     args = parser.parse_args(argv)
 
     try:
-        event = _load_event(args.event)
+        event = _load_event(args.event) if event_payload is None else event_payload
+        if not isinstance(event, Mapping):
+            raise ValueError("event payload must be a mapping")
         pull_request = event.get("pull_request")
         if not isinstance(pull_request, Mapping):
             raise ValueError("event carries no pull_request record")
