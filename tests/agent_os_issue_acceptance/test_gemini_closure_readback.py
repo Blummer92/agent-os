@@ -23,7 +23,7 @@ def test_normalized_malformed_write_response_is_reconciled(monkeypatch):
     class Requester:
         def requestJsonAndCheck(self, method, path, **kwargs):
             _status, payload = fake(method, path, kwargs.get('input'))
-            return (None if method == 'PATCH' else 200), payload
+            return (None if method == 'PATCH' else {}), payload
     class Client:
         requester = Requester()
     monkeypatch.setattr(dispatch, 'build_token_client', lambda *a, **kw: Client())

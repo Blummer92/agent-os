@@ -93,12 +93,13 @@ jobs:
           set -euo pipefail
           mapfile -t tests < "$EVIDENCE/tests.txt"
           test "${#tests[@]}" -gt 0
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests:${PYTHONPATH:-}"
           python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/canonical.xml" > "$EVIDENCE/canonical.log" 2>&1 || {
             tail -n 100 "$EVIDENCE/canonical.log"; exit 1;
           }
           (
             cd "$SCRATCH"
-            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            export PYTHONPATH="$SCRATCH/tests:$SCRATCH/src:$SCRATCH"
             python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/isolated.xml" > "$EVIDENCE/isolated.log" 2>&1
           ) || { tail -n 100 "$EVIDENCE/isolated.log"; exit 1; }
           python scripts/quality_ci/pr_consolidation_mutmut.py verify-baselines --evidence "$EVIDENCE"
@@ -111,7 +112,7 @@ jobs:
           export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
           export SCRATCH
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          export PYTHONPATH="$SCRATCH/tests:$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=25s 95m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               tail -n 80 "$EVIDENCE/mutation.log"; exit 1;
@@ -127,7 +128,7 @@ jobs:
           }
           test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          export PYTHONPATH="$SCRATCH/tests:$SCRATCH/src:$SCRATCH"
           python "$GITHUB_WORKSPACE/scripts/quality_ci/pr_consolidation_mutmut.py" report --evidence "$EVIDENCE"
       - name: Upload complete mutation evidence
         if: always()

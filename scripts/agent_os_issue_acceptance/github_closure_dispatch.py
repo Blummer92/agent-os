@@ -177,7 +177,12 @@ def github_api_transport(token: str | None) -> Transport:
         except GitHubRequestError as exc:
             if type(exc.status) is int:
                 return exc.status, {}
-            if exc.kind == "transport-unavailable":
+            # A malformed acknowledgement can follow an applied mutation.
+            # A write with no trustworthy response is uncertain, never a
+            # definite failed write; the canonical batch must re-read it.
+            if exc.kind == "transport-unavailable" or (
+                exc.kind == "malformed-response" and method in {"PATCH", "POST", "DELETE"}
+            ):
                 raise ConnectionError("github-transport-unavailable") from exc
             raise RuntimeError(f"github-transport-failed:{exc.kind}") from exc
 

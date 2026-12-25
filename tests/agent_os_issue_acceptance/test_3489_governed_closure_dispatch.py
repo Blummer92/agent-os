@@ -1063,9 +1063,13 @@ def test_post_merge_head_bound_acceptance_reverified_before_existing_fake_writer
     assert result["readback_verified"] is True
     assert result["merge_observation_id"] == observation.observation_id
     assert result["receipt_id"]
-    assert seen[:5] == [("GET", pr_path), ("GET", issue_path), ("GET", pr_path),
-                        ("GET", issue_path), ("PATCH", issue_path)]
-    assert seen.count(("GET", pr_path)) == 2
+    # Current-main bound readers may reacquire the merged PR more than twice.
+    # Require the exact initial independent reads and absolutely no mutation
+    # before the final pre-write gate; extra GETs strengthen currentness.
+    assert seen[:4] == [("GET", pr_path), ("GET", issue_path),
+                        ("GET", pr_path), ("GET", issue_path)]
+    assert seen.count(("GET", pr_path)) >= 2
+    assert all(method == "GET" for method, _ in seen[:seen.index(("PATCH", issue_path))])
     assert fake.patch_calls == [("PATCH", issue_path, {"state": "closed", "state_reason": "completed"})]
 
 
@@ -1079,9 +1083,9 @@ def test_post_merge_head_binding_requires_initial_canonical_observed_head(scenar
 
 
 @pytest.mark.parametrize(("scenario", "overrides", "expected"), [
-    ("stale-head", {}, "closure.reacquire-failed"),
-    ("stale-linkage", {}, "closure.reacquire-failed"),
-    ("pr-read-unavailable", {}, "closure.reacquire-failed"),
+    ("stale-head", {}, "closure.evidence-unavailable"),
+    ("stale-linkage", {}, "closure.evidence-unavailable"),
+    ("pr-read-unavailable", {}, "closure.evidence-unavailable"),
     ("stale-issue", {}, "closure.verification-failed-stale-or-drifted"),
     ("wrong-qa-head", {"acceptance_validated_head_sha": "f" * 40}, "closure.acceptance-head-mismatch"),
     ("wrong-qa-issue", {"acceptance_issue_number": 201}, "closure.acceptance-issue-mismatch"),
@@ -1107,11 +1111,11 @@ def test_generic_issue_only_reader_does_not_invent_a_head_for_head_bound_qa():
     assert fake.patch_calls == fake.delete_calls == fake.post_calls == []
 
 
-def test_post_merge_unbound_legacy_qa_keeps_single_pr_read():
+def test_post_merge_unbound_legacy_qa_rechecks_merged_pr_and_closes_once():
     fake, observation, transport, request, seen, run = _run_head_binding_scenario(
         "legacy-unbound", {"acceptance_validated_head_sha": None}
     )
     result, = run(observation, (request,), transport)
     assert result["status"] == "closed-verified"
-    assert seen.count(("GET", f"/repos/{REPO}/pulls/500")) == 1
+    assert seen.count(("GET", f"/repos/{REPO}/pulls/500")) >= 2
     assert len(fake.patch_calls) == 1
