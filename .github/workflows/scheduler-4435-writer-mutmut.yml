@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_claim_quarantine.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_4435_writer_survivors.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py"

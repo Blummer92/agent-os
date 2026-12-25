@@ -205,7 +205,13 @@ def _holder_cgroup_removed(path: object) -> bool:
             or len(path) > _MAX_HOLDER_CGROUP_LENGTH
             or not os.path.isfile(posixpath.join(_CGROUP_V2_ROOT, "cgroup.controllers"))):
         return False
-    return not os.path.lexists(path)
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False  # unreadable is not removed
+    return False
 
 
 def _is_sha256_hex(value: object) -> bool:
@@ -1658,21 +1664,27 @@ class SQLiteRepository:
     def quarantine_unreceipted_coding_worker_claim(
         self, task_id: str, request_id: str, *,
         attestation: HolderTerminationAttestation, receipt_absent: bool,
+        result_unsettled: bool = False,
     ) -> bool:
-        """Block one reserved claim whose holder terminated without a receipt.
+        """Block one reserved claim whose holder terminated and that cannot be settled.
 
         A reserved launch may have reached the provider, so its outcome is
         unknown and stays unknown: the claim moves ONCE to a terminal
         governance block, audited in the same transaction as
         ``provider-outcome-unknown``. It is never released for another launch,
         settled as a result or published. ``receipt_absent`` is the caller's
-        own completed read of the output store; anything but ``True`` refuses,
-        because a claim with a receipt belongs to ordinary settlement. The
-        holder proof is the one ``recover_stranded_coding_worker_claim`` needs.
+        own completed read of the output store. A claim with a receipt belongs to
+        ordinary settlement, so it is refused unless the operator instead
+        states ``result_unsettled``: the receipt exists, but settlement can no
+        longer accept it. That block is audited as ``worker-result-not-settled``
+        and the receipt stays where it is. Exactly one of the two must be
+        ``True``. The holder proof is the one
+        ``recover_stranded_coding_worker_claim`` needs.
         """
         if type(attestation) is not HolderTerminationAttestation:
             raise TypeError("an exact HolderTerminationAttestation is required")
-        if (receipt_absent is not True
+        if (type(receipt_absent) is not bool or type(result_unsettled) is not bool
+                or receipt_absent is result_unsettled
                 or any(type(v) is not str or not v for v in (task_id, request_id))):
             return False
         with self._lock:
@@ -1690,7 +1702,8 @@ class SQLiteRepository:
                 if payload.get("external_execution_state") != "dispatch_reserved":
                     conn.rollback()
                     return False
-                reason = "provider-outcome-unknown"
+                reason = ("worker-result-not-settled" if result_unsettled
+                          else "provider-outcome-unknown")
                 payload.pop("external_execution_state")
                 payload["error"] = reason
                 stamp = utc_storage_string(utc_now())

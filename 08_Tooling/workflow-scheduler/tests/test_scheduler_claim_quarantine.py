@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import sqlite3
 
 import pytest
@@ -56,9 +57,9 @@ def state(db):
     return task, raw(db, "SELECT * FROM audit_log WHERE event_type='task_governance_blocked'")
 
 
-def quarantine(repo, attestation, *, request_id=REQ, receipt_absent=True):
+def quarantine(repo, attestation, *, request_id=REQ, receipt_absent=True, **unsettled):
     return repo.quarantine_unreceipted_coding_worker_claim(
-        "job", request_id, attestation=attestation, receipt_absent=receipt_absent)
+        "job", request_id, attestation=attestation, receipt_absent=receipt_absent, **unsettled)
 
 
 @pytest.mark.parametrize("chain, authorized", [
@@ -247,3 +248,63 @@ def test_a_claim_in_the_root_cgroup_is_reported_as_unrecoverable(holder):
     assert current_holder_cgroup() == holder.path
     holder.become("/")
     assert current_holder_cgroup() is None
+
+
+@pytest.mark.parametrize("chain, authorized", [(dict(guidance=True), False), (dict(authorize=True), True)])
+def test_an_unsettleable_result_ends_once_under_its_own_reason(db, holder, chain, authorized):
+    """A receipt that settlement can no longer accept is not an unknown provider outcome."""
+    repo, token = claimed(db, **chain)
+    holder.terminate()
+    proof = attest(token, service_evidence(holder.path))
+    assert quarantine(repo, proof, receipt_absent=False, result_unsettled=True) is True
+    task, events = state(db)
+    payload = json.loads(task["payload"])
+    assert (task["status"], task["lease_lock"], task["execution_claim_token"]) == (
+        "governance_blocked", None, None)
+    assert payload["error"] == "worker-result-not-settled" and "external_execution_state" not in payload
+    assert [json.loads(event["details"])["details"] for event in events] == [{
+        "reason": "worker-result-not-settled", "provider_dispatch_authorized": authorized,
+        "review_evidence_identity": "review-7", "holder_invocation": holder.path}]
+    assert quarantine(repo, proof, receipt_absent=False, result_unsettled=True) is False
+    assert state(db) == (task, events)
+    repo.close()
+
+
+@pytest.mark.parametrize("receipt_absent, result_unsettled", [
+    (True, True), (False, False), (False, 1), (1, False), (1, True), (0, True), (None, True), (True, 0),
+])
+def test_exactly_one_receipt_statement_must_be_true(db, holder, receipt_absent, result_unsettled):
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    before = state(db)
+    assert quarantine(repo, attest(token, service_evidence(holder.path)), receipt_absent=receipt_absent,
+                      result_unsettled=result_unsettled) is False
+    assert state(db) == before
+    repo.close()
+
+
+def test_an_unsettleable_result_still_needs_the_holder_to_be_gone(db, holder):
+    repo, token = claimed(db, authorize=True)
+    before = state(db)
+    assert quarantine(repo, attest(token, service_evidence(holder.path)),
+                      receipt_absent=False, result_unsettled=True) is False
+    assert state(db) == before
+    repo.close()
+
+
+def test_an_unreadable_cgroup_is_not_a_removed_one(db, holder, monkeypatch):
+    repo, token = claimed(db, authorize=True)
+    holder.terminate()
+    before = state(db)
+    real = os.lstat
+
+    def denied(path, *args, **kwargs):
+        if path == holder.path:
+            raise PermissionError(13, "denied")
+        return real(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "lstat", denied)
+        assert quarantine(repo, attest(token, service_evidence(holder.path))) is False
+    assert state(db) == before
+    repo.close()
