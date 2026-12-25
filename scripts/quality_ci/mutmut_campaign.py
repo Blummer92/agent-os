@@ -413,7 +413,7 @@ CAMPAIGNS = {
             "targets": {PACKAGE + ".ckr6_signed_receipt_transport": [
                 "_refuse", "_private_signer", "_public_verifier",
                 "_validated_receipt", "verify_envelope", "_checked_private_repo",
-                "main",
+                "verify_installed_receipt", "main",
             ]},
             "tests": [SERVICE + "/tests/test_ckr6_signed_receipt_transport.py"],
             "intent": "invalid signing material, forged receipts, wrong private repository, bad signature and CLI failures must refuse",
