@@ -57,6 +57,8 @@ Environment (trusted host / trusted runner only)
                                     qa-attest only, distinct from every other key
   AGENT_OS_QA_WORKFLOW_ID            pinned QA workflow id (decimal)
   AGENT_OS_QA_JOB_NAME               pinned QA job name
+  AGENT_OS_QA_DISPATCH_ACTORS        comma-separated logins allowed to start
+                                    and re-run the QA dispatch (1 to 10)
   AGENT_OS_QA_STATUS_TOKEN           dedicated QA App installation token
                                     (statuses:write only; qa-publish-status,
                                     host only, distinct from other tokens)
@@ -304,6 +306,16 @@ def _qa_identity(env: Mapping[str, str]) -> tuple[int, str]:
     return int(raw), name
 
 
+def _qa_dispatch_actors(env: Mapping[str, str]) -> frozenset[str]:
+    """Owner-configured logins allowed to start and re-run the QA dispatch."""
+    from .qa_dispatch_provenance import valid_dispatch_actor
+
+    names = env.get("AGENT_OS_QA_DISPATCH_ACTORS", "").split(",")
+    if not 0 < len(names) <= 10 or not all(valid_dispatch_actor(name) for name in names):
+        raise ConfigError("agent_os_qa_dispatch_actors-invalid")
+    return frozenset(names)
+
+
 def _qa_key(env: Mapping[str, str]) -> bytes:
     key = _key(env, "AGENT_OS_QA_SIGNING_KEY_FILE")
     others = [env.get(name, "") for name in (
@@ -331,6 +343,7 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
     from ..ckr6_mutation_gate import _pr_parent_issue
 
     workflow_id, job_name = _qa_identity(env)
+    actors = _qa_dispatch_actors(env)
     signing_key = _qa_key(env)
     store = _qa_store(env)
     transport = _read_transport(env)
@@ -344,7 +357,7 @@ def _qa_attest(env: Mapping[str, str], service: Ckr6AutonomyService, *, pr: int,
         # prove the PR branch executed independent QA code.
         return qualified_dispatch_run(
             transport, run_id=requested_run_id, workflow_id=workflow_id,
-            pr_number=pr, expected_head=head,
+            pr_number=pr, expected_head=head, trusted_actors=actors,
         )
 
     def read_job(job: int) -> object:
@@ -398,6 +411,7 @@ def independent_qa_reader(service: Ckr6AutonomyService,
 
     env = os.environ if env is None else env
     workflow_id, job_name = _qa_identity(env)
+    actors = _qa_dispatch_actors(env)
     transport = _read_transport(env)
 
     def read_authorized_task(task: str) -> object:
@@ -412,7 +426,7 @@ def independent_qa_reader(service: Ckr6AutonomyService,
         return qualified_dispatch_run(
             transport, run_id=run_id, workflow_id=workflow_id,
             pr_number=pr_number, expected_head=head_sha,
-            allow_merged_pr=True)
+            trusted_actors=actors, allow_merged_pr=True)
 
     return qa_outcome_reader(
         _qa_store(env), qa_key=_qa_key(env), trusted_workflow_id=workflow_id,

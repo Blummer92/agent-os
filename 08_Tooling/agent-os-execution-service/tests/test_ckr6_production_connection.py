@@ -96,6 +96,9 @@ EDIT = 'Path("src/b.py").write_text("b = 2\\n")'
 OUTPUT = b"b = 2\n"
 
 
+QA_ACTORS = frozenset({"qa-dispatcher-test"})
+
+
 class GitHubWithQA(FakeGitHub):
     """The same provider, also serving the pinned QA workflow's run, job and artifact."""
 
@@ -119,6 +122,11 @@ class GitHubWithQA(FakeGitHub):
                     "encoding": "base64", "size": len(data),
                     "content": base64.b64encode(data).decode(),
                 })
+            if url.startswith(f"https://api.github.com/repos/{REPO}/compare/{BASE}...{MAIN}"):
+                # This world draws main without history; the QA provenance gate
+                # only asks whether the PR base commit is contained in main.
+                return self._json(200, {"status": "ahead", "base_commit": {"sha": BASE},
+                                        "merge_base_commit": {"sha": BASE}, "files": []})
             if url.startswith(f"{root}/workflows/{qa.WORKFLOW}/runs"):
                 rows = [deepcopy(state["run"])] if f"head_sha={state['run']['head_sha']}" in url else []
                 return self._json(200, {"total_count": len(rows), "workflow_runs": rows})
@@ -526,6 +534,7 @@ def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch
     heads = {1: {"assignment_id": "task-1"}, 2: {"assignment_id": "task-2"}, 3: None}
     ports = {}
     monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_dispatch_actors", lambda _env: QA_ACTORS)
     monkeypatch.setattr(cli, "_read_transport", lambda _env: SimpleNamespace(read_job=None))
     for name in ("_qa_store", "_qa_key"):
         monkeypatch.setattr(cli, name, lambda _env: None)
@@ -540,6 +549,7 @@ def test_qa_is_matched_to_its_own_assignment_when_several_are_active(monkeypatch
 def test_the_qa_reader_reads_the_process_environment_by_default(monkeypatch):
     seen = []
     monkeypatch.setattr(cli, "_qa_identity", lambda env: seen.append(env) or (1, "job"))
+    monkeypatch.setattr(cli, "_qa_dispatch_actors", lambda env: seen.append(env) or QA_ACTORS)
     monkeypatch.setattr(cli, "_read_transport",
                         lambda env: seen.append(env) or SimpleNamespace(read_job=None))
     for name in ("_qa_store", "_qa_key"):
@@ -558,6 +568,7 @@ def _qa_reader_with(monkeypatch, *, pull=None):
     ports = {}
     transport = SimpleNamespace(read_job=None, read_pull=pull)
     monkeypatch.setattr(cli, "_qa_identity", lambda _env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_dispatch_actors", lambda _env: QA_ACTORS)
     monkeypatch.setattr(cli, "_read_transport", lambda _env: transport)
     for name in ("_qa_store", "_qa_key"):
         monkeypatch.setattr(cli, name, lambda _env: None)
@@ -597,7 +608,7 @@ def test_the_qualified_dispatch_port_is_pinned_and_allows_merged_prs(monkeypatch
     assert result == {"id": 111}
     assert seen == {"transport": transport, "run_id": 111, "workflow_id": 1,
                     "pr_number": 2, "expected_head": "a" * 40,
-                    "allow_merged_pr": True}
+                    "trusted_actors": QA_ACTORS, "allow_merged_pr": True}
 
 
 def _qa_attest_ports(monkeypatch, transport):
@@ -609,6 +620,7 @@ def _qa_attest_ports(monkeypatch, transport):
 
     seen, ports = [], {}
     monkeypatch.setattr(cli, "_qa_identity", lambda env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_dispatch_actors", lambda _env: QA_ACTORS)
     monkeypatch.setattr(cli, "_qa_key", lambda env: b"k" * 32)
     monkeypatch.setattr(cli, "_qa_store", lambda env: None)
     monkeypatch.setattr(cli, "_read_transport", lambda env: seen.append(env) or transport)
@@ -1498,3 +1510,35 @@ def test_ci_debugging_callback_rejects_wrong_owner_session_identity():
     with pytest.raises(TypeError) as exc:
         bind_ci_debugging_callback(object())
     assert str(exc.value) == "ckr6-ci-debugging-host-untrusted"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("Blummer92", frozenset({"Blummer92"})),
+    ("Blummer92,agent-os-qa-dispatcher[bot]", frozenset({"Blummer92", "agent-os-qa-dispatcher[bot]"})),
+    (",".join(f"user{i}" for i in range(10)), frozenset(f"user{i}" for i in range(10))),
+])
+def test_the_qa_dispatch_actors_come_only_from_the_host_setting(raw, expected):
+    assert cli._qa_dispatch_actors({"AGENT_OS_QA_DISPATCH_ACTORS": raw}) == expected
+
+
+@pytest.mark.parametrize("env", [
+    {}, {"AGENT_OS_QA_DISPATCH_ACTORS": ""}, {"AGENT_OS_QA_DISPATCH_ACTORS": "Blummer92,"},
+    {"AGENT_OS_QA_DISPATCH_ACTORS": "Blummer92, other"}, {"AGENT_OS_QA_DISPATCH_ACTORS": "has space"},
+    {"AGENT_OS_QA_DISPATCH_ACTORS": ",".join(f"user{i}" for i in range(11))},
+])
+def test_a_missing_or_malformed_qa_dispatch_actor_setting_is_a_configuration_error(env):
+    with pytest.raises(cli.ConfigError, match="^agent_os_qa_dispatch_actors-invalid$"):
+        cli._qa_dispatch_actors(env)
+
+
+def test_both_qa_paths_pin_the_configured_dispatch_actors(monkeypatch):
+    from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
+
+    seen = []
+    monkeypatch.setattr(qa_dispatch_provenance, "qualified_dispatch_run",
+                        lambda transport, **kwargs: seen.append(kwargs["trusted_actors"]) or {})
+    _seen_env, ports, _env = _qa_attest_ports(monkeypatch, SimpleNamespace())
+    ports["read_run"](5)
+    _read, reader_ports, _transport = _qa_reader_with(monkeypatch)
+    reader_ports["read_qualified_dispatch_run"](run_id=111, pr_number=2, head_sha="a" * 40)
+    assert seen == [QA_ACTORS, QA_ACTORS]
