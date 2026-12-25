@@ -263,6 +263,10 @@ def _reconcile(**overrides: object) -> dict[str, object]:
 def test_reconciliation_tool_converges_on_exact_head_aggregate_success() -> None:
     result = _reconcile()
     assert result["ready_converged"] is True
+    assert result["repository"] == REPO and result["pr_number"] == PR
+    assert result["expected_head_sha"] == result["observed_head_sha"] == HEAD
+    assert result["validation_head_sha"] == HEAD and result["aggregate_status"] == "success"
+    assert result["ready_for_review_authorized"] is False
     assert result["rollback_to_draft_required"] is False
     assert result["reason_codes"] == ["provisional-ready-aggregate-converged"]
     assert result["next_action"] == "retain-ready-and-reacquire-later-gates"
@@ -299,3 +303,82 @@ def test_both_tools_registered_and_in_publication_profile() -> None:
     )
     assert len(_CHATGPT_PUBLICATION_TOOLS) == 7
     assert _CHATGPT_PUBLICATION_TOOLS <= registered
+
+
+def test_snapshot_field_types_and_numeric_boundaries():
+    import pytest
+
+    snapshot = _snapshot_dict(pr_number=1, blocking_unresolved=0)
+    parsed = mcp_server._ready_snapshot(snapshot)
+    assert {key: getattr(parsed, key) for key in snapshot} == snapshot
+    for field, value in snapshot.items():
+        if type(value) is str:
+            invalid, kind = 0, "string"
+        elif type(value) is bool:
+            invalid, kind = int(value), "bool"
+        else:
+            continue
+        with pytest.raises(ValueError) as caught:
+            mcp_server._ready_snapshot({**snapshot, field: invalid})
+        assert str(caught.value) == f"fresh_snapshot.{field} must be a built-in {kind}"
+    for field, invalid, kind in [
+        ("pr_number", 0, "positive"), ("pr_number", True, "positive"),
+        ("blocking_unresolved", -1, "non-negative"), ("blocking_unresolved", False, "non-negative"),
+    ]:
+        with pytest.raises(ValueError) as caught:
+            mcp_server._ready_snapshot({**snapshot, field: invalid})
+        assert str(caught.value) == f"fresh_snapshot.{field} must be a {kind} built-in integer"
+    for bad in (None, {}, {**snapshot, "extra": 1}):
+        with pytest.raises(ValueError) as caught:
+            mcp_server._ready_snapshot(bad)
+        assert str(caught.value) == "fresh_snapshot must carry exactly the Ready evidence fields"
+
+
+def test_verify_preserves_target_and_fail_closed_wire_contract(monkeypatch):
+    from unittest.mock import Mock
+
+    guard = Mock()
+    monkeypatch.setattr(mcp_server, "_github_target_entry_guard", guard)
+    verify = Mock(side_effect=RecursionError())
+    monkeypatch.setattr(mcp_server, "verify_ready_admission_receipt", verify)
+    receipt = {"receipt_id": 1}
+    response = _verify(receipt, consumed_receipt_ids=["previous"])
+    guard.assert_called_once_with(repository=REPO, pr_number=PR, operation="review-pull-request")
+    verify.assert_called_once_with(
+        receipt, repository=REPO, pr_number=PR, expected_trigger_id=TRIGGER_ID,
+        current_head_sha=HEAD, current_body=BODY,
+        fresh_snapshot=mcp_server._ready_snapshot(_snapshot_dict()),
+        consumed_receipt_ids=frozenset({"previous"}),
+    )
+    assert response["repository"] == REPO and response["pr_number"] == PR
+    assert response["reason_codes"] == ["receipt-malformed"]
+    assert response["receipt_id"] is None
+    assert response["host_dispatch_contract"] is None
+    assert response["next_action"] == "do-not-mark-ready-reevaluate"
+    for key in ("admitted", "verified", "may_mark_ready", "ready_performed",
+                "ready_for_review_authorized", "github_writes_authorized"):
+        assert response[key] is False
+    _assert_non_authorizing(response)
+
+
+def test_reconciliation_keeps_all_bindings_when_evaluator_refuses(monkeypatch):
+    from unittest.mock import Mock
+
+    guard = Mock()
+    evaluate = Mock(side_effect=ValueError("invalid"))
+    monkeypatch.setattr(mcp_server, "_github_target_entry_guard", guard)
+    monkeypatch.setattr(mcp_server, "evaluate_provisional_ready_reconciliation", evaluate)
+    bindings = dict(repository=REPO, pr_number=PR, expected_head_sha=HEAD,
+                    observed_head_sha="b" * 40, validation_head_sha="c" * 40,
+                    aggregate_status="failure")
+    result = _reconcile(**bindings)
+    guard.assert_called_once_with(repository=REPO, pr_number=PR, operation="review-pull-request")
+    evaluate.assert_called_once_with(**bindings, pr_lifecycle_state="ready")
+    for key, value in bindings.items():
+        assert result[key] == value
+    assert result["ready_converged"] is False
+    assert result["rollback_to_draft_required"] is True
+    assert result["reason_codes"] == ["reconciliation-evidence-invalid"]
+    assert result["next_action"] == "convert-pull-request-back-to-draft"
+    assert result["ready_for_review_authorized"] is False
+    _assert_non_authorizing(result)

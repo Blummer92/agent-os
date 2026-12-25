@@ -23,11 +23,16 @@ def test_draft_reason_selection_is_exact_and_ordered(reason, expected):
     assert validation._draft_reason_codes(draft, source) == (expected,)
 
 
-def test_structural_failure_and_input_issues_are_not_dropped():
+@pytest.mark.parametrize("status,issues", [
+    (validation.Status.PASS, ("invalid source",)),
+    (validation.Status.FAIL, ()),
+    (validation.Status.FAIL, ("invalid source",)),
+])
+def test_structural_failure_and_input_issues_are_not_dropped(status, issues):
     draft = SimpleNamespace(
         manual_review_reasons=(),
-        report=SimpleNamespace(overall_status=validation.Status.FAIL))
-    source = SimpleNamespace(input_issues=("invalid source",))
+        report=SimpleNamespace(overall_status=status))
+    source = SimpleNamespace(input_issues=issues)
     assert validation._draft_reason_codes(draft, source) == (
         validation.DraftReasonCode.MALFORMED_STRUCTURED_INPUT,)
 

@@ -374,3 +374,54 @@ def test_ready_evaluator_receives_every_unmodified_argument(monkeypatch):
                 "workflow_authorized", "protected_setting_authorized",
                 "production_authorized", "external_system_write_authorized"):
         assert response[key] is False
+
+
+def test_ready_refusals_keep_all_bindings_and_check_target_first(monkeypatch):
+    from unittest.mock import Mock
+
+    guard = Mock()
+    monkeypatch.setattr(mcp_server, "_github_target_entry_guard", guard)
+    for observed, reason in [
+        ("rev-b", "stale-body-revision"),
+        ("rev-a", "closure-authorization-evidence-invalid"),
+    ]:
+        args = _ready_kwargs(
+            observed_head_sha="b" * 40, validation_head_sha="c" * 40,
+            expected_body_revision="rev-a", observed_body_revision=observed,
+            closure_admissions=[{}],
+        )
+        response = mcp_server.admit_agent_os_ready_for_review_tool(**args)
+        guard.assert_called_once_with(repository=args["repository"],
+                                      pr_number=args["pr_number"],
+                                      operation="review-pull-request")
+        guard.reset_mock()
+        assert response["reason_codes"] == [reason]
+        for key in ("repository", "pr_number", "expected_head_sha", "observed_head_sha",
+                    "validation_head_sha", "expected_body_revision", "observed_body_revision"):
+            assert response[key] == args[key]
+
+
+def test_ready_success_binds_heads_and_filters_foreign_targets(monkeypatch):
+    from types import SimpleNamespace
+
+    def evaluate(**kwargs):
+        return SimpleNamespace(
+            transition_admissible=False, provisional_ready=True,
+            rollback_to_draft_required=True, reason_codes=("pending",),
+            next_action="recheck",
+        )
+
+    monkeypatch.setattr(mcp_server, "evaluate_ready_for_review_admission", evaluate)
+    admissions = tuple(
+        SimpleNamespace(authorization=SimpleNamespace(repository=repo), target=target)
+        for repo, target in [("BLUMMER92/Agent-OS", "#42"), ("OtherOrg/agent-os", "#43")]
+    )
+    monkeypatch.setattr(mcp_server, "_ready_review_closure_admissions", lambda _: admissions)
+    args = _ready_kwargs(observed_head_sha="b" * 40, validation_head_sha="c" * 40)
+    response = mcp_server.admit_agent_os_ready_for_review_tool(**args)
+    for key in ("repository", "pr_number", "expected_head_sha", "observed_head_sha",
+                "validation_head_sha"):
+        assert response[key] == args[key]
+    assert response["authorized_closing_targets"] == ["#42"]
+    assert response["provisional_ready"] is True
+    assert response["rollback_to_draft_required"] is True

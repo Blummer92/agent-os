@@ -38,6 +38,7 @@ SCOPES = {
             f"{SVC}/tests/test_ckr6_autonomous_e2e.py",
             f"{SVC}/tests/test_ready_for_review_mcp_tool.py",
             f"{SVC}/tests/test_mcp_ready_host_gate_tools.py",
+            f"{SVC}/tests/test_mcp_publication_profile.py",
             "tests/agent_os_issue_labels/test_ready_admission_actions.py",
             "tests/agent_os_issue_labels/test_ready_for_review_admission.py",
         ],

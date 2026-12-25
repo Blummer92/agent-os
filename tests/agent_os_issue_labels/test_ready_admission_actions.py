@@ -523,3 +523,109 @@ def test_pygithub_provider_ignores_non_authoritative_aggregate_job_success():
 
     snap = ra.PyGithubReadyAdmissionProvider(Obj(get_repo=lambda name: repo, requester=Requester())).read_pull_request(REPO, PR)
     assert (snap.focused_status, snap.aggregate_status) == ("success", "missing")
+
+
+def test_host_rejects_individual_snapshot_type_and_binding_errors():
+    class Text(str):
+        pass
+
+    class Number(int):
+        pass
+
+    original = snapshot()
+    binding = dict(repository=REPO, pr_number=PR, current_head_sha=HEAD, current_body=BODY)
+    assert ra._fresh_snapshot_valid(original, **binding) is True
+    from dataclasses import fields
+    for item in fields(original):
+        field = item.name
+        value = getattr(original, field)
+        invalid = {bool: int, str: Text, int: Number}[type(value)](value)
+        assert not ra._fresh_snapshot_valid(replace(original, **{field: invalid}), **binding), field
+    for changes in (dict(pr_number=PR + 1), dict(repository="Other/repo"),
+                    dict(head_sha="b" * 40), dict(body="edited"), dict(blocking_unresolved=-1)):
+        assert not ra._fresh_snapshot_valid(replace(original, **changes), **binding)
+    assert ra._fresh_snapshot_valid(snapshot(body=""), **{**binding, "current_body": None})
+
+
+def test_receipt_requires_distinct_identity_and_revision_bindings():
+    receipt = run()
+    for field, reason in [
+        ("repository", "receipt-identity-mismatch"), ("pr_number", "receipt-identity-mismatch"),
+        ("expected_head_sha", "receipt-stale-head"), ("observed_head_sha", "receipt-stale-head"),
+        ("expected_body_sha256", "receipt-stale-body"), ("observed_body_sha256", "receipt-stale-body"),
+        ("schema_version", "receipt-malformed"), ("operation", "receipt-malformed"),
+    ]:
+        assert verify({**receipt, field: None}) == (
+            False, (("receipt-malformed", "receipt-forged") if reason == "receipt-malformed"
+                    else ("receipt-forged", reason)) + ("receipt-recompute-mismatch",)
+        ), field
+    assert verify(receipt, current_body=1) == (False, ("receipt-malformed",))
+    assert verify(dict(receipt, reason_codes=object())) == (
+        False, ("receipt-malformed", "receipt-recompute-mismatch"))
+    assert verify(receipt, pr_number=0) == (False, ("receipt-evidence-invalid",))
+    assert verify(receipt, pr_number=1)[1][0] == "receipt-identity-mismatch"
+
+
+def test_host_recomputation_binds_trigger_and_fails_closed_on_invalid_evidence(monkeypatch):
+    from unittest.mock import Mock
+
+    receipt = run()
+    produce = Mock(side_effect=ValueError("invalid"))
+    monkeypatch.setattr(ra, "_produce_receipt", produce)
+    assert verify(receipt) == (False, ("receipt-evidence-invalid",))
+    trigger = ra.ReadyAdmissionTrigger(
+        repository=REPO, issue_number=0, comment_id=0, logical_trigger_id=TRIGGER_ID,
+        pr_number=PR, head_sha=HEAD, body_sha256=ra.body_revision(BODY))
+    produce.assert_called_once_with(trigger, repository=REPO, snap=snapshot())
+
+
+def test_producer_passes_canonical_evidence_and_binds_failure(monkeypatch):
+    from unittest.mock import Mock
+
+    evaluate = Mock(side_effect=ValueError("invalid"))
+    monkeypatch.setattr(ra, "evaluate_ready_for_review_admission", evaluate)
+    provider = Mock()
+    for status, mode in (("success", ra.FINAL_CANDIDATE_MODE), ("skipped", ra.DRAFT_FOCUSED_MODE)):
+        snap = snapshot(aggregate_status=status)
+        provider.read_pull_request.return_value = snap
+        receipt = ra.consume_ready_admission_envelope(transport(), repository=REPO, provider=provider)
+        provider.read_pull_request.assert_called_once_with(REPO, PR)
+        evaluate.assert_called_once_with(
+            repository=REPO, pr_number=PR, pr_lifecycle_state="draft",
+            expected_head_sha=HEAD, observed_head_sha=HEAD, validation_head_sha=HEAD,
+            validation_admission_mode=mode, aggregate_status=status, focused_status="success",
+            requested_changes=False, blocking_unresolved=0, ready_for_review_authority_supplied=True,
+            pr_title=snap.title, pr_body=BODY, closure_admissions=())
+        assert receipt["repository"] == REPO and receipt["pr_number"] == PR
+        assert receipt["observed_head_sha"] == HEAD
+        assert receipt["observed_body_sha256"] == ra.body_revision(BODY)
+        assert receipt["reason_codes"] == ["pr-evidence-invalid"]
+        assert receipt["transition_admissible"] is False
+        assert receipt["next_action"] == "reacquire-pr-and-resubmit-ready-admission"
+        evaluate.reset_mock()
+        provider.reset_mock()
+
+
+def test_cli_serializes_the_bound_receipt_and_uses_read_only_provider(tmp_path, monkeypatch, capsys):
+    from unittest.mock import Mock
+    from scripts.agent_os_github_issue_provider import auth
+
+    client = object()
+    build = Mock(return_value=client)
+    factory = Mock(return_value=Provider(snapshot()))
+    monkeypatch.setattr(auth, "build_token_client", build)
+    monkeypatch.setattr(ra, "PyGithubReadyAdmissionProvider", factory)
+    from types import SimpleNamespace
+    monkeypatch.setattr(ra, "os", SimpleNamespace(environ={"SYNTHETIC": "only"}))
+    src, dst = tmp_path / "in.json", tmp_path / "nested" / "out.json"
+    src.write_text(json.dumps(transport()), encoding="utf-8")
+    args = ["--transport", str(src), "--repository", REPO, "--output", str(dst)]
+    assert ra.main(args) == 0
+    build.assert_called_once_with({"SYNTHETIC": "only"}, user_agent="agent-os-ready-admission/1")
+    factory.assert_called_once_with(client)
+    expected = run()
+    assert dst.read_bytes() == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    assert capsys.readouterr().out == json.dumps(expected, sort_keys=True) + "\n"
+    src.write_text("{", encoding="utf-8")
+    assert ra.main(args) == 0
+    assert json.loads(dst.read_text()) == ra.consume_ready_admission_envelope(None, repository=REPO, provider=Provider())
