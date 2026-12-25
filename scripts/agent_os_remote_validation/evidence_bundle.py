@@ -582,7 +582,9 @@ def _status_for(
     return "passed", set()
 
 
-def _bundle_payload(bundle: ValidationEvidenceBundle) -> dict[str, object]:
+def _bundle_payload(
+    bundle: ValidationEvidenceBundle, *, serialized_pre_pr_plan: dict[str, object] | None = None,
+) -> dict[str, object]:
     return {
         "schema_name": bundle.schema_name,
         "schema_version": bundle.schema_version,
@@ -614,9 +616,9 @@ def _bundle_payload(bundle: ValidationEvidenceBundle) -> dict[str, object]:
         "started_at": bundle.started_at,
         "completed_at": bundle.completed_at,
         "validation_plan": (
-            serialize_validation_plan(bundle.validation_plan)
-            if bundle.validation_plan is not None
-            else None
+            serialized_pre_pr_plan if serialized_pre_pr_plan is not None
+            else (serialize_validation_plan(bundle.validation_plan)
+                  if bundle.validation_plan is not None else None)
         ),
         "command_results": [_result_payload(item) for item in bundle.command_results],
         "reason_codes": list(bundle.reason_codes),
@@ -676,6 +678,12 @@ def _command_result_id(payload: dict[str, object]) -> str:
     return domain_digest("agent-os-command-result", payload, prefix="command-result")
 
 
+def _semantic_digest(domain: str, payload: dict[str, object]) -> str:
+    return hashlib.sha256(
+        domain.encode("utf-8") + b"\0" + _canonical_bytes(payload)
+    ).hexdigest()
+
+
 def _timestamp(value: object) -> datetime | None:
     try:
         return parse_canonical_utc(value)
@@ -689,6 +697,13 @@ def _identifier(value: object) -> bool:
     except (TypeError, ValueError):
         return False
     return True
+
+
+_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
+
+
+def _run_identifier(value: object) -> bool:
+    return _identifier(value) and isinstance(value, str) and _RUN_ID.fullmatch(value) is not None
 
 
 def _fullmatch(pattern: re.Pattern[str], value: object) -> bool:
