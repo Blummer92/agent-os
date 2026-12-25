@@ -108,6 +108,10 @@ class LessonRecordEvidence:
     library_name: str | None = None
     archived: bool = False
     authority_conflict: bool = False
+    # Parsed source-owned applicability cases from the lesson's
+    # "Supporting Cases" record. Empty for lessons without that record;
+    # the matcher then decides exactly as before.
+    applicability_cases: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -121,6 +125,7 @@ class LessonRecordEvidence:
             _text(self.library_name, "library_name")
         for name in ("canonical_github_refs", "evidence_refs", "keywords", "dropped_supporting_refs"):
             _items(getattr(self, name), name)
+        _items(self.applicability_cases, "applicability_cases")
         if type(self.surface_before_work) is not bool:
             raise TypeError("surface_before_work must be bool")
         if type(self.archived) is not bool or type(self.authority_conflict) is not bool:
@@ -186,12 +191,12 @@ def _forced_material_request(
     failed-PR-repair/CI-diagnosis request would otherwise be sparse enough to
     report ``not-needed`` on its bare signals (#1350).
 
-    An explicit ``specialized_knowledge_required=False`` on the request is a
-    caller opt-out and is always respected unchanged.
+    A caller-provided ``specialized_knowledge_required=False`` is advisory;
+    it cannot suppress independent assessment at a failed-repair boundary.
     """
     if repair_context not in (RepairContext.FAILED_PR_REPAIR, RepairContext.CI_DIAGNOSIS):
         return request
-    if request.specialized_knowledge_required is False:
+    if request.specialized_knowledge_required is True:
         return request
     if select_coding_knowledge(request, ()).sufficiency_status is not SufficiencyStatus.NOT_NEEDED:
         return request
@@ -233,6 +238,14 @@ def plan_lesson_preflight(
     return LessonPreflightPlan(True, (reason,), RetrievalEscalation.FILTERED_DATA_SOURCE_QUERY)
 
 
+def _lesson_is_eligible(lesson: LessonRecordEvidence) -> bool:
+    return (
+        not lesson.archived
+        and lesson.status in _ALLOWED_STATUSES
+        and lesson.surface_before_work
+    )
+
+
 def consume_lesson_preflight(
     request: CodingKnowledgeRequest,
     lessons: tuple[LessonRecordEvidence, ...] = (),
@@ -271,7 +284,7 @@ def consume_lesson_preflight(
         return _from_selection(selection, (), 0)
 
     if not retrieval_available:
-        if request.specialized_knowledge_required is True:
+        if effective_request.specialized_knowledge_required is True:
             return _fallback(
                 LessonRetrievalStatus.INSUFFICIENT,
                 "lesson-retrieval-unavailable-specialized-knowledge-required",
@@ -299,14 +312,14 @@ def consume_lesson_preflight(
     ineligible_ids: set[str] = set()
     stale_or_conflicting = 0
     for lesson in lessons:
-        if lesson.archived or lesson.status not in _ALLOWED_STATUSES or not lesson.surface_before_work:
+        if not _lesson_is_eligible(lesson):
             ineligible_ids.add(lesson.lesson_id)
             continue
         if lesson.currentness is not KnowledgeCurrentness.CURRENT or lesson.authority_conflict:
             stale_or_conflicting += 1
         eligible.append(lesson)
 
-    candidates = tuple(_candidate(item) for item in eligible)
+    candidates = tuple(_as_selection_candidate(item) for item in eligible)
     if _ranked_order is None:
         selection = select_coding_knowledge(effective_request, candidates)
     else:
@@ -367,7 +380,8 @@ def plan_repair_retry_boundary(
     )
 
 
-def _candidate(lesson: LessonRecordEvidence) -> CodingKnowledgeCandidate:
+def _as_selection_candidate(lesson: LessonRecordEvidence) -> CodingKnowledgeCandidate:
+    """Project normalized evidence into the canonical advisory CKR2 candidate."""
     return CodingKnowledgeCandidate(
         knowledge_id=lesson.lesson_id,
         source_system="notion-lessons-learned",
@@ -383,6 +397,7 @@ def _candidate(lesson: LessonRecordEvidence) -> CodingKnowledgeCandidate:
         canonical_github_refs=lesson.canonical_github_refs,
         evidence_refs=lesson.evidence_refs,
         authority_conflict=lesson.authority_conflict,
+        applicability_cases=lesson.applicability_cases,
     )
 
 
@@ -397,12 +412,11 @@ def _from_selection(
         SufficiencyStatus.INSUFFICIENT: LessonRetrievalStatus.INSUFFICIENT,
         SufficiencyStatus.MANUAL_REVIEW: LessonRetrievalStatus.MANUAL_REVIEW,
     }[selection.sufficiency_status]
-    selected_ids = tuple(item.candidate.knowledge_id for item in selection.selected)
     return LessonPreflightResult(
         lesson_retrieval_status=status,
         candidate_count=selection.candidate_count,
         selected_count=selection.selected_count,
-        selected_lesson_ids=selected_ids,
+        selected_lesson_ids=selection.knowledge_refs,
         selection_reason_codes=selection.reason_codes,
         canonical_github_refs=selection.canonical_github_refs,
         knowledge_refs=selection.knowledge_refs,

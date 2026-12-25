@@ -84,6 +84,8 @@ def _case(monkeypatch, *, events: list[str] | None = None):
     route.governed_runner_available = True
     route.external_fallback_available = False
     route.external_fallback_explicitly_permitted = False
+    route.external_fallback_capabilities = None
+    route.prior_route_or_none = None
     route.created_at = "2026-08-18T01:00:00Z"
     route.expires_at = "2026-08-18T03:00:00Z"
     route.invalidation_conditions = ("repository-head-changed",)
@@ -760,3 +762,53 @@ def test_missing_bound_environment_blocks_publication(monkeypatch) -> None:
 
     assert exc.value.reason_codes == ("current-evidence-malformed",)
     assert "persist" not in case.events
+
+
+@pytest.mark.parametrize(
+    "optional_inputs",
+    (
+        {"external_fallback_capabilities": ("checkout",)},
+        {"prior_route_or_none": "chatgpt-governed-runner"},
+        {
+            "external_fallback_capabilities": ("checkout",),
+            "prior_route_or_none": "chatgpt-governed-runner",
+        },
+    ),
+)
+def test_publication_reselection_preserves_optional_route_inputs(optional_inputs) -> None:
+    from agent_os_execution_service.executor_routing import (
+        ExecutorCapability,
+        ExecutorRoute,
+        select_executor_route,
+    )
+
+    kwargs = dict(
+        repository="Blummer92/agent-os",
+        issue_or_handoff_identity="issue:1243",
+        requested_operation="implement-handoff-publication",
+        required_capabilities=(ExecutorCapability.CHECKOUT,),
+        governed_runner_capabilities=(ExecutorCapability.CHECKOUT,),
+        governed_runner_available=True,
+        external_fallback_available=True,
+        external_fallback_explicitly_permitted=True,
+        created_at="2026-08-18T01:00:00Z",
+        expires_at="2026-08-18T03:00:00Z",
+        invalidation_conditions=("repository-head-changed",),
+        execution_service_request_fingerprint_or_none="execution-request:" + "1" * 64,
+        operating_mode_decision_id_or_none="operating-mode:current",
+        executable_lane_selection_id_or_none="lane-selection:current",
+        environment_profile_id_or_none="environment-profile:current",
+        environment_health_evidence_id_or_none="environment-health:current",
+        workflow_runtime_identity_or_none="workflow-runtime:current",
+    )
+    if "external_fallback_capabilities" in optional_inputs:
+        kwargs["external_fallback_capabilities"] = (
+            ExecutorCapability.CHECKOUT,
+        )
+    if "prior_route_or_none" in optional_inputs:
+        kwargs["prior_route_or_none"] = ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    decision = select_executor_route(**kwargs)
+    replayed = publication._reselect(decision)
+    assert replayed.selected_route is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    assert replayed.decision_id == decision.decision_id
+    assert replayed == decision

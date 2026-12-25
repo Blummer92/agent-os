@@ -779,3 +779,27 @@ def test_3448_blocked_canonical_readiness_not_overridden_by_ready_label() -> Non
     )
     assert state.outcome is OperationalOutcome.BLOCKED
     assert "contract.readiness-blocked" in state.blocker_codes
+
+
+def test_single_partial_source_reason_is_decision_not_ready():
+    """One source.partial must not be discarded when no other reason exists."""
+    authorized = authority(AuthorizationState.AUTHORIZED)
+    state = build_issue_operational_state(evidence(
+        source_state=SourceState.PARTIAL,
+        implementation_authorization=authorized,
+        ready_for_review_authorization=authorized,
+        execution_authorization=authorized,
+        merge_authorization=authorized,
+        closure_authorization=authorized,
+        external_write_authorization=authorized,
+    ))
+    assert state.reason_codes == ("source.partial",)
+    assert state.blocker_codes == ("source.partial",)
+    assert state.outcome is OperationalOutcome.NEEDS_DECISION
+
+
+def test_operational_repository_malformed_error_text_is_stable():
+    from scripts.agent_os_issue_acceptance.issue_operational_state import _repository
+    with pytest.raises(ValueError) as error:
+        _repository("owner/repo/extra")
+    assert str(error.value) == "repository is malformed"

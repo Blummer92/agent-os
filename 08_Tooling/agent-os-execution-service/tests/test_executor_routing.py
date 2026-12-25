@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import agent_os_execution_service.executor_routing as routing
+from scripts.agent_os_execution_checkpoint.identity import domain_digest
 from agent_os_execution_service.executor_routing import (
     EXECUTOR_ROUTING_SCHEMA_VERSION,
     ExecutorCapability,
@@ -176,10 +177,20 @@ def test_explicit_fallback_handles_runner_unavailable_or_incapable(
         required_capabilities=(ExecutorCapability.CHECKOUT,),
         governed_runner_capabilities=(),
         governed_runner_available=runner_available,
+        external_fallback_capabilities=(ExecutorCapability.CHECKOUT,),
         external_fallback_available=True,
         external_fallback_explicitly_permitted=True,
     )
     assert result.selected_route is ExecutorRoute.EXTERNAL_CODING_AGENT_FALLBACK
+    assert result.route_reasons == (
+        ExecutorRouteReason.EXTERNAL_FALLBACK_EXPLICITLY_PERMITTED,
+        (
+            ExecutorRouteReason.GOVERNED_RUNNER_MISSING_REQUIRED_CAPABILITY
+            if runner_available
+            else ExecutorRouteReason.GOVERNED_RUNNER_UNAVAILABLE
+        ),
+        ExecutorRouteReason.RUNTIME_CAPABILITY_REQUIRED,
+    )
 
 
 @pytest.mark.parametrize(
@@ -205,15 +216,28 @@ def test_fallback_requires_availability_and_permission(
     assert ExecutorRouteReason.NO_CAPABLE_APPROVED_ROUTE in result.route_reasons
 
 
-def test_fallback_with_unasserted_capability_evidence_preserves_prior_behavior() -> None:
+@pytest.mark.parametrize(
+    "prior", [None, ExecutorRoute.EXTERNAL_CODING_AGENT_FALLBACK]
+)
+def test_unasserted_fallback_capability_evidence_blocks_new_and_prior_route(prior) -> None:
     result = decision(
-        required_capabilities=(ExecutorCapability.CHECKOUT,),
+        required_capabilities=(ExecutorCapability.TEST_EXECUTION,),
         governed_runner_capabilities=(),
         external_fallback_available=True,
         external_fallback_explicitly_permitted=True,
+        external_fallback_capabilities=None,
+        prior_route_or_none=prior,
+        validation_command_plan_id_or_none="command-plan:abc123",
     )
-    assert result.selected_route is ExecutorRoute.EXTERNAL_CODING_AGENT_FALLBACK
-    assert result.external_fallback_capabilities is None
+    assert result.selected_route is ExecutorRoute.HUMAN_DECISION_REQUIRED
+    assert result.route_reasons == (
+        ExecutorRouteReason.EXTERNAL_FALLBACK_MISSING_REQUIRED_CAPABILITY,
+        ExecutorRouteReason.GOVERNED_RUNNER_UNAVAILABLE,
+        ExecutorRouteReason.NO_CAPABLE_APPROVED_ROUTE,
+        *((ExecutorRouteReason.PRIOR_ROUTE_NOT_AVAILABLE,) if prior is not None else ()),
+        ExecutorRouteReason.RUNTIME_CAPABILITY_REQUIRED,
+    )
+    assert ExecutorRouteDecision.from_dict(result.to_dict()) == result
 
 
 def test_fallback_selected_when_asserted_capabilities_satisfy_requirement() -> None:
@@ -268,8 +292,8 @@ def test_strict_input_validation(override: dict[str, object], error_type: type[E
 def test_required_owned_identities_fail_closed() -> None:
     with pytest.raises(ValueError): decision(execution_service_request_fingerprint_or_none=None)
     with pytest.raises(ValueError): decision(execution_authorized=True)
-    with pytest.raises(ValueError): decision(required_capabilities=(ExecutorCapability.TEST_EXECUTION,), external_fallback_available=True, external_fallback_explicitly_permitted=True)
-    with pytest.raises(ValueError): decision(required_capabilities=(ExecutorCapability.CHECKPOINTED_RESUME,), external_fallback_available=True, external_fallback_explicitly_permitted=True)
+    with pytest.raises(ValueError): decision(required_capabilities=(ExecutorCapability.TEST_EXECUTION,), external_fallback_available=True, external_fallback_explicitly_permitted=True, external_fallback_capabilities=(ExecutorCapability.TEST_EXECUTION,))
+    with pytest.raises(ValueError): decision(required_capabilities=(ExecutorCapability.CHECKPOINTED_RESUME,), external_fallback_available=True, external_fallback_explicitly_permitted=True, external_fallback_capabilities=(ExecutorCapability.CHECKPOINTED_RESUME,))
     with pytest.raises(ValueError): decision(required_capabilities=(ExecutorCapability.CHECKOUT,), governed_runner_capabilities=(ExecutorCapability.CHECKOUT,), governed_runner_available=True)
 
 
@@ -288,7 +312,7 @@ def _legacy_schema_1_payload() -> dict[str, object]:
     payload.pop("external_fallback_capabilities")
     identity_payload = dict(payload)
     identity_payload.pop("decision_id")
-    payload["decision_id"] = routing._digest("executor-route-decision", identity_payload)
+    payload["decision_id"] = domain_digest("executor-route-decision", identity_payload)
     return payload
 
 
@@ -355,7 +379,7 @@ def test_handoff_only_for_runner_and_fallback() -> None:
     with pytest.raises(ValueError): handoff(decision())
     with pytest.raises(ValueError): handoff(decision(authority_ambiguous=True))
     assert handoff(runner_decision(ExecutorCapability.CHECKOUT)).destination_route is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
-    fallback = decision(required_capabilities=(ExecutorCapability.CHECKOUT,), governed_runner_capabilities=(), external_fallback_available=True, external_fallback_explicitly_permitted=True)
+    fallback = decision(required_capabilities=(ExecutorCapability.CHECKOUT,), governed_runner_capabilities=(), external_fallback_available=True, external_fallback_explicitly_permitted=True, external_fallback_capabilities=(ExecutorCapability.CHECKOUT,))
     assert handoff(fallback).destination_route is ExecutorRoute.EXTERNAL_CODING_AGENT_FALLBACK
 
 
@@ -432,7 +456,15 @@ def test_exactly_two_core_models_and_no_retired_contracts() -> None:
 def test_module_imports_no_operational_or_upstream_concrete_packages() -> None:
     source_path = Path(routing.__file__); tree = ast.parse(source_path.read_text(encoding="utf-8"))
     imports = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names} | {(node.module or "").split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert not imports & {"os", "pathlib", "subprocess", "socket", "urllib", "requests", "httpx", "github", "scripts", "workflow_scheduler"}
+    assert not imports & {"os", "pathlib", "subprocess", "socket", "urllib", "requests", "httpx", "github", "workflow_scheduler"}
+    script_modules = {
+        node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+        and node.module and node.module.startswith("scripts.")
+    } | {
+        alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+        for alias in node.names if alias.name.startswith("scripts")
+    }
+    assert script_modules == {"scripts.agent_os_execution_checkpoint.identity"}
 
 
 def test_version_surfaces_and_markdown_limits_are_aligned() -> None:
@@ -484,14 +516,29 @@ def test_prior_route_does_not_override_ambiguity() -> None:
     assert ExecutorRouteReason.AUTHORITY_AMBIGUOUS in route.route_reasons
 
 
-def test_prior_human_decision_route_preserved_fail_closed() -> None:
-    route = decision(
-        required_capabilities=(ExecutorCapability.CHECKOUT,),
-        governed_runner_capabilities=(),
+@pytest.mark.parametrize("runner_available", [True, False])
+def test_prior_human_decision_is_reassessed_not_preserved(runner_available: bool) -> None:
+    route = runner_decision(
+        ExecutorCapability.CHECKOUT,
+        governed_runner_available=runner_available,
         prior_route_or_none=ExecutorRoute.HUMAN_DECISION_REQUIRED,
     )
-    assert route.selected_route is ExecutorRoute.HUMAN_DECISION_REQUIRED
-    assert route.route_reasons == (ExecutorRouteReason.PRIOR_ROUTE_PRESERVED,)
+    if runner_available:
+        assert route.selected_route is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+        assert route.route_reasons == (
+            ExecutorRouteReason.GOVERNED_RUNNER_CAPABLE,
+            ExecutorRouteReason.RUNTIME_CAPABILITY_REQUIRED,
+        )
+    else:
+        assert route.selected_route is ExecutorRoute.HUMAN_DECISION_REQUIRED
+        assert route.route_reasons == (
+            ExecutorRouteReason.EXTERNAL_FALLBACK_NOT_PERMITTED,
+            ExecutorRouteReason.EXTERNAL_FALLBACK_UNAVAILABLE,
+            ExecutorRouteReason.GOVERNED_RUNNER_UNAVAILABLE,
+            ExecutorRouteReason.NO_CAPABLE_APPROVED_ROUTE,
+            ExecutorRouteReason.RUNTIME_CAPABILITY_REQUIRED,
+        )
+    assert ExecutorRouteDecision.from_dict(route.to_dict()) == route
 
 
 def test_prior_route_rejects_non_enum() -> None:
@@ -500,3 +547,101 @@ def test_prior_route_rejects_non_enum() -> None:
             ExecutorCapability.CHECKOUT,
             prior_route_or_none="chatgpt-governed-runner",
         )
+
+
+@pytest.mark.parametrize("rehash", [False, True])
+def test_human_route_cannot_reconstitute_execution_authority(rehash: bool) -> None:
+    stop = decision(scope_ambiguous=True, authorization_id_or_none="authorization:abc")
+    assert stop.route_reasons == (ExecutorRouteReason.SCOPE_AMBIGUOUS,)
+    payload = stop.to_dict()
+    payload["execution_authorized"] = True
+    if rehash:
+        payload["decision_id"] = domain_digest(
+            "executor-route-decision",
+            {k: v for k, v in payload.items() if k != "decision_id"},
+        )
+    with pytest.raises(ValueError, match=r"^human-decision routes must reduce authority fields to false$"):
+        ExecutorRouteDecision.from_dict(payload)
+
+
+@pytest.mark.parametrize("replacement", ["", "executor-handoff:" + "f" * 64])
+def test_wire_requires_matching_handoff_id(replacement: str) -> None:
+    value = handoff(runner_decision(ExecutorCapability.CHECKOUT))
+    payload = value.to_dict()
+    assert ExecutorHandoff.from_dict(payload) == value
+    assert executor_handoff_id(value) == value.handoff_id
+    payload["handoff_id"] = replacement
+    match = r"^handoff_id does not match handoff content$" if replacement else (
+        r"^handoff_id must be executor-handoff:<64-lowercase-hex>$"
+    )
+    with pytest.raises(ValueError, match=match):
+        ExecutorHandoff.from_dict(payload)
+
+
+@pytest.mark.parametrize("rehash", [False, True])
+def test_wire_requires_invalidation_conditions_when_dependencies_are_bound(rehash: bool) -> None:
+    payload = runner_decision(ExecutorCapability.CHECKOUT).to_dict()
+    payload["invalidation_conditions"] = []
+    if rehash:
+        payload["decision_id"] = domain_digest(
+            "executor-route-decision",
+            {k: v for k, v in payload.items() if k != "decision_id"},
+        )
+    with pytest.raises(ValueError, match=r"^invalidation-conditions-missing$"):
+        ExecutorRouteDecision.from_dict(payload)
+
+
+@pytest.mark.parametrize("timestamp", [
+    "2026-08-06T17:00:00.0Z", "2026-08-06T17:00:00+00:00", "2026-8-06T17:00:00Z",
+])
+def test_route_timestamp_uses_the_canonical_seconds_contract(timestamp: str) -> None:
+    with pytest.raises(ValueError, match=r"^timestamp must be canonical UTC seconds ending in Z$"):
+        decision(created_at=timestamp)
+
+
+@pytest.mark.parametrize("value", ["command+0", "command 0"])
+def test_route_identifier_uses_the_canonical_ascii_contract(value: str) -> None:
+    with pytest.raises(ValueError, match=r"^operating_mode_decision_id_or_none: identifier is not canonical$"):
+        decision(operating_mode_decision_id_or_none=value)
+
+
+def test_route_replay_input_contract_covers_every_selector_parameter() -> None:
+    from agent_os_execution_service.executor_routing import (
+        _replay_route_selection_inputs,
+        _shared_route_selection_inputs,
+    )
+
+    route = runner_decision(
+        ExecutorCapability.CHECKOUT,
+        external_fallback_capabilities=(ExecutorCapability.CHECKOUT,),
+        prior_route_or_none=ExecutorRoute.CHATGPT_GOVERNED_RUNNER,
+    )
+    inputs = _replay_route_selection_inputs(route)
+    assert set(inputs) == set(inspect.signature(select_executor_route).parameters)
+    assert inputs["external_fallback_capabilities"] == (ExecutorCapability.CHECKOUT,)
+    assert inputs["prior_route_or_none"] is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    assert select_executor_route(**inputs) == route
+    shared = _shared_route_selection_inputs(route)
+    assert "authorization_id_or_none" not in shared
+    assert "execution_authorized" not in shared
+
+
+@pytest.mark.parametrize(
+    "extra",
+    (
+        {"external_fallback_capabilities": (ExecutorCapability.CHECKOUT,)},
+        {"prior_route_or_none": ExecutorRoute.CHATGPT_GOVERNED_RUNNER},
+        {
+            "external_fallback_capabilities": (ExecutorCapability.CHECKOUT,),
+            "prior_route_or_none": ExecutorRoute.CHATGPT_GOVERNED_RUNNER,
+        },
+    ),
+)
+def test_governed_route_replay_preserves_identity_for_optional_inputs(extra) -> None:
+    from agent_os_execution_service.executor_routing import _replay_route_selection_inputs
+
+    route = runner_decision(ExecutorCapability.CHECKOUT, **extra)
+    replayed = select_executor_route(**_replay_route_selection_inputs(route))
+    assert replayed.selected_route is ExecutorRoute.CHATGPT_GOVERNED_RUNNER
+    assert replayed.decision_id == route.decision_id
+    assert replayed == route

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from collections import Counter
-import json
+import os
 import re
 from typing import Any, Callable, Mapping
 
@@ -24,16 +24,16 @@ from .coding_knowledge_selection import (
 from .lesson_activation_bridge import (
     MAX_RETRIEVAL_PAGES,
     MAX_RETRIEVAL_ROWS,
+    _IDENTITY_MISMATCH_MESSAGE,
+    _ROW_BOUND_MESSAGE,
     LessonActivationError,
     NOT_EVALUATED,
     SelectionBasis,
-    _AREA_ECOSYSTEM,
-    _AREA_PROPERTY,
-    _LEARNING_TYPE_CAPABILITY,
-    _LEARNING_TYPE_PROPERTY,
-    _page_cursor,
+    _applicability_refused_identity,
+    _continuation_cursor,
     _bound_relevant_lessons_with_order,
-    _extract_bounded_rows,
+    _require_known_identity,
+    _without_refused_applicability,
     build_filtered_query,
     build_known_reference_query,
     describe_selection_basis,
@@ -47,9 +47,44 @@ from .lesson_preflight import (
     LessonRetrievalStatus,
     consume_lesson_preflight,
     plan_lesson_preflight,
+    _fallback,
+)
+from .semantic_lesson_vectors import (
+    LoopbackOllamaEmbeddings,
+    find_real_lesson_vectors,
 )
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
+
+# The only reason code a complete, independent CKR6 relevance assessment emits
+# when a complete canonical snapshot contains no applicable lesson (#4254).
+# Trusted consumers (bridge, model gateway) admit an assessment-required
+# ``not-needed`` only when it carries exactly this code, no selection, and no
+# explicit lesson requirement. A zero-read ``not-needed`` never carries it.
+COMPLETE_ASSESSMENT_NOT_NEEDED_REASON = "no-applicable-lesson-after-complete-snapshot"
+
+
+def lessons_explicitly_required(request: CodingKnowledgeRequest) -> bool:
+    """Whether the request names lessons/libraries a negative result cannot dismiss.
+
+    A known lesson reference or an explicitly required library is a concrete
+    requirement. An empty or non-matching snapshot leaves it unsatisfied, so
+    such a request can never resolve to an evidence-backed ``not-needed``.
+    """
+    return bool(request.known_knowledge_refs or request.library_hints)
+
+
+def is_complete_assessment_not_needed(
+    status: object, reason_codes: object, selected_lesson_ids: object,
+) -> bool:
+    """Exact shape of a completed independent assessment with no applicable lesson."""
+    return (
+        status in (LessonRetrievalStatus.NOT_NEEDED, LessonRetrievalStatus.NOT_NEEDED.value)
+        and isinstance(reason_codes, (list, tuple))
+        and tuple(reason_codes) == (COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,)
+        and isinstance(selected_lesson_ids, (list, tuple))
+        and len(selected_lesson_ids) == 0
+    )
 
 
 # A large generic-only tie is not evidence that any of the finalists are
@@ -97,19 +132,8 @@ _EXECUTABLE_STEPS = (
     RetrievalEscalation.WORKSPACE_SEARCH,
 )
 MAX_ESCALATION_STEPS = len(_EXECUTABLE_STEPS)
-# Only the two relevance-filtered steps partition. The broad workspace-search
-# step and exact-title fallback stay fail-closed on overflow, as before.
-_PARTITIONED_STEPS = frozenset(
-    {RetrievalEscalation.FILTERED_DATA_SOURCE_QUERY, RetrievalEscalation.EXACT_NARROW_LOOKUP}
-)
-# Shared per-preflight read ceiling (previously derived as 4 steps x 5 pages = 20).
-# Partitioned sequences spend from it. Offline replays, not live measurements:
-# on a fixture consistent with the measured counts the cross-Area OR hit takes
-# 21 reads and the longest miss path 30; an adversarial stress fixture reaches
-# 31. Exhaustion fails closed, so 32 bounds refusal and does not guarantee
-# complete retrieval. Per-sequence bounds (25 rows, 5 pages) and the 4-step
-# per-preflight limit are unchanged; the 5-identity selection budget is a
-# separate CKR2 limit.
+# Shared ceiling across the optional known-reference read and complete snapshot.
+# Retained as part of the public bound contract.
 MAX_PREFLIGHT_READS = 32
 # Complete bounded snapshot bounds (CKR11 retrieval completeness replacement).
 # The canonical read-only Notion adapter already bounds page_size at 100
@@ -119,9 +143,8 @@ MAX_PREFLIGHT_READS = 32
 # incomplete, or malformed fails closed with the existing reason codes and
 # admits nothing.
 SNAPSHOT_PAGE_SIZE = 100
-SNAPSHOT_MAX_PAGES = 5
+SNAPSHOT_MAX_PAGES = MAX_PREFLIGHT_READS  # One budget; no separate five-page ceiling.
 SNAPSHOT_MAX_ROWS = SNAPSHOT_PAGE_SIZE * SNAPSHOT_MAX_PAGES
-_ROW_BOUND_MESSAGE = "paginated retrieval exceeded row bound"
 _READ_BUDGET_MESSAGE = "preflight read budget exceeded"
 _SANITIZED_PROVIDER_REASON_RE = re.compile(r"^notion-[a-z0-9-]{1,72}$")
 
@@ -129,7 +152,8 @@ _SANITIZED_PROVIDER_REASON_RE = re.compile(r"^notion-[a-z0-9-]{1,72}$")
 # This is intentionally a closed vocabulary. Raw exception text (including
 # provider-controlled payloads) is never a diagnostic value.
 _INCOMPLETE_REASON_CODES = {
-    "paginated retrieval exceeded row bound": "row-bound-exceeded",
+    _ROW_BOUND_MESSAGE: "row-bound-exceeded",
+    _IDENTITY_MISMATCH_MESSAGE: "known-reference-identity-mismatch",
     "paginated retrieval exceeded page bound": "page-bound-exceeded",
     "paginated retrieval missing next cursor": "missing-cursor",
     "repeated pagination cursor": "repeated-cursor",
@@ -327,120 +351,6 @@ def build_escalation_query(
     raise ValueError("manual-review and none do not execute provider queries")
 
 
-def _select_equals(clause: Any, property_name: str) -> bool:
-    return (
-        isinstance(clause, dict)
-        and clause.get("property") == property_name
-        and isinstance(clause.get("select"), dict)
-        and isinstance(clause["select"].get("equals"), str)
-    )
-
-
-def _query_key(query: Mapping[str, Any]) -> str:
-    filter_value = query.get("filter")
-    clauses = filter_value.get("and") if isinstance(filter_value, dict) else None
-    items = clauses if isinstance(clauses, list) else [filter_value]
-    return json.dumps(sorted(json.dumps(c, sort_keys=True) for c in items))
-
-
-def _partition_queries(query: Mapping[str, Any], *, crossed: bool) -> tuple[list[dict[str, Any]], bool]:
-    """Split an overflowing query into exact sub-queries over the controlled vocabularies.
-
-    Level 1 gives each OR alternative its own sequence. Level 2 crosses a single
-    Area (or Learning Type) clause with every value of the other controlled
-    vocabulary, enumerated from the normalizer's own tables, never from
-    observed counts. Anything else returns no partition and the caller fails
-    closed. Sub-query results are unioned by the existing full-record dedup.
-    """
-    filter_value = query.get("filter")
-    clauses = filter_value.get("and") if isinstance(filter_value, dict) else None
-    if not isinstance(clauses, list) or not clauses:
-        return [], crossed
-    head, last = clauses[:-1], clauses[-1]
-
-    def with_last(*tail: Any) -> dict[str, Any]:
-        return {**query, "filter": {"and": [*head, *tail]}}
-
-    if (
-        isinstance(last, dict)
-        and isinstance(last.get("or"), list)
-        and len(last["or"]) == 1
-    ):
-        # A single-alternative OR is that alternative.
-        last = last["or"][0]
-    if isinstance(last, dict) and isinstance(last.get("or"), list):
-        alternatives = last["or"]
-        if len(alternatives) > 1 and not crossed:
-            return [with_last(item) for item in alternatives], False
-        return [], crossed
-    if crossed:
-        return [], crossed
-    if _select_equals(last, _AREA_PROPERTY):
-        return [
-            with_last(
-                last,
-                {"property": _LEARNING_TYPE_PROPERTY, "select": {"equals": value}},
-            )
-            for value in sorted(_LEARNING_TYPE_CAPABILITY)
-        ], True
-    if _select_equals(last, _LEARNING_TYPE_PROPERTY):
-        return [
-            with_last(
-                last,
-                {"property": _AREA_PROPERTY, "select": {"equals": value}},
-            )
-            for value in sorted(_AREA_ECOSYSTEM)
-        ], True
-    return [], crossed
-
-
-
-def _terminal_query_bucket(query: Mapping[str, Any]) -> str:
-    """Finite internal query-shape diagnostic; never echo provider or caller text."""
-    filt = query.get("filter")
-    if not isinstance(filt, dict):
-        return "unobserved"
-    if isinstance(filt.get("or"), list):
-        return "known-reference"
-    clauses = filt.get("and")
-    if not isinstance(clauses, list) or len(clauses) < 2:
-        return "unobserved"
-    if len(clauses) == 2:
-        return "workspace"
-    last = clauses[-1]
-    if not isinstance(last, dict):
-        return "unobserved"
-    if isinstance(last.get("or"), list):
-        return "broad-or"
-    if last.get("property") == "Lesson Learned" and isinstance(last.get("title"), dict):
-        return "title-fallback"
-
-    def selected(clause: object, prop: str, vocabulary: Mapping[str, str]) -> str | None:
-        if not isinstance(clause, dict) or clause.get("property") != prop:
-            return None
-        field = clause.get("select")
-        value = field.get("equals") if isinstance(field, dict) else None
-        return value if type(value) is str and value in vocabulary else None
-
-    if len(clauses) == 4:
-        # Partitions can be refined Area-first or Learning Type-first.
-        area = selected(clauses[-2], _AREA_PROPERTY, _AREA_ECOSYSTEM)
-        kind = selected(last, _LEARNING_TYPE_PROPERTY, _LEARNING_TYPE_CAPABILITY)
-        if area is None or kind is None:
-            area = selected(last, _AREA_PROPERTY, _AREA_ECOSYSTEM)
-            kind = selected(clauses[-2], _LEARNING_TYPE_PROPERTY, _LEARNING_TYPE_CAPABILITY)
-        if area is not None and kind is not None:
-            return "area:" + area + "/type:" + kind
-    if len(clauses) == 3:
-        area = selected(last, _AREA_PROPERTY, _AREA_ECOSYSTEM)
-        if area is not None:
-            return "area:" + area
-        kind = selected(last, _LEARNING_TYPE_PROPERTY, _LEARNING_TYPE_CAPABILITY)
-        if kind is not None:
-            return "type:" + kind
-    return "unobserved"
-
-
 def _finite_terminal_page_signature(
     raw: object, *, page_size: int
 ) -> dict[str, object] | None:
@@ -500,12 +410,12 @@ def _relevance_miss_counters(
         available_library_names.add(title)
         if library:
             available_library_names.add(library)
-        ecosystem_rows += int(bool(ecosystems and normalize(lesson.ecosystem) in ecosystems))
+        ecosystem_rows += int(normalize(lesson.ecosystem) in ecosystems)
         candidate_capabilities = {normalize(lesson.capability_kind)} | {
             normalize(value) for value in lesson.keywords
         }
         capability_rows += int(bool(capabilities & candidate_capabilities))
-        library_rows += int(bool(libraries and (title in libraries or library in libraries)))
+        library_rows += int(title in libraries or library in libraries)
         path_rows += int(bool(library and any(library in path for path in paths)))
     return {
         "miss_ecosystem_rows": ecosystem_rows,
@@ -516,15 +426,48 @@ def _relevance_miss_counters(
     }
 
 
+def _rank_ckr2_finalists_by_semantics(
+    rank_order: tuple[str, ...],
+    revisions: Mapping[str, str],
+    buckets: Mapping[str, int],
+    leads: tuple,
+) -> tuple[str, ...]:
+    """Reorder existing finalists within the CKR2 ranker's original buckets."""
+    scores = {
+        lead.lesson_id: lead.similarity
+        for lead in leads
+        if revisions.get(lead.lesson_id) == lead.source_revision
+    }
+    if not scores:
+        return rank_order
+    original = {identity: index for index, identity in enumerate(rank_order)}
+    return tuple(sorted(
+        rank_order,
+        key=lambda identity: (
+            -buckets[identity], -scores.get(identity, -2.0), original[identity],
+        ),
+    ))
+
+
+def _owner_configured_vector_runtime() -> LoopbackOllamaEmbeddings:
+    """Configuration is untrusted; the embedder verifies root host approval."""
+    return LoopbackOllamaEmbeddings(
+        model=os.environ.get("AGENT_OS_CKR11_VECTOR_MODEL", ""),
+        dimensions=int(os.environ.get("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "")),
+        port=int(os.environ.get("AGENT_OS_CKR11_VECTOR_PORT", "11434")),
+        timeout_seconds=float(os.environ.get("AGENT_OS_CKR11_VECTOR_TIMEOUT", "20")),
+    )
+
+
 def orchestrate_lesson_retrieval(
     request: CodingKnowledgeRequest,
     *,
     execute_read: ReadExecutor | None,
+    independent_assessment: bool = False,
 ) -> LessonPreflightResult:
-    """Walk CKR2's existing retrieval ledger within a strict finite bound."""
-    if type(request) is not CodingKnowledgeRequest:
-        raise TypeError("request must be a CodingKnowledgeRequest")
-
+    """Walk CKR2's bounded retrieval ledger with optional independent assessment."""
+    if type(independent_assessment) is not bool:
+        raise TypeError("independent_assessment must be a bool")
     plan = plan_lesson_preflight(request)
     if not plan.retrieval_required:
         return consume_lesson_preflight(request, ())
@@ -532,8 +475,8 @@ def orchestrate_lesson_retrieval(
         return consume_lesson_preflight(request, (), retrieval_available=False)
 
     current_request = request
-    accumulated: list[LessonRecordEvidence] = []
-    result: LessonPreflightResult | None = None
+    accumulated: dict[LessonRecordEvidence, None] = {}
+    refused_applicability: set[str] = set()
     observed_rows = 0
     normalized_rows = 0
     skipped = Counter()
@@ -541,9 +484,12 @@ def orchestrate_lesson_retrieval(
     incomplete_reason_code: str | None = None
     terminal_query_bucket = "unobserved"
     terminal_page_signature: dict[str, object] | None = None
+    semantic_state = "disabled"
+    semantic_lead_count = 0
+    semantic_finalist_overlap = 0
 
     def with_diagnostics(
-        value: LessonPreflightResult, basis: SelectionBasis | None = None
+        value: LessonPreflightResult, basis: SelectionBasis
     ) -> LessonPreflightResult:
         # Only finite counts and static normalization reason names; no raw rows.
         diagnostics = {
@@ -562,13 +508,19 @@ def orchestrate_lesson_retrieval(
             "skip_reasons": {reason: skipped[reason] for reason in sorted(skipped)},
             "candidate_count": value.candidate_count,
         }
-        if basis is not None:
-            # PR-1 (observational): HOW the lessons were chosen. Never read
-            # back by selection, status mapping or admission.
-            diagnostics["selection_basis"] = basis.basis
-            diagnostics["best_bucket_tied_identities"] = basis.tied_identities
-            if basis.basis == "no-relevant-signal":
-                diagnostics.update(_relevance_miss_counters(current_request, accumulated))
+        # Default-off means unchanged: semantic diagnostics exist only when
+        # the vector mode is exactly on, never as new keys in CKR2 output.
+        if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":
+            diagnostics.update(
+                semantic_state=semantic_state,
+                semantic_lead_count=semantic_lead_count,
+                semantic_finalist_overlap=semantic_finalist_overlap,
+            )
+        # Record how the lessons were evaluated; never echo provider text.
+        diagnostics["selection_basis"] = basis.basis
+        diagnostics["best_bucket_tied_identities"] = basis.tied_identities
+        if basis.basis == "no-relevant-signal":
+            diagnostics.update(_relevance_miss_counters(current_request, tuple(accumulated)))
         if incomplete_reason_code is not None:
             diagnostics["incomplete_reason_code"] = incomplete_reason_code
             diagnostics["terminal_query_bucket"] = terminal_query_bucket
@@ -576,130 +528,58 @@ def orchestrate_lesson_retrieval(
                 diagnostics.update(terminal_page_signature)
         return replace(value, retrieval_diagnostics=diagnostics)
 
-    def read_sequence(query: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        # One bounded sequence: at most MAX_RETRIEVAL_PAGES pages and
-        # MAX_RETRIEVAL_ROWS rows, following cursors as before (#3973).
+    def read_page(query, cursor, *, route: str, page_size: int):
         nonlocal read_count, terminal_query_bucket, terminal_page_signature
-        rows: list[Mapping[str, Any]] = []
-        cursor: str | None = None
-        seen_cursors: set[str | None] = set()
-        for _page_index in range(MAX_RETRIEVAL_PAGES):
-            if cursor in seen_cursors:
-                raise LessonActivationError("repeated pagination cursor")
-            seen_cursors.add(cursor)
-            if read_count >= MAX_PREFLIGHT_READS:
-                raise LessonActivationError(_READ_BUDGET_MESSAGE)
-            page_query = query if cursor is None else {**query, "start_cursor": cursor}
-            # Name only a query that is actually sent: a budget stop above leaves
-            # the bucket of the last issued query, never the one it refused.
-            terminal_query_bucket = _terminal_query_bucket(query)
-            # Discard stale metadata when the next provider call fails.
-            terminal_page_signature = None
-            raw = execute_read(page_query)
-            read_count += 1
-            terminal_page_signature = _finite_terminal_page_signature(
-                raw, page_size=MAX_RETRIEVAL_ROWS
-            )
-            page_rows = _extract_bounded_rows(raw)
-            # Reject an oversized supplied page instead of truncating it.
-            if len(raw["results"]) > MAX_RETRIEVAL_ROWS - len(rows):
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            rows.extend(page_rows)
-            has_more, next_cursor = _page_cursor(raw)
-            if not has_more:
-                return rows
-            if len(rows) >= MAX_RETRIEVAL_ROWS:
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            if next_cursor is None:
-                raise LessonActivationError("paginated retrieval missing next cursor")
-            cursor = next_cursor
-        raise LessonActivationError("paginated retrieval exceeded page bound")
+        if read_count >= MAX_PREFLIGHT_READS:
+            raise LessonActivationError(_READ_BUDGET_MESSAGE)
+        page_query = query if cursor is None else {**query, "start_cursor": cursor}
+        # Count dispatch, including an adapter exception, and never reuse an
+        # earlier page's signature if the current call fails.
+        terminal_query_bucket = route
+        terminal_page_signature = None
+        read_count += 1
+        raw = execute_read(page_query)
+        terminal_page_signature = _finite_terminal_page_signature(raw, page_size=page_size)
+        return raw
 
-    def read_step(
-        query: Mapping[str, Any],
-        *,
-        crossed: bool,
-        partitionable: bool,
-        seen: set[str] | None = None,
+    def read_bounded_pages(
+        query: Mapping[str, Any], *, known_reference: bool,
     ) -> list[Mapping[str, Any]]:
-        # A row-bound overflow is never truncated or selected from. When the
-        # step is partitionable, the same query is re-read as exact controlled
-        # sub-queries that each keep the unchanged 25-row/5-page bound. Any
-        # sub-query that still overflows, or the shared read budget running
-        # out, fails the whole step closed with no partial population.
-        seen = set() if seen is None else seen
-        key = _query_key(query)
-        if key in seen:
-            # The same exact sub-query (for example Area=A and Type=T reached
-            # from two alternatives) is read once; its rows are already merged.
-            return []
-        seen.add(key)
-        try:
-            return read_sequence(query)
-        except LessonActivationError as exc:
-            if not partitionable or str(exc) != _ROW_BOUND_MESSAGE:
-                raise
-            parts, parts_crossed = _partition_queries(query, crossed=crossed)
-            if not parts:
-                raise
-            merged: list[Mapping[str, Any]] = []
-            for part in parts:
-                merged.extend(
-                    read_step(part, crossed=parts_crossed, partitionable=True, seen=seen)
-                )
-            return merged
+        """Read a complete canonical page sequence with shared cursor discipline.
 
-    def read_snapshot(query: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        # One complete bounded snapshot of the canonical data source. Only a
-        # complete snapshot is returned; a partial one never reaches
-        # normalization, the CKR2 bound, or selection. Cursor discipline and
-        # the shared read budget are unchanged from read_sequence; page and
-        # row bounds are the snapshot's own.
-        nonlocal read_count, terminal_query_bucket, terminal_page_signature
+        Known references: 25 rows/five pages. Snapshot: 100 rows/32 pages.
+        Both spend the same 32-read budget; partial data never enters CKR2.
+        """
+        page_size = MAX_RETRIEVAL_ROWS if known_reference else SNAPSHOT_PAGE_SIZE
+        page_limit = MAX_RETRIEVAL_PAGES if known_reference else SNAPSHOT_MAX_PAGES
+        row_limit = MAX_RETRIEVAL_ROWS if known_reference else SNAPSHOT_MAX_ROWS
+        route = "known-reference" if known_reference else "workspace"
         rows: list[Mapping[str, Any]] = []
         cursor: str | None = None
         seen_cursors: set[str | None] = set()
-        for _page_index in range(SNAPSHOT_MAX_PAGES):
+        for _ in range(page_limit):
             if cursor in seen_cursors:
                 raise LessonActivationError("repeated pagination cursor")
             seen_cursors.add(cursor)
-            if read_count >= MAX_PREFLIGHT_READS:
-                raise LessonActivationError(_READ_BUDGET_MESSAGE)
-            page_query = query if cursor is None else {**query, "start_cursor": cursor}
-            terminal_query_bucket = _terminal_query_bucket(query)
-            # Discard stale metadata when the next provider call fails.
-            terminal_page_signature = None
-            raw = execute_read(page_query)
-            read_count += 1
-            terminal_page_signature = _finite_terminal_page_signature(
-                raw, page_size=SNAPSHOT_PAGE_SIZE
-            )
+            raw = read_page(query, cursor, route=route, page_size=page_size)
             if not isinstance(raw, Mapping):
                 raise LessonActivationError("read executor must return a mapping")
             results = raw.get("results")
             if not isinstance(results, list):
                 raise LessonActivationError("read executor result is missing 'results'")
-            # Reject an oversized supplied page instead of truncating it.
-            if len(results) > SNAPSHOT_PAGE_SIZE:
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            # A page is admitted only whole: any non-mapping item makes the
-            # page malformed, never silently filtered.
             if not all(isinstance(item, Mapping) for item in results):
-                raise LessonActivationError(
-                    "read executor result contains non-mapping items"
-                )
-            rows.extend(results)
-            has_more, next_cursor = _page_cursor(raw)
-            if not has_more:
-                return rows
-            if len(rows) >= SNAPSHOT_MAX_ROWS:
+                raise LessonActivationError("read executor result contains non-mapping items")
+            if len(results) > min(page_size, row_limit - len(rows)):
                 raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            if next_cursor is None:
-                raise LessonActivationError("paginated retrieval missing next cursor")
-            cursor = next_cursor
+            rows.extend(results)
+            cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= row_limit)
+            if cursor is None:
+                return rows
         raise LessonActivationError("paginated retrieval exceeded page bound")
 
-    def accumulate(rows: list[Mapping[str, Any]]) -> None:
+    def accumulate(
+        rows: list[Mapping[str, Any]], *, expected_numbers: tuple[int, ...] = (),
+    ) -> None:
         # R1 (#2425): accumulate keyed by full record equality, unchanged.
         nonlocal observed_rows, normalized_rows
         observed_rows += len(rows)
@@ -712,25 +592,29 @@ def orchestrate_lesson_retrieval(
                 skipped["oversized-or-malformed-field"] += 1
                 continue
             if isinstance(normalized, LessonRecordEvidence):
+                _require_known_identity(normalized.lesson_id, expected_numbers)
                 normalized_rows += 1
-                if normalized not in accumulated:
-                    accumulated.append(normalized)
+                # Preserve first-observed order and distinct conflicting records.
+                accumulated.setdefault(normalized, None)
             else:
                 skipped[normalized.reason] += 1
+                if (identity := _applicability_refused_identity(normalized)) is not None:
+                    _require_known_identity(identity, expected_numbers)
+                    refused_applicability.add(identity)
 
     try:
-        if known_lesson_numbers(request.known_knowledge_refs):
+        known_numbers = known_lesson_numbers(request.known_knowledge_refs)
+        if known_numbers and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE:
             # Explicitly referenced lessons keep their exact identity lookup:
             # bounded by the number of referenced IDs, complete by identity.
             known_query = build_known_reference_query(request.known_knowledge_refs)
-            accumulate(
-                read_step(known_query, crossed=False, partitionable=False)
-            )
+            accumulate(read_bounded_pages(known_query, known_reference=True), expected_numbers=known_numbers)
             current_request = record_retrieval_attempt(
                 current_request, RetrievalEscalation.KNOWN_REFERENCE
             )
+            usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
             bounded, rank_order = _bound_relevant_lessons_with_order(
-                current_request, accumulated
+                current_request, usable
             )
             result = consume_lesson_preflight(
                 current_request, bounded, _ranked_order=rank_order
@@ -739,9 +623,16 @@ def orchestrate_lesson_retrieval(
                 return with_diagnostics(
                     result,
                     describe_selection_basis(
-                        current_request, accumulated, identity_route=True
+                        current_request, usable, identity_route=True
                     ),
                 )
+        if RetrievalEscalation.WORKSPACE_SEARCH in current_request.attempted_retrieval:
+            # A prior attempt is not evidence we can reuse, and the bounded
+            # caller ledger forbids a second dispatch of the same route.
+            return with_diagnostics(
+                consume_lesson_preflight(current_request, (), retrieval_available=False),
+                NOT_EVALUATED,
+            )
         # Relevance retrieval is one complete bounded snapshot of the
         # canonical data source, replacing the fragmented filtered/exact/
         # workspace cascade: normalization, dedup, the CKR2 bound and
@@ -749,7 +640,7 @@ def orchestrate_lesson_retrieval(
         snapshot_query = build_escalation_query(
             current_request, RetrievalEscalation.WORKSPACE_SEARCH
         )
-        snapshot_rows = read_snapshot(snapshot_query)
+        snapshot_rows = read_bounded_pages(snapshot_query, known_reference=False)
         current_request = record_retrieval_attempt(
             current_request, RetrievalEscalation.WORKSPACE_SEARCH
         )
@@ -766,22 +657,97 @@ def orchestrate_lesson_retrieval(
         return with_diagnostics(_unavailable_result(current_request, exc), NOT_EVALUATED)
 
     accumulate(snapshot_rows)
-    bounded, rank_order = _bound_relevant_lessons_with_order(
-        current_request, accumulated
-    )
+    usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
+    # Reuse the canonical CKR2 ranker's match buckets in semantic mode.
+    matched_buckets: dict[str, int] = {}
+    if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":
+        bounded, rank_order = _bound_relevant_lessons_with_order(
+            current_request, usable, _matched_buckets=matched_buckets,
+        )
+    else:
+        bounded, rank_order = _bound_relevant_lessons_with_order(current_request, usable)
     result = consume_lesson_preflight(
         current_request, bounded, _ranked_order=rank_order
     )
+
+    # A complete canonical snapshot is required, but the embedding request
+    # contains ONLY already-bounded, CKR2-sufficient finalists. Semantic-only
+    # lessons cannot be admitted by this tie-breaker. An environment switch
+    # is not embedding-host approval: the engine verifies host ownership.
     if (
-        result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
-        and result.retrieval_escalation is not RetrievalEscalation.MANUAL_REVIEW
+        os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on"
+        and not current_request.known_knowledge_refs
+        and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     ):
+        try:
+            runtime = _owner_configured_vector_runtime()
+            leads = find_real_lesson_vectors(
+                current_request, bounded, complete_snapshot=True,
+                embed_local=runtime, dimensions=runtime.dimensions,
+            )
+            semantic_lead_count = len(leads)
+            finalist_revisions = {
+                lesson.lesson_id: lesson.source_revision for lesson in bounded
+            }
+            semantic_finalist_overlap = sum(
+                finalist_revisions.get(lead.lesson_id) == lead.source_revision
+                for lead in leads
+            )
+            proposed = _rank_ckr2_finalists_by_semantics(
+                rank_order, finalist_revisions, matched_buckets, leads,
+            )
+            semantic_state = "scored"
+            if proposed != rank_order:
+                candidate_result = consume_lesson_preflight(
+                    current_request, bounded, _ranked_order=proposed,
+                )
+                # No semantic downgrade, upgrade, bypass, or new authority.
+                # CKR2 must independently return sufficient both ways.
+                if (
+                    result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+                    and candidate_result.lesson_retrieval_status
+                    is LessonRetrievalStatus.SUFFICIENT
+                ):
+                    result = candidate_result
+                    semantic_state = "reranked"
+        except (ValueError, TypeError, OverflowError):
+            # Malformed config, missing approval, unavailable model or an
+            # untrusted embedding result cannot influence CKR2 selection.
+            # Never copy private exception text into public diagnostics.
+            semantic_state = "unavailable"
+    if result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT:
         # A complete snapshot leaves no further retrieval step: the honest
         # next recommendation is manual review, not a cascade re-read.
         result = replace(result, retrieval_escalation=RetrievalEscalation.MANUAL_REVIEW)
     basis = describe_selection_basis(
-        current_request, accumulated, identity_route=False
+        current_request, usable, identity_route=False
     )
+    trusted_signals = bool(
+        current_request.ecosystem_hints or current_request.language_hints
+        or current_request.library_hints or current_request.capability_keywords
+        or current_request.target_path_hints or current_request.structural_findings
+    )
+    if (
+        independent_assessment
+        and result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+        and result.selection_reason_codes == ("no-relevant-candidate",)
+        and basis.basis == "no-relevant-signal"
+        and not skipped and not refused_applicability
+        # A known lesson reference or explicitly required library cannot be
+        # dismissed by an empty canonical snapshot; it stays unsatisfied.
+        and not lessons_explicitly_required(current_request)
+        and (not snapshot_rows or trusted_signals)
+    ):
+        result = _fallback(
+            LessonRetrievalStatus.NOT_NEEDED,
+            COMPLETE_ASSESSMENT_NOT_NEEDED_REASON,
+            RetrievalEscalation.NONE,
+            candidate_count=result.candidate_count,
+        )
+        refs = tuple(sorted(set(current_request.canonical_rule_refs)))
+        result = replace(result, canonical_github_refs=refs,
+                         handoff_projection={**result.handoff_projection,
+                                             "allowed_inspect_first": list(refs)})
     return with_diagnostics(
         _abstain_on_generic_tie(result, basis, current_request.canonical_rule_refs),
         basis,
@@ -789,9 +755,12 @@ def orchestrate_lesson_retrieval(
 
 
 __all__ = [
+    "COMPLETE_ASSESSMENT_NOT_NEEDED_REASON",
     "MAX_ESCALATION_STEPS",
     "MAX_PREFLIGHT_READS",
     "build_escalation_query",
+    "is_complete_assessment_not_needed",
+    "lessons_explicitly_required",
     "orchestrate_lesson_retrieval",
     "record_retrieval_attempt",
 ]

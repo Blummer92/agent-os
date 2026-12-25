@@ -294,7 +294,7 @@ def test_ckr11_page_cap_fails_closed_without_unbounded_reads():
         calls.append(dict(query))
         return {"results": [], "has_more": True, "next_cursor": f"cursor-{len(calls)}"}
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
-    assert len(calls) == MAX_RETRIEVAL_PAGES
+    assert len(calls) == MAX_PREFLIGHT_READS
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert "lesson-read-incomplete" in result.selection_reason_codes
 
@@ -527,39 +527,6 @@ def _stress_snapshot_rows():
             rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
     return rows
 
-
-
-
-def _stress_or_shape_rows(*, with_testing_lesson_overflow):
-    # ADVERSARIAL STRESS FIXTURE, not a count-consistent reproduction.
-    # Mistake 26 and QA feedback 28 exceed the measured 13 and 15, and the
-    # optional Governance overflow (25 rows) exceeds the measured 23. The
-    # single planted Automation x Testing lesson row also contradicts the exact
-    # measured Automation x Testing lesson = 8. It stays
-    # useful because it forces every OR alternative and the Learning Type
-    # alternative to overflow. The only Testing-lesson-typed row is planted in
-    # Automation, so selecting it proves the cell union reached it.
-    plan = {("Testing", "Mistake"): 13, ("Testing", "QA feedback"): 15,
-            ("Automation", "Mistake"): 13, ("Automation", "QA feedback"): 13}
-    rows, n = [], 3000
-    for (area, learning_type), count in plan.items():
-        for _ in range(count):
-            n += 1
-            rows.append(_ckr6_area_row(n, area, learning_type=learning_type))
-    planted = _ckr6_area_row(9003, "Automation", learning_type="Testing lesson")
-    rows.append(planted)
-    if with_testing_lesson_overflow:
-        rows += [_ckr6_area_row(3500 + i, "Governance", learning_type="Testing lesson")
-                 for i in range(25)]
-    return rows
-
-
-
-
-
-
-
-
 def test_identical_sub_queries_reached_from_two_alternatives_are_read_once():
     rows = _stress_snapshot_rows()
     calls = []
@@ -574,35 +541,106 @@ def test_identical_sub_queries_reached_from_two_alternatives_are_read_once():
     assert len(keys) == len({str(k) for k in keys})
 
 
-def test_partition_rules_enumerate_every_controlled_value_and_every_alternative():
-    from agent_memory_context_manager.lesson_retrieval_orchestrator import _partition_queries
+def test_known_reference_overflow_stops_without_partitioning_or_partial_selection():
+    calls = []
 
-    base = [
-        {"property": "Surface Before Work?", "checkbox": {"equals": True}},
-        {"property": "Status", "select": {"does_not_equal": "Archived note"}},
-    ]
-    lt = {"property": "Learning Type", "select": {"equals": "Testing lesson"}}
-    area = {"property": "Area", "select": {"equals": "Testing"}}
-    alts = [
-        {"property": "Area", "select": {"equals": name}}
-        for name in ("Automation", "Dashboard", "Testing")
-    ]
+    def read(query):
+        calls.append(query)
+        return {"results": [_lesson_row("LL-2")] * (MAX_RETRIEVAL_ROWS + 1), "has_more": False}
 
-    parts, crossed = _partition_queries({"filter": {"and": [*base, lt]}}, crossed=False)
-    assert crossed is True
-    assert sorted(p["filter"]["and"][-1]["select"]["equals"] for p in parts) == sorted(
-        ["Curriculum", "Automation", "Dashboard", "Governance", "Documentation", "Testing"]
+    result = orchestrate_lesson_retrieval(request(known_knowledge_refs=("LL-2",)), execute_read=read)
+    assert len(calls) == 1
+    assert calls[0]["filter"]["or"] == [{"property": "Lesson ID", "unique_id": {"equals": 2}}]
+    assert result.retrieval_diagnostics["terminal_query_bucket"] == "known-reference"
+    assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+    assert result.retrieval_diagnostics["normalized_rows"] == 0
+    assert result.selected_lesson_ids == ()
+    assert result.authority_created is False
+
+
+@pytest.mark.parametrize("extra,more,read_total", [(0, False, 2), (1, False, 2), (0, True, 2)])
+def test_known_reference_cumulative_row_boundary(extra, more, read_total):
+    calls = []
+    held = _lesson_row("LL-2")
+
+    def read(query):
+        calls.append(query)
+        if len(calls) == 1:
+            return {"results": [held] * (MAX_RETRIEVAL_ROWS - 1),
+                    "has_more": True, "next_cursor": "first continuation"}
+        if len(calls) == 2:
+            return {"results": [held] * (1 + extra), "has_more": more,
+                    "next_cursor": "second continuation" if more else None}
+        pytest.fail("known-reference accepted a continuation past the row cap")
+
+    result = orchestrate_lesson_retrieval(
+        request(known_knowledge_refs=("LL-2",)), execute_read=read,
     )
-    parts, crossed = _partition_queries({"filter": {"and": [*base, area]}}, crossed=False)
-    assert len(parts) == 6 and crossed is True
-    parts, crossed = _partition_queries({"filter": {"and": [*base, {"or": alts}]}}, crossed=False)
-    assert [p["filter"]["and"][-1] for p in parts] == alts and crossed is False
-    # A crossed cell and an unrecognized clause are never split further.
-    assert _partition_queries({"filter": {"and": [*base, area, lt]}}, crossed=True)[0] == []
-    title = {"property": "Lesson Learned", "title": {"contains": "x"}}
-    assert _partition_queries({"filter": {"and": [*base, title]}}, crossed=False)[0] == []
+    assert len(calls) == read_total
+    assert calls[1]["start_cursor"] == "first continuation"
+    assert result.retrieval_diagnostics["read_count"] == read_total
+    if extra or more:
+        assert result.selected_lesson_ids == ()
+        assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
+        assert result.retrieval_diagnostics["normalized_rows"] == 0
+    else:
+        assert result.selected_lesson_ids == ("LL-2",)
+        assert result.retrieval_diagnostics["normalized_rows"] == MAX_RETRIEVAL_ROWS
+        assert "incomplete_reason_code" not in result.retrieval_diagnostics
 
 
+@pytest.mark.parametrize("ids", [("LL-42",), ("LL-2", "LL-42")])
+def test_known_reference_scope_rejects_provider_rows_for_unrequested_ids(ids):
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [_lesson_row(identity) for identity in ids], "has_more": False}
+
+    result = orchestrate_lesson_retrieval(
+        request(known_knowledge_refs=("LL-2",)), execute_read=read,
+    )
+    assert len(calls) == 1
+    assert result.selected_lesson_ids == ()
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+    assert result.retrieval_diagnostics["incomplete_reason_code"] == "known-reference-identity-mismatch"
+    assert result.authority_created is False
+
+
+def test_recorded_known_reference_is_not_dispatched_twice():
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [_lesson_row("LL-2")], "has_more": False}
+
+    original = request(known_knowledge_refs=("LL-2",))
+    prior = record_retrieval_attempt(original, RetrievalEscalation.KNOWN_REFERENCE)
+    result = orchestrate_lesson_retrieval(prior, execute_read=read)
+    assert len(calls) == 1
+    assert calls[0] == build_escalation_query(prior, RetrievalEscalation.WORKSPACE_SEARCH)
+    assert result.selected_lesson_ids == ("LL-2",)
+    assert result.retrieval_diagnostics["selection_basis"] != "identity-scoped"
+    assert prior.attempted_retrieval == (RetrievalEscalation.KNOWN_REFERENCE,)
+
+
+def test_recorded_snapshot_cannot_be_dispatched_twice():
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [_lesson_row("LL-2")], "has_more": False}
+
+    prior = record_retrieval_attempt(request(), RetrievalEscalation.WORKSPACE_SEARCH)
+    result = orchestrate_lesson_retrieval(prior, execute_read=read)
+    assert calls == []
+    assert result.selected_lesson_ids == ()
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.retrieval_escalation is RetrievalEscalation.MANUAL_REVIEW
+    assert result.retrieval_diagnostics["read_count"] == 0
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
 
 
 # --- independent-QA checklist additions (coverage, conflicts, boundaries, P6) ---
@@ -654,20 +692,28 @@ def test_identical_record_returned_by_two_cells_collapses_to_one(monkeypatch):
 
 
 @pytest.mark.parametrize("capability", [
-    (), ("testing",), ("CKR6 mutation boundary",), ("fail-closed lesson preflight", "scheduling"),
+    (), ("testing",), ("CKR6 mutation boundary",),
+    ("fail-closed lesson preflight", "scheduling"),
     ("failure-avoidance", "quality-assurance", "deployment", "authorization-routing"),
 ])
-def test_p6_broad_and_title_fallback_queries_have_no_partition_shape(capability):
-    # Proof for the claimed P6 equivalence: for every request shape below, the
-    # unpartitioned steps expose no OR/Area/Learning Type last clause, so the
-    # partitioner would return nothing even if the step were marked partitionable.
-    from agent_memory_context_manager.lesson_retrieval_orchestrator import (
-        _partition_queries, build_escalation_query)
+def test_incomplete_snapshot_never_falls_back_to_a_partition(capability):
+    calls = []
 
-    for eco in ((), ("python",), ("python", "agent-os")):
-        req = request(ecosystem_hints=eco, capability_keywords=capability)
-        broad = build_escalation_query(req, RetrievalEscalation.WORKSPACE_SEARCH)
-        assert _partition_queries(broad, crossed=False)[0] == []
+    def read(query):
+        calls.append(query)
+        return {"results": [_lesson_row("LL-2")], "has_more": True}
+
+    result = orchestrate_lesson_retrieval(
+        request(capability_keywords=capability, specialized_knowledge_required=True),
+        execute_read=read,
+    )
+    assert len(calls) == 1
+    assert calls[0]["page_size"] == 100
+    assert result.retrieval_diagnostics["terminal_query_bucket"] == "workspace"
+    assert result.retrieval_diagnostics["incomplete_reason_code"] == "missing-cursor"
+    assert result.retrieval_diagnostics["normalized_rows"] == 0
+    assert result.selected_lesson_ids == ()
+    assert result.authority_created is False
 
 
 # --- count-consistent replay (INFERRED distribution within measured bounds) ---
@@ -767,41 +813,23 @@ def test_count_consistent_generated_rows_use_controlled_vocabulary_and_normalize
 
 
 
-def test_terminal_query_bucket_has_only_closed_controlled_values():
-    import agent_memory_context_manager.lesson_retrieval_orchestrator as orch
-    base = {"filter": {"and": [
-        {"property": "Surface Before Work?", "checkbox": {"equals": True}},
-        {"property": "Status", "select": {"does_not_equal": "Archived note"}},
-    ]}}
-    assert orch._terminal_query_bucket(base) == "workspace"
-    query = {**base, "filter": {"and": [
-        *base["filter"]["and"],
-        {"or": [{"property": "Area", "select": {"equals": "Testing"}},
-                {"property": "Learning Type", "select": {"equals": "Testing lesson"}}]},
-    ]}}
-    assert orch._terminal_query_bucket(query) == "broad-or"
-    query["filter"]["and"][-1] = {"property": "Area", "select": {"equals": "Testing"}}
-    assert orch._terminal_query_bucket(query) == "area:Testing"
-    query["filter"]["and"].append(
-        {"property": "Learning Type", "select": {"equals": "Testing lesson"}}
+@pytest.mark.parametrize("refs,route", [((), "workspace"), (("LL-2",), "known-reference")])
+def test_terminal_query_bucket_reports_actual_route_not_caller_text(refs, route):
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        return {"results": [], "has_more": "SYNTHETIC_INVALID"}
+
+    result = orchestrate_lesson_retrieval(
+        request(known_knowledge_refs=refs, task_reference="SYNTHETIC_CALLER_MARKER"),
+        execute_read=read,
     )
-    assert orch._terminal_query_bucket(query) == "area:Testing/type:Testing lesson"
-    reversed_query = {"filter": {"and": [
-        *base["filter"]["and"],
-        {"property": "Learning Type", "select": {"equals": "Testing lesson"}},
-        {"property": "Area", "select": {"equals": "Testing"}},
-    ]}}
-    assert orch._terminal_query_bucket(reversed_query) == (
-        "area:Testing/type:Testing lesson"
-    )
-    reversed_query["filter"]["and"][-1]["select"]["equals"] = "SENSITIVE_UNTRUSTED"
-    assert orch._terminal_query_bucket(reversed_query) == "unobserved"
-    query["filter"]["and"][-1]["select"]["equals"] = "SENSITIVE_UNTRUSTED"
-    assert orch._terminal_query_bucket(query) == "unobserved"
-    assert orch._terminal_query_bucket({"filter": {"or": []}}) == "known-reference"
-
-
-
+    assert len(calls) == 1
+    assert result.retrieval_diagnostics["terminal_query_bucket"] == route
+    assert result.retrieval_diagnostics["incomplete_reason_code"] == "malformed-pagination"
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+    assert "SYNTHETIC" not in str(result.retrieval_diagnostics)
 
 
 
@@ -846,7 +874,7 @@ def test_budget_stop_names_last_issued_query_not_the_refused_one(monkeypatch):
 def test_terminal_row_overflow_reports_exact_bucket_and_read_count_without_selecting():
     # Restored coverage (GAP 2): exact terminal bucket and read_count pins.
     # Full 100-row pages with advancing cursors overflow the snapshot row
-    # bound at exactly 5 reads; the bucket names the issued snapshot query
+    # bound at the shared read ceiling; the bucket names the issued snapshot query
     # and nothing is selected.
     seen = []
 
@@ -864,7 +892,7 @@ def test_terminal_row_overflow_reports_exact_bucket_and_read_count_without_selec
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
     assert result.retrieval_diagnostics["terminal_query_bucket"] == "workspace"
-    assert result.retrieval_diagnostics["read_count"] == len(seen) == 5
+    assert result.retrieval_diagnostics["read_count"] == len(seen) == MAX_PREFLIGHT_READS
 
 
 def _adapter_executor(pages, bodies=None):
@@ -919,42 +947,32 @@ def _planted_testing_row():
     return _ckr6_area_row(9001, "Testing", relevant=True, learning_type="Mistake")
 
 
-def test_adapter_missing_has_more_fails_closed_with_malformed_pagination():
-    # #4016 R-1: a provider page without has_more must not become an
-    # apparently complete snapshot through the canonical adapter.
-    executor = _adapter_executor([{"results": [_planted_testing_row()]}])
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
+@pytest.mark.parametrize(
+    "scenario", ("missing-first", "wrong-type-first", "missing-second"),
+    ids=("missing-has-more", "wrong-type-has-more", "missing-on-later-page"),
+)
+def test_adapter_malformed_pagination_fails_closed_without_partial_selection(scenario):
+    """Retain all three independent provider-shape cases from the test ledger."""
+    planted = _planted_testing_row()
+    if scenario == "missing-first":
+        pages = [{"results": [planted]}]
+    elif scenario == "wrong-type-first":
+        pages = [{"results": [planted], "has_more": "false", "next_cursor": None}]
+    else:
+        pages = [
+            {"results": [planted], "has_more": True, "next_cursor": "c1"},
+            {"results": [_ckr6_area_row(7001, "Documentation",
+                                        learning_type="Mistake")]},
+        ]
+    executor = _adapter_executor(pages)
+    result = orchestrate_lesson_retrieval(
+        _ckr6_testing_request(), execute_read=executor,
+    )
     assert result.selected_lesson_ids == ()
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
-    assert "notion-malformed-pagination" in result.selection_reason_codes
-
-
-def test_adapter_wrong_type_has_more_fails_closed_with_malformed_pagination():
-    executor = _adapter_executor(
-        [{"results": [_planted_testing_row()], "has_more": "false", "next_cursor": None}]
-    )
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
-    assert result.selected_lesson_ids == ()
-    assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
-
-
-def test_adapter_missing_has_more_on_second_page_fails_closed():
-    # #4016 R-1 (late page): a valid first page must not leave a lesson
-    # selected when the second page's pagination metadata is missing.
-    executor = _adapter_executor(
-        [
-            {
-                "results": [_planted_testing_row()],
-                "has_more": True,
-                "next_cursor": "c1",
-            },
-            {"results": [_ckr6_area_row(7001, "Documentation", learning_type="Mistake")]},
-        ]
-    )
-    result = orchestrate_lesson_retrieval(_ckr6_testing_request(), execute_read=executor)
-    assert result.selected_lesson_ids == ()
-    assert result.retrieval_diagnostics.get("incomplete_reason_code") == "malformed-pagination"
+    if scenario == "missing-first":
+        assert "notion-malformed-pagination" in result.selection_reason_codes
 
 
 def test_adapter_oversized_page_fails_closed_with_row_bound():
@@ -1084,7 +1102,7 @@ def test_4011_snapshot_late_page_overflow_signature_is_latest_only():
     assert "SECRET_CURSOR" not in str(d)
 
 
-def test_4011_snapshot_exact_500_with_more_is_incomplete():
+def test_4011_snapshot_at_full_row_budget_with_more_is_incomplete():
     seen = []
     def read(q):
         seen.append(q)
@@ -1092,7 +1110,7 @@ def test_4011_snapshot_exact_500_with_more_is_incomplete():
                 "has_more": True, "next_cursor": f"SECRET-{len(seen)}"}
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
     d = result.retrieval_diagnostics
-    assert len(seen) == 5
+    assert len(seen) == MAX_PREFLIGHT_READS
     assert d["incomplete_reason_code"] == "row-bound-exceeded"
     assert d["terminal_query_bucket"] == "workspace"
     assert d["terminal_page_row_count_bucket"] == "100"
@@ -1167,7 +1185,8 @@ def test_ckr11_adapter_contradictory_terminal_page_fails_closed():
     assert result.selected_lesson_ids == ()
     assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "malformed-pagination"
-    assert "lesson-read-incomplete" in result.selection_reason_codes
+    # This path is rejected by the real adapter, not by CKR11's raw-page guard.
+    assert "notion-malformed-pagination" in result.selection_reason_codes
 
 
 def test_ckr11_adapter_valid_terminal_page_still_selects_lesson():
@@ -1466,7 +1485,8 @@ def test_ckr11_page_bound_with_padded_cursors_still_fails_closed(path):
         return {"results": [], "has_more": True, "next_cursor": f"  cursor-{len(calls)}  "}
 
     result = orchestrate_lesson_retrieval(request(**path), execute_read=read)
-    assert len(calls) == MAX_RETRIEVAL_PAGES
+    expected = MAX_RETRIEVAL_PAGES if path.get("known_knowledge_refs") else MAX_PREFLIGHT_READS
+    assert len(calls) == expected
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "page-bound-exceeded"
 
@@ -1483,7 +1503,7 @@ def test_ckr11_snapshot_row_bound_with_padded_cursors_still_fails_closed():
         }
 
     result = orchestrate_lesson_retrieval(request(), execute_read=read)
-    assert len(calls) == 5
+    assert len(calls) == MAX_PREFLIGHT_READS
     assert result.selected_lesson_ids == ()
     assert result.retrieval_diagnostics["incomplete_reason_code"] == "row-bound-exceeded"
 
@@ -1540,3 +1560,189 @@ def test_ckr11_real_adapter_forwards_opaque_cursor_verbatim_to_provider_post():
     assert [b.get("start_cursor") for b in bodies] == [None, "  page-two  "]
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert "LL-9001" in result.selected_lesson_ids
+
+
+@pytest.mark.parametrize("refs,route", [(("LL-2",), "known-reference"), ((), "workspace")])
+@pytest.mark.parametrize("fail_on", [1, 2])
+def test_failed_provider_read_is_counted_once_and_cannot_admit_partial_data(refs, route, fail_on):
+    calls = []
+
+    def read(query):
+        calls.append(query)
+        if len(calls) == fail_on:
+            raise TimeoutError("controlled offline timeout")
+        return {"results": [_lesson_row("LL-2")], "has_more": True, "next_cursor": "cursor"}
+
+    result = orchestrate_lesson_retrieval(
+        request(known_knowledge_refs=refs, specialized_knowledge_required=True), execute_read=read,
+    )
+    assert len(calls) == fail_on
+    assert result.retrieval_diagnostics["read_count"] == fail_on
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+    assert result.retrieval_diagnostics["normalized_rows"] == 0
+    assert "lesson-read-timeout" in result.selection_reason_codes
+    assert result.selected_lesson_ids == ()
+    assert result.authority_created is False
+
+
+# Approved-host semantic integration: all observations here are synthetic.
+# These tests do not approve a private-data embedding runtime.
+def test_ckr11_semantic_is_disabled_by_default(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.delenv("AGENT_OS_CKR11_VECTOR_MODE", raising=False)
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors",
+        lambda *a, **kw: pytest.fail("disabled vectors must not execute"),
+    )
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")], "has_more": False,
+        },
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    # Default-off diagnostics are unchanged CKR2 output: no semantic keys.
+    assert not {"semantic_state", "semantic_lead_count",
+                "semantic_finalist_overlap"} & set(result.retrieval_diagnostics)
+
+
+def test_ckr11_semantic_only_runs_after_complete_terminal_snapshot(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+    from agent_memory_context_manager.semantic_lesson_vectors import LoopbackOllamaEmbeddings
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    seen = []
+    monkeypatch.setattr(orch, "find_real_lesson_vectors", lambda req, rows, **kw: (
+        seen.append((tuple(item.lesson_id for item in rows), kw)) or ()
+    ))
+    def read(query):
+        if "start_cursor" not in query:
+            return {"results": [_lesson_row("LL-41")],
+                    "has_more": True, "next_cursor": "next"}
+        return {"results": [_lesson_row("LL-42")], "has_more": False}
+    result = orchestrate_lesson_retrieval(request(), execute_read=read)
+    assert len(seen) == 1
+    assert set(seen[0][0]) == {"LL-41", "LL-42"}
+    assert seen[0][1]["complete_snapshot"] is True
+    assert type(seen[0][1]["embed_local"]) is LoopbackOllamaEmbeddings
+    assert result.retrieval_diagnostics["semantic_state"] == "scored"
+
+
+def test_ckr11_semantic_never_embeds_incomplete_pagination(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(orch, "find_real_lesson_vectors",
+                        lambda *a, **kw: pytest.fail("partial read reached vectors"))
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")],
+            "has_more": True, "next_cursor": None,
+        },
+    )
+    assert result.selected_lesson_ids == ()
+    assert result.retrieval_diagnostics["selection_basis"] == "not-evaluated"
+
+
+def test_ckr11_unapproved_vector_host_retains_ckr2_selection(monkeypatch):
+    from agent_memory_context_manager import semantic_lesson_vectors as vectors
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    monkeypatch.setattr(
+        vectors, "_require_owner_approval",
+        lambda *a: (_ for _ in ()).throw(
+            vectors.SemanticVectorUnavailable("vector-host-not-approved")
+        ),
+    )
+    baseline = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {
+            "results": [_lesson_row("LL-41")], "has_more": False,
+        },
+    )
+    assert baseline.selected_lesson_ids == ("LL-41",)
+    assert baseline.retrieval_diagnostics["semantic_state"] == "unavailable"
+    assert "vector-host-not-approved" not in str(baseline.to_dict())
+
+
+def test_ckr11_semantic_reranks_only_ckr2_admitted_finalists(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+    from agent_memory_context_manager.semantic_lesson_vectors import RealLessonVectorLead
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODEL", "synthetic:v1")
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_DIMENSIONS", "2")
+    rev = "2026-11-04T12:00:00.000Z"
+    # A semantic-only lead absent from the lexical finalists is observed,
+    # never promoted into CKR2's candidate set.
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors", lambda *a, **kw: (
+            RealLessonVectorLead("LL-42", rev, 0.99),
+            RealLessonVectorLead("LL-43", rev, 0.98),
+        ),
+    )
+    irrelevant = _lesson_row("LL-43")
+    irrelevant["properties"]["Area"] = _select("Governance")
+    irrelevant["properties"]["Learning Type"] = _select("Mistake")
+    base_read = lambda q: {
+        "results": [_lesson_row("LL-41"), _lesson_row("LL-42"), irrelevant],
+        "has_more": False,
+    }
+    result = orchestrate_lesson_retrieval(request(), execute_read=base_read)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids[0] == "LL-42"
+    assert "LL-43" not in result.selected_lesson_ids
+    assert result.retrieval_diagnostics["semantic_state"] == "reranked"
+    assert result.retrieval_diagnostics["semantic_lead_count"] == 2
+    assert result.retrieval_diagnostics["semantic_finalist_overlap"] == 1
+
+
+def test_ckr11_semantic_embeds_only_five_canonical_finalists(monkeypatch):
+    """A 9-row complete snapshot never causes a 9-row embedding request."""
+    from types import SimpleNamespace
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(
+        orch, "_owner_configured_vector_runtime",
+        lambda: SimpleNamespace(dimensions=2),
+    )
+    calls = []
+    def inspect(request, rows, *, complete_snapshot, embed_local, dimensions):
+        calls.append((tuple(row.lesson_id for row in rows), complete_snapshot, dimensions))
+        return ()
+    monkeypatch.setattr(orch, "find_real_lesson_vectors", inspect)
+    rows = [_lesson_row(f"LL-{n}") for n in range(41, 50)]
+    result = orchestrate_lesson_retrieval(
+        request(library_hints=("Recheck currentness before routing",)),
+        execute_read=lambda q: {"results": rows, "has_more": False},
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert len(calls) == 1
+    assert len(calls[0][0]) == MAX_LESSON_RECORDS == 5
+    assert set(calls[0][0]) == {f"LL-{n}" for n in range(41, 46)}
+    assert calls[0][1:] == (True, 2)
+    assert result.retrieval_diagnostics["observed_rows"] == 9
+    assert result.retrieval_diagnostics["semantic_state"] == "scored"
+
+
+def test_ckr11_insufficient_selection_never_runs_local_embedding(monkeypatch):
+    from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
+
+    monkeypatch.setenv("AGENT_OS_CKR11_VECTOR_MODE", "on")
+    monkeypatch.setattr(
+        orch, "find_real_lesson_vectors",
+        lambda *a, **kw: pytest.fail("insufficient CKR2 result reached embedder"),
+    )
+    row = _lesson_row("LL-41")
+    row["properties"]["Area"] = _select("Governance")
+    row["properties"]["Learning Type"] = _select("Mistake")
+    result = orchestrate_lesson_retrieval(
+        request(), execute_read=lambda q: {"results": [row], "has_more": False},
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.retrieval_diagnostics["semantic_state"] == "disabled"
+    assert result.selected_lesson_ids == ()

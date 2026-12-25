@@ -21,7 +21,9 @@ def _zip(files: dict[str, bytes]) -> bytes:
 
 
 def _report(status: str = "ok") -> bytes:
-    return json.dumps({"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": status, "head_sha": HEAD}).encode()
+    return json.dumps({"tool": "pyan3", "schema": "agent-os-pyan3-advisory/1", "status": status, "head_sha": HEAD,
+                       "candidate_count": 0, "candidates": [],
+         "profile": "pilot", "parsed_files": 1, "analysis_completeness": "complete-scoped-input"}).encode()
 
 
 def _artifact(name: str = "pyan3-advisory-3756") -> dict:

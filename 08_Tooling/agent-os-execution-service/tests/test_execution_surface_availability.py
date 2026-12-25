@@ -109,6 +109,7 @@ def test_ambiguous_route_never_silently_falls_back_to_local_cli() -> None:
 def test_local_cli_prerequisites_apply_only_after_explicit_selection() -> None:
     decision = route(
         required_capabilities=(ExecutorCapability.CHECKOUT,),
+        external_fallback_capabilities=(ExecutorCapability.CHECKOUT,),
         external_fallback_available=True,
         external_fallback_explicitly_permitted=True,
     )
@@ -129,6 +130,7 @@ def test_local_cli_prerequisites_apply_only_after_explicit_selection() -> None:
 def test_explicit_local_cli_reports_missing_gh_accurately() -> None:
     decision = route(
         required_capabilities=(ExecutorCapability.CHECKOUT,),
+        external_fallback_capabilities=(ExecutorCapability.CHECKOUT,),
         external_fallback_available=True,
         external_fallback_explicitly_permitted=True,
     )

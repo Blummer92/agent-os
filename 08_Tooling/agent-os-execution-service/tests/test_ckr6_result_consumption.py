@@ -22,6 +22,7 @@ import json
 
 import pytest
 
+from agent_memory_context_manager.lesson_retrieval_orchestrator import COMPLETE_ASSESSMENT_NOT_NEEDED_REASON
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 REPOSITORY = "Blummer92/agent-os"
@@ -111,6 +112,20 @@ def _consume(comment, **kwargs):
         expected_operation=kwargs.pop("expected_operation", "issue-start"),
         **kwargs,
     )
+
+
+# #4254: the canonical evidence that a not-needed came from a completed
+# independent assessment (issue start: reason code; retry: finite basis).
+COMPLETE_ISSUE_START = {
+    "status": "not-needed", "reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON],
+    "selected_lesson_ids": [], "selected_lessons": [],
+    "materiality_source": "independent-assessment-required",
+}
+COMPLETE_FAILED_REPAIR = {
+    "status": "not-needed", "retry_reentry_outcome": "not-material", "lesson_disposition": "not-material",
+    "selected_lesson_ids": [], "selected_lessons": [],
+    "materiality_source": bridge.FAILED_REPAIR_ASSESSMENT_COMPLETE,
+}
 
 
 def _failed_repair_result(**changes):
@@ -661,9 +676,28 @@ def test_issue_start_consumer_rejects_non_string_status_as_invalid_result(status
 
 
 @pytest.mark.parametrize("status", ["not-needed", "sufficient", "unavailable-safe-fallback"])
-def test_p1_issue_start_admitting_outcomes_are_consumed_and_admit(status):
-    payload = _consume(_comment(_result(status=status)))
-    assert bridge.ckr6_result_admits_boundary(payload) is True
+def test_p1_issue_start_consumption_refuses_unavailable_fallback(status):
+    changes = COMPLETE_ISSUE_START if status == "not-needed" else {"status": status}
+    payload = _consume(_comment(_result(**changes)))
+    assert bridge.ckr6_result_admits_boundary(payload) is (
+        status != "unavailable-safe-fallback"
+    )
+
+
+@pytest.mark.parametrize("changes", [
+    {"reason_codes": ["knowledge-not-needed"]},
+    {"reason_codes": [COMPLETE_ASSESSMENT_NOT_NEEDED_REASON, "extra"]},
+    {"reason_codes": []},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"selected_lessons": [{"lesson_id": "LL-87"}]},
+    {"materiality_source": "caller-asserted-material"},
+    {"notion_read_performed": False},
+    {"retrieval_required": False},
+], ids=["legacy-zero-read", "extra-reason", "no-reason", "selection", "lessons", "caller-material",
+        "denies-read", "denies-requirement"])
+def test_4254_issue_start_not_needed_without_complete_assessment_never_admits(changes):
+    payload = _result(**{**COMPLETE_ISSUE_START, **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
 
 
 def test_q1_sufficient_with_empty_selection_does_not_admit():
@@ -776,10 +810,22 @@ def test_p1_failed_repair_rejects_first_hypothesis_admission_claim():
 
 
 def test_p1_failed_repair_not_material_outcome_admits_mutation_only():
-    ok = _failed_repair_result(retry_reentry_outcome="not-material", status="not-needed")
+    ok = _failed_repair_result(**COMPLETE_FAILED_REPAIR)
     payload = _consume(_comment(ok), expected_operation="failed-repair", expected_attempt_id="attempt-42")
     assert bridge.ckr6_result_admits_boundary(payload) is True
     assert payload["execution_authorized"] is False and payload["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("changes", [
+    {"materiality_source": "independent-assessment-required"},
+    {"materiality_source": "caller-asserted-material"},
+    {"lesson_disposition": "no-relevant-lesson"},
+    {"selected_lesson_ids": ["LL-87"]},
+    {"notion_read_performed": False},
+], ids=["incomplete", "caller-material", "disposition", "selection", "denies-read"])
+def test_4254_failed_repair_not_material_without_complete_assessment_never_admits(changes):
+    payload = _failed_repair_result(**{**COMPLETE_FAILED_REPAIR, **changes})
+    assert bridge.ckr6_result_admits_boundary(payload) is False
 
 
 @pytest.mark.parametrize(
@@ -899,3 +945,107 @@ def test_p1_early_unbound_route_issue_start_result_has_no_attempt_id(monkeypatch
          "task_reference": "issue:#2425", "specialized_knowledge_required": True}
     )
     assert "attempt_id" not in bridge.execute_envelope(envelope, retrieval_required=True)
+
+
+def test_result_boundary_counts_encoded_bytes():
+    result = _result()
+    facts = result["handoff_projection"]["known_facts"] = [""] * 20
+    payload = {**result, "request_comment_id": REQUEST_ID}
+
+    def wire():
+        return _raw_comment(payload)["body"].encode()
+
+    fill, remainder = divmod(16 * 1024 - len(wire()), 2)
+    share, extra = divmod(fill, len(facts))
+    facts[:] = ["é" * (share + (i < extra)) for i in range(len(facts))]
+    facts[-1] += "x" * remainder
+    assert len(wire()) == 16 * 1024
+    assert _comment(result)["body"].encode() == wire()
+
+    facts[-1] += "x"
+    assert len(wire()) == 16 * 1024 + 1 and len(wire().decode()) < 16 * 1024
+    refusal = None
+    try:
+        _comment(result)
+    except ValueError as exc:
+        refusal = str(exc)
+    assert refusal == "serialized CKR6 result exceeds the bounded comment size"
+
+
+@pytest.mark.parametrize("stage", ["decode", "canonicalize"])
+def test_result_parser_normalizes_recursion_failure(monkeypatch, stage):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+
+    def fail(*args, **kwargs):
+        raise RecursionError("synthetic parser fault")
+
+    if stage == "decode":
+        monkeypatch.setattr(bridge.json, "loads", fail)
+    else:
+        monkeypatch.setattr(bridge, "_canonical_result_json", fail)
+    with pytest.raises(ValueError, match="nesting exceeds parser limits"):
+        bridge.parse_ckr6_result_comment(bridge.CKR6_RESULT_MARKER + "\n{}")
+
+
+@pytest.mark.parametrize("read_indicator", ["retrieval_required", "notion_read_performed"])
+@pytest.mark.parametrize("unproven", [None, False])
+@pytest.mark.parametrize("operation", ["issue-start", "failed-repair"])
+def test_sufficient_without_completed_lesson_read_never_admits(
+        read_indicator, unproven, operation):
+    payload = _result() if operation == "issue-start" else _failed_repair_result()
+    if unproven is None:
+        del payload[read_indicator]
+    else:
+        payload[read_indicator] = unproven
+    assert bridge.ckr6_result_admits_boundary(payload) is False
+
+
+def test_card_consumption_preserves_exact_request_and_producer_checks():
+    card = bridge.serialize_ckr6_result_comment(
+        _result(), request_comment_id=REQUEST_ID, presentation_card=True,
+    )
+    assert _consume(_record(card)) == _consume(_comment(_result()))
+    with pytest.raises(ValueError):
+        _consume(_record(card, account_id=123))
+    with pytest.raises(ValueError):
+        _consume(_record(card), request_id=REQUEST_ID + 1)
+
+
+@pytest.mark.parametrize("format_name", ["machine", "v4"])
+def test_trusted_result_consumer_accepts_both_formats_without_changing_authority(format_name):
+    """Candidate reader migration: display format cannot change trusted admission."""
+    result = _result()
+    body = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=REQUEST_ID, presentation_card=(format_name == "v4"),
+    )
+    expected = _consume(_record(body))
+    assert expected == _consume(_comment(result))
+    assert expected["request_comment_id"] == REQUEST_ID
+    assert expected["execution_authorized"] is False
+    assert expected["merge_authorized"] is False
+
+
+@pytest.mark.parametrize("change", [
+    "wrong-author", "wrong-request", "edited", "wrong-location", "body-tamper", "retired-version",
+])
+def test_trusted_v4_result_consumer_rejects_malformed_or_untrusted_evidence(change):
+    """A valid visible card cannot bypass the existing producer/consumer gates."""
+    body = bridge.serialize_ckr6_result_comment(
+        _result(), request_comment_id=REQUEST_ID, presentation_card=True,
+    )
+    record = _record(body)
+    request_id = REQUEST_ID
+    if change == "wrong-author":
+        record["user"] = {"login": "untrusted", "id": 314, "type": "User"}
+    elif change == "wrong-request":
+        request_id += 1
+    elif change == "edited":
+        record["updated_at"] = "2026-11-11T11:00:00Z"
+    elif change == "wrong-location":
+        record["issue_url"] = f"https://api.github.com/repos/{REPOSITORY}/issues/4308"
+    elif change == "body-tamper":
+        record["body"] = body.replace("Before coding", "Before QA")
+    elif change == "retired-version":
+        record["body"] = body.replace("card-data:v4 ", "card-data:v3 ")
+    with pytest.raises(ValueError):
+        _consume(record, request_id=request_id)

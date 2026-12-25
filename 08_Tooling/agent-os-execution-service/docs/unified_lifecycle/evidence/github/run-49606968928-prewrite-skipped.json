@@ -1,0 +1,40 @@
+{
+ "jobs": [
+  {
+   "completed_at": "2026-12-15T17:48:24Z",
+   "conclusion": "skipped",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152765465481,
+   "name": "Verify CKR6 before controlled coding",
+   "runner_name": null,
+   "started_at": "2026-12-15T17:48:24Z",
+   "status": "completed",
+   "steps": []
+  },
+  {
+   "completed_at": "2026-12-15T17:48:24Z",
+   "conclusion": "skipped",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152765466015,
+   "name": "Dispatch admitted task through protected Scheduler host",
+   "runner_name": null,
+   "started_at": "2026-12-15T17:48:24Z",
+   "status": "completed",
+   "steps": []
+  }
+ ],
+ "run": {
+  "actor": "Blummer92",
+  "conclusion": "skipped",
+  "event": "issue_comment",
+  "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "html_url": "https://github.com/Blummer92/agent-os/actions/runs/49606968928",
+  "id": 49606968928,
+  "name": "Agent OS CKR6 Prewrite Admission (GitHub MCP)",
+  "run_attempt": 1,
+  "run_started_at": "2026-12-15T17:48:23Z",
+  "status": "completed",
+  "triggering_actor": "Blummer92",
+  "updated_at": "2026-12-15T17:48:34Z"
+ }
+}

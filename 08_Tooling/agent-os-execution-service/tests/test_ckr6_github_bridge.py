@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 import re
 import tomllib
 from pathlib import Path
@@ -143,20 +144,26 @@ def test_event_parser_fails_closed_on_unknown_or_mismatched_input(bad):
         )
 
 
-def test_issue_start_not_needed_classification_performs_zero_provider_reads(monkeypatch):
+def test_issue_start_opt_out_still_reads_complete_canonical_snapshot(monkeypatch):
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
-    result = bridge.classify_envelope(envelope)
-    assert result["retrieval_required"] is False
-    assert result["notion_read_performed"] is False
+    classification = bridge.classify_envelope(envelope)
+    assert classification["retrieval_required"] is True
+    assert classification["notion_read_performed"] is False
 
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("reader route must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     executed = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert executed["status"] == "not-needed"
     assert executed["selected_lesson_ids"] == []
+    assert executed["retrieval_required"] is True
+    assert executed["notion_read_performed"] is True
     assert executed["side_effects_performed"] is False
 
 
@@ -208,20 +215,18 @@ def test_3032_issue_start_carries_provider_failure_detail_in_ckr6_reason_codes(m
     # preflight -> orchestration) must project the actual provider cause in the
     # bounded result instead of only the generic unavailable reason.
     from agent_os_execution_service.lesson_reader_composition import (
-        build_lesson_read_executor,
+        resolve_lesson_read_route,
     )
 
     class RaisingAdapter:
         def execute(self, task):
             raise RuntimeError("Notion API returned HTTP 403: Forbidden")
 
-    reader = build_lesson_read_executor(
+    route = resolve_lesson_read_route(
         data_source_id="2dfd0def-fa42-4c61-992e-c977a1fcaaf4",
         adapter=RaisingAdapter(),
     )
-    assert reader is not None
-    route = type("Route", (), {})()
-    route.execute_read = reader
+    assert route.execute_read is not None
     monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=True))
     result = bridge.execute_envelope(envelope, retrieval_required=True)
@@ -293,7 +298,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
             repair_context="failed-pr-repair",
         )
     )
-    assert bridge.classify_envelope(envelope)["retrieval_required"] is False
+    assert bridge.classify_envelope(envelope)["retrieval_required"] is True
 
 
 @pytest.mark.parametrize(
@@ -302,7 +307,7 @@ def test_explicit_failed_repair_opt_out_is_transported_not_reclassified():
         ("sufficient", "consumed", "sufficient", True, True),
         ("insufficient", "unavailable-or-failed", "insufficient", False, True),
         ("manual-review", "unavailable-or-failed", "manual-review", False, True),
-        ("not-needed", "not-material", "not-needed", False, False),
+        ("not-needed", "not-material", "not-needed", False, True),
     ],
 )
 def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
@@ -320,6 +325,7 @@ def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
         )
     )
     canonical = {
+        "attempt_id": "attempt-2851",
         "lesson_retrieval_status": status,
         "retry_reentry_outcome": retry_outcome,
         "lesson_disposition": lesson_disposition,
@@ -522,23 +528,25 @@ def test_2851_result_comment_parse_rejects_non_canonical(bad):
 
 
 def test_2851_execute_envelope_carries_handoff_projection(monkeypatch):
-    # The host-consumable unit must survive the bridge projection.
+    # The host-consumable projection must reflect a completed actual read.
+    reads = []
     monkeypatch.setattr(
         bridge,
         "resolve_lesson_read_route",
-        lambda: (_ for _ in ()).throw(AssertionError("zero-read path must not resolve")),
+        lambda: type("Route", (), {"execute_read": staticmethod(
+            lambda query: reads.append(query) or {"results": [], "has_more": False}
+        )})(),
     )
     envelope = bridge.parse_envelope(payload(specialized_knowledge_required=False))
     result = bridge.execute_envelope(envelope, retrieval_required=False)
+    assert reads
     assert result["status"] == "not-needed"
-    assert result["handoff_projection"]["known_facts"] == [
-        "coding-knowledge-sufficiency:not-needed",
-        # #3418: materiality provenance travels with the host-consumable unit.
-        "coding-knowledge-materiality:caller-asserted-not-material",
-        # PR-1: observational selection basis; no retrieval occurred, so
-        # selection was not evaluated (not "evaluated and found nothing").
-        "coding-knowledge-selection-basis:not-evaluated",
-    ]
+    assert result["notion_read_performed"] is True
+    facts = result["handoff_projection"]["known_facts"]
+    assert "coding-knowledge-sufficiency:not-needed" in facts
+    assert "coding-knowledge-materiality:independent-assessment-required" in facts
+    assert "coding-knowledge-selection-basis:no-relevant-signal" in facts
+    assert result["side_effects_performed"] is False
 
 
 def _postback_event():
@@ -1123,3 +1131,991 @@ def test_3598_learning_envelope_without_detail_is_a_bounded_rejection(operation,
     assert not any(result[key] for key in (
         "execution_authorized", "github_writes_authorized", "merge_authorized",
         "closure_authorized", "side_effects_performed", "mutation_admissible"))
+
+
+@pytest.mark.parametrize("returned_attempt", [None, "attempt-from-another-repair"])
+def test_failed_repair_activation_rejects_missing_or_cross_attempt_identity(monkeypatch, returned_attempt):
+    envelope = bridge.parse_envelope(payload(
+        operation="failed-repair", attempt_id="current-attempt",
+        failed_hypothesis="prior repair failed", result_summary="CI red",
+        repair_context="failed-pr-repair",
+    ))
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route",
+                        lambda: type("Route", (), {"execute_read": staticmethod(lambda query: {"results": []})})())
+    raw = {} if returned_attempt is None else {"attempt_id": returned_attempt}
+    monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", lambda **kwargs: raw)
+    with pytest.raises(ValueError, match="does not match the requested attempt"):
+        bridge.execute_envelope(envelope, retrieval_required=True)
+
+
+def test_result_card_separates_admission_and_later_qa_without_changing_receipt():
+    result = {
+        **_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"],
+        "selected_lessons": [{
+            "lesson_id": "LL-69",
+            "selection_reason_codes": ["applicability-evidence-text-match"],
+        }],
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4308"],
+    }
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    parsed = bridge.parse_ckr6_result_comment(legacy)
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card) == parsed
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
+    assert '"request_comment_id"' not in card
+    assert "<summary>📚 Lessons and match reasons</summary>" in card
+    assert "#### 🗂️ Lesson LL-69 · Affected code area" in card
+    assert "**Why selected:** The lesson's documented applicability evidence matched this task." in card
+    assert "[PR #4308](https://github.com/Blummer92/agent-os/pull/4308)" in card
+    assert "<summary>🧪 QA and next steps</summary>" in card
+    assert "**Independent QA:** Not verified" in card
+
+
+@pytest.mark.parametrize("edit", [
+    lambda card: card.replace("Applicable guidance selected", "Gate passed"),
+    lambda card: card.replace("card-data:v4 ", "card-data:v4 !"),
+    lambda card: card + "\nUntrusted linked text",
+])
+def test_result_card_parser_rejects_changed_presentation_or_hidden_data(edit):
+    card = bridge.serialize_ckr6_result_comment(
+        {**_result(), "status": "sufficient", "selected_lesson_ids": ["LL-69"]},
+        request_comment_id=777, presentation_card=True,
+    )
+    changed = edit(card)
+    assert changed != card
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(changed)
+
+
+def test_result_card_shows_no_raw_provider_text_or_unvalidated_lesson_ids():
+    result = {
+        **_result(), "status": "<script>fake status</script>",
+        "reason_codes": ["credential-looking-marker"],
+        "selected_lesson_ids": ["<details>bad</details>", "LL-69"],
+        "canonical_github_refs": [
+            "https://github.com/Blummer92/agent-os/blob/deadbeef/private.py#L2",
+            "https://github.com/untrusted/source/pull/22",
+            "https://github.com/Blummer92/agent-os/issues/4190",
+        ],
+    }
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "fake status" not in card
+    assert "credential-looking-marker" not in card and "<details>bad</details>" not in card
+    assert sum(line.startswith("#### ") and "Lesson LL-69 · " in line for line in card.splitlines()) == 1
+    assert "private.py" not in card and "untrusted/source" not in card
+    assert "[Issue #4190]" in card
+
+
+@pytest.mark.parametrize(("switch", "expected"), [
+    (None, False),
+    ("", False),
+    ("true", False),
+    ("ENABLED", False),
+    ("enabled ", False),
+    (" enabled", False),
+    ("on", False),
+    ("1", False),
+    ("enabled\n", False),
+    ("enabled; echo unexpected", False),
+    ("enabled", True),
+])
+def test_workflow_postback_card_is_explicit_and_default_off(tmp_path, switch, expected):
+    import subprocess
+    from textwrap import dedent
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    step = workflow.split("      - name: Post bounded CKR6 result to issue", 1)[1].split(
+        "      - name: Bind CKR6 result to exact producer and posted comment", 1,
+    )[0]
+    assert "AGENT_OS_CKR6_RESULT_CARD: ${{ vars.AGENT_OS_CKR6_RESULT_CARD }}" in step
+    script = dedent(step.split("        run: |\n", 1)[1])
+    (tmp_path / "agent-os-ckr6").mkdir()
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(tmp_path / "event.json"),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "GITHUB_API_URL": "https://api.github.com",
+    }
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    # Exercise the real shell step, without running Python or calling GitHub.
+    subprocess.run(
+        ["bash", "-c", "python() { printf '%s\\n' \"$@\"; }\n" + script],
+        env=env, check=True, timeout=10,
+    )
+    args = (tmp_path / "agent-os-ckr6/postback.json").read_text().splitlines()
+    assert args[:4] == ["-m", "agent_os_execution_service.ckr6_github_bridge", "--phase", "postback"]
+    assert args.count("--result-card") == int(expected)
+    options = ["--api-url", "https://api.github.com"]
+    if expected:
+        options += ["--result-card", "--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")]
+    assert args[-len(options):] == options
+
+
+def test_admission_card_does_not_require_qa_or_expose_raw_reason_text():
+    result = {
+        **_result(), "operation": "failed-repair", "status": "sufficient",
+        "selected_lesson_ids": ["LL-69"], "selected_lessons": [{
+            "lesson_id": "LL-69", "selection_reason_codes": ["<em>do not display</em>"],
+        }],
+    }
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card)["status"] == "sufficient"
+    assert "did not include a displayable reason" in card
+    assert "<em>do not display</em>" not in card
+    assert "**Independent QA:** Not verified" in card
+
+
+def test_learning_proposal_card_does_not_claim_a_coding_admission():
+    result = {**_result(), "operation": "lesson-candidate"}
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card)["operation"] == "lesson-candidate"
+    assert "Before coding" not in card
+    assert "After coding" not in card
+
+
+@pytest.mark.parametrize(("updates", "heading", "can_propose"), [
+    ({}, "No applicable lesson found", True),
+    ({"notion_read_performed": False, "retrieval_required": False,
+      "reason_codes": []}, "Lesson lookup not needed", False),
+    ({"status": "insufficient", "notion_read_performed": False,
+      "reason_codes": ["lesson-read-incomplete"]}, "Lesson lookup incomplete", False),
+    ({"status": "unavailable-safe-fallback", "notion_read_performed": False,
+      "reason_codes": ["lesson-read-timeout"]}, "Lesson lookup unavailable", False),
+    ({"status": "manual-review", "reason_codes": ["untrusted rationale"]}, "Manual review needed", False),
+    ({"status": "insufficient", "reason_codes": ["no-relevant-candidate"]}, "No lesson selected", False),
+    ({"notion_read_performed": False}, "No lesson selected", False),
+])
+def test_no_lesson_card_explains_outcome_and_only_offers_proposal_for_complete_no_match(
+    updates, heading, can_propose,
+):
+    result = {
+        **_result(), "operation": "issue-start", "status": "not-needed",
+        "selected_lesson_ids": [], "selected_lessons": [], "retrieval_required": True,
+        "notion_read_performed": True, "materiality_source": "independent-assessment-required",
+        "reason_codes": ["no-applicable-lesson-after-complete-snapshot"], **updates,
+    }
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    parsed = bridge.parse_ckr6_result_comment(legacy)
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert bridge.parse_ckr6_result_comment(card) == parsed
+    assert f"CKR6 · {heading}" in card
+    assert "<summary>📚 Lessons and match reasons</summary>" in card
+    assert "[Request #777]" in card
+    assert ("[Review how to propose a lesson]" in card) is can_propose
+    assert "untrusted rationale" not in card
+
+
+@pytest.mark.parametrize("scenario", [
+    "match", "stale", "revision", "unrelated", "prose", "wrong-blob", "no-pr",
+    "no-patch", "outside-edit",
+])
+def test_v4_card_links_only_readback_verified_structural_matches(monkeypatch, scenario):
+    import base64
+    import importlib.metadata
+    import sys
+    from hashlib import sha1
+    from types import SimpleNamespace
+
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.ckr_guidance_delivery import DeliveryRefused
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+    from scripts import agent_os_ast_grep_advisory as advisory
+
+    repo = "Blummer92/agent-os"
+    head = "a" * 40
+    base = "b" * 40
+    path = "08_Tooling/agent-os-execution-service/src/example.py"
+    text = b"def refresh():\n    return 1\n"
+    blob = sha1(f"blob {len(text)}\0".encode() + text, usedforsecurity=False).hexdigest()
+    positive = "scheduler fixture teardown clock"
+    condition = f"definition:{path}:function_definition:refresh:1:2:{blob}"
+    row = notion_row(69, title="Clock fixture", next_time=positive, guardrail="PRIVATE_TEST_GUIDANCE")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [
+            {"type": "text", "text": {"content": positive if scenario == "prose" else f"{positive}\n{condition}"}}
+        ],
+    }
+    revision = row["last_edited_time"]
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
+    task_reference = "Continue authorized issue #4190."
+    if scenario != "no-pr":
+        task_reference = f"PR #2851 at {head}, linked issue #4190."
+    request = _pr_event(payload(task_reference=task_reference, capability_keywords=[positive]))
+    request["comment"]["id"] = 777
+    envelope = bridge.envelope_from_event(request, expected_repository=repo, allowed_actor="Blummer92")
+    result = _result(
+        status="sufficient", selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69", "source_revision": revision,
+            "guidance_sha256": guidance_digest("LL-69", revision, positive, "PRIVATE_TEST_GUIDANCE"),
+        }],
+    )
+    if scenario == "revision":
+        row["last_edited_time"] = "2026-11-21T10:00:00.000Z"
+
+    node = {
+        "kind": "function_definition", "name": "refresh", "line_start": 1, "line_end": 2,
+        "column_start": 0, "column_end": 12,
+    }
+    native_calls = []
+
+    def inspect(source, *, path, blob, root_factory, allowed_roots):
+        native_calls.append((source, path, blob))
+        return {"path": path, "git_blob_sha1": blob, "finding_count": 1, "findings": [node]}
+
+    # Exercise the GitHub/Notion handoff and real reviewed-case matcher.
+    # Separately tested native AST discovery is a stand-in at this unit seam.
+    monkeypatch.setitem(sys.modules, "ast_grep_py", SimpleNamespace(SgRoot=object))
+    monkeypatch.setattr(importlib.metadata, "version", lambda _: advisory.ENGINE_VERSION)
+    monkeypatch.setattr(advisory, "inspect_python", inspect)
+
+    def read_pull(number):
+        assert scenario != "no-pr"
+        assert number == 2851
+        return {
+            "number": number, "state": "open", "body": "Part of #4190\nNon-closing: #4190",
+            "head": {"sha": "d" * 40 if scenario == "stale" else head, "ref": "agent/card", "repo": {"full_name": repo}},
+            "base": {"sha": base, "ref": "main", "repo": {"full_name": repo}},
+        }
+
+    def compare(old, new):
+        assert (old, new) == (base, head)
+        changed = "unrelated.py" if scenario == "unrelated" else path
+        patch = "@@ -1,2 +1,2 @@\n def refresh():\n-    return 0\n+    return 1\n"
+        if scenario == "no-patch":
+            patch = None
+        elif scenario == "outside-edit":
+            patch = "@@ -4 +4 @@\n-old\n+new\n"
+        return {"files": [{"filename": changed, "sha": blob, "status": "modified", "patch": patch}]}
+
+    def read_contents(endpoint, params):
+        assert endpoint == f"/repos/{repo}/contents/{path}" and params == {"ref": head}
+        source = b"unrelated bytes" if scenario == "wrong-blob" else text
+        return {"type": "file", "path": path, "sha": blob, "encoding": "base64",
+                "content": base64.b64encode(source).decode()}
+
+    github = SimpleNamespace(
+        read_pull=read_pull, read_base_comparison=compare, read_json=read_contents,
+        read_issue=lambda number: {"number": number},
+    )
+    arguments = (request, envelope, bridge._request(envelope), result, github, lambda _: notion_page(row))
+    if scenario == "stale":
+        with pytest.raises(ValueError, match="pr-head-not-current"):
+            evidence.build_projection(*arguments)
+        return
+    if scenario == "revision":
+        with pytest.raises(DeliveryRefused, match="stale-lesson-revision"):
+            evidence.build_projection(*arguments)
+        return
+    projection = evidence.build_projection(*arguments)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=projection,
+    )
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    if scenario != "no-pr":
+        assert '"request_comment_id"' not in card
+    assert "**Independent QA:** Not verified" in card
+    if scenario == "match":
+        assert native_calls == [(text.decode(), path, blob)]
+        assert evidence.projection_is_current(request, envelope, projection, github)
+        assert not evidence.projection_is_current(
+            request, envelope, {**projection, "head": "c" * 40}, github,
+        )
+        assert f"/blob/{head}/{path}#L1-L2" in card
+        assert f"/blob/{head}/{path}#L2" in card
+        assert "[Code line 2]" in card
+        assert "[Lesson LL-69 · Notion](https://www.notion.so/0123456789abcdef0123456789abcdef)" in card
+        assert "access required" in card
+        assert f"/commit/{head}" in card
+        assert "/pull/2851#issuecomment-777" in card
+        assert "[PR #1](https://github.com/Blummer92/agent-os/pull/1)" in card
+        record = {
+            "id": 778, "body": card,
+            "user": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
+            "html_url": f"https://github.com/{repo}/pull/2851#issuecomment-778",
+            "created_at": "2026-12-12T05:00:02Z", "updated_at": "2026-12-12T05:00:02Z",
+        }
+        expected = dict(
+            expected_request_comment_id=777, expected_request_created_at="2026-12-12T05:00:01Z",
+            expected_issue_number=2851, expected_repository=repo, expected_operation="issue-start",
+            expected_target_kind="pr",
+        )
+        assert bridge.consume_ckr6_result_comment(record, **expected) == bridge.parse_ckr6_result_comment(legacy)
+        with pytest.raises(ValueError, match="trusted producer"):
+            bridge.consume_ckr6_result_comment({**record, "user": {"login": "someone", "id": 99}}, **expected)
+    else:
+        if scenario == "outside-edit":
+            assert native_calls == [(text.decode(), path, blob)]
+        else:
+            assert not native_calls
+        assert "No changed code line has been verified" in card
+        assert "Potentially applies" not in card
+
+
+def test_v4_presentation_failure_preserves_original_machine_receipt(monkeypatch):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _result(status="sufficient", selected_lesson_ids=["LL-53"])
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+
+    def broken_renderer(*args, **kwargs):
+        raise RuntimeError("native renderer unavailable")
+
+    monkeypatch.setattr(evidence, "validate_projection", broken_renderer)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection={"invalid": True},
+    )
+    assert card == legacy
+    assert bridge.parse_ckr6_result_comment(card) == bridge.parse_ckr6_result_comment(legacy)
+
+
+@pytest.mark.parametrize(("patch", "expected"), [
+    ("@@ -1,2 +1,2 @@\n def a():\n-    return 0\n+    return 1\n", {2}),
+    ("@@ -1 +1 @@\n-before\n+after\n", {1}),
+    ("@@ -1 +1,0 @@\n-before\n", set()),
+    ("@@ -1 +1 @@\n-before\n", set()),
+    ("@@ -1 +1 @@\n+changed\n", set()),
+    (None, set()),
+])
+def test_v4_only_complete_added_diff_lines_support_code_anchors(patch, expected):
+    from agent_os_execution_service.ckr6_card_evidence import _added_lines
+
+    assert _added_lines(patch) == frozenset(expected)
+
+
+def test_v4_notion_source_link_fails_closed_on_unverified_url():
+    from agent_os_execution_service.ckr6_card_evidence import _original_notion_link
+
+    row = {"object": "page", "id": "01234567-89ab-cdef-0123-456789abcdef"}
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://evil.example/Clock-fixture-0123456789abcdef0123456789abcdef"
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://www.notion.so/Clock-fixture-ffffffffffffffffffffffffffffffff"
+    assert _original_notion_link([row]) is None
+    row["url"] = "https://www.notion.so/Clock-fixture-0123456789abcdef0123456789abcdef"
+    assert _original_notion_link([row]) == "https://www.notion.so/0123456789abcdef0123456789abcdef"
+
+
+def test_only_v4_public_cards_emit_while_legacy_machine_receipts_still_read():
+    result = _result()
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert card.startswith(bridge.CKR6_RESULT_MARKER + "\n<!-- agent-os-ckr6-card-data:v4 ")
+    assert bridge.parse_ckr6_result_comment(legacy) == bridge.parse_ckr6_result_comment(card)
+    for version in (1, 2, 3):
+        with pytest.raises(ValueError):
+            bridge.parse_ckr6_result_comment(card.replace("card-data:v4 ", f"card-data:v{version} "))
+
+
+def test_v4_git_diff_unicode_line_separator_does_not_split_hunk(tmp_path):
+    """Git counts LF boundaries, not Unicode separators inside Python text."""
+    import subprocess
+    from agent_os_execution_service.ckr6_card_evidence import _added_lines
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    source = tmp_path / "fixture.py"
+    source.write_text('def f():\n    return "old\u2028value"\n', encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "fixture.py"], check=True)
+    source.write_text('def f():\n    return "new\u2028value"\n', encoding="utf-8")
+    patch = subprocess.check_output(
+        ["git", "-C", str(tmp_path), "diff", "--unified=1", "--", "fixture.py"],
+        text=True, encoding="utf-8",
+    )
+    assert "\u2028" in patch
+    assert _added_lines(patch[patch.index("@@ -"):]) == frozenset({2})
+
+
+def test_result_card_install_and_execute_steps_remain_unmodified_by_opt_in():
+    """Baseline invariant: opt-in card wiring leaves the default execution path intact.
+
+    #4310 deliberately changes the opt-in read phase, superseding #4190's
+    former postback-only restriction. Default-off and zero-read are unchanged.
+    """
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Prepare optional code anchors without lesson credentials", 1
+    )[0]
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in install
+    assert "requirements-ast-grep-advisory" not in install
+    assert "--card-evidence" not in zero_read["run"]
+    assert not zero_read.get("env", {}).get("AGENT_OS_CKR6_RESULT_CARD")
+    assert "evidence=()" in read["run"]
+    assert 'if [[ "${AGENT_OS_CKR6_RESULT_CARD:-}" == "enabled" ]]; then' in read["run"]
+    assert ' "${evidence[@]+"${evidence[@]}"}"' in read["run"]
+
+def test_4310_opt_in_preserves_default_execution_and_keeps_native_install_secret_free():
+    """#4310: validate native installer isolation and opted-in read-only evidence."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow_text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(workflow_text)
+    steps = workflow["jobs"]["execute"]["steps"]
+    install = workflow_text.split("      - name: Install existing Agent OS runtime", 1)[1].split(
+        "      - name: Prepare optional code anchors without lesson credentials", 1
+    )[0]
+    native = next(step for step in steps if step["name"] == "Prepare optional code anchors without lesson credentials")
+    zero_read = next(step for step in steps if step["name"] == "Execute zero-read CKR6 request")
+    read = next(step for step in steps if step["name"] == "Execute read-only Lessons Learned CKR6 request")
+    postback = next(step for step in steps if step["name"] == "Post bounded CKR6 result to issue")
+
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in install
+    assert "requirements-ast-grep-advisory" not in install
+    assert native["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_RESULT_CARD == 'enabled' }}"
+    assert not native.get("env")  # no Notion or GitHub credentials forwarded to installer
+    assert "NOTION_TOKEN" not in native["run"] and "GITHUB_TOKEN" not in native["run"]
+    assert "python -m pip install --no-deps --only-binary=:all: --require-hashes" in native["run"]
+    assert "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt" in native["run"]
+    assert "AGENT_OS_CKR6_RESULT_CARD" not in zero_read.get("env", {})
+    assert "--card-evidence" not in zero_read["run"]
+    assert read["if"] == "${{ needs.classify.outputs.retrieval_required == 'true' }}"
+    assert read["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert read["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert read["run"].count('evidence+=(--card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json")') == 1
+    assert read["run"].count(' "${evidence[@]+"${evidence[@]}"}"') == 1
+    assert postback["env"]["AGENT_OS_CKR6_RESULT_CARD"] == "${{ vars.AGENT_OS_CKR6_RESULT_CARD }}"
+    assert '--result-card --card-evidence "$RUNNER_TEMP/agent-os-ckr6/card-evidence.json"' in postback["run"]
+
+
+@pytest.mark.parametrize("switch", [None, "", "true", "enabled"])
+def test_4310_opt_in_read_execution_passes_only_bounded_evidence_path(tmp_path, switch):
+    """Execute the actual YAML Bash step with an inert Python argv recorder."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(
+        step for step in workflow["jobs"]["execute"]["steps"]
+        if step["name"] == "Execute read-only Lessons Learned CKR6 request"
+    )
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\nimport json, sys, os\nprint(json.dumps(sys.argv[1:]))\nif sys.argv[1:3] == ['-m', 'pip'] and os.getenv('NATIVE_SHIM_FAIL') == '1': sys.exit(9)\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    event_path = tmp_path / "event.json"
+    env = {
+        **os.environ,
+        "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
+        "RUNNER_TEMP": str(tmp_path),
+        "AGENT_OS_EVENT": str(event_path),
+        "AGENT_OS_REPOSITORY": "Blummer92/agent-os",
+        "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID": "test-data-source",
+        "NOTION_TOKEN": "test-notion-token",
+    }
+    env.pop("AGENT_OS_CKR6_RESULT_CARD", None)
+    if switch is not None:
+        env["AGENT_OS_CKR6_RESULT_CARD"] = switch
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    expected = [
+        "-m", "agent_os_execution_service.ckr6_github_bridge",
+        "--phase", "execute", "--event", str(event_path),
+        "--repository", "Blummer92/agent-os", "--allowed-actor", "Blummer92",
+        "--retrieval-required", "true",
+        "--output", str(tmp_path / "agent-os-ckr6/result.json"),
+    ]
+    if switch == "enabled":
+        expected.extend(["--card-evidence", str(tmp_path / "agent-os-ckr6/card-evidence.json")])
+    calls = [json.loads(line) for line in process.stdout.splitlines()]
+    assert calls == [expected]  # the secret-bearing step performs no installs
+    assert "optional native code anchors unavailable" not in process.stderr
+
+
+@pytest.mark.parametrize("native_fails", [False, True])
+def test_4310_optional_native_install_fails_open_only_for_card_anchors(tmp_path, native_fails):
+    """Native install runs in a separate, secret-free step and never blocks CKR6."""
+    import os
+    import subprocess
+    import sys
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())
+    step = next(s for s in workflow["jobs"]["execute"]["steps"]
+                if s["name"] == "Prepare optional code anchors without lesson credentials")
+    shim = tmp_path / "python"
+    shim.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        "print(json.dumps(sys.argv[1:]))\n"
+        f"sys.exit({9 if native_fails else 0})\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o700)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")}
+    env.pop("NOTION_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
+    process = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-c", step["run"]],
+        env=env, cwd=tmp_path, capture_output=True, text=True, check=True, timeout=10,
+    )
+    assert [json.loads(line) for line in process.stdout.splitlines()] == [
+        ["-m", "pip", "install", "--no-deps", "--only-binary=:all:",
+         "--require-hashes", "-r", "scripts/requirements-ast-grep-advisory-linux-cp311-x86_64.txt"]
+    ]
+    assert ("optional native code anchors unavailable" in process.stderr) is native_fails
+
+
+# P2 readability mutation controls: display-only, never admission or QA authority.
+_READABILITY_REASONS = [
+    ("applicability-evidence-text-match", "documented applicability evidence"),
+    ("definition-case-matched", "reviewed code-structure condition"),
+    ("target-path-match", "task file path"),
+    ("exact-library-match", "requested library"),
+    ("ecosystem-capability-match", "ecosystem and capabilities"),
+    ("keyword-overlap", "task keyword"),
+    ("library-tie-coverage-text-match", "library coverage"),
+    ("pr-refresh-reconciliation-text-match", "PR refresh"),
+    ("notion-writer-readback-text-match", "Notion write-and-readback"),
+    ("github-rest-evidence-text-match", "GitHub REST evidence"),
+    ("executed-revision-evidence-text-match", "executed-revision"),
+    ("verified-notion-executor-outcome-match", "Notion execution"),
+]
+
+
+def _readable_result(**updates):
+    return {
+        **_result(), "operation": "issue-start", "status": "sufficient",
+        "issue_number": 4308,
+        "selected_lesson_ids": ["LL-53"],
+        "selected_lessons": [{"lesson_id": "LL-53", "selection_reason_codes": ["target-path-match"]}],
+        "canonical_github_refs": ["https://github.com/Blummer92/agent-os/pull/4308"],
+        **updates,
+    }
+
+
+def _readable_projection(lessons=("LL-53",), anchors=True):
+    return {
+        "pr": 4308, "issue": 4190, "head": "a" * 40, "base": "b" * 40, "request": 777,
+        "sources": {lesson: ["https://www.notion.so/" + "c" * 32,
+                             "https://github.com/Blummer92/agent-os/issues/4190"]
+                    for lesson in lessons},
+        "anchors": [
+            {"lesson": lesson, "path": "pkg/bridge.py", "kind": "function_definition",
+             "name": "refresh", "start": 40, "end": 61, "changed_line": 44,
+             "blob": "d" * 40}
+            for lesson in lessons
+        ] if anchors else [],
+    }
+
+
+def _readable_text(value, projection=None):
+    return bridge._result_card({**value, "request_comment_id": 777}, projection=projection)
+
+
+@pytest.mark.parametrize("code,expected", _READABILITY_REASONS)
+def test_card_reason_is_finite_and_readable(code, expected):
+    value = _readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes": [code]},
+    ])
+    text = _readable_text(value)
+    assert expected in text and code not in text
+    assert "No displayable selection reason" not in text
+    assert "No changed code line has been verified" in text or "has not verified a changed code line" in text
+
+
+@pytest.mark.parametrize("untrusted", [
+    ["<script>malicious</script>"], "<script>not-a-list</script>",
+    {"token": "PRIVATE_TEST_GUIDANCE"}, 42,
+])
+def test_card_reasons_never_echo_untrusted_content(untrusted):
+    text = _readable_text(_readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes": untrusted},
+    ]))
+    assert "did not include a displayable reason" in text
+    assert "<script>" not in text and "PRIVATE_TEST_GUIDANCE" not in text
+
+
+def test_card_reasons_are_deduplicated():
+    text = _readable_text(_readable_result(selected_lessons=[
+        {"lesson_id": "LL-53", "selection_reason_codes":
+            ["target-path-match", "target-path-match", "keyword-overlap"]},
+    ]))
+    assert text.count("task file path") == 1
+    assert text.count("task keyword") == 1
+    assert "target-path-match" not in text
+
+
+def test_card_exact_changed_line_provenance_and_limitation_are_clear():
+    text = _readable_text(_readable_result(), _readable_projection())
+    assert "[Issue #4190]" in text
+    assert "[Lesson LL-53 · Notion]" in text
+    assert "(access required)" in text
+    assert "[Code line 44]" in text
+    assert "Possible code match" in text
+    assert "A code match does not prove the lesson was followed" in text
+    assert "The PR changes the function" in text
+    assert "exact-head blob" not in text and "base-to-head PR diff" not in text
+    assert text.count("<details>") == text.count("</details>") == 3
+
+
+def test_public_card_requires_private_reader_without_exposing_unverified_guidance():
+    """A selected lesson is not a private delivery receipt or proof of use."""
+    result = _readable_result()
+    result["selected_lessons"][0]["what_to_do_next_time"] = "PRIVATE_TEST_GUIDANCE"
+    card = _readable_text(result)
+    assert "**Before coding:** Review the selected guidance; selection alone does not prove use." in card
+    assert "PRIVATE_TEST_GUIDANCE" not in card
+    assert "**Independent QA:** Not verified in this result." in card
+
+
+def test_card_missing_provenance_or_code_line_is_honest():
+    prj = _readable_projection(anchors=False)
+    prj["sources"] = {}
+    text = _readable_text(_readable_result(), prj)
+    assert "Original lesson link was not verified" in text
+    assert "[Code line 44]" not in text
+    assert "Lesson LL-53 · Notion" not in text
+    assert "No changed code line has been verified" in text
+    assert "Review the changed code links" not in text
+
+
+def test_card_two_lessons_both_explained_and_linked():
+    value = _readable_result(
+        selected_lesson_ids=["LL-53", "LL-95"],
+        selected_lessons=[
+            {"lesson_id": "LL-53", "selection_reason_codes": ["target-path-match"]},
+            {"lesson_id": "LL-95", "selection_reason_codes": ["keyword-overlap"]},
+        ],
+    )
+    text = _readable_text(value, _readable_projection(("LL-53", "LL-95")))
+    for lesson in ("LL-53", "LL-95"):
+        assert ("#### 🧩 Lesson " + lesson + " · Code pattern") in text
+        assert ("**Code evidence:** The PR changes the function") in text
+    assert len(text) < 5200
+
+
+@pytest.mark.parametrize("change,title,explanation", [
+    ({"status": "not-needed", "retrieval_required": True, "notion_read_performed": True,
+      "reason_codes": ["no-applicable-lesson-after-complete-snapshot"]},
+     "No applicable lesson found", "completed the required lesson check"),
+    ({"status": "not-needed", "retrieval_required": False, "notion_read_performed": False,
+      "reason_codes": ["knowledge-not-needed"]},
+     "Lesson lookup not needed", "did not require a lesson lookup"),
+    ({"status": "insufficient", "reason_codes": ["lesson-read-incomplete"]},
+     "Lesson lookup incomplete", "cannot confirm whether a lesson applies"),
+    ({"status": "unavailable-safe-fallback", "reason_codes": ["lesson-read-timeout"]},
+     "Lesson lookup unavailable", "has not ruled out applicable lessons"),
+    ({"status": "manual-review", "reason_codes": ["untrusted reason"]},
+     "Manual review needed", "A reviewer needs to check"),
+    ({"status": "insufficient", "reason_codes": ["no-relevant-candidate"]},
+     "No lesson selected", "has not confirmed that none applies"),
+])
+def test_card_no_lesson_result_has_accurate_readable_message(change, title, explanation):
+    value = _readable_result(**{
+        "selected_lesson_ids": [], "selected_lessons": [], "canonical_github_refs": [],
+        "retrieval_required": True, "notion_read_performed": True, **change,
+    })
+    text = _readable_text(value)
+    assert "CKR6 · " + title in text
+    assert explanation in text
+    assert "no-match" not in text
+    assert "This result selects lessons" not in text
+    assert "Review the linked changed lines" not in text
+    if title != "No applicable lesson found":
+        assert "Review how to propose a lesson" not in text
+
+
+def test_card_no_match_proposal_does_not_claim_it_is_working_action():
+    value = _readable_result(
+        status="not-needed", selected_lesson_ids=[], selected_lessons=[],
+        retrieval_required=True, notion_read_performed=True,
+        reason_codes=["no-applicable-lesson-after-complete-snapshot"],
+    )
+    text = _readable_text(value)
+    assert "[Review how to propose a lesson]" in text
+    assert "this link does not create a lesson" in text
+    assert "No lesson-specific code link is available" in text
+
+
+@pytest.mark.parametrize("alter", [
+    lambda s: s.replace("Lessons and match reasons", "Why CKR6 ignored it"),
+    lambda s: s.replace("card-data:v4 ", "card-data:v3 "),
+    lambda s: s.replace("Possible code match", "Verified compliance"),
+    lambda s: s.replace("Issue #4190", "Issue #4100"),
+])
+def test_card_visible_tamper_or_version_change_is_rejected(alter):
+    value = _readable_result()
+    card = bridge.serialize_ckr6_result_comment(
+        value, request_comment_id=777, presentation_card=True,
+        card_projection=_readable_projection(),
+    )
+    changed = alter(card)
+    assert changed != card
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(changed)
+
+
+def test_card_rendering_failure_preserves_exact_legacy_receipt(monkeypatch):
+    value = _readable_result()
+    old = bridge.serialize_ckr6_result_comment(value, request_comment_id=777)
+    monkeypatch.setattr(bridge, "_result_card", lambda *a, **kw: 1 / 0)
+    assert bridge.serialize_ckr6_result_comment(
+        value, request_comment_id=777, presentation_card=True,
+    ) == old
+
+
+def _4332_source_payload():
+    return _result(
+        status="sufficient", operation="issue-start", issue_number=4332,
+        selected_lesson_ids=["LL-69"],
+        selected_lessons=[{
+            "lesson_id": "LL-69",
+            "source_revision": "2026-11-20T10:00:00.000Z",
+            "guidance_sha256": "a" * 64,
+        }],
+    )
+
+
+def _4332_sealed_source(result=None):
+    from agent_os_execution_service.ckr6_card_evidence import seal_source_projection
+    result = _4332_source_payload() if result is None else result
+    return seal_source_projection({
+        "issue": 4332, "request": 777,
+        "sources": {"LL-69": ["https://www.notion.so/" + "a" * 32]},
+        "readback": {"LL-69": "verified"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+
+
+def test_4332_source_only_v5_roundtrip_preserves_legacy_v4_and_bare_receipts():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    payload = {**result, "request_comment_id": 777}
+    assert evidence.verify_source_projection(source, payload, "test-only-token")
+    assert not evidence.verify_source_projection(source, payload, "wrong-token")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=source,
+    )
+    assert "card-data:v5 " in card
+    assert "[Lesson LL-69 · Notion]" in card
+    assert "No PR/head or changed-code match was verified" in card
+    assert "**Current change:**" not in card
+    assert bridge.parse_ckr6_result_comment(card) == payload
+    legacy = bridge.serialize_ckr6_result_comment(result, request_comment_id=777)
+    assert bridge.parse_ckr6_result_comment(legacy) == payload
+    v4 = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "card-data:v4 " in v4
+    assert "**Lesson source:**" not in v4
+    assert bridge.parse_ckr6_result_comment(v4) == payload
+    # A changed visible label must fail canonical rendering verification.
+    label_changed = card.replace("Lesson LL-69 · Notion", "Lesson LL-69 · APPROVED")
+    assert label_changed != card
+    with pytest.raises(ValueError, match="does not match its canonical payload"):
+        bridge.parse_ckr6_result_comment(label_changed)
+
+    # Changing the presentation schema version must not silently reinterpret
+    # a v5 source-only projection as the historical v4 schema.
+    version_changed = card.replace("card-data:v5 ", "card-data:v4 ")
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(version_changed)
+    # Swapping evidence between versions must not reinterpret its authority.
+    v4_projection = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+    )
+    assert "card-data:v4 " in v4_projection
+    with pytest.raises(ValueError):
+        bridge.parse_ckr6_result_comment(
+            v4_projection.replace("card-data:v4 ", "card-data:v5 ")
+        )
+
+
+@pytest.mark.parametrize("change", [
+    {"pr": 4333}, {"anchors": []}, {"head": "a" * 40},
+    {"request": 778}, {"issue": 4333},
+    {"sources": {"LL-69": ["https://evil.example/" + "a" * 32]}},
+    {"sources": {"LL-70": ["https://www.notion.so/" + "a" * 32]}},
+    {"readback": {"LL-69": "read-failed"}},
+    {"readback": {"LL-69": "untrusted"}},
+    {"result_sha256": "0" * 64},
+    {"producer_mac": "0" * 64},
+])
+def test_4332_source_only_rejects_unbound_evidence(change):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    source.update(change)
+    with (nullcontext() if set(change) == {"producer_mac"} else pytest.raises(ValueError)):
+        evidence.validate_projection(source, {**result, "request_comment_id": 777})
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 777}, "test-only-token"
+    )
+
+
+def test_4332_source_only_rejects_changed_result_and_replay():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    source = _4332_sealed_source(result)
+    changed = {**result, "selected_lessons": [{
+        **result["selected_lessons"][0], "guidance_sha256": "b" * 64,
+    }]}
+    assert not evidence.verify_source_projection(
+        source, {**changed, "request_comment_id": 777}, "test-only-token"
+    )
+    assert not evidence.verify_source_projection(
+        source, {**result, "request_comment_id": 778}, "test-only-token"
+    )
+
+
+def test_4332_source_only_refuses_pr_thread_and_claimed_head():
+    from types import SimpleNamespace
+    from agent_os_execution_service.ckr6_card_evidence import source_only_allowed
+
+    event = {"issue": {"number": 4332}, "comment": {"id": 777}}
+    envelope = SimpleNamespace(
+        issue_number=4332, target_kind="issue",
+        task_reference="Review lesson relevance for issue 4332",
+    )
+    assert source_only_allowed(event, envelope)
+    assert not source_only_allowed(
+        {**event, "issue": {"number": 4332, "pull_request": {}}},
+        envelope,
+    )
+    assert not source_only_allowed(
+        event, SimpleNamespace(
+            issue_number=4332, target_kind="issue",
+            task_reference="PR #4333 exact head " + "a" * 40,
+        ),
+    )
+
+
+def test_4332_empty_readback_never_claims_verified_sources():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    projection = evidence.seal_source_projection({
+        "issue": 4332, "request": 777, "sources": {},
+        "readback": {"LL-69": "reader-unavailable"},
+    }, {**result, "request_comment_id": 777}, "test-only-token")
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True,
+        card_projection=projection,
+    )
+    assert "reader was unavailable" in card
+    assert "Verified against selected Notion rows" not in card
+    assert "[Lesson LL-69 · Notion]" not in card
+
+
+def test_4332_original_source_requires_one_page_and_a_well_formed_identity():
+    from agent_os_execution_service.ckr6_card_evidence import _original_notion_link
+
+    page = {"object": "page", "id": "01234567-89ab-cdef-0123-456789abcdef",
+            "url": "https://www.notion.so/Clock-fixture-0123456789ABCDEF0123456789ABCDEF"}
+    assert _original_notion_link((page,)) == "https://www.notion.so/0123456789abcdef0123456789abcdef"
+    for rows in (None, [], [page, page], [{**page, "object": "database"}],
+                 [{**page, "id": "0123456789abcdef-0123456789abcdef"}]):
+        assert _original_notion_link(rows) is None
+
+
+@pytest.mark.parametrize(("observed", "expected"), [
+    ("matches", "verified"),
+    ("changed-revision", "revision-mismatch"),
+    ("no-url", "url-unavailable"),
+])
+def test_4332_issue_source_is_read_built_and_bound_to_one_request(observed, expected):
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+    from agent_os_execution_service.issue_start_lesson_preflight import guidance_digest
+    from ckr_v2_fixtures import notion_page, notion_row
+
+    repo = "Blummer92/agent-os"
+    request = event(payload(issue_number=4332, task_reference="Review the clock fixture."),
+                    issue={"number": 4332})
+    request["comment"]["id"] = 777
+    envelope = bridge.envelope_from_event(request, expected_repository=repo, allowed_actor="Blummer92")
+    next_time, guardrail = "Check the fixture clock", "Keep request identity intact"
+    row = notion_row(69, title="Clock fixture", next_time=next_time, guardrail=guardrail)
+    row["id"] = "01234567-89ab-cdef-0123-456789abcdef"
+    link = "https://www.notion.so/0123456789abcdef0123456789abcdef"
+    if observed != "no-url":
+        row["url"] = link
+    else:
+        row.pop("url", None)
+    revision = row["last_edited_time"]
+    result = _4332_source_payload()
+    result["selected_lessons"][0].update(
+        source_revision=revision,
+        guidance_sha256=guidance_digest("LL-69", revision, next_time, guardrail),
+    )
+    if observed == "changed-revision":
+        row["last_edited_time"] = "2026-11-21T10:00:00.000Z"
+        assert row["last_edited_time"] != revision
+    projection = evidence.build_projection(
+        request, envelope, bridge._request(envelope), result, None, lambda _: notion_page(row),
+    )
+    assert projection["readback"] == {"LL-69": expected}
+    assert set(projection) == {"issue", "request", "sources", "readback"}
+    payload_with_request = {**result, "request_comment_id": 777}
+    sealed = evidence.seal_source_projection(projection, payload_with_request, "test-only-token")
+    assert evidence.verify_source_projection(sealed, payload_with_request, "test-only-token")
+    assert not evidence.verify_source_projection(sealed, payload_with_request, "")
+    assert evidence.projection_is_current(request, envelope, sealed, None)
+    next_request = {**request, "comment": {**request["comment"], "id": 778}}
+    assert not evidence.projection_is_current(next_request, envelope, sealed, None)
+    card = bridge.serialize_ckr6_result_comment(
+        result, request_comment_id=777, presentation_card=True, card_projection=sealed,
+    )
+    assert "[Issue #4332](https://github.com/Blummer92/agent-os/issues/4332)" in card
+    assert (link in card) is (expected == "verified")
+    assert bridge.parse_ckr6_result_comment(card) == payload_with_request
+
+
+def test_4332_signer_distinguishes_two_valid_source_observations():
+    from agent_os_execution_service import ckr6_card_evidence as evidence
+
+    result = _4332_source_payload()
+    payload_with_request = {**result, "request_comment_id": 777}
+    verified = _4332_sealed_source(result)
+    unavailable = evidence.seal_source_projection({
+        "issue": 4332, "request": 777, "sources": {},
+        "readback": {"LL-69": "reader-unavailable"},
+    }, payload_with_request, "test-only-token")
+    assert verified["result_sha256"] == unavailable["result_sha256"]
+    assert verified["producer_mac"] != unavailable["producer_mac"]
+    assert evidence.verify_source_projection(verified, payload_with_request, "test-only-token")
+    assert evidence.verify_source_projection(unavailable, payload_with_request, "test-only-token")
+
+
+@pytest.mark.parametrize("codes", [None, ["not-a-reviewed-reason"]])
+def test_4332_card_has_a_truthful_fallback_for_unknown_selection_reasons(codes):
+    result = _4332_source_payload()
+    result["selected_lessons"][0]["selection_reason_codes"] = codes
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert "**Why selected:** CKR6 selected this lesson, but did not include a displayable reason." in card
+
+
+def test_4332_card_keeps_distinct_reviewed_explanations_in_order():
+    result = _4332_source_payload()
+    result["selected_lessons"][0]["selection_reason_codes"] = [
+        "target-path-match", "not-a-reviewed-reason", "exact-library-match", "target-path-match",
+    ]
+    card = bridge.serialize_ckr6_result_comment(result, request_comment_id=777, presentation_card=True)
+    assert ("**Why selected:** A task file path matched the lesson's documented area; "
+            "The requested library matched this lesson.") in card
+    assert "not-a-reviewed-reason" not in card

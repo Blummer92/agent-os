@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from agent_os_execution_service.governed_resume_entrypoint import (
     GovernedResumeBindings,
@@ -17,7 +18,7 @@ HANDOFF = "executor-handoff:" + "a" * 64
 class Reconstruction:
     status: str = "admitted"
     reason_codes: tuple[str, ...] = ("admitted",)
-    pilot_input: object = object()
+    pilot_input: object = field(default_factory=lambda: SimpleNamespace(execution_mode="validation-only"))
 
 
 @dataclass

@@ -6,6 +6,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+from scripts.agent_os_execution_checkpoint.identity import (
+    canonical_json_bytes as _canonical_bytes,
+    domain_digest,
+)
+
 from .models import (
     MAX_PLAN_COMMANDS,
     MAX_PLAN_REASON_CODES,
@@ -226,9 +231,7 @@ def serialize_validation_plan(plan: ValidationPlan) -> dict[str, object]:
         "execution_authorized": False,
         "side_effects_performed": False,
     }
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    encoded = _canonical_bytes(payload)
     if len(encoded) > MAX_PLAN_SERIALIZED_BYTES:
         raise ValueError("validation plan exceeds canonical size limit")
     return payload
@@ -236,12 +239,9 @@ def serialize_validation_plan(plan: ValidationPlan) -> dict[str, object]:
 
 def validation_plan_id(plan: ValidationPlan) -> str:
     """Return a domain-separated semantic identity for one valid plan."""
-    payload = serialize_validation_plan(plan)
-    canonical = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    digest = hashlib.sha256(b"agent-os-validation-plan:v1\0" + canonical).hexdigest()
-    return f"validation-plan:{digest}"
+    return domain_digest(
+        "agent-os-validation-plan", serialize_validation_plan(plan), prefix="validation-plan"
+    )
 
 
 def _safe_text(value: object) -> str:
@@ -754,11 +754,11 @@ def deserialize_pre_pr_validation_subject(payload: object) -> PrePrValidationSub
 
 def pre_pr_validation_subject_id(subject: object) -> str:
     """Return a domain-separated semantic identity for one valid pre-PR subject."""
-    canonical = _canonical_bytes(serialize_pre_pr_validation_subject(subject))
-    digest = hashlib.sha256(
-        b"agent-os-pre-pr-validation-subject:v1\0" + canonical
-    ).hexdigest()
-    return f"pre-pr-validation-subject:{digest}"
+    return domain_digest(
+        "agent-os-pre-pr-validation-subject",
+        serialize_pre_pr_validation_subject(subject),
+        prefix="pre-pr-validation-subject",
+    )
 
 
 def serialize_pre_pr_validation_plan(plan: object) -> dict[str, object]:
@@ -879,12 +879,8 @@ def deserialize_pre_pr_validation_plan(payload: object) -> PrePrValidationPlan:
 
 def pre_pr_validation_plan_id(plan: object) -> str:
     """Return a domain-separated semantic identity for one valid pre-PR plan."""
-    canonical = _canonical_bytes(serialize_pre_pr_validation_plan(plan))
-    digest = hashlib.sha256(b"agent-os-pre-pr-validation-plan:v1\0" + canonical).hexdigest()
-    return f"pre-pr-validation-plan:{digest}"
-
-
-def _canonical_bytes(payload: dict[str, object]) -> bytes:
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    return domain_digest(
+        "agent-os-pre-pr-validation-plan",
+        serialize_pre_pr_validation_plan(plan),
+        prefix="pre-pr-validation-plan",
+    )

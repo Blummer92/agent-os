@@ -389,3 +389,41 @@ def test_main_rejects_malformed_stdin():
         mock.patch.object(selector.sys, "stderr", new_callable=io.StringIO),
     ):
         assert selector.main([]) == 2
+
+
+@pytest.mark.parametrize("bad", [
+    None, "different-head", "wrong-repo-workflow", "wrong-branch", "wrong-run",
+    "wrong-attempt", "no-checkout-proof", "skipped-tests", "no-junit", "no-job",
+])
+def test_scheduled_recovery_requires_exact_producer_and_test_execution(bad):
+    check = _check("601", conclusion="success")
+    provenance = {
+        "event": "schedule", "head_sha": MAIN_SHA, "head_branch": "main",
+        "workflow_id": 314047915, "path": ".github/workflows/agent-os-validation.yml",
+        "run_attempt": 2,
+    }
+    job = {
+        "run_id": 601, "run_attempt": 2, "head_sha": MAIN_SHA, "name": selector.CHECK_NAME,
+        "status": "completed", "conclusion": "success",
+        "steps": [
+            {"name": name, "conclusion": "success"}
+            for name in ("Verify aggregate checkout identity", selector.CHECK_NAME,
+                         "Upload aggregate JUnit evidence")
+        ],
+    }
+    if bad == "different-head":
+        job["head_sha"] = "b" * 40
+    elif bad == "wrong-repo-workflow":
+        provenance["workflow_id"] += 1
+    elif bad == "wrong-branch":
+        provenance["head_branch"] = "topic"
+    elif bad == "wrong-run":
+        job["run_id"] += 1
+    elif bad == "wrong-attempt":
+        job["run_attempt"] -= 1
+    elif bad in ("no-checkout-proof", "skipped-tests", "no-junit"):
+        job["steps"][("no-checkout-proof", "skipped-tests", "no-junit").index(bad)]["conclusion"] = "skipped"
+    elif bad == "no-job":
+        job = None
+    found = selector.select_authoritative_check([check], MAIN_SHA, lambda _: provenance, lambda _: job)
+    assert (found is not None) == (bad is None)

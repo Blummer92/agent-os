@@ -13,9 +13,10 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from workflow_scheduler.adapters.base_adapter import TaskAdapter
+from workflow_scheduler.adapters.notion_response import NotionResponseError, read_notion_json_object
 from workflow_scheduler.models import Task
 
 NOTION_API_BASE = "https://api.notion.com/v1"
@@ -25,6 +26,10 @@ _TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 _MAX_PAGE_SIZE = 100
 _MAX_PAGES = 20
 _MAX_RESULTS = 2000
+# A result count is not a byte bound. Keep room for complete upstream pages
+# without allowing one provider response to consume unbounded memory.
+_MAX_READ_RESPONSE_BYTES = 8 * 1024 * 1024
+_MAX_ERROR_RESPONSE_BYTES = 16 * 1024
 _QUERY_BODY_FIELDS = ("filter", "sorts")
 
 # Sanitized Notion error-body fields: the body is provider-generated diagnostics
@@ -43,6 +48,29 @@ class NotionReadOnlyAdapterError(Exception):
         super().__init__(message)
         self.is_transient = is_transient
         self.retry_after = retry_after
+
+
+def _bounded_int(
+    payload: Mapping[str, Any], field: str, default: int, minimum: int, maximum: int
+) -> int:
+    value = payload.get(field, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise NotionReadOnlyAdapterError(f"{field!r} must be an integer")
+    if value < minimum or value > maximum:
+        raise NotionReadOnlyAdapterError(
+            f"{field!r} must be between {minimum} and {maximum}"
+        )
+    return value
+
+
+def data_source_query_bounds(payload: Mapping[str, Any]) -> tuple[int, int, int]:
+    """Validate the canonical query's page size, page count, and row budget."""
+    page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+    max_pages = _bounded_int(payload, "max_pages", 1, 1, _MAX_PAGES)
+    max_results = _bounded_int(
+        payload, "max_results", page_size * max_pages, 1, _MAX_RESULTS
+    )
+    return page_size, max_pages, max_results
 
 
 def _retry_after_seconds(headers: Any) -> Optional[float]:
@@ -80,14 +108,8 @@ def _notion_http_error_detail(exc: urllib.error.HTTPError) -> str:
     downstream consumers match on.
     """
     try:
-        raw = exc.read()
+        payload = read_notion_json_object(exc, max_bytes=_MAX_ERROR_RESPONSE_BYTES)
     except Exception:
-        return ""
-    try:
-        payload = json.loads(raw)
-    except (ValueError, TypeError):
-        return ""
-    if not isinstance(payload, dict):
         return ""
     parts: list[str] = []
     code = payload.get("code")
@@ -117,14 +139,14 @@ def _raise_for_http_error(exc: urllib.error.HTTPError, api_name: str) -> None:
 
 def _decode_json_response(response: Any) -> Dict[str, Any]:
     try:
-        payload = json.loads(response.read())
-    except json.JSONDecodeError as exc:
-        raise NotionReadOnlyAdapterError(
-            f"Notion API returned invalid JSON: {exc}", is_transient=False
-        ) from exc
-    if not isinstance(payload, dict):
-        raise NotionReadOnlyAdapterError("Notion API returned a non-object JSON payload")
-    return payload
+        return read_notion_json_object(response, max_bytes=_MAX_READ_RESPONSE_BYTES)
+    except NotionResponseError as exc:
+        message = {
+            "invalid-json": "Notion API returned invalid JSON",
+            "non-object-json": "Notion API returned a non-object JSON payload",
+            "body-limit-exceeded": "Notion API response exceeded byte budget",
+        }[str(exc)]
+        raise NotionReadOnlyAdapterError(message, is_transient=False) from None
 
 
 def _default_http_get(url: str, headers: Dict[str, str], timeout: float) -> Any:
@@ -279,18 +301,6 @@ class NotionReadOnlyAdapter(TaskAdapter):
             )
         return data["results"]
 
-    def _bounded_int(
-        self, payload: Dict[str, Any], field: str, default: int, minimum: int, maximum: int
-    ) -> int:
-        value = payload.get(field, default)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise NotionReadOnlyAdapterError(f"{field!r} must be an integer")
-        if value < minimum or value > maximum:
-            raise NotionReadOnlyAdapterError(
-                f"{field!r} must be between {minimum} and {maximum}"
-            )
-        return value
-
     def _filter_properties(self, payload: Dict[str, Any]) -> List[str]:
         value = payload.get("filter_properties")
         if value is None:
@@ -329,7 +339,10 @@ class NotionReadOnlyAdapter(TaskAdapter):
         # memory bound, never as a completeness claim.
         results: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
-        last: Dict[str, Any] = {}
+        seen_cursors = {body.get("start_cursor")}
+        # Bounds validated by the public query action require at least one page.
+        # Every successful path assigns last in this loop.
+        last: Dict[str, Any]
         for _ in range(max_pages):
             request_body = dict(body)
             if cursor is not None:
@@ -337,6 +350,18 @@ class NotionReadOnlyAdapter(TaskAdapter):
             last = self._post_query_data_source(
                 data_source_id, request_body, filter_properties
             )
+            # Explicit provider completion is authoritative when present.
+            # The aggregated response deliberately does not expose provider
+            # metadata, so reject a non-complete page before discarding it.
+            # Legacy Notion responses without this optional field retain the
+            # canonical cursor/has_more validation below.
+            if "request_status" in last:
+                request_status = last["request_status"]
+                if (type(request_status) is not dict
+                        or request_status.get("type") != "complete"):
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API snapshot response is incomplete"
+                    )
             page_results = self._require_results(last)
             if len(page_results) > _MAX_RESULTS:
                 raise NotionReadOnlyAdapterError(
@@ -355,19 +380,35 @@ class NotionReadOnlyAdapter(TaskAdapter):
                     "'has_more' must be a boolean"
                 )
             results.extend(page_results)
-            if len(results) >= max_results:
-                break
             if not has_more:
+                # A terminal response with a continuation cursor is not a
+                # complete provider snapshot, even when the caller is at
+                # its local page/result budget.
+                if last.get("next_cursor") is not None:
+                    raise NotionReadOnlyAdapterError(
+                        "Notion API pagination metadata is malformed: "
+                        "terminal page has unexpected next_cursor"
+                    )
                 break
+            # Validate provider continuation evidence even when the result
+            # budget or page limit stops this scan. An invalid or repeated
+            # cursor must not be returned as a successful partial snapshot.
             next_cursor = last.get("next_cursor")
             if not isinstance(next_cursor, str) or not next_cursor:
                 raise NotionReadOnlyAdapterError(
                     "Notion API set has_more without a valid opaque next_cursor"
                 )
+            if next_cursor in seen_cursors:
+                raise NotionReadOnlyAdapterError(
+                    "Notion API pagination metadata is malformed: repeated cursor"
+                )
+            if len(results) >= max_results:
+                break
+            seen_cursors.add(next_cursor)
             cursor = next_cursor
         return {
             "results": results,
-            "has_more": last.get("has_more", False),
+            "has_more": last["has_more"],
             "next_cursor": last.get("next_cursor"),
             "request_id": last.get("request_id"),
         }
@@ -390,11 +431,14 @@ class NotionReadOnlyAdapter(TaskAdapter):
             "created_time": data.get("created_time"),
             "last_edited_time": data.get("last_edited_time"),
             "request_id": data.get("request_id"),
+            # Query rows carry this flag, so dropping it here makes an unchanged
+            # page differ from its own row and hides that a page is archived.
+            **({"is_archived": data["is_archived"]} if "is_archived" in data else {}),
         }
 
     def _action_get_block_children(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         block_id = self._require(payload, "block_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+        page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
         params = {"page_size": page_size}
         if "start_cursor" in payload and payload["start_cursor"] is not None:
             start_cursor = payload["start_cursor"]
@@ -464,14 +508,18 @@ class NotionReadOnlyAdapter(TaskAdapter):
 
     def _action_query_data_source(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         data_source_id = self._require(payload, "data_source_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
-        max_pages = self._bounded_int(payload, "max_pages", 1, 1, _MAX_PAGES)
-        max_results = self._bounded_int(
-            payload, "max_results", page_size * max_pages, 1, _MAX_RESULTS
-        )
+        page_size, max_pages, max_results = data_source_query_bounds(payload)
         body = self._query_body(payload, page_size)
-        if payload.get("start_cursor") is not None:
-            body["start_cursor"] = str(payload["start_cursor"])
+        start_cursor = payload.get("start_cursor")
+        if start_cursor is not None:
+            # Opaque provider cursors must not be coerced from caller input.
+            # A list/bool/int cursor is malformed evidence, not a string
+            # representation that the provider should be asked to interpret.
+            if type(start_cursor) is not str or not start_cursor.strip():
+                raise NotionReadOnlyAdapterError(
+                    "'start_cursor' must be a non-empty opaque string"
+                )
+            body["start_cursor"] = start_cursor
         return self._collect_post_pages(
             data_source_id,
             body,
@@ -483,7 +531,7 @@ class NotionReadOnlyAdapter(TaskAdapter):
     def _action_get_page_property(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         page_id = self._require(payload, "page_id")
         property_id = self._require(payload, "property_id")
-        page_size = self._bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
+        page_size = _bounded_int(payload, "page_size", 100, 1, _MAX_PAGE_SIZE)
         params = {"page_size": page_size}
         if payload.get("start_cursor") is not None:
             params["start_cursor"] = str(payload["start_cursor"])

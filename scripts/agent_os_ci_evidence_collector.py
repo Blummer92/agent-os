@@ -28,14 +28,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.advisory_evidence_guard import MAX_EVIDENCE_BYTES, parse_evidence  # noqa: E402
 from scripts.agent_os_ci_evidence_health import (  # noqa: E402
-    AdvisoryReport,
     StreamObservation,
     SUBTEST_RECEIPT_PREFIX,
     classify_stream,
     extract_subtest_markers,
+    MAX_SUBTEST_RECEIPT_BYTES,
     load_subtest_receipts,
-    validate_advisory_report,
+    validate_advisory_report_payload,
     validate_junit,
     verify_subtest_receipt,
 )
@@ -46,13 +47,14 @@ import hashlib
 # not "pyan-advisory-<PR>". The ledger-facing stream key stays "pyan";
 # only the provider artifact prefix is "pyan3". The old ("pyan", "jscpd")
 # tuple made the pyan stream undetectable in the live path.
-ARTIFACT_PREFIXES = {"pyan": "pyan3-advisory", "jscpd": "jscpd-advisory"}
-HEALTH_PREFIXES = {"pyan": "pyan3-health", "jscpd": "jscpd-health"}
+ADVISORY_TOOLS = {"pyan": "pyan3", "jscpd": "jscpd"}
+ARTIFACT_PREFIXES = {stream: f"{tool}-advisory" for stream, tool in ADVISORY_TOOLS.items()}
+HEALTH_PREFIXES = {stream: f"{tool}-health" for stream, tool in ADVISORY_TOOLS.items()}
 ADVISORY_JOB_NAMES = {
     "pyan": "pyan3 call-graph advisory",
     "jscpd": "jscpd duplicate-code advisory",
 }
-ADVISORY_REPORT_FILES = {"pyan": "pyan3-advisory.json", "jscpd": "jscpd-advisory.json"}
+ADVISORY_REPORT_FILES = {stream: f"{prefix}.json" for stream, prefix in ARTIFACT_PREFIXES.items()}
 VALIDATION_WORKFLOW_PATH = ".github/workflows/agent-os-validation.yml"
 AGGREGATE_STEP_NAME = "Run aggregate validation"
 # Exact provider job->artifact binding is NOT available in the public REST
@@ -316,7 +318,7 @@ def legacy_unbound(artifacts: list[dict], stream: str, source_attempt: int) -> b
     )
 
 
-def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[AdvisoryReport | None, str]:
+def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[dict | None, str]:
     """Return (report, error). error is '' on success, 'invalid-zip' or
     'missing-report' or 'duplicate-report' or 'invalid-json' otherwise."""
     try:
@@ -329,17 +331,13 @@ def _advisory_report_from_zip(zip_bytes: bytes, report_file: str) -> tuple[Advis
     if len(candidates) > 1:
         return None, "duplicate-report"
     try:
-        zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
-        payload = json.loads(zf.read(candidates[0]).decode("utf-8"))
-    except (ValueError, KeyError, zipfile.BadZipFile):
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+            if zf.getinfo(candidates[0]).file_size > MAX_EVIDENCE_BYTES:
+                return None, "invalid-json"
+            payload = parse_evidence(zf.read(candidates[0]))
+    except (ValueError, KeyError, RecursionError, zipfile.BadZipFile):
         return None, "invalid-json"
-    if not isinstance(payload, dict):
-        return None, "invalid-json"
-    status, head_sha, schema = payload.get("status"), payload.get("head_sha"), payload.get("schema")
-    if not isinstance(status, str) or not isinstance(head_sha, str) or not isinstance(schema, str):
-        return None, "invalid-json"
-    return AdvisoryReport(tool=report_file.split("-")[0], schema=schema, status=status, head_sha=head_sha), ""
-
+    return (payload, "") if isinstance(payload, dict) else (None, "invalid-json")
 
 def advisory_step_outcome(job: dict | None) -> str | None:
     """Outcome of the advisory generate step, before continue-on-error.
@@ -429,7 +427,9 @@ def classify_advisory_artifact(*, stream: str, artifact: dict | None, zip_bytes:
         return {**result, "classification": "EVIDENCE_MISSING"}
     if error in ("duplicate-report", "invalid-json"):
         return {**result, "classification": "REJECT_SCHEMA"}
-    classification = validate_advisory_report(report, expected_head=expected_head)
+    classification = validate_advisory_report_payload(
+        report, tool=ADVISORY_TOOLS[stream], expected_head=expected_head,
+    )
     if classification != "EVIDENCE_VALID":
         return {**result, "classification": classification}
     if health_classification is not None and health_classification not in ("EVIDENCE_VALID",):
@@ -443,7 +443,8 @@ def classify_advisory_artifact(*, stream: str, artifact: dict | None, zip_bytes:
 
 
 def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | None = None,
-                                   source_attempt: int | None = None, expected_head: str | None = None) -> str | None:
+                                   source_attempt: int | None = None, expected_head: str | None = None,
+                                   expected_tool: str | None = None) -> str | None:
     """Read a health receipt's classification from a downloaded health
     artifact. Returns None when there is no usable health receipt, so the
     caller can record 'not checked' instead of inventing one.
@@ -456,7 +457,8 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
     unattributed receipt cannot prove anything about this source run.
     Identity verification precedes the scanner-error override: a
     receipt that fails identity verification returns None even when
-    it records a generate failure. A recorded generate_outcome of
+    it records a generate failure. With an expected tool, the declared
+    stream and receipt basename must match it. A recorded generate_outcome of
     'failure' on a verified receipt is direct Actions outcome
     provenance and overrides the classification field with
     REJECT_SCANNER_ERROR, because the health writer's own
@@ -478,7 +480,7 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
         return None
     if not isinstance(payload, dict):
         return None
-    identity_requested = source_run_id is not None or source_attempt is not None or expected_head is not None
+    identity_requested = any(x is not None for x in (source_run_id, source_attempt, expected_head, expected_tool))
     if identity_requested:
         if payload.get("schema") != "agent-os-ci-evidence-health/1":
             return None
@@ -487,6 +489,11 @@ def health_classification_from_zip(zip_bytes: bytes, *, source_run_id: int | Non
         if source_attempt is not None and payload.get("run_attempt") != source_attempt:
             return None
         if expected_head is not None and payload.get("head_sha") != expected_head:
+            return None
+        if expected_tool is not None and (
+            payload.get("stream") != expected_tool
+            or candidates[0].rsplit("/", 1)[-1] != f"{expected_tool}-health.json"
+        ):
             return None
         if payload.get("generate_outcome") == "failure":
             return "REJECT_SCANNER_ERROR"
@@ -529,11 +536,10 @@ def classify_junit_artifact(zip_bytes: bytes, *, source_run_id: int | None = Non
         return {"classification": "EVIDENCE_MISSING"}
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            receipt_members = {
-                m: zf.read(m)
-                for m in members
-                if m.startswith(SUBTEST_RECEIPT_PREFIX) and m.lower().endswith(".json")
-            }
+            names = [m for m in members if m.rsplit("/", 1)[-1].startswith(SUBTEST_RECEIPT_PREFIX)]
+            if any(zf.getinfo(m).file_size > MAX_SUBTEST_RECEIPT_BYTES for m in names):
+                return {"classification": "REJECT_SCHEMA"}
+            receipt_members = {m: zf.read(m) for m in names}
             receipts = load_subtest_receipts(receipt_members)
             if any(name not in xml_members for name in receipts):
                 return {"classification": "REJECT_SCHEMA"}
@@ -644,7 +650,8 @@ def build_verified_receipt(*, source_run: dict, jobs: list[dict], artifacts: lis
             if not health_wr or (int(health_wr.get("id", -1)) == source_run_id and health_wr.get("head_sha") == source_head):
                 health_classification = health_classification_from_zip(
                     downloads[str(health_artifact["id"])], source_run_id=source_run_id,
-                    source_attempt=source_attempt, expected_head=source_head)
+                    source_attempt=source_attempt, expected_head=source_head,
+                    expected_tool=ADVISORY_TOOLS[stream])
         stream_result = classify_advisory_artifact(
             stream=stream, artifact=artifact, zip_bytes=zip_bytes, expected_head=source_head,
             job=job, source_run_id=source_run_id, source_attempt=source_attempt,

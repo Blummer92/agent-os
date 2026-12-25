@@ -1,0 +1,49 @@
+// Hand-authored vocabulary for the unified-lifecycle architecture package.
+// The model and the sequence views are generated from evidence-manifest.json;
+// this file only fixes what the words mean. See README.md for the method.
+specification {
+  element actor
+  element system
+  element component
+
+  deploymentNode environment
+  deploymentNode runtime
+
+  // Node status. A node is SOURCE_REACHABLE when a production call site or a
+  // workflow line names it. That is not a claim of deployment, of enablement, or
+  // that anything calls it at runtime. A TEST_ONLY node has no production caller.
+  tag source_reachable { color green }
+  tag test_only { color amber }
+  tag proposed { color indigo }
+  tag missing { color red }
+  tag external { color slate }
+  tag unverified { color muted }
+  tag verified_static { color green }
+  tag verified_runtime { color primary }
+
+  // Edge classification. Line style is the evidence level.
+  relationship verified_static {
+    line solid
+    color green
+  }
+  relationship verified_runtime {
+    line solid
+    color primary
+  }
+  relationship test_only {
+    line dotted
+    color amber
+  }
+  relationship proposed {
+    line dashed
+    color indigo
+  }
+  relationship missing {
+    line dashed
+    color red
+  }
+  relationship unverified {
+    line dotted
+    color muted
+  }
+}

@@ -19,7 +19,11 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from instructional_workflow_contracts.common import ValidationStatus
+from instructional_workflow_contracts.current_curriculum_state import CONTRACT_ID, UNIT_STATUSES
+
 from navigation_registry.connectors.curriculum_evidence_orchestrator import MAX_RESULTS
+from navigation_registry.connectors.curriculum_execution_surface_router import FALLBACK_ROUTE
 
 from .models import (
     CREDENTIAL_KEY_FRAGMENTS,
@@ -90,8 +94,17 @@ def project_public_result(
         raise NotionReadRequestError("generated_at must be supplied by the caller")
 
     state = execution.get("state_payload")
-    if not isinstance(state, Mapping):
-        raise NotionReadRequestError("execution evidence is missing #973 state")
+    status = execution.get("state_status")
+    if (execution.get("read_route") != FALLBACK_ROUTE or not isinstance(status, str)
+            or status == ValidationStatus.INVALID or status not in tuple(ValidationStatus)
+            or not isinstance(state, Mapping) or state.get("contract_version") != CONTRACT_ID
+            or not isinstance(state.get("state_id"), str) or not state["state_id"].strip()):
+        raise NotionReadRequestError("execution evidence is missing validated #973 state")
+    unit = _canonical_unit(state, admission)
+    binding = catalog.canonical_unit(str(admission.canonical_unit_key))
+    if (binding is None or unit["stable_id"] != binding.stable_id
+            or not isinstance(unit["status"], str) or unit["status"] not in UNIT_STATUSES):
+        raise NotionReadRequestError("#973 state is missing canonical unit identity")
 
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -102,7 +115,7 @@ def project_public_result(
         "request_class": admission.request_class,
         "read_route": execution.get("read_route"),
         "state_status": execution.get("state_status"),
-        "canonical_unit": _canonical_unit(state, admission),
+        "canonical_unit": unit,
         "sources": _sources(admission, catalog),
         "currentness": {
             "state_id": state.get("state_id"),
@@ -132,6 +145,48 @@ def project_public_result(
 
     reject_credential_keys(payload)
     return payload
+
+
+def project_destination_result(
+    admission: NotionReadAdmission,
+    execution: Mapping[str, object],
+    *,
+    generated_at: str,
+) -> dict[str, Any]:
+    """Publish only the admitted destination identity and bounded observations."""
+    title = execution.get("observed_title")
+    public = execution.get("public_url_present")
+    archived = execution.get("archived")
+    in_trash = execution.get("in_trash")
+    edited = execution.get("last_edited_time")
+    if (execution.get("destination_id") != admission.fixed_page_id
+            or execution.get("expected_title") != admission.expected_title
+            or execution.get("reachable") is not True
+            or type(title) is not str or not title.strip() or type(public) is not bool
+            or (archived is not None and type(archived) is not bool)
+            or (in_trash is not None and type(in_trash) is not bool)
+            or (edited is not None and type(edited) is not str)):
+        raise NotionReadRequestError("destination observation is incomplete or mismatched")
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "result_kind": "agent-os-notion-destination-verification-result",
+        "repository": admission.repository,
+        "issue_number": admission.issue_number,
+        "request_id": admission.request_id,
+        "destination_id": admission.fixed_page_id,
+        "expected_title": admission.expected_title,
+        "observed_title": title,
+        "title_matches": title == admission.expected_title,
+        "reachable": True,
+        "archived": archived,
+        "in_trash": in_trash,
+        "public_url_present": public,
+        "last_edited_time": edited,
+        "write_allowed": False,
+        "production_authorized": False,
+        "sharing_evidence_scope": "public-url-only",
+        "generated_at": generated_at,
+    }
 
 
 def project_source_schema_result(

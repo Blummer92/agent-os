@@ -158,3 +158,69 @@ def test_health_receipt_json_shape(tmp_path: Path):
     assert receipt["report_present"] is False
     text = json.dumps(receipt, sort_keys=True)
     assert json.loads(text) == receipt
+
+
+def test_wrong_types_are_refusals_not_exceptions():
+    assert classify_stream(None) == "REJECT_SCHEMA"
+    assert classify_stream(_obs(source_head=None)) == "REJECT_WRONG_HEAD"
+    assert classify_stream(_obs(run_attempt="1")) == "REJECT_WRONG_ATTEMPT"
+    assert classify_stream(_obs(job_id=None)) == "REJECT_WRONG_JOB"
+    assert classify_stream(_obs(claimed_sha256=[])) == "REJECT_DIGEST"
+    assert validate_advisory_report([], expected_head="a"*40) == "REJECT_SCHEMA"
+    for existing,key,digest in ((None,"k","a"*64), ({},["k"],"a"*64), ({}, "k", None), ({"k":None},"k","a"*64)):
+        assert dedup_action(existing,key,digest) == "REJECT_INVALID_KEY_OR_DIGEST"
+
+
+def test_non_ascii_digits_refuse_junit_and_marker_counts():
+    from scripts.agent_os_ci_evidence_health import parse_subtest_marker_line
+    xml = _junit_xml().replace(b'tests="2"', 'tests="٢"'.encode())
+    with pytest.raises(ValueError, match="invalid-junit-count"):
+        validate_junit(xml)
+    marker = "AGENT_OS_JUNIT_SUBTEST_RECEIPT suite=root passed=٢ skipped=0 xfailed=0 failed=0 errors=0 subtests_passed=1 junit_tests=3 junit_sha256=" + "a"*64
+    with pytest.raises(ValueError, match="subtest-marker-conflict"):
+        parse_subtest_marker_line(marker)
+
+
+def test_empty_zip_is_not_plain_log_text():
+    from io import BytesIO
+    from zipfile import ZipFile
+    from scripts.agent_os_ci_evidence_health import extract_subtest_markers
+    buf = BytesIO()
+    with ZipFile(buf, "w"):
+        pass
+    with pytest.raises(ValueError, match="invalid-subtest-log-archive"):
+        extract_subtest_markers(buf.getvalue())
+
+
+def test_only_provider_bound_members_can_corroborate():
+    from scripts.agent_os_ci_evidence_health import _log_member_in_scope as scoped
+    assert scoped("2_Target.txt", "Target", None)
+    assert not scoped("2_Other.txt", "Target", None)
+    assert scoped("3_Target/5_Run step.txt", "Target", "Run step")
+    assert not scoped("3_Other/5_Run step.txt", "Target", "Run step")
+    assert not scoped("5_Run step.txt", "Target", "Run step")
+    assert not scoped("Target/system.txt", "Target", None)
+    assert not scoped("system.txt", None, None)
+
+
+def test_guard_error_or_unknown_state_maps_to_reject_schema(tmp_path, monkeypatch):
+    from scripts import agent_os_ci_evidence_health as health
+    def refused(*args):
+        raise ValueError("fixture")
+    monkeypatch.setattr(health,"classify_advisory_file",refused)
+    monkeypatch.setattr(health,"classify_payload",lambda *_:("new-unrecognized-state",""))
+    assert health.validate_advisory_report_file(tmp_path/"report",tool="jscpd",expected_head="a"*40) == "REJECT_SCHEMA"
+    assert health.validate_advisory_report_payload({},tool="jscpd",expected_head="a"*40) == "REJECT_SCHEMA"
+
+
+def test_provider_binding_precedes_scanner_reports_and_empty_artifacts_refuse():
+    assert classify_stream(_obs(reported_head="b"*40, step_outcome="failure")) == "REJECT_WRONG_HEAD"
+    assert classify_stream(_obs(artifact_attempt=2, step_outcome="failure")) == "REJECT_WRONG_ATTEMPT"
+    assert classify_stream(_obs(artifact_job_id=9, step_outcome="failure")) == "REJECT_WRONG_JOB"
+    assert classify_stream(_obs(artifact_bytes=b"")) == "REJECT_SCHEMA"
+
+
+def test_wrong_type_provider_status_cannot_certify_a_completed_stream():
+    assert classify_stream(_obs(job_status=None)) == "REJECT_SCHEMA"
+    assert classify_stream(_obs(step_outcome=[])) == "REJECT_SCHEMA"
+    assert classify_stream(_obs(job_conclusion=None)) == "REJECT_JOB_NOT_SUCCESS"

@@ -20,16 +20,26 @@ import re
 import sys
 import zipfile
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree as ET
+
+if __package__:
+    from scripts.advisory_evidence_guard import (
+        ADVISORY_SCHEMAS,
+        classify as classify_advisory_file,
+        classify_payload,
+    )
+else:
+    from advisory_evidence_guard import (
+        ADVISORY_SCHEMAS,
+        classify as classify_advisory_file,
+        classify_payload,
+    )
 
 SCHEMA = "agent-os-ci-evidence-health/1"
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
-_ADVISORY_SCHEMAS = {
-    "pyan3": "agent-os-pyan3-advisory/1",
-    "jscpd": "agent-os-jscpd-advisory/1",
-}
+_ASCII_COUNT = re.compile(r"[0-9]+")
 
 # pytest 9 counts unittest/pytest subtests in the suite ``tests`` total
 # without emitting one <testcase> per subtest, so a genuine aggregate
@@ -44,6 +54,9 @@ _ADVISORY_SCHEMAS = {
 # itself proves nothing on its own.
 SUBTEST_RECEIPT_SCHEMA = "agent-os-ci-junit-subtest-receipt/1"
 SUBTEST_RECEIPT_PREFIX = "junit-subtest-receipt-"
+MAX_SUBTEST_RECEIPT_BYTES = 16_384
+_RECEIPT_NAME = re.compile(r"junit-subtest-receipt-([A-Za-z0-9_-][A-Za-z0-9._-]*)\.json")
+_JUNIT_NAME = re.compile(r"([A-Za-z0-9_-][A-Za-z0-9._-]*)\.xml")
 
 # Provider-log corroboration (trust-contract repair, 2026-11-12). A receipt
 # alone is producer evidence: its run/attempt/SHA/digest binding prevents
@@ -132,7 +145,7 @@ def parse_subtest_marker_line(line: str) -> dict | None:
         if not token.startswith(f"{field}="):
             raise ValueError("subtest-marker-conflict")
         raw = token[len(field) + 1:]
-        if not raw.isdigit():
+        if not _ASCII_COUNT.fullmatch(raw):
             raise ValueError("subtest-marker-conflict")
         values[field] = int(raw)
     digest_token = tokens[-1]
@@ -163,40 +176,41 @@ def parse_subtest_markers_text(text: str) -> dict[str, dict]:
         key = str(marker["suite_key"])
         if key in found:
             raise ValueError("subtest-marker-duplicate")
-        found[key] = {k: v for k, v in marker.items() if k != "suite_key"}
+        found[key] = marker
     return found
 
 
-_ZIP_MAGIC = b"PK\x03\x04"
+_ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 
 
 def _log_member_in_scope(name: str, job_name: str | None, step_name: str | None) -> bool:
-    """Scope binding for log-archive members (MED-1 repair).
+    """Match bound flat job logs and nested job/step logs, excluding system files.
 
-    With no ``job_name`` and no ``step_name`` every member is in scope
-    (legacy whole-archive callers). Otherwise a member under a top-level
-    directory is in scope only when that directory IS the bound job
-    (run-level archive layout ``<job>/<NN>_<step>.txt``); a member at
-    the archive root comes from a job-level archive, which the endpoint
-    already scopes to one job. When ``step_name`` is given, the member's
-    step file must additionally be the bound step's own log
-    (``<NN>_<step_name>.txt``). An out-of-scope member never
-    corroborates the bound job's receipts; extract_subtest_markers
-    treats a marker line found in one as conflicting evidence and
-    raises, while out-of-scope non-marker content is simply not
-    corroboration."""
+    A flat run-level member is an ordinal plus job name. It cannot
+    corroborate a differently named step. Nested layouts also validate
+    the job directory and the step member independently.
+    """
+    parts = name.split("/")
+    base = parts[-1]
+    if re.fullmatch(r"(?:[0-9]+_)?system\.txt", base, re.IGNORECASE):
+        return False
+    if not base.endswith(".txt"):
+        return False
     if job_name is None and step_name is None:
         return True
-    base = name
-    if "/" in name:
-        top, base = name.split("/", 1)
-        if job_name is not None and top != job_name:
+    if len(parts) == 2:
+        directory = parts[0]
+        if job_name is not None and not (
+            directory == job_name or re.fullmatch(r"[0-9]+_" + re.escape(job_name), directory)
+        ):
             return False
-        if "/" in base:
+        return step_name is None or bool(re.fullmatch(r"[0-9]+_" + re.escape(step_name) + r"\.txt", base))
+    if len(parts) == 1:
+        # Flat run-level filenames certify a job, not a differently named step.
+        if job_name is not None and step_name not in (None, job_name):
             return False
-    if step_name is not None:
-        return re.fullmatch(r"\d+_" + re.escape(step_name) + r"\.txt", base) is not None
-    return True
+        return bool(re.fullmatch(r"[0-9]+_" + re.escape(job_name or step_name) + r"\.txt", base))
+    return False
 
 
 def extract_subtest_markers(log_zip_bytes: bytes, *, max_bytes: int = 64_000_000, max_entries: int = 1_000,
@@ -207,10 +221,11 @@ def extract_subtest_markers(log_zip_bytes: bytes, *, max_bytes: int = 64_000_000
     ("{ordinal}_{job}.txt" members plus per-job "system.txt" files, as
     measured on this repository's production archives 2026-11-13), NOT
     one file per step; the job-level and step-level endpoints serve
-    plain text (HIGH-1 repair). Bytes that are not a ZIP archive (no PK
-    magic) are therefore decoded as UTF-8 with replacement and parsed
-    as log text directly; that path is scoped by the endpoint route
-    (job or step) by construction. ZIP member names
+    plain text. For plain text, the caller must fetch the exact
+    provider job/step endpoint before calling this function. Plain text
+    carries no member name and this parser cannot independently scope
+    it; never pass a concatenated or run-level text log for corroboration.
+    ZIP member names
     are validated (no absolute paths, no traversal, no duplicates),
     total uncompressed size and entry count are capped, and members are
     decoded as UTF-8 with replacement (a marker line damaged by
@@ -326,6 +341,8 @@ class AdvisoryReport:
 
 def classify_stream(o: StreamObservation) -> str:
     """Classify one stream only. Deferral never leaks to another stream."""
+    if not isinstance(o, StreamObservation):
+        return "REJECT_SCHEMA"
     if o.obligation == "deferred":
         return "INTENTIONALLY_DEFERRED"
     if o.obligation == "not_applicable":
@@ -334,24 +351,35 @@ def classify_stream(o: StreamObservation) -> str:
         return "REUSED_SOURCE_REQUIRED"
     if o.obligation != "required":
         return "REJECT_INVALID_OBLIGATION"
+    if not isinstance(o.source_head, str) or not _SHA.fullmatch(o.source_head) or o.reported_head != o.source_head:
+        return "REJECT_WRONG_HEAD"
+    if type(o.run_attempt) is not int or type(o.artifact_attempt) is not int or o.run_attempt < 1 or o.artifact_attempt != o.run_attempt:
+        return "REJECT_WRONG_ATTEMPT"
+    if type(o.job_id) is not int or type(o.artifact_job_id) is not int or o.job_id < 1 or o.artifact_job_id != o.job_id:
+        return "REJECT_WRONG_JOB"
+    if any(type(value) is not bool for value in
+           (o.artifact_present, o.artifact_expired, o.schema_valid)):
+        return "REJECT_SCHEMA"
+    if not isinstance(o.job_status, str) or not isinstance(o.scanner_status, str):
+        return "REJECT_SCHEMA"
+    if o.step_outcome is not None and not isinstance(o.step_outcome, str):
+        return "REJECT_SCHEMA"
     if o.job_status in ("in_progress", "queued", "waiting"):
         return "INCOMPLETE"
+    if not isinstance(o.job_conclusion, str):
+        return "REJECT_JOB_NOT_SUCCESS"
+    if o.artifact_present and (not isinstance(o.artifact_bytes, bytes) or not o.artifact_bytes):
+        return "REJECT_SCHEMA"
     if o.step_outcome == "failure":
         return "REJECT_SCANNER_ERROR"
-    if not _SHA.fullmatch(o.source_head) or o.reported_head != o.source_head:
-        return "REJECT_WRONG_HEAD"
-    if o.run_attempt < 1 or o.artifact_attempt != o.run_attempt:
-        return "REJECT_WRONG_ATTEMPT"
-    if o.job_id < 1 or o.artifact_job_id != o.job_id:
-        return "REJECT_WRONG_JOB"
     if not o.artifact_present:
         return "EVIDENCE_MISSING"
     if o.artifact_expired:
         return "REJECT_EXPIRED"
-    if not o.schema_valid:
+    if not o.schema_valid or not isinstance(o.artifact_bytes, bytes):
         return "REJECT_SCHEMA"
     if o.claimed_sha256 is not None:
-        if not _DIGEST.fullmatch(o.claimed_sha256) or hashlib.sha256(o.artifact_bytes).hexdigest() != o.claimed_sha256:
+        if not isinstance(o.claimed_sha256, str) or not _DIGEST.fullmatch(o.claimed_sha256) or hashlib.sha256(o.artifact_bytes).hexdigest() != o.claimed_sha256:
             return "REJECT_DIGEST"
     if o.scanner_status != "completed":
         return "REJECT_SCANNER_ERROR"
@@ -367,7 +395,7 @@ def classify_provider_read(*, success: bool, pages_complete: bool) -> str:
     return "PROVIDER_OK"
 
 
-_IAR_OVERALL = re.compile(r"Overall result:\s*([A-Za-z_-]+)")
+_IAR_OVERALL = re.compile(r"^[ \t]*Overall result:[ \t]*([^\r\n]*)", re.MULTILINE)
 
 
 def classify_issue_acceptance(text: str, *, workflow_conclusion: str) -> dict:
@@ -375,8 +403,10 @@ def classify_issue_acceptance(text: str, *, workflow_conclusion: str) -> dict:
     the workflow wrapper conclusion. A green wrapper with a manual-review
     checker verdict is MANUAL_REVIEW, never an acceptance pass; a missing
     Overall line is UNVERIFIED, never a pass."""
-    match = _IAR_OVERALL.search(text or "")
-    verdict = match.group(1).lower() if match else "unverified"
+    matches = _IAR_OVERALL.findall(text) if isinstance(text, str) else []
+    verdict = matches[0].strip().lower() if len(matches) == 1 else "unverified"
+    if re.fullmatch(r"manual(?:[-_]|[ \t]+)review", verdict):
+        verdict = "manual-review"
     if verdict not in ("pass", "warn", "manual-review", "fail"):
         verdict = "unverified"
     return {
@@ -388,47 +418,46 @@ def classify_issue_acceptance(text: str, *, workflow_conclusion: str) -> dict:
 
 
 def validate_advisory_report(report: AdvisoryReport | None, *, expected_head: str) -> str:
+    """Validate a typed envelope only; use file/payload validation for ingestion."""
     if report is None:
         return "EVIDENCE_MISSING"
-    if not _SHA.fullmatch(expected_head) or report.head_sha != expected_head:
+    if not isinstance(report, AdvisoryReport) or not isinstance(report.tool, str):
+        return "REJECT_SCHEMA"
+    if not isinstance(expected_head, str) or not _SHA.fullmatch(expected_head) or report.head_sha != expected_head:
         return "REJECT_WRONG_HEAD"
     if report.status == "scanner-error":
         return "REJECT_SCANNER_ERROR"
     if report.status != "ok":
         return "REJECT_SCHEMA"
-    if _ADVISORY_SCHEMAS.get(report.tool) != report.schema:
+    if ADVISORY_SCHEMAS.get(report.tool) != report.schema:
         return "REJECT_SCHEMA"
     return "EVIDENCE_VALID"
 
 
-def load_advisory_report(path: Path, *, tool: str) -> AdvisoryReport | None:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict):
-        return None
-    status = payload.get("status")
-    head_sha = payload.get("head_sha")
-    schema = payload.get("schema")
-    if not isinstance(status, str) or not isinstance(head_sha, str) or not isinstance(schema, str):
-        return None
-    return AdvisoryReport(tool=tool, schema=schema, status=status, head_sha=head_sha)
+_REPORT_STATE_TO_HEALTH = {
+    "ok": "EVIDENCE_VALID",
+    "ok-zero-findings": "EVIDENCE_VALID",
+    "artifact-missing": "EVIDENCE_MISSING",
+    "stale-sha": "REJECT_WRONG_HEAD",
+    "scanner-error": "REJECT_SCANNER_ERROR",
+    "invalid-evidence": "REJECT_SCHEMA",
+}
 
 
 def validate_advisory_report_file(path: Path, *, tool: str, expected_head: str) -> str:
-    if not path.is_file():
-        return "EVIDENCE_MISSING"
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        state, _ = classify_advisory_file(tool, path, expected_head)
+        return _REPORT_STATE_TO_HEALTH.get(state, "REJECT_SCHEMA")
+    except (ValueError, TypeError):
         return "REJECT_SCHEMA"
-    if not isinstance(payload, dict):
+
+
+def validate_advisory_report_payload(payload: object, *, tool: str, expected_head: str) -> str:
+    try:
+        state, _ = classify_payload(tool, payload, expected_head)
+        return _REPORT_STATE_TO_HEALTH.get(state, "REJECT_SCHEMA")
+    except (ValueError, TypeError):
         return "REJECT_SCHEMA"
-    report = load_advisory_report(path, tool=tool)
-    if report is None:
-        return "REJECT_SCHEMA"
-    return validate_advisory_report(report, expected_head=expected_head)
 
 
 def parse_junit_report(xml: bytes, *, max_bytes: int = 8_000_000) -> tuple[tuple[str, ...], dict[str, int], tuple[tuple[int, int], ...]]:
@@ -479,7 +508,7 @@ def parse_junit_report(xml: bytes, *, max_bytes: int = 8_000_000) -> tuple[tuple
             raise ValueError("suite-name-missing")
         for field in ("tests", "failures", "errors", "skipped"):
             raw = suite.attrib.get(field, "")
-            if not raw.isdigit():
+            if not _ASCII_COUNT.fullmatch(raw):
                 raise ValueError("invalid-junit-count")
             counts[field] += int(raw)
         cases = [x for x in suite if x.tag == "testcase"]
@@ -544,9 +573,12 @@ def load_subtest_receipts(receipt_files: dict[str, bytes]) -> dict[str, dict]:
     of being silently ignored."""
     out: dict[str, dict] = {}
     for name, data in receipt_files.items():
+        matched = _RECEIPT_NAME.fullmatch(name) if isinstance(name, str) else None
+        if not matched or not isinstance(data, bytes) or not 0 < len(data) <= MAX_SUBTEST_RECEIPT_BYTES:
+            raise ValueError("invalid-subtest-receipt-file")
         try:
             payload = json.loads(data.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError) as exc:
+        except (ValueError, RecursionError) as exc:
             raise ValueError(f"invalid-subtest-receipt: {name}") from exc
         if not isinstance(payload, dict):
             raise ValueError(f"invalid-subtest-receipt: {name}")
@@ -555,7 +587,7 @@ def load_subtest_receipts(receipt_files: dict[str, bytes]) -> dict[str, dict]:
         if payload["schema"] != SUBTEST_RECEIPT_SCHEMA:
             raise ValueError(f"invalid-subtest-receipt: {name}")
         junit_file = payload["junit_file"]
-        if not isinstance(junit_file, str) or not junit_file.endswith(".xml") or "/" in junit_file or "\\" in junit_file:
+        if junit_file != matched[1] + ".xml":
             raise ValueError(f"invalid-subtest-receipt: {name}")
         if junit_file in out:
             raise ValueError(f"duplicate-subtest-receipt: {junit_file}")
@@ -578,7 +610,9 @@ def verify_subtest_receipt(
     that explanation. Returns (ids, counts) with the four validator
     counts plus ``subtests_passed`` and ``testcase_elements`` kept
     distinct: the certified evidence is the element identities plus the
-    verified subtest count, never ``tests`` identities.
+    verified subtest count, never ``tests`` identities. The v1 receipt
+    contract permits exactly one JUnit suite per file for surplus
+    corroboration. Ordinary JUnit validation still supports multiple suites.
 
     The explanation must satisfy, against the actual XML bytes:
       * the entry's source run id, attempt and head SHA equal the
@@ -647,14 +681,20 @@ def verify_subtest_receipt(
     # this suite, with counts and digest equal to the receipt's claims.
     if log_counts is None:
         raise ValueError("subtest-receipt-uncorroborated")
-    if not isinstance(log_counts, dict) or set(log_counts) != set(_SUBTEST_MARKER_FIELDS) | {"junit_sha256"}:
+    if not isinstance(log_counts, dict) or set(log_counts) != set(_SUBTEST_MARKER_FIELDS) | {"junit_sha256", "suite_key"}:
         raise ValueError("subtest-receipt-uncorroborated")
+    junit_file = entry["junit_file"]
+    match = _JUNIT_NAME.fullmatch(junit_file) if isinstance(junit_file, str) else None
+    if not match or log_counts["suite_key"] != match[1]:
+        raise ValueError("subtest-marker-wrong-suite")
     for field in _SUBTEST_MARKER_FIELDS:
         if not _is_non_negative_int(log_counts[field]) or log_counts[field] != entry[field]:
             raise ValueError("subtest-marker-mismatch")
     if log_counts["junit_sha256"] != entry["junit_sha256"]:
         raise ValueError("subtest-marker-mismatch")
     ids, counts, suite_shapes = parse_junit_report(xml)
+    if len(suite_shapes) != 1:
+        raise ValueError("subtest-receipt-multiple-suites")
     if any(elements > tests for tests, elements in suite_shapes):
         # A suite with more elements than declared tests is the
         # --setup-only shape (passing-looking elements, tests="0"): never
@@ -699,11 +739,14 @@ def verify_subtest_receipt(
 
 
 def dedup_action(existing: dict[str, str], key: str, content_digest: str) -> str:
-    if not key or not _DIGEST.fullmatch(content_digest):
+    if (not isinstance(existing, dict) or not isinstance(key, str) or not key
+        or not isinstance(content_digest, str) or not _DIGEST.fullmatch(content_digest)):
         return "REJECT_INVALID_KEY_OR_DIGEST"
     prior = existing.get(key)
-    if prior is None:
+    if key not in existing:
         return "PROPOSE_APPEND"
+    if not isinstance(prior, str) or not _DIGEST.fullmatch(prior):
+        return "REJECT_INVALID_KEY_OR_DIGEST"
     if prior == content_digest:
         return "SKIP_IDENTICAL"
     return "REJECT_CONFLICT"
@@ -738,7 +781,7 @@ def build_health_receipt(
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tool", required=True, choices=sorted(_ADVISORY_SCHEMAS))
+    parser.add_argument("--tool", required=True, choices=sorted(ADVISORY_SCHEMAS))
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--report", required=True)
     parser.add_argument("--head", required=True)
@@ -752,9 +795,24 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
-    report_path = args.output_dir / args.report
-    classification = validate_advisory_report_file(report_path, tool=args.tool, expected_head=args.head)
-    if args.generate_outcome == "failure":
+    name = args.report
+    windows = PureWindowsPath(name)
+    parts = name.split("/")
+    safe = not (windows.drive or windows.root or "\\" in name
+                or any(part in ("", ".", "..") for part in parts))
+    report_path = args.output_dir / name
+    if safe:
+        prefix = args.output_dir
+        for part in parts:
+            prefix = prefix / part
+            if prefix.is_symlink():
+                safe = False
+                break
+    classification = (
+        validate_advisory_report_file(report_path, tool=args.tool, expected_head=args.head)
+        if safe else "REJECT_SCHEMA"
+    )
+    if safe and args.generate_outcome == "failure" and classification != "REJECT_WRONG_HEAD":
         # The generate step failed before continue-on-error; any report
         # present is stale or partial, not scanner success.
         classification = "REJECT_SCANNER_ERROR"
@@ -766,7 +824,7 @@ def main(argv: list[str] | None = None) -> int:
         job_id=args.job_id,
         head_sha=args.head,
         generate_outcome=args.generate_outcome,
-        report_path=str(report_path) if report_path.is_file() else None,
+        report_path=str(report_path) if safe and report_path.is_file() else None,
     )
     try:
         args.health_dir.mkdir(parents=True, exist_ok=True)

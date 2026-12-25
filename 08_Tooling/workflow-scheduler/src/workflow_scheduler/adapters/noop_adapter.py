@@ -10,12 +10,17 @@ class NoopAdapter(TaskAdapter):
     """No-op adapter that accepts both migration-phase input shapes."""
 
     accepts_execution_request = True
+    simulation_only = True
 
     def __init__(self, log_output: bool = True):
         self.log_output = log_output
         self.execution_log: list[Dict[str, Any]] = []
 
     def execute(self, value: Task | ExecutionRequest) -> Dict[str, Any]:
+        # A simulator must not report production work as completed.
+        # Do not record a simulated execution when production is requested.
+        if value.mode == "Production" or value.production_ready:
+            return {"success": False, "error": "production_adapter_required", "output": None}
         if isinstance(value, ExecutionRequest):
             task_id = value.task_id
             workflow_id = value.workflow_id

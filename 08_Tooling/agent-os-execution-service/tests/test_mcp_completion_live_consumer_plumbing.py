@@ -1,278 +1,289 @@
-"""Lane A (#3278): MCP completion routes forward live-consumer/successor evidence.
-
-The facade (`classify_agent_os_mission_completion`) and the admission gate
-(`evaluate_mission_completion_admission`) already model the ten
-live-consumer/successor inputs, but `classify_agent_os_mission_completion_tool`
-declared only nine parameters and `issue_batch_completion._classify_lane`
-forwarded none, so through MCP `live_consumer_required` was always False.
-These tests pin the plumbed connection.
-"""
+"""Lane A (#3278): exercise live evidence through both MCP completion tools."""
 from __future__ import annotations
 
-from agent_os_execution_service import mcp_server
-from agent_os_execution_service.issue_batch_completion import classify_issue_batch_completion
+import pytest
+
+from agent_os_execution_service import host_github_read_transport, mcp_server
+from scripts.agent_os_candidate_packet_live_input import (
+    SingleIssueTransportOutcome,
+    SingleIssueTransportResult,
+)
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
+from scripts.agent_os_issue_acceptance.criterion_satisfaction import issue_body_digest
 
 REPOSITORY = "Blummer92/agent-os"
+DRAFT_BODY = "assignment_goal: draft-pr-delivery\n"
+_NO_PR_BODY = "## Acceptance criteria\n- [ ] diagnostic packet\n- [ ] live host mutation\n"
+ISSUE = 2765
+IDENTITY = "chatgpt-host:agent-os"
+DELIVERED = "canonical-implementation-delivery-proven"
+OBSERVED = "required-live-consumer-current-observation-proven"
+DELEGATED = "residual-live-acceptance-owned-by-current-successor"
+LIVE_UNPROVEN = "required-live-consumer-reachability-not-proven"
+PR_UNPROVEN = "canonical-pr-readback-not-proven"
+NEXT_ACTION_PROSE = "report-canonically-verified-draft-pr-delivery"
 
 
-def _admissible_kwargs() -> dict[str, object]:
+def _no_pr_evidence(issue: int, body: str) -> dict[str, object]:
+    """Canonical no-PR binding (#2607): repository packet met, external step residual."""
+    entries = parse_criteria_section(body)
     return {
-        "repository": REPOSITORY,
-        "issue_number": 2765,
+        "current_issue_body_digest": issue_body_digest(body),
+        "satisfaction": {
+            "repository": "Blummer92/agent-os",
+            "issue_number": issue,
+            "issue_body_digest": issue_body_digest(body),
+            "status": "incomplete",
+            "criteria": [
+                {
+                    "index": entry.index,
+                    "identity": entry.identity,
+                    "disposition": state,
+                    "reason_code": "criterion-satisfied" if state == "satisfied" else "evidence-missing",
+                    "evidence": ["criterion-source-observation"],
+                }
+                for entry, state in zip(entries, ("satisfied", "unsatisfied"))
+            ],
+        },
+    }
+
+
+@pytest.fixture(autouse=True)
+def canonical_issue_reader(monkeypatch):
+    calls = []
+
+    class Reader:
+        def get_issue(self, repository, number):
+            calls.append((repository, number))
+            return SingleIssueTransportResult(
+                outcome=SingleIssueTransportOutcome.OK,
+                item={"number": number, "body": _NO_PR_BODY if number == 1386 else DRAFT_BODY},
+            )
+
+    monkeypatch.setattr(
+        host_github_read_transport, "build_host_github_read_transport_from_environment", Reader
+    )
+    return calls
+
+
+def _delivery(issue: int) -> dict[str, object]:
+    # Engineering verdicts are intentionally unavailable at the public MCP
+    # boundary. Use an explicit canonical draft assignment to isolate live
+    # and successor evidence from that separate enforcement decision.
+    return {
+        "issue_number": issue,
         "branch_exists": True,
         "implementation_commit_count": 2,
         "draft_pr_exists": True,
         "canonical_pr_readback_verified": True,
         "capable_route_available": True,
         "subordinate_writes_only": False,
-        "canonical_pr_readback_binding": "readback-digest:canonical-pr:2765",
+        "canonical_pr_readback_binding": f"readback-digest:canonical-pr:{issue}",
+        "assignment_goal": "draft-pr-delivery",
+        "current_issue_body_digest": issue_body_digest(DRAFT_BODY),
     }
 
 
-def _pr_lane(issue: int, pr: int) -> dict[str, object]:
+def _live_contract(issue: int) -> dict[str, object]:
     return {
-        "issue_number": issue,
+        "live_consumer_required": True,
+        "live_consumer_requirement_source": f"issue-contract:#{issue}",
+    }
+
+
+def _direct(issue: int) -> dict[str, object]:
+    return {
+        **_live_contract(issue),
+        "live_consumer_reachability_proven": True,
+        "live_consumer_identity": IDENTITY,
+        "live_consumer_evidence_source": "current-host-readback",
+        "live_consumer_evidence_current": True,
+        "live_consumer_evidence_kind": "live-consumer-observation",
+        "live_consumer_observation_binding": f"observation-digest:live-consumer:{IDENTITY}:{issue}",
+    }
+
+
+def _successor(issue: int) -> dict[str, object]:
+    return {
+        **_live_contract(issue),
+        "successor_issue_number": 2673,
+        "successor_current": True,
+        "successor_owns_residual_live_acceptance": True,
+    }
+
+
+def _lane(values: dict[str, object]) -> dict[str, object]:
+    issue = values["issue_number"]
+    return {
+        **values,
         "current_state": "open-ready",
         "repository_gap": "yes",
         "implementation_authorized": True,
         "pr_required": "yes",
-        "pr_number": pr,
+        "pr_number": int(issue) + 10000,
         "remaining_owner": "GitHub Service Agent",
-        "branch_exists": True,
-        "implementation_commit_count": 1,
-        "draft_pr_exists": True,
-        "canonical_pr_readback_verified": True,
-        "capable_route_available": True,
-        "subordinate_writes_only": False,
-        "canonical_pr_readback_binding": "readback-digest:canonical-pr:lane",
     }
 
 
-def test_mcp_completion_tool_forwards_live_consumer_requirements() -> None:
-    """Gap reproduction: tool must accept the live-consumer inputs.
+def _single(values: dict[str, object]) -> dict[str, object]:
+    return mcp_server.classify_agent_os_mission_completion_tool(repository=REPOSITORY, **values)
 
-    An otherwise repository-green mission whose issue contract requires a
-    live consumer with unproven reachability must not be admitted through
-    the MCP tool. Before the Lane A fix this call raised TypeError because
-    the tool declared no live-consumer parameters at all.
-    """
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2765",
-        live_consumer_reachability_proven=False,
+
+def _batch(*lanes: dict[str, object]) -> dict[str, object]:
+    return mcp_server.classify_agent_os_issue_batch_completion_tool(
+        repository=REPOSITORY, issue_number=3277, lane_evidence=list(lanes)
     )
-    assert result["completion_admissible"] is False
-    assert "required-live-consumer-reachability-not-proven" in result["reason_codes"]
-    assert result["agent_os_continuation"]["terminal"] is False
 
 
-def test_mcp_completion_tool_defaults_preserve_nine_param_callers() -> None:
-    """The new live-consumer/successor params default to False/None."""
-    plain = mcp_server.classify_agent_os_mission_completion_tool(**_admissible_kwargs())
-    assert plain["completion_admissible"] is True
-    assert "canonical-implementation-delivery-proven" in plain["reason_codes"]
-    assert plain["agent_os_continuation"]["terminal"] is True
+CASES = [
+    pytest.param(ISSUE, _direct, "live_consumer_required", False, [DELIVERED], True, id="not-required"),
+    pytest.param(ISSUE, _direct, "live_consumer_requirement_source", None,
+                 ["required-live-consumer-contract-source-not-proven"], False, id="missing-source"),
+    pytest.param(ISSUE, _direct, "live_consumer_requirement_source", "issue-contract:#3278",
+                 ["required-live-consumer-contract-source-not-proven"], False, id="wrong-issue-source"),
+    pytest.param(2731, _direct, "live_consumer_reachability_proven", False,
+                 [LIVE_UNPROVEN], False, id="2731-hostless-consumer"),
+    pytest.param(1456, _direct, "live_consumer_identity", None,
+                 ["required-live-consumer-identity-not-proven"], False, id="1456-no-composition"),
+    pytest.param(ISSUE, _direct, "live_consumer_evidence_source", None,
+                 ["required-live-consumer-evidence-source-not-proven"], False, id="missing-evidence-source"),
+    pytest.param(687, _direct, "live_consumer_evidence_current", False,
+                 ["required-live-consumer-evidence-not-current"], False, id="687-stale-publication"),
+    pytest.param(2992, _direct, "live_consumer_evidence_kind", "unit-tests",
+                 ["required-live-consumer-evidence-not-live-observation"], False, id="2992-no-live-importers"),
+    pytest.param(ISSUE, _direct, "live_consumer_observation_binding", None,
+                 [LIVE_UNPROVEN], False, id="missing-observation-binding"),
+    pytest.param(ISSUE, _direct, "live_consumer_observation_binding", f"other:{IDENTITY}:{ISSUE}",
+                 [LIVE_UNPROVEN], False, id="observation-prefix"),
+    pytest.param(ISSUE, _direct, "live_consumer_observation_binding",
+                 f"observation-digest:live-consumer:other-host:{ISSUE}",
+                 [LIVE_UNPROVEN], False, id="observation-identity"),
+    pytest.param(ISSUE, _direct, "live_consumer_observation_binding",
+                 f"observation-digest:live-consumer:{IDENTITY}:3278",
+                 [LIVE_UNPROVEN], False, id="observation-issue"),
+    pytest.param(ISSUE, _direct, "live_consumer_observation_binding", NEXT_ACTION_PROSE,
+                 [LIVE_UNPROVEN], False, id="observation-prose"),
+    pytest.param(ISSUE, _direct, "canonical_pr_readback_binding", None,
+                 [PR_UNPROVEN], False, id="unbound-readback"),
+    pytest.param(ISSUE, _direct, "canonical_pr_readback_binding", f"other:{ISSUE}",
+                 [PR_UNPROVEN], False, id="readback-prefix"),
+    pytest.param(ISSUE, _direct, "canonical_pr_readback_binding", "readback-digest:canonical-pr:3278",
+                 [PR_UNPROVEN], False, id="readback-issue"),
+    pytest.param(ISSUE, _direct, "canonical_pr_readback_binding", NEXT_ACTION_PROSE,
+                 [PR_UNPROVEN], False, id="readback-prose"),
+    pytest.param(2525, _successor, "successor_issue_number", None,
+                 ["residual-live-successor-identity-not-proven"], False, id="missing-successor"),
+    pytest.param(2525, _successor, "successor_issue_number", 2525,
+                 ["residual-live-successor-identity-not-proven"], False, id="self-successor"),
+    pytest.param(2525, _successor, "successor_current", False,
+                 ["residual-live-successor-currentness-not-proven"], False, id="stale-successor"),
+    pytest.param(2525, _successor, "successor_owns_residual_live_acceptance", False,
+                 ["residual-live-successor-ownership-not-proven"], False, id="wrong-successor-owner"),
+]
 
 
-def test_mcp_completion_tool_accepts_proven_live_consumer() -> None:
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2765",
-        live_consumer_reachability_proven=True,
-        live_consumer_identity="chatgpt-host:agent-os",
-        live_consumer_evidence_source="current-host-readback",
-        live_consumer_evidence_current=True,
-        live_consumer_evidence_kind="live-consumer-observation",
-        live_consumer_observation_binding="observation-digest:live-consumer:chatgpt-host:agent-os",
-    )
+@pytest.mark.parametrize("evidence, reasons, provenance", [
+    pytest.param(lambda issue: {}, [DELIVERED], (False, None, False), id="default-repository-only"),
+    pytest.param(_direct, [OBSERVED, DELIVERED], (True, "live-consumer-observation", False),
+                 id="direct-live"),
+    pytest.param(_successor, [DELEGATED, DELIVERED], (False, None, True), id="delegated-live"),
+])
+def test_mcp_completion_tool_admits_bound_draft(canonical_issue_reader, evidence, reasons, provenance):
+    result = _single({**_delivery(ISSUE), **evidence(ISSUE)})
     assert result["completion_admissible"] is True
-    assert "required-live-consumer-current-observation-proven" in result["reason_codes"]
+    assert result["reason_codes"] == reasons
+    # The single-route result exposes these independently of the verdict.
+    assert result["live_consumer_evidence_current"] is provenance[0]
+    assert result["live_consumer_evidence_kind"] == provenance[1]
+    assert result["successor_owns_residual_live_acceptance"] is provenance[2]
+    assert result["next_action"] == NEXT_ACTION_PROSE
+    assert result["agent_os_continuation"]["terminal"] is True
+    assert canonical_issue_reader == [(REPOSITORY, ISSUE)]
 
 
-def test_mcp_completion_tool_accepts_successor_owned_residual_acceptance() -> None:
-    """Successor delegation pass: a current successor that owns residual live
-    acceptance satisfies the live-consumer requirement for this child."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2525",
-        successor_issue_number=2673,
-        successor_current=True,
-        successor_owns_residual_live_acceptance=True,
-    )
-    assert result["completion_admissible"] is True
-    assert "residual-live-acceptance-owned-by-current-successor" in result["reason_codes"]
+@pytest.mark.parametrize("issue, evidence, field, changed, reasons, terminal", CASES)
+def test_mcp_single_completion_checks_each_input(issue, evidence, field, changed, reasons, terminal):
+    values = {**_delivery(issue), **evidence(issue)}
+    baseline = _single(values)
+    assert baseline["completion_admissible"] is True
+    assert baseline["reason_codes"] == [OBSERVED if evidence is _direct else DELEGATED, DELIVERED]
+
+    result = _single({**values, field: changed})
+    assert result["completion_admissible"] is terminal
+    assert result["agent_os_continuation"]["terminal"] is terminal
+    assert result["reason_codes"] == reasons
 
 
-def test_mcp_completion_tool_refuses_partial_successor_delegation() -> None:
-    """Successor delegation fail: a named but stale successor proves nothing."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2525",
-        successor_issue_number=2673,
-        successor_current=False,
-        successor_owns_residual_live_acceptance=True,
-    )
-    assert result["completion_admissible"] is False
-    assert "residual-live-successor-currentness-not-proven" in result["reason_codes"]
+@pytest.mark.parametrize("issue, evidence, field, changed, reasons, terminal", CASES)
+def test_mcp_batch_checks_each_lane_input(issue, evidence, field, changed, reasons, terminal):
+    values = {**_delivery(issue), **evidence(issue)}
+    sibling_issue = 2600
+    sibling = _lane({**_delivery(sibling_issue), **_successor(sibling_issue)})
+    reference = _batch(_lane(values), sibling)
+    assert reference["terminal"] is True
+    assert reference["unfinished_issue_numbers"] == []
+    assert [lane["reason_codes"] for lane in reference["lanes"]] == [
+        [OBSERVED if evidence is _direct else DELEGATED, DELIVERED],
+        [DELEGATED, DELIVERED],
+    ]
+
+    result = _batch(_lane({**values, field: changed}), sibling)
+    assert result["terminal"] is terminal
+    assert result["unfinished_issue_numbers"] == ([] if terminal else [issue])
+    assert [(lane["issue_number"], lane["terminal"], lane["reason_codes"]) for lane in result["lanes"]] == [
+        (issue, terminal, reasons),
+        (sibling_issue, True, [DELEGATED, DELIVERED]),
+    ]
 
 
-def test_batch_lane_forwards_live_consumer_requirements_per_lane() -> None:
-    """Gap reproduction: a PR lane whose issue contract requires a live
-    consumer must not terminalize through the batch tool when reachability
-    is unproven. Before the fix this lane terminalized as True."""
-    lanes = [_pr_lane(3278, 3280)]
-    lanes[0]["live_consumer_required"] = True
-    lanes[0]["live_consumer_requirement_source"] = "issue-contract:#3278"
-    result = classify_issue_batch_completion(
-        repository=REPOSITORY, issue_number=3277, lane_evidence=lanes
-    )
+@pytest.mark.parametrize("bad_number", [0, -1])
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+def test_mcp_rejects_invalid_successor_identity(bad_number, batch):
+    values = {**_delivery(ISSUE), **_successor(ISSUE)}
+    if batch:
+        with pytest.raises(ValueError, match=r"^successor_issue_number must be a positive built-in integer$"):
+            _batch(_lane({**values, "successor_issue_number": bad_number}))
+    else:
+        with pytest.raises(ValueError, match=r"^successor_issue_number must be None or a positive built-in integer$"):
+            _single({**values, "successor_issue_number": bad_number})
+
+
+def test_mcp_partial_successor_does_not_override_complete_direct_observation():
+    values = {
+        **_delivery(ISSUE), **_direct(ISSUE),
+        "successor_issue_number": 2673, "successor_current": False,
+        "successor_owns_residual_live_acceptance": True,
+    }
+    single = _single(values)
+    assert single["completion_admissible"] is True
+    assert single["reason_codes"] == [OBSERVED, DELIVERED]
+    batch = _batch(_lane(values))
+    assert batch["terminal"] is True
+    assert batch["unfinished_issue_numbers"] == []
+    assert batch["lanes"][0]["reason_codes"] == [OBSERVED, DELIVERED]
+
+
+def test_mcp_batch_no_pr_lane_cannot_ignore_required_live_consumer():
+    lane = {
+        "issue_number": 1386,
+        "current_state": "open-external-boundary",
+        "repository_gap": "no",
+        "implementation_authorized": False,
+        "pr_required": "no",
+        "no_pr_reason": "external-only",
+        "canonical_no_pr_evidence_verified": True,
+        "remaining_owner": "ChatGPT Orchestrator",
+        **_no_pr_evidence(1386, _NO_PR_BODY),
+    }
+    reference = _batch(lane)
+    assert reference["terminal"] is True
+    assert reference["unfinished_issue_numbers"] == []
+    assert reference["lanes"][0]["reason_codes"] == [
+        "no-pr-terminal:external-only", "no-pr-residual-criteria-owned-by-remaining-owner",
+    ]
+
+    result = _batch({**lane, **_direct(1386)})
     assert result["terminal"] is False
-    assert result["unfinished_issue_numbers"] == [3278]
-    assert "required-live-consumer-reachability-not-proven" in result["lanes"][0]["reason_codes"]
-
-
-def test_batch_lane_forwards_live_consumer_successor_pass_per_lane() -> None:
-    lanes = [_pr_lane(2525, 2526)]
-    lanes[0]["live_consumer_required"] = True
-    lanes[0]["live_consumer_requirement_source"] = "issue-contract:#2525"
-    lanes[0]["successor_issue_number"] = 2673
-    lanes[0]["successor_current"] = True
-    lanes[0]["successor_owns_residual_live_acceptance"] = True
-    result = classify_issue_batch_completion(
-        repository=REPOSITORY, issue_number=2524, lane_evidence=lanes
-    )
-    assert result["terminal"] is True
-    assert "residual-live-acceptance-owned-by-current-successor" in result["lanes"][0]["reason_codes"]
-
-
-def test_batch_live_consumer_evidence_is_per_lane_not_mission_level() -> None:
-    """Heterogeneous lanes must not homogenize: lane A requires a proven
-    live consumer, lane B (repository-only) must still terminalize."""
-    lane_a = _pr_lane(3278, 3280)
-    lane_a["live_consumer_required"] = True
-    lane_a["live_consumer_requirement_source"] = "issue-contract:#3278"
-    lane_b = _pr_lane(2600, 2606)
-    result = classify_issue_batch_completion(
-        repository=REPOSITORY, issue_number=3277, lane_evidence=[lane_a, lane_b]
-    )
-    assert result["terminal"] is False
-    assert result["unfinished_issue_numbers"] == [3278]
-    assert result["lanes"][1]["terminal"] is True
-
-
-def test_batch_tool_no_pr_lane_ignores_live_consumer_keys() -> None:
-    """The no-PR lane path never calls admission, so per-lane live-consumer
-    keys are naturally a no-op there."""
-    result = mcp_server.classify_agent_os_issue_batch_completion_tool(
-        repository=REPOSITORY,
-        issue_number=2607,
-        lane_evidence=[
-            {
-                "issue_number": 1386,
-                "current_state": "open-external-boundary",
-                "repository_gap": "no",
-                "implementation_authorized": False,
-                "pr_required": "no",
-                "no_pr_reason": "external-only",
-                "canonical_no_pr_evidence_verified": True,
-                "remaining_owner": "ChatGPT Orchestrator",
-                "live_consumer_required": True,
-            },
-        ],
-    )
-    assert result["terminal"] is True
-    assert result["lanes"][0]["reason_codes"] == ["no-pr-terminal:external-only"]
-
-
-def test_batch_tool_rejects_live_consumer_gap_through_mcp_tool() -> None:
-    """End-to-end through `classify_agent_os_issue_batch_completion_tool`."""
-    lane = _pr_lane(3278, 3280)
-    lane["live_consumer_required"] = True
-    lane["live_consumer_requirement_source"] = "issue-contract:#3278"
-    result = mcp_server.classify_agent_os_issue_batch_completion_tool(
-        repository=REPOSITORY, issue_number=3277, lane_evidence=[lane]
-    )
-    assert result["terminal"] is False
-    assert "required-live-consumer-reachability-not-proven" in result["lanes"][0]["reason_codes"]
-
-
-# False-completion fixtures modelled on closed false-completion history.
-# Each models repository-green delivery refused completion because no
-# live-host observation backs the completion claim.
-
-
-def test_false_completion_hostless_consumer_2731() -> None:
-    """#2731: classifier consumed only by a hostless caller — no live
-    consumer reachability was ever proven."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2731",
-        live_consumer_reachability_proven=False,
-    )
-    assert result["completion_admissible"] is False
-    assert "required-live-consumer-reachability-not-proven" in result["reason_codes"]
-
-
-def test_false_completion_no_composition_seam_1456() -> None:
-    """#1456: no pre-PR composition seam — reachability was claimed but no
-    live consumer identity was tied to the observation."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#1456",
-        live_consumer_reachability_proven=True,
-        live_consumer_identity=None,
-    )
-    assert result["completion_admissible"] is False
-    assert "required-live-consumer-identity-not-proven" in result["reason_codes"]
-
-
-def test_false_completion_uncalled_publication_route_687() -> None:
-    """#687: uncalled publication route — a live consumer was observed once
-    but the observation is no longer current."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#687",
-        live_consumer_reachability_proven=True,
-        live_consumer_identity="chatgpt-host:agent-os",
-        live_consumer_evidence_source="stale-host-readback",
-        live_consumer_evidence_current=False,
-        live_consumer_evidence_kind="live-consumer-observation",
-    )
-    assert result["completion_admissible"] is False
-    assert "required-live-consumer-evidence-not-current" in result["reason_codes"]
-
-
-def test_false_completion_zero_production_importers_2992() -> None:
-    """#2992: zero production importers — current evidence exists but it is
-    repository-only (unit tests), not live-host observation."""
-    result = mcp_server.classify_agent_os_mission_completion_tool(
-        **_admissible_kwargs(),
-        live_consumer_required=True,
-        live_consumer_requirement_source="issue-contract:#2992",
-        live_consumer_reachability_proven=True,
-        live_consumer_identity="chatgpt-host:agent-os",
-        live_consumer_evidence_source="pytest-run",
-        live_consumer_evidence_current=True,
-        live_consumer_evidence_kind="unit-tests",
-    )
-    assert result["completion_admissible"] is False
-    assert "required-live-consumer-evidence-not-live-observation" in result["reason_codes"]
-
-
-def test_false_completion_batch_lane_2731() -> None:
-    """The batch path refuses the same false completion per lane."""
-    lane = _pr_lane(2731, 2732)
-    lane["live_consumer_required"] = True
-    lane["live_consumer_requirement_source"] = "issue-contract:#2731"
-    result = classify_issue_batch_completion(
-        repository=REPOSITORY, issue_number=2730, lane_evidence=[lane]
-    )
-    assert result["terminal"] is False
-    assert result["unfinished_issue_numbers"] == [2731]
+    assert result["unfinished_issue_numbers"] == [1386]
+    assert result["lanes"][0]["terminal"] is False
+    assert result["lanes"][0]["reason_codes"] == ["no-pr-lane-live-consumer-required"]

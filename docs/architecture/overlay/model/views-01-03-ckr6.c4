@@ -1,0 +1,428 @@
+// Phase 2 slice A: CKR6 views 01-03. Pins: main b95ac8c0a2a83d45ab3d8ff42901d107de150f52
+// #4441 589b8aa3837c7f440cb5e8cd43c5be33763df6f8 (supersedes Phase 1 0d80ab984e9b31946be6c71b6659eace9a212fae)
+// #4377 38600951ab3000623f2985f84fde32ec650af4d3 (unchanged). Static source evidence only; zero runtime-verified edges.
+model {
+  v01_chatgpt_connector = scenario "EXTERNAL: ChatGPT + GitHub connector" {
+    #proposed
+    description "Procedural preflight route in #4441 docs; no new MCP server, no native intercept. Evidence required: host trace binding request/result to session."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Pinned source"
+  }
+  v01_composer = method "compose_request_comment" {
+    #source_defined
+    description "Main composer for issue-start envelope; #4441 CLI adds --linked-issue-number. Exact grammar, sorted keys."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_request_composer.py#L27 "Pinned source"
+  }
+  v01_request_comment = object "Owner /agent-os ckr6 comment" {
+    #source_defined
+    description "Owner-authored request comment on issue/PR thread; bridge gate checks actor and prefix on main."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L18 "Pinned source"
+  }
+  v01_classify_job = job "classify job (bridge workflow)" {
+    #source_defined
+    description "Main default-branch Actions classify job; owner-only gate at line 18."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L16 "Pinned source"
+  }
+  v01_execute_job = job "execute job (canonical producer)" {
+    #source_defined
+    description "Main Actions execute job, needs classify; runs bridge module, posts result, binds attestation."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L70 "Pinned source"
+  }
+  v01_producer = method "execute_envelope (producer)" {
+    #source_defined
+    description "Main canonical producer entry in ckr6_github_bridge.py."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L690 "Pinned source"
+  }
+  v01_result_comment = object "Result comment + attestation artifact" {
+    #source_defined
+    description "Bot result comment is not a receipt until consumed/bound; attestation artifact bound in workflow."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L233 "Pinned source"
+  }
+  v01_consumer = method "select_ckr6_result_comment" {
+    #source_defined
+    description "Main consumer: producer identity github-actions[bot]/41898282, request correlation, authority flags false."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2025 "Pinned source"
+  }
+  v01_admits = method "ckr6_result_admits_boundary" {
+    #source_defined
+    description "Main admission predicate: sufficient or complete-assessment not-needed only."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2127 "Pinned source"
+  }
+  v01_verify_producer = method "verify_producer (#4441)" {
+    #candidate
+    description "#4441: independent producer proof; expected_result equality, proven-id cache skips only immutable provenance reads."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L42 "Pinned source"
+  }
+  v01_verified_result = checkpoint "Verified admitted result" {
+    #candidate
+    description "Consumer-verified sufficient/not-needed result; grants no write authority by itself."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L313 "Pinned source"
+  }
+  v01_missing_intercept = state "MISSING: intercept of direct connector write" {
+    #missing
+    description "No repo code intercepts direct ChatGPT connector writes. Evidence required: native host hook, none claimed."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Pinned source"
+  }
+  v01_unknown_context = state "UNKNOWN: result bound into ChatGPT coding context" {
+    #unknown
+    description "Procedural only. Evidence required: correlated request/result/session trace at pinned head."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Pinned source"
+  }
+  v02_run_startup = method "run_startup (#4441 caller)" {
+    #candidate
+    description "#4441 startup caller: reports preflight GREEN/PENDING/BLOCKED separately from dispatched; not-needed dispatches no worker."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L209 "Pinned source"
+  }
+  v02_start_task = method "TrustedCoderHost.start_task (#4441)" {
+    #candidate
+    description "#4441 exact-task start; resumes known pending request without reposting."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L188 "Pinned source"
+  }
+  v02_observe = method "observe_task_start (#4441)" {
+    #candidate
+    description "#4441 bounded poll (12), consumer select, producer_ready gate in ENFORCE before result-consumed."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L126 "Pinned source"
+  }
+  v02_verdict_state = state "GREEN / PENDING / BLOCKED" {
+    #candidate
+    description "#4441 caller state: GREEN only if verdict green for sufficient/not-needed; PENDING/BLOCKED stop dispatch."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L257 "Pinned source"
+  }
+  v02_preflight_verdict = method "preflight_verdict (#4441)" {
+    #candidate
+    description "#4441 pending/green/blocked/disabled/observe-only; green path runs full _require_preflight recheck."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L404 "Pinned source"
+  }
+  v02_require_preflight = method "TrustedCoderHost. _require_preflight (#4441)" {
+    #candidate
+    description "#4441 ENFORCE-always gate; ceiling ENFORCE cannot be lowered to advisory; correlated admitted issue-start required."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L422 "Pinned source"
+  }
+  v02_verify_current = method "_verify_current (#4441 host-race recheck)" {
+    #candidate
+    description "#4441 per-boundary recheck: journal ownership, producer proof (cached immutable part), request/issue/PR, fresh gate."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L461 "Pinned source"
+  }
+  v02_recheck = method "recheck_mutation_boundary (#4441, v02 first-write)" {
+    #candidate
+    description "#4441 shared last-read newest-request recheck; identical admitted tuple or refuse. Linearizes at final read."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L794 "Pinned source"
+  }
+  v02_edit = method "TrustedCoderHost.edit (#4441)" {
+    #candidate
+    description "#4441 first edit: calls _require_preflight before _write_file."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L526 "Pinned source"
+  }
+  v02_run = method "TrustedCoderHost.run (#4441)" {
+    #candidate
+    description "#4441 work callback: start_task, then _require_preflight, then work."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L532 "Pinned source"
+  }
+  v02_spawn_worker = method "TrustedCoderHost. spawn_worker (#4441)" {
+    #candidate
+    description "#4441 worker launch after gate; one-shot journal slot reserved before spawn."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L599 "Pinned source"
+  }
+  v02_worker_slot = method "reserve/release startup worker (#4441)" {
+    #candidate
+    description "#4441 journal slot: release only on proven pre-spawn mode refusal by reserving caller; spawn failure stays burned."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L364 "Pinned source"
+  }
+  v02_mutation_gate_separate = checkpoint "SEPARATE: post-commit mutation gate" {
+    #source_defined
+    description "Landing/exact-head gate (evaluate_mutation_boundary), distinct from startup admission. No arrow: not proof of pre-coding admission."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L339 "Pinned source"
+  }
+  v02_missing_runtime = state "MISSING: hosted host / worker receipt" {
+    #missing
+    description "Activation OFF, Draft. Evidence required: authorized live run with correlated request/result/worker-delivery receipt."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L404 "Pinned source"
+  }
+  v03_selector = object "Owner /agent-os begin-coding selector" {
+    #source_defined
+    description "Main prewrite selector on PR conversation naming 40-hex head and linked issue."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L27 "Pinned source"
+  }
+  v03_prewrite_job = job "prewrite-admission job" {
+    #source_defined
+    description "Main Actions job: trusted default-branch checkout, runs prewrite then receipt guard, uploads non-authorizing receipt."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L21 "Pinned source"
+  }
+  v03_prewrite_decision = method "prewrite_decision (#4441 ordering)" {
+    #candidate
+    description "#4441: verify_producer, fresh run_gate, selector/request/PR rechecks, then newest-request recheck as last read."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L156 "Pinned source"
+  }
+  v03_verify_producer = method "verify_producer (prewrite, #4441)" {
+    #candidate
+    description "#4441 producer proof before gate; freshness/selection rechecked every call."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L42 "Pinned source"
+  }
+  v03_run_gate = method "run_gate issue-start (#4441 call)" {
+    #candidate
+    description "Fresh full gate read in prewrite; operation issue-start, admitted sufficient/not-needed, same request id."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L187 "Pinned source"
+  }
+  v03_recheck = method "recheck_mutation_boundary (#4441, v03 prewrite)" {
+    #candidate
+    description "#4441 last read before receipt: newer applicable owner request supersedes; identical admitted tuple required."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L794 "Pinned source"
+  }
+  v03_receipt = object "Admitted prewrite receipt (non-authorizing)" {
+    #candidate
+    description "Receipt authority flags remain false; downstream must bind Scheduler claim and provider."
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L215 "Pinned source"
+  }
+  v03_summary = method "ckr6_actions_ prewrite_summary (#4377)" {
+    #candidate
+    description "#4377 diagnostics only: allow-listed refusal reason, non-authorizing, decides nothing."
+    link https://github.com/Blummer92/agent-os/blob/38600951ab3000623f2985f84fde32ec650af4d3/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py#L75 "Pinned source"
+  }
+  v03_receipt_guard = method "receipt guard main (main)" {
+    #source_defined
+    description "Main guard: exact receipt shape/flags/event binding; exit 0/1 before downstream."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L53 "Pinned source"
+  }
+  v03_claim_job = job "claim-bound-coding job" {
+    #source_defined
+    description "Main conditional job: needs prewrite success and protected-host flag true; self-hosted protected runner/environment."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L107 "Pinned source"
+  }
+  v03_protected_host = method "run_guarded_host (main)" {
+    #source_defined
+    description "Main: rechecks receipt, re-runs prewrite_decision requiring equality, loads owner bindings, calls Scheduler stage."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L52 "Pinned source"
+  }
+  v03_scheduler_stage = method "run_admitted_coding_stage (main)" {
+    #source_defined
+    description "Main Scheduler dispatch seam: receipt/result/fresh-prewrite checks, claim-bound adapter via require_claim_bound_worker."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L420 "Pinned source"
+  }
+  v03_executor = method "Scheduler Executor.execute (main)" {
+    #source_defined
+    description "Main durable claim/reservation owned by Scheduler Executor via _execute_bound_task."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L766 "Pinned source"
+  }
+  v03_protected_worker = scenario "UNKNOWN: protected worker execution" {
+    #unknown
+    description "Source-defined dispatch target; deployment/provider/worker receipt unverified. Evidence required: end-to-end authorized run chain."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L754 "Pinned source"
+  }
+  v03_unknown_live = state "UNKNOWN: live flag, runner, bindings" {
+    #unknown
+    description "Live AGENT_OS_CKR6_PROTECTED_HOST_ENABLED, runner enrollment, environment, /opt bindings unknown from source."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L115 "Pinned source"
+  }
+  v03_missing_authority = state "MISSING: receipt/comment as coding authority" {
+    #missing
+    description "By design absent: authority flags false. Evidence required: separate Scheduler claim plus provider binding, not receipt alone."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L24 "Pinned source"
+  }
+  v01_chatgpt_connector -> v01_composer "PROPOSED: procedural compose step in #4441 docs" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/docs/CKR6_GITHUB_MCP_ONLY.md "Call site"
+  }
+  v01_composer -> v01_request_comment "SOURCE-DEFINED: composes envelope posted as owner comment" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_request_composer.py#L27 "Call site"
+  }
+  v01_request_comment -> v01_classify_job "SOURCE-DEFINED: issue_comment gate actor+prefix" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L18 "Call site"
+  }
+  v01_classify_job -> v01_execute_job "SOURCE-DEFINED: execute needs classify" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L72 "Call site"
+  }
+  v01_execute_job -> v01_producer "SOURCE-DEFINED: runs ckr6_github_bridge module" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L166 "Call site"
+  }
+  v01_producer -> v01_result_comment "SOURCE-DEFINED: posts result, binds attestation artifact" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6.yml#L233 "Call site"
+  }
+  v01_result_comment -> v01_consumer "SOURCE-DEFINED: consumer selects correlated bot result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2025 "Call site"
+  }
+  v01_consumer -> v01_admits "SOURCE-DEFINED: admission predicate on selected result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2127 "Call site"
+  }
+  v01_admits -> v01_verify_producer "SOURCE-DEFINED: #4441 producer proof rechecks admits" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L85 "Call site"
+  }
+  v01_verify_producer -> v01_verified_result "SOURCE-DEFINED: verified result id returned or refuse" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L104 "Call site"
+  }
+  v02_run_startup -> v02_start_task "SOURCE-DEFINED: caller starts exact task" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L246 "Call site"
+  }
+  v02_start_task -> v02_observe "SOURCE-DEFINED: _run_task_start observes bounded poll" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L339 "Call site"
+  }
+  v02_run_startup -> v02_preflight_verdict "SOURCE-DEFINED: caller reads verdict after start" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L257 "Call site"
+  }
+  v02_preflight_verdict -> v02_verdict_state "SOURCE-DEFINED: maps to GREEN/PENDING/BLOCKED report" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L259 "Call site"
+  }
+  v02_preflight_verdict -> v02_require_preflight "SOURCE-DEFINED: green check calls full gate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L416 "Call site"
+  }
+  v02_require_preflight -> v02_verify_current "SOURCE-DEFINED: ENFORCE gate rechecks currentness" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L445 "Call site"
+  }
+  v02_verify_current -> v02_recheck "SOURCE-DEFINED: last read before work proceeds" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L519 "Call site"
+  }
+  v02_require_preflight -> v02_edit "SOURCE-DEFINED: edit calls gate before write" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L527 "Call site"
+  }
+  v02_require_preflight -> v02_run "SOURCE-DEFINED: run calls gate before work callback" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L536 "Call site"
+  }
+  v02_require_preflight -> v02_spawn_worker "SOURCE-DEFINED: spawn calls gate before launch" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L608 "Call site"
+  }
+  v02_spawn_worker -> v02_worker_slot "SOURCE-DEFINED: reserve one-shot slot before spawn" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L637 "Call site"
+  }
+  v02_run_startup -> v02_spawn_worker "SOURCE-DEFINED: GREEN sufficient dispatches via gateway worker" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py#L297 "Call site"
+  }
+  v03_selector -> v03_prewrite_job "SOURCE-DEFINED: selector gate on PR conversation" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L27 "Call site"
+  }
+  v03_prewrite_job -> v03_prewrite_decision "SOURCE-DEFINED: job runs ckr6_actions_prewrite module" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L63 "Call site"
+  }
+  v03_prewrite_decision -> v03_verify_producer "SOURCE-DEFINED: producer proof before gate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L179 "Call site"
+  }
+  v03_prewrite_decision -> v03_run_gate "SOURCE-DEFINED: one fresh gate after producer proof" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L187 "Call site"
+  }
+  v03_prewrite_decision -> v03_recheck "SOURCE-DEFINED: newest-request recheck is last read" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L212 "Call site"
+  }
+  v03_prewrite_decision -> v03_receipt "SOURCE-DEFINED: issues admitted non-authorizing receipt" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/589b8aa3837c7f440cb5e8cd43c5be33763df6f8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L215 "Call site"
+  }
+  v03_receipt -> v03_summary "SOURCE-DEFINED: #4377 summary reads receipt, decides nothing" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/38600951ab3000623f2985f84fde32ec650af4d3/.github/workflows/agent-os-ckr6-prewrite.yml#L68 "Call site"
+  }
+  v03_summary -> v03_receipt_guard "SOURCE-DEFINED: #4377 test admission_rc before guard" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/38600951ab3000623f2985f84fde32ec650af4d3/.github/workflows/agent-os-ckr6-prewrite.yml#L71 "Call site"
+  }
+  v03_receipt -> v03_receipt_guard "SOURCE-DEFINED: guard validates receipt shape/flags" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L64 "Call site"
+  }
+  v03_prewrite_job -> v03_claim_job "SOURCE-DEFINED: needs success and flag true (conditional)" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L115 "Call site"
+  }
+  v03_claim_job -> v03_protected_host "SOURCE-DEFINED: job runs protected host module" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/.github/workflows/agent-os-ckr6-prewrite.yml#L173 "Call site"
+  }
+  v03_protected_host -> v03_prewrite_decision "SOURCE-DEFINED: re-runs decision, requires equality" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L70 "Call site"
+  }
+  v03_protected_host -> v03_scheduler_stage "SOURCE-DEFINED: calls admitted coding stage" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L82 "Call site"
+  }
+  v03_scheduler_stage -> v03_executor "SOURCE-DEFINED: via _execute_bound_task to Executor" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L754 "Call site"
+  }
+  v03_executor -> v03_protected_worker "SOURCE-DEFINED: Executor.execute(task), runtime unverified" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L766 "Call site"
+  }
+}
+views {
+  view v01_ckr6_connector_producer {
+    title "01 — CKR6 connector request to verified result"
+    description "Evidence ceiling: SOURCE-DEFINED on main b95ac8c0 plus #4441 candidate docs/producer proof at 589b8aa3; ChatGPT side procedural, zero runtime-verified edges. No MCP server node as existing."
+    include v01_chatgpt_connector
+    include v01_composer
+    include v01_request_comment
+    include v01_classify_job
+    include v01_execute_job
+    include v01_producer
+    include v01_result_comment
+    include v01_consumer
+    include v01_admits
+    include v01_verify_producer
+    include v01_verified_result
+    include v01_missing_intercept
+    include v01_unknown_context
+    autoLayout LeftRight
+  }
+  view v02_ckr6_startup_admission {
+    title "02 — Exact-task admission to first edit/worker"
+    description "Evidence ceiling: #4441 candidate source at 589b8aa3, Draft/blocked, activation OFF; zero runtime-verified edges. Post-commit mutation gate shown separate and disconnected."
+    include v02_run_startup
+    include v02_start_task
+    include v02_observe
+    include v02_verdict_state
+    include v02_preflight_verdict
+    include v02_require_preflight
+    include v02_verify_current
+    include v02_recheck
+    include v02_edit
+    include v02_run
+    include v02_spawn_worker
+    include v02_worker_slot
+    include v02_mutation_gate_separate
+    include v02_missing_runtime
+    autoLayout LeftRight
+  }
+  view v03_ckr6_prewrite_scheduler {
+    title "03 — Prewrite workflow to Scheduler claim and protected worker"
+    description "Evidence ceiling: main b95ac8c0 workflow/guard/host/Scheduler plus #4441 prewrite ordering and #4377 diagnostics; live flag/runner/worker UNKNOWN, zero runtime-verified edges."
+    include v03_selector
+    include v03_prewrite_job
+    include v03_prewrite_decision
+    include v03_verify_producer
+    include v03_run_gate
+    include v03_recheck
+    include v03_receipt
+    include v03_summary
+    include v03_receipt_guard
+    include v03_claim_job
+    include v03_protected_host
+    include v03_scheduler_stage
+    include v03_executor
+    include v03_protected_worker
+    include v03_unknown_live
+    include v03_missing_authority
+    autoLayout LeftRight
+  }
+}

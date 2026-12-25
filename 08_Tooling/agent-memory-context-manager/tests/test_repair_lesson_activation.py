@@ -1,3 +1,5 @@
+import pytest
+
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_preflight import (
     FailedRepairAttempt,
@@ -99,7 +101,7 @@ def test_specialized_required_unavailable_fails_closed_and_blocks_mutation():
     assert result.boundary.blocking_attempt_id == "attempt-1"
 
 
-def test_explicit_not_material_opt_out_performs_zero_reads_but_records_boundary():
+def test_explicit_opt_out_still_requires_a_completed_read():
     calls = []
     result = activate_repair_retry_lessons(
         request(
@@ -108,10 +110,10 @@ def test_explicit_not_material_opt_out_performs_zero_reads_but_records_boundary(
             specialized_knowledge_required=False,
         ),
         failed(),
-        execute_read=lambda query: calls.append(query),
+        execute_read=lambda query: calls.append(query) or {"results": [], "has_more": False},
         repair_context=RepairContext.CI_DIAGNOSIS,
     )
-    assert calls == []
+    assert len(calls) == 1
     assert result.lesson_result.lesson_retrieval_status is LessonRetrievalStatus.NOT_NEEDED
     assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.NOT_MATERIAL
     assert result.lesson_disposition is RepairLessonDisposition.NOT_MATERIAL
@@ -140,4 +142,95 @@ def test_no_relevant_lesson_is_distinct_from_capability_failure():
     )
     assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
     assert result.lesson_disposition is RepairLessonDisposition.NO_RELEVANT_LESSON
+    assert result.boundary.mutation_admissible is False
+
+
+@pytest.mark.parametrize("field,value,error", [
+    ("request", None, TypeError),
+    ("attempt", None, TypeError),
+    ("repair_context", RepairContext.NONE, ValueError),
+    ("repair_context", "failed-pr-repair", ValueError),
+])
+def test_bad_retry_context_cannot_dispatch_a_read(field, value, error):
+    calls = []
+    inputs = {"request": request(), "attempt": failed(),
+              "repair_context": RepairContext.FAILED_PR_REPAIR}
+    inputs[field] = value
+    with pytest.raises(error):
+        activate_repair_retry_lessons(
+            **inputs, execute_read=lambda query: calls.append(query),
+        )
+    assert calls == []
+
+
+def test_sparse_repair_forces_retrieval_and_records_only_the_current_attempt():
+    query = request(ecosystem_hints=(), capability_keywords=())
+    previous = failed("this-attempt")
+    calls = []
+    result = activate_repair_retry_lessons(
+        query, previous, execute_read=lambda item: (calls.append(item) or {"results": [], "has_more": False}),
+    )
+    assert len(calls) == 1
+    assert result.attempt.attempt_id == previous.attempt_id
+    assert previous.retry_reentry_outcome is None
+    assert query.specialized_knowledge_required is None
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.NOT_MATERIAL
+    assert result.lesson_disposition is RepairLessonDisposition.NOT_MATERIAL
+    assert result.boundary.mutation_admissible is True
+
+
+@pytest.mark.parametrize("case,disposition", [
+    ("missing-primary", RepairLessonDisposition.UNVERIFIABLE_RELEVANT_LESSON),
+    ("conflicting-revision", RepairLessonDisposition.CANDIDATE_DATA_DEFECT),
+])
+def test_repair_activation_reports_distinct_source_defects_without_admitting(case, disposition):
+    first, second = live_row(), live_row()
+    if case == "missing-primary":
+        first["properties"]["Source Link"]["url"] = None
+        rows = [first]
+    else:
+        second["last_edited_time"] = "2026-09-05T19:00:00Z"
+        rows = [first, second]
+    result = activate_repair_retry_lessons(
+        request(), failed(), execute_read=lambda _: {"results": rows, "has_more": False},
+    )
+    assert result.lesson_disposition is disposition
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
+    assert result.boundary.mutation_admissible is False
+    assert result.boundary.blocking_attempt_id == "attempt-1"
+    assert result.lesson_result.selected_lesson_ids == ()
+    assert result.lesson_result.authority_created is False
+
+
+@pytest.mark.parametrize("read_response", [
+    {"results": [], "has_more": True},
+    {"results": "malformed", "has_more": False},
+])
+def test_incomplete_negative_snapshot_blocks_retry(read_response):
+    result = activate_repair_retry_lessons(
+        request(specialized_knowledge_required=False), failed(),
+        execute_read=lambda _: read_response,
+    )
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
+    assert result.boundary.mutation_admissible is False
+
+
+@pytest.mark.parametrize("diagnostics", [
+    {"read_count": 0},
+    {"read_count": 1, "incomplete_reason_code": "unknown-incomplete"},
+])
+def test_retry_rejects_not_needed_without_completed_read(monkeypatch, diagnostics):
+    from dataclasses import replace
+
+    from agent_memory_context_manager import repair_lesson_activation as activation
+
+    reader = lambda _: {"results": [], "has_more": False}
+    query = request(specialized_knowledge_required=False)
+    complete = activate_repair_retry_lessons(query, failed(), execute_read=reader)
+    assert complete.boundary.mutation_admissible is True
+    unverified = replace(complete.lesson_result, retrieval_diagnostics=diagnostics)
+    monkeypatch.setattr(activation, "orchestrate_lesson_retrieval", lambda *args, **kwargs: unverified)
+
+    result = activate_repair_retry_lessons(query, failed(), execute_read=reader)
+    assert result.attempt.retry_reentry_outcome is RetryReentryOutcome.UNAVAILABLE_OR_FAILED
     assert result.boundary.mutation_admissible is False

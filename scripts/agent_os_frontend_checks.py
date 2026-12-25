@@ -45,6 +45,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # A changed file with one of these suffixes that no registered project owns is an
 # unknown JS/TS project and fails closed.
 _NODE_SOURCE_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+_UNSUPPORTED_NODE_LOCKFILES = frozenset({
+    "pnpm-lock.yaml", "pnpm-workspace.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+})
+_NODE_PACKAGE_MANIFEST = "package.json"
+_NPM_LOCKFILES = frozenset({"package-lock.json", "npm-shrinkwrap.json"})
+_NODE_MANIFESTS = _NPM_LOCKFILES | _UNSUPPORTED_NODE_LOCKFILES | {_NODE_PACKAGE_MANIFEST}
 
 
 class Project(NamedTuple):
@@ -55,6 +61,8 @@ class Project(NamedTuple):
     # Other repo paths this project's tests read from outside ``directory``. A change
     # there must run the project too, or the lane would call it "not applicable".
     also_triggered_by: tuple[str, ...] = ()
+    # Standalone plans may own only their explicitly checked Node source files.
+    node_files: tuple[str, ...] | None = None
 
 
 # The pinned Picture Perfect tests run as their own command (the same six files
@@ -97,7 +105,15 @@ _TEST_EVIDENCE_FAILED = 78
 # Install commands mirror each project's existing plan: the reference UI project has
 # no committed lockfile, so it keeps ``npm install``; the workspace-automation-builder
 # fixture validator needs no install (Node built-ins only).
+_JSCPD_RANGE_FIXTURE = "range_controls.test.mjs"
+
 PROJECTS: tuple[Project, ...] = (
+    Project(
+        "jscpd-range-controls",
+        "scripts/jscpd-repair",
+        (("node", "--check", _JSCPD_RANGE_FIXTURE),),
+        node_files=(_JSCPD_RANGE_FIXTURE,),
+    ),
     Project(
         "picture-perfect-coach",
         "08_Tooling/instructional-materials-coach/picture-perfect-coach",
@@ -155,20 +171,74 @@ def _under(path: str, directory: str) -> bool:
     return path == directory or path.startswith(directory + "/")
 
 
-def _selects(project: Project, path: str) -> bool:
-    return _under(path, project.directory) or any(
-        _under(path, extra) for extra in project.also_triggered_by
+class PackageRoots(NamedTuple):
+    applicable: tuple[Project, ...]
+    unowned: tuple[str, ...]
+
+
+def find_package_roots(
+    changed_files: Iterable[str],
+    present_files: Iterable[str],
+    tracked_files: Iterable[str],
+    projects: Sequence[Project] = PROJECTS,
+) -> PackageRoots:
+    """Distinguish projects whose checks must run from unowned Node boundaries.
+
+    Deletions may select an existing project but never count as unowned.
+    Trigger paths select checks without registering a package there.
+    """
+    changed = tuple(_normalize(path) for path in changed_files if path)
+    present = tuple(_normalize(path) for path in present_files if path)
+    registered = {project.directory for project in projects if project.node_files is None}
+    exact_files = {
+        f"{project.directory}/{file}"
+        for project in projects
+        for file in (project.node_files or ())
+    }
+    known = registered.union(
+        extra for project in projects for extra in project.also_triggered_by
     )
+    applicable = tuple(
+        project
+        for project in projects
+        if any(
+            _under(path, project.directory)
+            or any(_under(path, extra) for extra in project.also_triggered_by)
+            for path in changed
+        )
+    )
+    unowned = set()
+    for path in present:
+        if PurePosixPath(path).name in _NODE_MANIFESTS:
+            directory = str(PurePosixPath(path).parent)
+            if directory == ".":
+                unowned.add("package.json (repository root)")
+            elif directory not in registered:
+                unowned.add(directory)
+        if path.endswith(_NODE_SOURCE_SUFFIXES) and path not in exact_files and not any(
+            _under(path, root) for root in known
+        ):
+            unowned.add(path)
+    if present:
+        for tracked in map(_normalize, tracked_files):
+            manifest = PurePosixPath(tracked)
+            if manifest.name not in _NODE_MANIFESTS:
+                continue
+            directory = str(manifest.parent)
+            if (
+                directory != "."
+                and directory not in registered
+                and any(_under(path, directory) for path in present)
+            ):
+                unowned.add(directory)
+    return PackageRoots(applicable, tuple(sorted(unowned)))
 
 
 def applicable_projects(
     changed_files: Iterable[str], projects: Sequence[Project] = PROJECTS
 ) -> tuple[Project, ...]:
-    """Projects with a changed path beneath their directory or an ``also_triggered_by`` path."""
-    paths = [_normalize(p) for p in changed_files if p]
-    return tuple(
-        project for project in projects if any(_selects(project, path) for path in paths)
-    )
+    """Compatibility projection for consumers that only select checks."""
+    return find_package_roots(changed_files, (), (), projects).applicable
 
 
 def unowned_node_changes(
@@ -176,46 +246,22 @@ def unowned_node_changes(
     tracked_files: Iterable[str],
     projects: Sequence[Project] = PROJECTS,
 ) -> tuple[str, ...]:
-    """Changed Node project files that no registered project owns (fail closed).
+    """Compatibility projection; changed_files here contains only present paths."""
+    return find_package_roots((), changed_files, tracked_files, projects).unowned
 
-    ``changed_files`` must list only paths that still exist at HEAD: a deleted path has
-    nothing left to validate, so removing a project (and its registration) can go green,
-    while a project deleted but still registered fails with a named cause when it runs.
 
-    Three signals, all independent of the registry: a changed ``package.json`` or
-    lockfile in an unregistered directory, any changed path beneath an unregistered
-    directory that HEAD tracks a ``package.json`` for, and a changed JS/TS source file
-    outside every known project. A repo-root ``package.json`` or lockfile counts as its
-    own project. Untouched unregistered projects never fail unrelated pull requests.
-    """
-    changed = [_normalize(p) for p in changed_files if p]
-    # A path a registered project reads from outside its directory is known to the lane too.
-    known = [project.directory for project in projects] + [
-        extra for project in projects for extra in project.also_triggered_by
-    ]
-
-    def owned(path: str) -> bool:
-        return any(_under(path, directory) for directory in known)
-
-    unowned: set[str] = set()
-    for path in changed:  # added or edited manifests, even where HEAD tracks nothing else (deleted paths are excluded upstream)
-        if PurePosixPath(path).name in ("package.json", "package-lock.json"):
-            directory = str(PurePosixPath(path).parent)
-            if directory == ".":
-                unowned.add("package.json (repository root)")
-            elif not owned(directory):
-                unowned.add(directory)
-    for tracked in tracked_files:
-        tracked = _normalize(tracked)
-        if PurePosixPath(tracked).name != "package.json":
-            continue
-        directory = str(PurePosixPath(tracked).parent)
-        if directory != "." and not owned(directory) and any(_under(path, directory) for path in changed):
-            unowned.add(directory)
-    unowned.update(
-        path for path in changed if path.endswith(_NODE_SOURCE_SUFFIXES) and not owned(path)
-    )
-    return tuple(sorted(unowned))
+def unsupported_node_lockfiles(
+    projects: Sequence[Project],
+    files: Iterable[str],
+) -> tuple[str, ...]:
+    """Identify exact registered project roots for which the lane cannot use its npm plan."""
+    roots = {project.directory for project in projects}
+    return tuple(sorted({
+        path
+        for path in map(_normalize, files)
+        if PurePosixPath(path).name in _UNSUPPORTED_NODE_LOCKFILES
+        and str(PurePosixPath(path).parent) in roots
+    }))
 
 
 class _CaseEvidence(NamedTuple):
@@ -547,18 +593,18 @@ def main() -> int:
         f"- Changed files: {len(changed)}",
     ]
 
-    unowned = unowned_node_changes(present, tracked)
-    if unowned:
+    roots = find_package_roots(changed, present, tracked)
+    if roots.unowned:
         message = (
             "changed Node project file(s) not owned by a registered project in "
-            "scripts/agent_os_frontend_checks.py: " + ", ".join(unowned)
+            "scripts/agent_os_frontend_checks.py: " + ", ".join(roots.unowned)
         )
         lines.append(f"- FAIL: {message}")
         _summary(lines)
         _annotate("error", message)
         return 1
 
-    applicable = applicable_projects(changed)
+    applicable = roots.applicable
     if not applicable:
         message = "No Node project changed; no frontend command was executed or needed. This is non-applicability, not a skipped check."
         lines.append(f"- {message}")
@@ -566,12 +612,25 @@ def main() -> int:
         _annotate("notice", message)
         return 0
 
+    unsupported = unsupported_node_lockfiles(applicable, (*tracked, *present))
+    if unsupported:
+        message = (
+            "unsupported Node package manager configuration for the registered frontend plan: "
+            + ", ".join(unsupported)
+        )
+        lines.append(f"- FAIL: {message}")
+        _summary(lines)
+        _annotate("error", message)
+        return 1
+
     results = run_projects(applicable)
     problems = evaluate(applicable, results)
     for project in applicable:
         for raw in results.get(project.name, []):
             receipt = _receipt_parts(raw)
-            lines.append(f"- {project.name}: `{receipt.command}` exit {receipt.exit_code}")
+            lines.append(
+                f"- {project.name}: `{receipt.command}` exit {receipt.exit_code}"
+            )
         if project.note:
             lines.append(f"- {project.name} note: {project.note}")
     if problems:

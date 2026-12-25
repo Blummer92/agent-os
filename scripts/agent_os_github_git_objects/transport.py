@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+import hashlib
 from typing import Any, Protocol
 from urllib.parse import quote
 
@@ -24,7 +26,13 @@ __all__ = [
     "GitObjectTransportError",
     "GithubException",
     "PyGithubGitObjectTransport",
+    "git_blob_sha",
 ]
+
+
+def git_blob_sha(data: bytes) -> str:
+    """The Git object identity of a file's exact bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 class GitObjectTransportError(RuntimeError):
@@ -99,6 +107,17 @@ class PyGithubGitObjectTransport:
             raise GitObjectTransportError("get-blob", "malformed-response")
         return GitBlobSnapshot(_text(obj.get("sha"), "blob sha"), size, encoding, content)
 
+    def create_blob(self, repository: str, data: bytes) -> str:
+        """Upload exact bytes. Blobs are content-addressed, so a repeat changes nothing."""
+        repository = require_repository(repository)
+        if type(data) is not bytes:
+            raise TypeError("blob data must be bytes")
+        expected = git_blob_sha(data)
+        payload = self._write("create-blob", "POST", f"/repos/{repository}/git/blobs", {"content": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
+        if not isinstance(payload, dict) or payload.get("sha") != expected:
+            raise GitObjectTransportError("create-blob", "malformed-success-response", mutation_state=MutationState.UNCERTAIN)
+        return expected
+
     def create_tree(self, repository: str, *, base_tree_sha: str, entries: tuple[GitTreeEntry, ...]) -> str:
         repository = require_repository(repository)
         base_tree_sha = require_sha40(base_tree_sha, "base_tree_sha")
@@ -145,6 +164,73 @@ class PyGithubGitObjectTransport:
             return GitRefSnapshot(repository, branch, _text(_mapping(obj.get("object"), "ref object").get("sha"), "ref sha"))
         except Exception as error:
             raise GitObjectTransportError("update-ref", "malformed-success-response", mutation_state=MutationState.UNCERTAIN) from error
+
+    def update_ref_cas(self, repository: str, *, branch: str, commit_sha: str,
+                       expected_old_sha: str, guard_branch: str,
+                       expected_guard_sha: str, force: bool = False) -> GitRefSnapshot:
+        """Atomic exact-old-SHA ref update using GraphQL updateRefs(beforeOid).
+
+        REST update_ref(force=False) is fast-forward-only, not compare-and-swap.
+        The authorization ref is also compared with its original OID in the
+        SAME atomic mutation, as an unchanged no-op RefUpdate. Revocation must
+        advance this ref; publishing with the old grant then fails at GitHub.
+        A GraphQL response containing errors or an uncertain post-write read
+        must never be treated as a successful or retryable publication.
+        """
+        repository, branch = require_repository(repository), require_branch(branch)
+        commit_sha = require_sha40(commit_sha, "commit_sha")
+        expected_old_sha = require_sha40(expected_old_sha, "expected_old_sha")
+        guard_branch = require_branch(guard_branch)
+        expected_guard_sha = require_sha40(expected_guard_sha, "expected_guard_sha")
+        if guard_branch == branch:
+            raise ValueError("authorization ref must be separate from publication ref")
+        if force is not False:
+            raise ValueError("force ref updates are not supported")
+        info = self._read("read-repository-node", f"/repos/{repository}")
+        repo_id = info.get("node_id") if isinstance(info, dict) else None
+        if type(repo_id) is not str or not repo_id:
+            raise GitObjectTransportError("read-repository-node", "malformed-response")
+        query = (
+            "mutation($input: UpdateRefsInput!) { "
+            "updateRefs(input: $input) { clientMutationId } }"
+        )
+        request = {
+            "query": query,
+            "variables": {"input": {
+                "repositoryId": repo_id,
+                "refUpdates": [
+                    {
+                        "name": "refs/heads/" + guard_branch,
+                        "beforeOid": expected_guard_sha,
+                        "afterOid": expected_guard_sha,
+                        "force": False,
+                    },
+                    {
+                        "name": "refs/heads/" + branch,
+                        "beforeOid": expected_old_sha,
+                        "afterOid": commit_sha,
+                        "force": False,
+                    },
+                ],
+            }},
+        }
+        response = self._write("update-ref-cas", "POST", "/graphql", request)
+        payload = response.get("data") if type(response) is dict else None
+        if (type(response) is not dict
+                or response.get("errors")
+                or type(payload) is not dict
+                or type(payload.get("updateRefs")) is not dict):
+            raise GitObjectTransportError(
+                "update-ref-cas", "graphql-outcome-unconfirmed",
+                mutation_state=MutationState.UNCERTAIN,
+            )
+        result = self.get_ref(repository, branch)
+        if result.commit_sha != commit_sha:
+            raise GitObjectTransportError(
+                "update-ref-cas", "post-update-head-unconfirmed",
+                mutation_state=MutationState.UNCERTAIN,
+            )
+        return result
 
     def _read(self, operation: str, url: str, *, parameters: dict[str, str] | None = None) -> Any:
         try:

@@ -3,7 +3,8 @@
 This is a thin host projection over the existing #2220 single-issue mission
 completion admission. It creates no scheduler, persistence, retry, readiness,
 or write authority. PR-required lanes delegate to the canonical single-issue
-gate; no-PR lanes terminate only from finite caller-supplied canonical evidence.
+gate; no-PR lanes terminate only from finite canonical evidence bound to the
+authenticated issue scope and to that lane's remaining acceptance criteria.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from scripts.agent_os_execution_interface.continuation_driver import (
     completion_continuation_payload,
 )
 from scripts.agent_os_execution_interface.mission_completion_admission import (
+    evaluate_canonical_criterion_evidence,
     evaluate_mission_completion_admission,
 )
 
@@ -30,11 +32,18 @@ _NO_PR_REASONS = {
 }
 
 
+def require_distinct_lane_issues(issue_numbers):
+    numbers = tuple(issue_numbers)
+    if len(set(numbers)) != len(numbers):
+        raise ValueError("lane issue numbers must be unique")
+
+
 def classify_issue_batch_completion(
     *,
     repository: str,
     issue_number: int,
     lane_evidence: list[dict[str, object]],
+    canonical_issue_bodies: dict[int, str] | None = None,
 ) -> dict[str, object]:
     """Require a canonical PR or finite evidence-backed no-PR proof per lane."""
     repo = _repository(repository)
@@ -42,24 +51,31 @@ def classify_issue_batch_completion(
     if type(lane_evidence) is not list or not lane_evidence:
         raise ValueError("lane_evidence must be a non-empty list")
 
-    lanes = tuple(_classify_lane(repo, value) for value in lane_evidence)
-    lane_numbers = tuple(int(item["issue_number"]) for item in lanes)
-    if len(set(lane_numbers)) != len(lane_numbers):
-        raise ValueError("lane issue numbers must be unique")
+    lanes = tuple(_classify_lane(repo, value, canonical_issue_bodies) for value in lane_evidence)
+    require_distinct_lane_issues(item["issue_number"] for item in lanes)
 
     terminal = all(bool(item["terminal"]) for item in lanes)
     unfinished = tuple(item["issue_number"] for item in lanes if not item["terminal"])
+    residual = tuple(
+        item["issue_number"] for item in lanes
+        if item["terminal"] and item.get("no_pr_reason") and item.get("unresolved_criteria")
+    )
     reasons = (
         ("all-selected-lanes-terminal",)
         if terminal
         else tuple(f"lane-{number}-not-terminal" for number in unfinished)
     )
+    if terminal and residual:
+        # #2607 rule 5: a terminal batch must not read as fully delivered when
+        # no-PR lanes leave named criteria with a non-repository owner.
+        reasons += ("no-pr-residual-criteria-remain",)
     return {
         "repository": repo,
         "issue_number": batch_issue,
         "lanes": list(lanes),
         "terminal": terminal,
         "unfinished_issue_numbers": list(unfinished),
+        "residual_criteria_issue_numbers": list(residual),
         "reason_codes": list(reasons),
         "agent_os_continuation": completion_continuation_payload(
             terminal=terminal,
@@ -76,7 +92,7 @@ def classify_issue_batch_completion(
     }
 
 
-def _classify_lane(repository: str, value: object) -> dict[str, object]:
+def _classify_lane(repository: str, value: object, canonical_issue_bodies: dict[int, str] | None = None) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise TypeError("lane evidence entries must be mappings")
     issue = _issue_number(value.get("issue_number"), "lane issue_number")
@@ -130,6 +146,17 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
                 value.get("subordinate_writes_only"), "subordinate_writes_only"
             ),
             implementation_pr_required=True,
+            assignment_goal=value.get("assignment_goal", "engineering-verified"),
+            canonical_issue_body=(canonical_issue_bodies or {}).get(issue),
+            satisfaction=value.get("satisfaction"),
+            current_issue_body_digest=value.get("current_issue_body_digest"),
+            current_pr_head_sha=value.get("current_pr_head_sha"),
+            satisfaction_head_sha=value.get("satisfaction_head_sha"),
+            validation_status=value.get("validation_status", "unknown"),
+            validation_head_sha=value.get("validation_head_sha"),
+            independent_qa_required=value.get("independent_qa_required", True),
+            independent_qa_status=value.get("independent_qa_status", "unknown"),
+            independent_qa_head_sha=value.get("independent_qa_head_sha"),
             live_consumer_required=_optional_bool(
                 value.get("live_consumer_required"), "live_consumer_required"
             ),
@@ -178,10 +205,16 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
         result["pr_number"] = pr_number
         result["terminal"] = admission.completion_admissible
         result["reason_codes"] = list(admission.reason_codes)
+        result["unresolved_criteria"] = list(admission.unresolved_criteria)
+        result["next_action"] = admission.next_action
         return result
 
     if repository_gap == "yes" and implementation_authorized:
         result["reason_codes"] = ["authorized-repository-gap-cannot-use-no-pr-terminal"]
+        return result
+
+    if _optional_bool(value.get("live_consumer_required"), "live_consumer_required"):
+        result["reason_codes"] = ["no-pr-lane-live-consumer-required"]
         return result
 
     no_pr_reason = value.get("no_pr_reason")
@@ -199,9 +232,35 @@ def _classify_lane(repository: str, value: object) -> dict[str, object]:
         result["reason_codes"] = ["remaining-owner-not-proven"]
         return result
 
+    # #2607: a no-PR classification is insufficient unless it is bound to the
+    # current canonical issue scope and the lane's remaining criteria. Reuse the
+    # completion gate's reconciliation; a caller boolean cannot stand in for it.
+    evidence = evaluate_canonical_criterion_evidence(
+        repository=repository,
+        issue_number=issue,
+        canonical_issue_body=(canonical_issue_bodies or {}).get(issue),
+        current_issue_body_digest=value.get("current_issue_body_digest"),
+        satisfaction=value.get("satisfaction"),
+    )
+    result["unresolved_criteria"] = list(evidence.unresolved_criteria)
+    if any(code != "assignment-criteria-incomplete" for code in evidence.reason_codes):
+        result["reason_codes"] = list(evidence.reason_codes)
+        result["next_action"] = "reacquire-current-acceptance-evidence"
+        return result
+    if evidence.unresolved_criteria and no_pr_reason == "current-main-satisfies":
+        # Only this reason claims the repository contract is already met.
+        result["reason_codes"] = ["assignment-criteria-incomplete"]
+        result["next_action"] = "reconcile-unresolved-assignment-criteria"
+        return result
+
     result["no_pr_reason"] = no_pr_reason
     result["terminal"] = True
-    result["reason_codes"] = [f"no-pr-terminal:{no_pr_reason}"]
+    terminal_codes = [f"no-pr-terminal:{no_pr_reason}"]
+    if evidence.unresolved_criteria:
+        # Terminal for this lane only; the residual criteria stay named and
+        # owned by remaining_owner rather than disappearing into the batch.
+        terminal_codes.append("no-pr-residual-criteria-owned-by-remaining-owner")
+    result["reason_codes"] = terminal_codes
     return result
 
 
@@ -209,7 +268,7 @@ def _repository(value: object) -> str:
     if type(value) is not str or value.count("/") != 1:
         raise ValueError("repository must use bounded owner/name syntax")
     owner, name = value.split("/", 1)
-    if not owner or not name or owner.strip() != owner or name.strip() != name:
+    if not owner or not name or any(ch.isspace() for ch in value):
         raise ValueError("repository must use bounded owner/name syntax")
     return value
 

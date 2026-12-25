@@ -186,11 +186,39 @@ top-level PR Conversation comment and reads the result back:
    missing, ambiguous, or timed-out result is a STOP — resume the
    original mission only on an explicit admit, never on a pasted body.
 
-This route does not create mandatory native ChatGPT pre-model
-enforcement: CKR6 runs when the host posts the command and honors the
-result; nothing in this repository forces the host to do so. The
-opt-in MCP profile (`chatgpt-ckr6-opt-in`) remains optional and is not
-required for this route.
+This ChatGPT route is a separate host outside #4190 and is unchanged:
+CKR6 runs there when that host posts the command and honors the result.
+The `chatgpt-ckr6-opt-in` MCP profile belongs to that host. Enforcement
+for the Coder host is the production policy below.
+
+### Coder task startup (production policy)
+
+Decision: for the Coder host, CKR6 is an enforced production policy with
+an explicit kill-switch, not an optional helper. It is composed only by
+`ckr6_production.factory.build_production_ckr6_service()` and documented in
+`docs/CKR6_PRODUCTION.md`. It stays `off` unless the production config sets
+`"enabled": true`.
+
+- `TrustedCoderHost.start_task` runs `observe_task_start` exactly once per
+  task, in the trusted host, before any edit or worker is allowed (`edit`
+  and `spawn_worker` raise `TaskNotStarted` until then).
+- All four GitHub calls (fresh issue read, one owner comment, independent
+  comment readback, bounded comment pages) use the single production
+  `GitHubRestTransport`; the request is claimed in the durable
+  `FileTaskRequestJournal` first, so a task never posts a duplicate
+  command and an uncertain write is never retried or expired into a new
+  one (crash recovery only adopts an existing trusted request).
+- The linked issue comes only from `TrustedTaskMetadata`, never from task
+  prose; only host-approved public task signals are sent, never lesson text.
+- In `enforce` mode every model call additionally goes through the
+  guidance-enforcing `ModelGateway`. The fulfillment verifier is not wired
+  to a protected CI launcher; the runtime does not decide landing.
+- The kill-switch mode file returns the system to `observe` (task start
+  only observes; the gateway refuses) or `off` without a code deploy.
+
+A consumed observation is still not a confirmed no-match, verified
+guidance, or fulfillment by itself. The gateway verifies guidance;
+independent fulfillment still needs a protected launcher and authenticated producer evidence.
 
 ### Named CKR6 relevance hint
 
@@ -396,3 +424,95 @@ check the current remote head, establish issue-primary or exact-file route
 authority, select lessons, perform Notion reads, post a request, admit
 mutations, or authorize Ready/merge. A trusted host must still verify the
 canonical GitHub state and follow the existing CKR6 and governance gates.
+
+## Trusted task approval across PR heads (#4254)
+
+A CKR6 host can register one existing task-intake decision after it binds the
+task to a PR. `Ckr6AutonomyService.register` admits the proposal only when the
+owner's current record authorizes exactly that scope, checks it against the
+live PR, and passes authenticated bytes to the protected active-record
+publisher. It does not approve the task, post a command, or expose a signing
+operation to a worker.
+
+A trusted evaluator takes repository, PR number and full head SHA as a wake-up
+only. `bind_current_task_head` reads the active record out-of-band and verifies
+its HMAC with the dedicated deployment key. The record is bounded to one task,
+decision, repository, issue body digest, PR, branch, base SHA, first approved branch head, exact file set and
+an expiry of at most seven days. The current issue must still have its complete
+canonical criterion set. Changed files are read for the exact base/head pair,
+including both sides of renames. The evaluator rereads the issue, PR and
+approval after checking scope. Head B gets a new binding with the same
+approval ID but a different head SHA; the binding for A does not apply to B.
+A replacement branch tip which does not descend from the original approved
+head is out of scope. Hosted rollout must also prohibit rewinds of the live
+branch (or verify progression against a trusted last-accepted head).
+
+The dedicated key is for trusted intake and the protected evaluator only.
+Never expose it or a writeable approval store to PR checkout code, a worker,
+or event inputs. HMAC detects record tampering; it does not establish revocation
+or protect against a compromised holder of the key. The storage adapter must
+atomically check the current intake decision when publishing, write once or
+confirm identical bytes, and refuse to restore revoked records. The resolver
+must read current state, including revocation, without cache fallback.
+Use the returned binding only as exact-head producer input. It is not a
+materiality verdict, permission to mutate, or proof for the aggregate.
+
+This slice adds no workflow trigger, credential provisioning, store deployment,
+status publisher or change to the manual bridge. Rollout requires configuring the
+trusted intake/publisher and reader, integrating the producer and independent
+aggregate consumer, and proving both heads in an approved hosted test. To
+revert this slice, remove the hook and verifier or revert the commit; the
+existing comment path and branch protection are unchanged.
+
+
+### Public selected-lesson guidance (default off)
+
+The existing CKR6 selected-row read can populate the public card with the original
+**What to do next time** and **Guardrail** for a selected lesson. No separate
+coding worker is required. Only a verified selected row with a usable Notion URL
+is eligible. Each field must be at most 512 UTF-8 bytes; oversized fields are
+omitted rather than quoted in part. Text is rendered literally. The card never
+claims that the lesson was followed.
+
+Leave the repository variable `AGENT_OS_CKR6_PUBLIC_GUIDANCE_DIGESTS` unset until
+the protected result reader is qualified for v9 alongside existing v8 match-basis validation. Once authorized, use a
+space-separated list of exact `guidance_sha256` values from trusted CKR6
+selection evidence, reviewing both normalized fields for public disclosure
+before adding a digest. The digest binds lesson ID, revision, and both fields;
+a changed revision or content requires fresh approval. Remove the digest to
+stop new disclosure; previously posted public comments are not revoked. Both
+producer and postback check approval. This feature adds no authority and does
+not change the machine selection payload or the bytes of historical v4–v6 cards.
+
+
+### Coder lesson-application evidence (read-only)
+
+The v9 card now includes a **Coder handoff** and a bounded explanation of the
+proof needed before a selected lesson may be called applied. Reuse the already
+protected `ckr6_scheduler_dispatch.run_verified_head_coding_stage` (or the
+admitted manual route) to resolve selected revisions and bind their exact
+recommendation and guardrail to the coding launch. A verified prompt is
+**launch-bound**, not proof of provider receipt. Do not supply private guidance
+to the public card unless the separately approved digest allowlist permits it.
+
+The new `ckr6_application_review.review_lesson_application` is a **pure,
+non-authorizing join** for independently acquired inputs, not a runner, producer
+reader, scheduler callback or GitHub publisher. It compares the canonical CKR6
+selection hash, selected lesson revisions/digests, durable launch binding,
+provider-received context (when independently observed), exact coding-worker
+request/result and changed-file scope, existing `agent-os-lesson-receipt:v1`
+contents, and a `LessonCheck` from the existing protected fulfillment policy.
+Only explicit, exact-head evidence is accepted. A use receipt is **a claim**;
+its mere body is not trusted GitHub author/location proof. The existing
+`lesson_learning_loop.verify_receipt_evidence` is responsible for independent
+record readback where a trusted host has that port.
+
+An application review does not prove that the lesson **caused** a change, and
+its dataclass inputs are not authenticated by construction. Trusted callers
+must use their existing protected readers, never PR-provided payloads. In
+particular, the current `ckr6_fulfillment_ci` has no authenticated
+job-to-artifact producer reader, so it fails closed on selected-lesson proof;
+no successful synthetic test or ordinary passing CI may be promoted into an
+actual independent guardrail QA verdict. The card says `Application status:
+Not verified` until real delivery and proof are available. This change makes
+no public disclosure, provider invocation, policy change or authorization.

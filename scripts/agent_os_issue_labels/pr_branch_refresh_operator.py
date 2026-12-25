@@ -21,11 +21,15 @@ from scripts.agent_os_github_git_objects.branch_update import (
 )
 # #3153: reuse the canonical redaction rule for failed-command evidence instead
 # of duplicating it. Importing the sibling owner keeps one source of truth for
-# which token/credential shapes are masked before evidence persistence.
-from scripts.agent_os_github_git_objects.cli import (
-    _sanitize_diagnostic as _redact_credential_like,
-)
-from scripts.agent_os_github_issue_provider.auth import build_token_client
+# which token/credential shapes are masked before evidence persistence. The
+# import is deferred to call time: the cli module (and the token-client auth
+# module below) eagerly reach PyGithub, and importing this operator module --
+# e.g. for the canonical validation command ids on the chat-host path -- must
+# not require PyGithub to be installed.
+def _redact_credential_like(text: str) -> str:
+    from scripts.agent_os_github_git_objects.cli import _sanitize_diagnostic
+
+    return _sanitize_diagnostic(text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,17 +313,6 @@ class ClosedBranchRefreshValidationExecutor:
 
 
 @dataclass(frozen=True, slots=True)
-class BranchRefreshOperatorPreflight:
-    repository: str
-    pr_number: int
-    expected_head_sha: str
-    current_main_sha: str
-    authorization_id: str
-    ready: bool
-    reason_codes: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
 class PullRequestBranchRefreshReceipt:
     """Bounded operator-facing projection of one governed refresh attempt."""
 
@@ -374,77 +367,10 @@ class PullRequestBranchRefreshReceipt:
 def build_branch_refresh_github_client(environment: Mapping[str, str]):
     """Build the branch-refresh client through the canonical token boundary."""
 
+    # Deferred: auth eagerly imports PyGithub; see _redact_credential_like.
+    from scripts.agent_os_github_issue_provider.auth import build_token_client
+
     return build_token_client(environment, user_agent="agent-os-pr-branch-refresh/1")
-
-
-def preflight_production_branch_refresh(
-    *,
-    github_client: object,
-    request: object,
-    repository_root: str,
-) -> BranchRefreshOperatorPreflight:
-    """Reacquire bounded live evidence without invoking #1187 or mutating refs."""
-
-    from scripts.agent_os_issue_labels.pr_branch_refresh import PullRequestBranchRefreshRequest
-    from scripts.agent_os_issue_labels.pr_branch_refresh_provider import (
-        GitHubPullRequestBranchRefreshBackingProvider,
-    )
-
-    if not isinstance(request, PullRequestBranchRefreshRequest):
-        raise TypeError("request must be exact PullRequestBranchRefreshRequest")
-    if not isinstance(repository_root, str) or not repository_root:
-        raise ValueError("repository_root is required")
-
-    class _NoValidation:
-        def run_required_validation(self, *args, **kwargs):
-            raise AssertionError("preflight must not execute validation")
-
-    backing = GitHubPullRequestBranchRefreshBackingProvider(
-        github_client=github_client,
-        request=request,
-        validation_executor=_NoValidation(),
-    )
-    snapshot = backing.read_branch(request.repository, request.pr_number)
-
-    reasons: list[str] = []
-    if not request.authorization_current or not request.branch_refresh_authorized:
-        reasons.append("authorization.refresh-required")
-    if snapshot.repository != request.repository or snapshot.pr_number != request.pr_number:
-        reasons.append("identity.mismatch")
-    if snapshot.head_sha != request.expected_head_sha:
-        reasons.append("head.moved")
-    if (
-        snapshot.base_sha != request.expected_base_sha
-        or snapshot.current_main_sha != request.current_main_sha
-    ):
-        reasons.append("base.moved")
-    if snapshot.base_branch != request.base_branch:
-        reasons.append("base.branch-mismatch")
-    if snapshot.branch_state != "behind":
-        reasons.append("branch.refresh-not-required-or-unknown")
-    # GitHub's conflicted flag is a routing hint for deterministic reconciliation,
-    # not a preflight veto. The provider must still prove a conflict-free candidate
-    # before the one #1381 mutation attempt. Unknown mergeability remains blocked.
-    if snapshot.mergeability == "unknown":
-        reasons.append("branch.mergeability-unknown")
-
-    changed = set(snapshot.changed_paths)
-    allowed = set(request.allowed_changed_paths)
-    forbidden = set(request.forbidden_paths)
-    if changed & forbidden:
-        reasons.append("scope.forbidden-path")
-    if not changed.issubset(allowed):
-        reasons.append("scope.expanded")
-
-    return BranchRefreshOperatorPreflight(
-        repository=request.repository,
-        pr_number=request.pr_number,
-        expected_head_sha=request.expected_head_sha,
-        current_main_sha=request.current_main_sha,
-        authorization_id=request.authorization_id,
-        ready=not reasons,
-        reason_codes=tuple(reasons),
-    )
 
 
 def run_branch_refresh_operator(
@@ -475,16 +401,6 @@ def run_branch_refresh_operator(
         repository_root=repository_root,
         environment=environment,
     )
-
-    preflight = preflight_production_branch_refresh(
-        github_client=github_client,
-        request=request,
-        repository_root=repository_root,
-    )
-    if not preflight.ready:
-        raise RuntimeError(
-            "branch refresh preflight blocked: " + ",".join(preflight.reason_codes)
-        )
 
     return run_production_pull_request_branch_refresh(
         github_client=github_client,
@@ -560,20 +476,12 @@ def refresh_pr(
             reason_codes=("authorization.refresh-required",),
         )
 
-    try:
-        result = run_branch_refresh_operator(
-            request=request,
-            repository_root=repository_root,
-            invocation_id=invocation_id,
-            environment=environment,
-        )
-    except RuntimeError as error:
-        prefix = "branch refresh preflight blocked: "
-        message = str(error)
-        if not message.startswith(prefix):
-            raise
-        reasons = tuple(item for item in message[len(prefix):].split(",") if item)
-        return _blocked_refresh_receipt(request=request, reason_codes=reasons)
+    result = run_branch_refresh_operator(
+        request=request,
+        repository_root=repository_root,
+        invocation_id=invocation_id,
+        environment=environment,
+    )
 
     return _receipt_from_result(
         result=result,

@@ -55,7 +55,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
     ),
     (
         "current_state",
-        frozenset({"issueplan_current_state"}),
+        frozenset({"issueplan_current_state", "reason_code_dispositions"}),
         (),
     ),
     (
@@ -71,8 +71,10 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "defect_evidence_mutation_guard",
                 "evidence_compatibility",
                 "exact_file_draft_route",
+                "governed_merge_executor",
                 "ready_for_review_compatibility",
                 "issue_operational_state",
+                "state_identity_validation",
                 "lane_post_pr_issue_reconciliation",
                 "lifecycle_mutation_authorization",
                 "lifecycle_mutation_guard",
@@ -80,6 +82,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "merge_admission_actions",
                 "merge_applicability",
                 "merge_authorization",
+                "merge_authorization_owner_console",
                 "merge_authorization_source",
                 "approval_source",
                 "planning_binding",

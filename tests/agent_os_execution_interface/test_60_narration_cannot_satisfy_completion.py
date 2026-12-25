@@ -10,44 +10,8 @@ never evidence.
 
 import pytest
 
-from scripts.agent_os_execution_interface.mission_completion_admission import (
-    LIVE_CONSUMER_OBSERVATION,
-    evaluate_mission_completion_admission,
-)
-
-
-def _green_kwargs(**overrides):
-    values = {
-        "repository": "Blummer92/agent-os",
-        "issue_number": 1985,
-        "branch_exists": True,
-        "implementation_commit_count": 1,
-        "draft_pr_exists": True,
-        "canonical_pr_readback_verified": True,
-        "capable_route_available": True,
-        "subordinate_writes_only": False,
-        "live_consumer_required": False,
-        "canonical_pr_readback_binding": "readback-digest:canonical-pr:1985",
-    }
-    values.update(overrides)
-    return evaluate_mission_completion_admission(**values)
-
-
-def _live_kwargs(**overrides):
-    values = {
-        "live_consumer_required": True,
-        "live_consumer_requirement_source": "issue-contract:#2765",
-        "live_consumer_reachability_proven": True,
-        "live_consumer_identity": "agent-os:exact-live-consumer",
-        "live_consumer_evidence_source": "canonical-host-observation:current",
-        "live_consumer_evidence_current": True,
-        "live_consumer_evidence_kind": LIVE_CONSUMER_OBSERVATION,
-        "live_consumer_observation_binding": (
-            "observation-digest:live-consumer:agent-os:exact-live-consumer"
-        ),
-    }
-    values.update(overrides)
-    return _green_kwargs(**values)
+from tests.agent_os_execution_interface.test_mission_completion_admission import admission as _green_kwargs
+from tests.agent_os_execution_interface.test_mission_completion_admission import live_observation as _live_kwargs
 
 
 def test_60_bare_asserted_readback_without_binding_fails_closed():
@@ -55,7 +19,7 @@ def test_60_bare_asserted_readback_without_binding_fails_closed():
     narration, not evidence: completion is refused."""
     result = _green_kwargs(canonical_pr_readback_binding=None)
     assert result.completion_admissible is False
-    assert "canonical-pr-readback-not-proven" in result.reason_codes
+    assert result.reason_codes == ("canonical-pr-readback-not-proven",)
 
 
 def test_60_bare_asserted_live_reachability_without_binding_fails_closed():
@@ -64,7 +28,7 @@ def test_60_bare_asserted_live_reachability_without_binding_fails_closed():
     live-consumer field is populated."""
     result = _live_kwargs(live_consumer_observation_binding=None)
     assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
+    assert result.reason_codes == ("required-live-consumer-reachability-not-proven",)
 
 
 def test_60_bound_readback_admits():
@@ -72,6 +36,7 @@ def test_60_bound_readback_admits():
     for callers that bind their evidence)."""
     result = _green_kwargs()
     assert result.completion_admissible is True
+    assert result.reason_codes == ("canonical-implementation-delivery-proven",)
     assert result.canonical_pr_readback_binding == "readback-digest:canonical-pr:1985"
 
 
@@ -79,7 +44,9 @@ def test_60_bound_live_observation_admits():
     """Control: the same live claim with a binding admits."""
     result = _live_kwargs()
     assert result.completion_admissible is True
-    assert "required-live-consumer-current-observation-proven" in result.reason_codes
+    assert result.reason_codes == (
+        "required-live-consumer-current-observation-proven", "canonical-implementation-delivery-proven",
+    )
 
 
 def test_60_empty_binding_rejected():
@@ -113,28 +80,35 @@ def test_60_prose_in_live_boolean_slot_raises_type_error():
         _live_kwargs(live_consumer_reachability_proven=refused.next_action)
 
 
-def test_60_next_action_prose_as_binding_alone_does_not_admit():
-    """next_action prose supplied as the binding without the boolean claim
-    admits nothing: a digest string carries no authority by itself."""
-    refused = _green_kwargs(canonical_pr_readback_binding=None)
-    result = _green_kwargs(
-        canonical_pr_readback_verified=False,
-        canonical_pr_readback_binding=refused.next_action,
-        draft_pr_exists=False,
-    )
-    assert result.completion_admissible is False
+@pytest.mark.parametrize(("evaluate", "flag", "binding", "reason"), [
+    (_green_kwargs, "canonical_pr_readback_verified", "canonical_pr_readback_binding",
+     "canonical-pr-readback-not-proven"),
+    (_live_kwargs, "live_consumer_reachability_proven", "live_consumer_observation_binding",
+     "required-live-consumer-reachability-not-proven"),
+])
+def test_60_prose_with_true_or_binding_with_false_does_not_admit(evaluate, flag, binding, reason):
+    refused = evaluate(**{binding: None})
+    for changes in ({binding: refused.next_action}, {flag: False}):
+        result = evaluate(**changes)
+        assert result.completion_admissible is False
+        assert result.reason_codes == (reason,)
 
 
-def test_60_prose_stuffed_text_fields_do_not_bypass_binding():
-    """Stuffing next_action prose into every free-text evidence field does not
-    satisfy the binding requirement: prose is not evidence."""
-    refused = _live_kwargs(live_consumer_observation_binding=None)
-    prose = refused.next_action
-    result = _live_kwargs(
-        live_consumer_requirement_source=prose,
-        live_consumer_identity=prose,
-        live_consumer_evidence_source=prose,
-        live_consumer_observation_binding=None,
-    )
+@pytest.mark.parametrize(("evaluate", "binding", "value", "reason"), [
+    (_green_kwargs, "canonical_pr_readback_binding", "wrong:canonical-pr:1985",
+     "canonical-pr-readback-not-proven"),
+    (_green_kwargs, "canonical_pr_readback_binding", "readback-digest:canonical-pr:19850",
+     "canonical-pr-readback-not-proven"),
+    (_live_kwargs, "live_consumer_observation_binding", "wrong:live-consumer:agent-os:exact-live-consumer:1985",
+     "required-live-consumer-reachability-not-proven"),
+    (_live_kwargs, "live_consumer_observation_binding",
+     "observation-digest:live-consumer:agent-os:other-consumer:1985",
+     "required-live-consumer-reachability-not-proven"),
+    (_live_kwargs, "live_consumer_observation_binding",
+     "observation-digest:live-consumer:agent-os:exact-live-consumer:1986",
+     "required-live-consumer-reachability-not-proven"),
+])
+def test_60_binding_must_target_this_observation(evaluate, binding, value, reason):
+    result = evaluate(**{binding: value})
     assert result.completion_admissible is False
-    assert "required-live-consumer-reachability-not-proven" in result.reason_codes
+    assert result.reason_codes == (reason,)

@@ -10,6 +10,7 @@ import json
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
+from time import monotonic_ns
 from typing import Any, Callable, Mapping
 
 OPERATIONS = frozenset({"issue-start", "failed-repair"})
@@ -158,7 +159,7 @@ class AdmissionReceipt:
     """One-time, expiring, model-entry-scoped. Never leaves the gateway process."""
 
     receipt_id: str
-    scope: str  # always "ckr6-model-entry" (or "ckr6-session-start" for launch gating)
+    scope: str  # always "ckr6-model-entry"
     identity_hash: str
     invocation_id: str
     kind: str
@@ -177,7 +178,6 @@ class Stats:
     receipts_consumed: int = 0
     backend_calls: int = 0
     denied: int = 0
-    launches: int = 0
 
     def snapshot(self) -> dict[str, int]:
         return dict(self.__dict__)
@@ -190,6 +190,9 @@ class Trace:
     clock: Callable[[], datetime]
     events: list[dict[str, Any]] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Trusted diagnostic correlation only. Never included in emitted trace events.
+    invocation_id: str | None = field(default=None, repr=False)
+    started_ns: int = field(default_factory=monotonic_ns, init=False, repr=False, compare=False)
 
     def record(self, event: str, **meta: Any) -> None:
         with self._lock:
@@ -206,6 +209,5 @@ class InvocationOutcome:
     admission: AdmissionProof | None = None
     replayed: bool = False
     session: str | None = None
-    # "model-entry": every provider call was gated. "session-start-only": a model-capable
-    # process was launched after admission but its internal requests are NOT mediated.
+    # "model-entry": every provider call was gated.
     scope: str = "model-entry"
