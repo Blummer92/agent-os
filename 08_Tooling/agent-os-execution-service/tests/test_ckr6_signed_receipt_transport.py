@@ -650,7 +650,13 @@ def test_failed_install_is_clean_and_retryable(tmp_path, monkeypatch, failure):
 
     target = tmp_path / "receipt.json"
     sync = os.fsync
+    unlink = os.unlink
     hits = []
+    removed = []
+
+    def track_cleanup(path, *, dir_fd):
+        removed.append(path)
+        unlink(path, dir_fd=dir_fd)
 
     def fail(*args, **kwargs):
         hits.append(failure)
@@ -662,6 +668,7 @@ def test_failed_install_is_clean_and_retryable(tmp_path, monkeypatch, failure):
         sync(fd)
 
     with monkeypatch.context() as patch:
+        patch.setattr(os, "unlink", track_cleanup)
         if failure == "directory":
             patch.setattr(os, "fsync", fail_directory)
         elif failure == "readback":
@@ -672,6 +679,9 @@ def test_failed_install_is_clean_and_retryable(tmp_path, monkeypatch, failure):
         with pytest.raises(subject.SignedReceiptRefused, match="^signed-receipt-unavailable$"):
             _install(target)
     assert hits == [failure]
+    # Once staging is unlinked, rollback may only remove the published name.
+    assert removed[0].startswith(".receipt-")
+    assert removed[1:] == ([target.name] if failure in {"directory", "readback"} else [])
     assert list(tmp_path.iterdir()) == []
     _install(target)
     assert list(tmp_path.iterdir()) == [target]
