@@ -62,7 +62,7 @@ SCOPES = {
             f"{WS}/tests/test_refactor_canonical_mutation_regressions.py",
             f"{WS}/tests/test_refactor_ingress_readback_mutation_regressions.py",
         ],
-        "pr": 4471,
+        "pr": 4470,
     },
     "execution": {
         "source": [f"{SVC}/src/agent_os_execution_service/{x}.py" for x in (
@@ -76,7 +76,7 @@ SCOPES = {
             "test_evidence_ledger", "test_invocation_reconstruction",
         )],
         "tests_extra": [f"{SVC}/tests/test_refactor_canonical_mutation_regressions.py"],
-        "pr": 4473,
+        "pr": 4470,
     },
     "acceptance": {
         "source": [f"{IA}/{x}.py" for x in (
@@ -92,7 +92,7 @@ SCOPES = {
             "test_scheduler_handoff", "test_issue_acceptance_workflow",
         )],
         "tests_extra": ["tests/agent_os_issue_acceptance/test_refactor_canonical_mutation_regressions.py"],
-        "pr": 4474,
+        "pr": 4470,
     },
     "dispatch": {
         "source": [
@@ -129,7 +129,7 @@ SCOPES = {
             "test_failed_repair_admission_is_a_non_test_consumer_of_the_classifier",
             "test_no_external_io_or_scheduler_runtime_imports",
         ),
-        "pr": 4475,
+        "pr": 4470,
     },
 }
 
@@ -306,7 +306,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         "    for module_name, functions in targets.items():",
         1,
     )
-    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
+    # Keep strict instrumentation verification, but identify each missing\n    # target so a decorated/non-mutated function cannot masquerade as\n    # successful coverage or an anonymous harness failure.\n    guard = guard.replace(\n        '        if not all(_instrumented(module, fn) for fn in functions):\\n'\n        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)',\n        '        missing = [fn for fn in functions if not _instrumented(module, fn)]\\n'\n        '        if missing:\\n'\n        '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',\n    )\n    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
