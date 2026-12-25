@@ -71,14 +71,13 @@ jobs:
           set -euo pipefail
           scratch="$RUNNER_TEMP/ckr6-qa-$CAMPAIGN-$LANE"
           evidence="$RUNNER_TEMP/ckr6-qa-$CAMPAIGN-$LANE-evidence"
-          mkdir -p "$scratch/src/scripts" "$evidence"
+          mkdir -p "$scratch/src" "$evidence"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
           cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
-          cp "$scratch/scripts/agent_os_architecture_receipts.py" "$scratch/src/scripts/"
           python scripts/quality_ci/mutmut_campaign.py prepare \
             --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
           mapfile -t tests < "$evidence/tests.txt"

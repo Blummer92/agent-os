@@ -112,14 +112,17 @@ def _criterion_hint_groups(criteria: tuple) -> tuple[tuple[str, ...], ...]:
         pieces = tuple(textwrap.wrap(item.text, bridge.MAX_TEXT))
         if not pieces:
             raise DirectCkr6Blocked("ckr6-direct-criteria-oversized")
-        if len(pieces) > 1:
-            for exclusion in (False, True):
-                original = _hint_tokens(item.text, exclusion=exclusion)
-                fragmented = frozenset().union(
-                    *(_hint_tokens(piece, exclusion=exclusion) for piece in pieces)
-                )
-                if original != fragmented:
-                    raise DirectCkr6Blocked("ckr6-direct-criteria-unsafe-split")
+        if len(pieces) == 1:
+            # One bounded hint is already one coherent semantic scope.
+            groups.append(pieces)
+            continue
+        for exclusion in (False, True):
+            original = _hint_tokens(item.text, exclusion=exclusion)
+            fragmented = frozenset().union(
+                *(_hint_tokens(piece, exclusion=exclusion) for piece in pieces)
+            )
+            if original != fragmented:
+                raise DirectCkr6Blocked("ckr6-direct-criteria-unsafe-split")
         groups.append(pieces)
     if sum(map(len, groups)) > bridge.MAX_HINTS:
         raise DirectCkr6Blocked("ckr6-direct-criteria-oversized")

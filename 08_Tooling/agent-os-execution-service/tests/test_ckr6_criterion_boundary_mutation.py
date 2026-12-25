@@ -81,3 +81,85 @@ def test_oversized_approved_criteria_fail_closed():
     criteria = tuple(SimpleNamespace(text=f"Criterion {n}") for n in range(bridge.MAX_HINTS + 1))
     with pytest.raises(DirectCkr6Blocked, match="criteria-oversized"):
         _criterion_hint_groups(criteria)
+
+
+def test_split_that_changes_only_positive_projection_refuses():
+    # An original owner criterion can carry a post-comma "only" assertion
+    # usable for veto without asserting those words positively. Textwrap
+    # detaches the assertion at 512; keeping veto parity alone is insufficient.
+    criterion = "x " * 246 + "No live run, only snapshot quarantine retention"
+    parts = tuple(textwrap.wrap(criterion, bridge.MAX_TEXT))
+    assert len(parts) == 2
+    assert parts[0].endswith("only")
+    assert parts[1].startswith("snapshot quarantine retention")
+    assert _hint_tokens(criterion, exclusion=True) == frozenset().union(
+        *(_hint_tokens(part, exclusion=True) for part in parts)
+    )
+    assert _hint_tokens(criterion) != frozenset().union(
+        *(_hint_tokens(part) for part in parts)
+    )
+    with pytest.raises(DirectCkr6Blocked) as exc:
+        _group(criterion)
+    assert str(exc.value) == "ckr6-direct-criteria-unsafe-split"
+
+
+def test_split_that_changes_only_exclusion_projection_refuses():
+    # validation/evidence are generic positive tokens but still distinct
+    # exclusion tokens. The positive projection alone cannot detect this.
+    criterion = "x " * 251 + "Exclude validation evidence"
+    parts = tuple(textwrap.wrap(criterion, bridge.MAX_TEXT))
+    assert len(parts) == 2 and parts[0].endswith("Exclude")
+    assert parts[1] == "validation evidence"
+    assert _hint_tokens(criterion) == frozenset().union(
+        *(_hint_tokens(part) for part in parts)
+    )
+    assert _hint_tokens(criterion, exclusion=True) != frozenset().union(
+        *(_hint_tokens(part, exclusion=True) for part in parts)
+    )
+    with pytest.raises(DirectCkr6Blocked) as exc:
+        _group(criterion)
+    assert str(exc.value) == "ckr6-direct-criteria-unsafe-split"
+
+
+def test_blank_criterion_refuses_with_exact_reason():
+    with pytest.raises(DirectCkr6Blocked) as exc:
+        _group("")
+    assert str(exc.value) == "ckr6-direct-criteria-oversized"
+
+
+def test_exactly_twenty_short_criteria_remain_valid():
+    criteria = tuple(SimpleNamespace(text=f"Criterion {i}") for i in range(bridge.MAX_HINTS))
+    groups = _criterion_hint_groups(criteria)
+    assert len(groups) == bridge.MAX_HINTS
+    assert all(len(group) == 1 for group in groups)
+
+
+def test_oversized_criteria_refusal_code_is_stable():
+    criteria = tuple(SimpleNamespace(text=f"Criterion {i}") for i in range(bridge.MAX_HINTS + 1))
+    with pytest.raises(DirectCkr6Blocked) as exc:
+        _criterion_hint_groups(criteria)
+    assert str(exc.value) == "ckr6-direct-criteria-oversized"
+
+
+def test_contractions_nonfailed_and_generic_tokens_remain_well_scoped():
+    assert _hint_tokens("doesn't apply to snapshot quarantine retention") == frozenset()
+    assert _hint_tokens("non-failed repair attempt for snapshot quarantine") == frozenset()
+    assert "validation" not in _hint_tokens("snapshot validation evidence")
+    assert "validation" in _hint_tokens("snapshot validation evidence", exclusion=True)
+
+
+def test_only_assertion_veto_projection_is_exact():
+    assert _hint_tokens("No live run, only repository metadata") == frozenset()
+    assert _hint_tokens("No live run, only repository metadata", exclusion=True) == frozenset({
+        "only", "repository", "metadata",
+    })
+
+
+def test_double_negation_is_a_narrow_exception_not_arbitrary_marker_count():
+    assert _hint_tokens("no missing snapshot quarantine retention") == frozenset()
+    assert _hint_tokens("No out of scope snapshot quarantine retention") == frozenset()
+    assert _hint_tokens("not true that snapshot quarantine retention exists") == frozenset()
+    assert {"snapshot","quarantine","retention"} <= _hint_tokens(
+        "not true that no snapshot quarantine retention exists"
+    )
+

@@ -1216,7 +1216,9 @@ def all_campaign_targets(config: dict) -> dict[str, list[str]]:
 
 
 def module_source(module: str) -> str:
-    return "src/" + module.replace(".", "/") + ".py"
+    """Map root scripts to their real source, not a shadow src/scripts copy."""
+    relative = module.replace(".", "/") + ".py"
+    return relative if module.startswith("scripts.") else "src/" + relative
 
 
 def _target_patterns(targets: dict[str, list[str]]) -> list[str]:
@@ -1373,8 +1375,10 @@ def pytest_sessionstart(session):
             set(targets.get(module_name, [])) | set(functions))
     for module_name, functions in targets.items():
         module = importlib.import_module(module_name)
-        expected = Path(os.environ["SCRATCH"]) / "mutants" / (
-            "src/" + module_name.replace(".", "/") + ".py")
+        source = module_name.replace(".", "/") + ".py"
+        if not module_name.startswith("scripts."):
+            source = "src/" + source
+        expected = Path(os.environ["SCRATCH"]) / "mutants" / source
         if Path(module.__file__).resolve() != expected.resolve():
             raise pytest.UsageError(
                 "Uninstrumented mutation import: " + module_name
@@ -1406,15 +1410,21 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents = project.read_text(encoding="utf-8")
     if "[tool.mutmut]" in contents:
         raise ValueError("Refusing to override existing mutmut config")
-    extras = sorted(item.name for item in scratch.iterdir() if item.name != "src")
+    root_script_target = any(name.startswith("scripts.") for name in mutated)
+    # Mutate the genuine root scripts package, never a src/scripts shadow.
+    source_roots = ["src/"] + (["scripts/"] if root_script_target else [])
+    copied_source_roots = {item.rstrip("/") for item in source_roots}
+    extras = sorted(
+        item.name for item in scratch.iterdir() if item.name not in copied_source_roots
+    )
     contents += "\n[tool.mutmut]\n"
-    contents += 'source_paths = ["src/"]\n'
+    contents += "source_paths = " + json.dumps(source_roots) + "\n"
     contents += "also_copy = " + json.dumps(extras) + "\n"
     contents += "only_mutate = " + json.dumps([module_source(m) for m in mutated]) + "\n"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow"}:
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow", "ckr6-receipt-provenance"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1659,11 +1669,12 @@ def replay(directory: Path, scratch: Path) -> None:
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
-        name: scratch / (
-            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
-            else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
-            else SERVICE
-        ) / "src" / Path(module_source(name)).relative_to("src")
+        name: (scratch / module_source(name) if name.startswith("scripts.") else
+               scratch / (
+                   PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
+                   else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
+                   else SERVICE
+               ) / "src" / Path(module_source(name)).relative_to("src"))
         for name in targets
     }
     originals = {name: path.read_bytes() for name, path in module_files.items()}
@@ -1674,11 +1685,15 @@ def replay(directory: Path, scratch: Path) -> None:
     env["QA_MUTMUT_TARGETS_JSON"] = json.dumps(targets)
     env["PYTHONPATH"] = os.pathsep.join((str(scratch / "src"), str(scratch)))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["QA_REPLAY_ROOTS"] = os.pathsep.join((
+    replay_roots = [
         str(scratch / "src"), str(scratch / SERVICE / "src"),
         str(scratch / PR_HISTORY_SERVICE / "src"),
         str(scratch / PR_HISTORY_SCHEDULER / "src"),
-    ))
+    ]
+    if any(name.startswith("scripts.") for name in targets):
+        # Only this new campaign allows the root scripts source path.
+        replay_roots.insert(0, str(scratch))
+    env["QA_REPLAY_ROOTS"] = os.pathsep.join(replay_roots)
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
     baseline = subprocess.run(command, cwd=scratch, env=env, capture_output=True,

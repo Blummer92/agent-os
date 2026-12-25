@@ -991,6 +991,34 @@ def test_independent_ckr6_boundary_and_provenance_scopes():
             assert not c.diagnostic_targets(lane)
 
 
+
+def test_architecture_receipt_mutmut_uses_actual_root_scripts_package(tmp_path):
+    import tomllib
+
+    root = tmp_path / "checkout"
+    (root / "src").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "tests").mkdir()
+    (root / "scripts/agent_os_architecture_receipts.py").write_text(
+        "def receipt_for_run(run):\n    return run\n", encoding="utf-8"
+    )
+    (root / "tests/test_agent_os_architecture_receipts.py").write_text(
+        "def test_receipt(): assert True\n", encoding="utf-8"
+    )
+    (root / "pyproject.toml").write_text('[project]\nname = "scope-check"\nversion = "0.0.1"\n')
+    evidence = tmp_path / "evidence"
+    c.prepare("negative", root, evidence, campaign="ckr6-receipt-provenance")
+    data = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["mutmut"]
+    assert data["source_paths"] == ["src/", "scripts/"]
+    assert data["only_mutate"] == ["scripts/agent_os_architecture_receipts.py"]
+    assert "scripts" not in data["also_copy"]
+    assert c.module_source("scripts.agent_os_architecture_receipts") == (
+        "scripts/agent_os_architecture_receipts.py"
+    )
+    assert "not module_name.startswith(\"scripts.\")" in c.IMPORT_GUARD
+    assert (root / "src/qa_mutation_import_guard.py").is_file()
+
+
 def test_production_selector_scope_targets_canonical_layers():
     campaign = c.CAMPAIGNS["ckr6-production-selector"]
     assert set(campaign) == {"positive", "negative"}
