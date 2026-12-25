@@ -629,3 +629,126 @@ def test_cli_serializes_the_bound_receipt_and_uses_read_only_provider(tmp_path, 
     src.write_text("{", encoding="utf-8")
     assert ra.main(args) == 0
     assert json.loads(dst.read_text()) == ra.consume_ready_admission_envelope(None, repository=REPO, provider=Provider())
+
+
+# --- Exact receipt and refusal provenance: recovered Ready mutant scopes. ---
+
+def test_default_receipt_flags_are_explicitly_not_provisional_or_rollback():
+    receipt = ra._receipt(
+        None, repository=REPO, admitted=False, reasons=("transport-malformed",),
+        next_action="resubmit-fixed-ready-admission-request",
+    )
+    assert receipt["provisional_ready"] is False
+    assert receipt["rollback_to_draft_required"] is False
+    assert receipt["transition_admissible"] is False
+    assert receipt["pr_number"] is None
+    assert_non_authorizing(receipt)
+
+
+@pytest.mark.parametrize("bad", [
+    None,
+    [],
+    transport(ready_admission_pr_number_or_none=0),
+    transport(ready_admission_head_sha_or_none="invalid"),
+])
+def test_malformed_transport_receipt_keeps_exact_refusal_and_identity(bad):
+    provider = Provider(snapshot())
+    receipt = ra.consume_ready_admission_envelope(
+        bad, repository=REPO, provider=provider)
+    assert provider.calls == 0
+    assert receipt["repository"] == REPO
+    assert receipt["pr_number"] is None
+    assert receipt["logical_trigger_id"] is None
+    assert receipt["expected_head_sha"] is None
+    assert receipt["expected_body_sha256"] is None
+    assert receipt["reason_codes"] == ["transport-malformed"]
+    assert receipt["next_action"] == "resubmit-fixed-ready-admission-request"
+    assert receipt["transition_admissible"] is False
+    assert receipt["provisional_ready"] is False
+    assert receipt["rollback_to_draft_required"] is False
+    assert_non_authorizing(receipt)
+
+
+def test_pr_read_exception_receipt_retains_request_binding_and_next_action():
+    provider = Provider(error=RuntimeError("synthetic read failure"))
+    receipt = ra.consume_ready_admission_envelope(
+        transport(), repository=REPO, provider=provider)
+    assert provider.calls == 1
+    assert receipt["repository"] == REPO
+    assert receipt["pr_number"] == PR
+    assert receipt["logical_trigger_id"] == TRIGGER_ID
+    assert receipt["expected_head_sha"] == HEAD
+    assert receipt["expected_body_sha256"] == ra.body_revision(BODY)
+    assert receipt["reason_codes"] == ["pr-evidence-unavailable"]
+    assert receipt["next_action"] == "retry-with-fresh-ready-admission-request"
+    assert receipt["observed_head_sha"] is None
+    assert receipt["observed_body_sha256"] is None
+    assert receipt["transition_admissible"] is False
+    assert_non_authorizing(receipt)
+
+
+@pytest.mark.parametrize("snap,reason", [
+    (snapshot(head_sha="b" * 40), "stale-head"),
+    (snapshot(body=BODY + "edited"), "stale-body-revision"),
+    (snapshot(pr_number=PR + 1), "pr-identity-mismatch"),
+    (snapshot(repository="Blummer92/other"), "repository-mismatch"),
+])
+def test_binding_refusal_preserves_exact_observation_and_repair_route(snap, reason):
+    receipt = run(snap=snap)
+    assert receipt["repository"] == REPO
+    assert receipt["pr_number"] == PR
+    assert receipt["logical_trigger_id"] == TRIGGER_ID
+    assert receipt["expected_head_sha"] == HEAD
+    assert receipt["expected_body_sha256"] == ra.body_revision(BODY)
+    assert receipt["observed_head_sha"] == snap.head_sha
+    assert receipt["observed_body_sha256"] == ra.body_revision(snap.body)
+    assert receipt["focused_status"] == snap.focused_status
+    assert receipt["aggregate_status"] == snap.aggregate_status
+    assert reason in receipt["reason_codes"]
+    assert receipt["next_action"] == "reacquire-pr-and-resubmit-ready-admission"
+    assert receipt["transition_admissible"] is False
+    assert receipt["provisional_ready"] is False
+    assert receipt["rollback_to_draft_required"] is False
+    assert_non_authorizing(receipt)
+
+
+@pytest.mark.parametrize("snap", [
+    snapshot(), snapshot(aggregate_status="success"),
+    snapshot(draft=False), snapshot(requested_changes=True),
+])
+def test_canonical_receipt_preserves_status_and_action_even_when_refused(snap):
+    receipt = run(snap=snap)
+    assert receipt["repository"] == REPO
+    assert receipt["pr_number"] == PR
+    assert receipt["logical_trigger_id"] == TRIGGER_ID
+    assert receipt["expected_head_sha"] == HEAD
+    assert receipt["expected_body_sha256"] == ra.body_revision(BODY)
+    assert receipt["observed_head_sha"] == HEAD
+    assert receipt["observed_body_sha256"] == ra.body_revision(BODY)
+    assert receipt["focused_status"] == snap.focused_status
+    assert receipt["aggregate_status"] == snap.aggregate_status
+    assert isinstance(receipt["next_action"], str) and receipt["next_action"]
+    assert_non_authorizing(receipt)
+
+
+def test_main_help_documentation_is_stable_and_side_effect_free(capsys):
+    with pytest.raises(SystemExit) as caught:
+        ra.main(["--help"])
+    assert caught.value.code == 0
+    out = capsys.readouterr()
+    assert "Evaluate one fixed Ready-for-Review admission request" in out.out
+    for flag in ("--transport", "--repository", "--output"):
+        assert flag in out.out
+
+
+@pytest.mark.parametrize("missing", ["--transport", "--repository", "--output"])
+def test_main_requires_each_canonical_input(missing, tmp_path, capsys):
+    args = ["--transport", str(tmp_path / "in.json"),
+            "--repository", REPO, "--output", str(tmp_path / "out.json")]
+    pos = args.index(missing)
+    del args[pos:pos + 2]
+    with pytest.raises(SystemExit) as caught:
+        ra.main(args)
+    assert caught.value.code == 2
+    assert missing in capsys.readouterr().err
+    assert not (tmp_path / "out.json").exists()
