@@ -338,7 +338,32 @@ def report(evidence: Path) -> None:
                              capture_output=True, text=True, check=True, timeout=90)
     (evidence / "results.txt").write_text(results.stdout)
     patterns = _target_patterns(selection["targets"])
-    states, survivors = classify_results(results.stdout.splitlines(), patterns)
+    try:
+        states, survivors = classify_results(results.stdout.splitlines(), patterns)
+    except ValueError:
+        # Preserve the fail-closed report while retaining actionable diffs
+        # for suspicious/no-tests/timeout/skipped target mutations.
+        invalid = []
+        for line in results.stdout.splitlines():
+            mutant, sep, state = line.strip().partition(": ")
+            if (sep and "__mutmut_" in mutant
+                    and any(fnmatchcase(mutant, pattern) for pattern in patterns)
+                    and state not in {"killed", "survived"}):
+                invalid.append({"mutant": mutant, "state": state})
+        (evidence / "unverified-mutants.json").write_text(
+            json.dumps(invalid, indent=2, sort_keys=True))
+        diffs = []
+        for entry in invalid:
+            try:
+                shown = subprocess.run(["mutmut", "show", entry["mutant"]],
+                                       capture_output=True, text=True,
+                                       check=True, timeout=10).stdout
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                shown = "Diff unavailable"
+            diffs.append("=== " + entry["mutant"] + " [" + entry["state"] + "] ===")
+            diffs.append(shown[:1800])
+        (evidence / "unverified-diffs.txt").write_text(chr(10).join(diffs))
+        raise
     subprocess.run(["mutmut", "export-cicd-stats"], check=True, timeout=90)
     stats = Path("mutants/mutmut-cicd-stats.json")
     if stats.is_file():
