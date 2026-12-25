@@ -1,0 +1,149 @@
+# Opt-in by changed PR source: independent Astra QA exact-head mutation lanes.
+# Existing Phase 5 and debug re-entry campaigns are not replaced or manually rerun.
+name: CKR6 criterion boundary and producer provenance mutmut
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/ckr6-boundary-provenance-mutmut.yml'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_producer.py'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr6_criterion_boundary_mutation.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr6_producer_verification.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_ckr2_negation_hints.py'
+      - 'scripts/agent_os_architecture_receipts.py'
+      - 'tests/test_agent_os_architecture_receipts.py'
+      - 'scripts/quality_ci/mutmut_campaign.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr6-boundary-provenance-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: ${{ matrix.campaign }} ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        campaign: [ckr6-criterion-boundary, ckr6-receipt-provenance]
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      CAMPAIGN: ${{ matrix.campaign }}
+      LANE: ${{ matrix.lane }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - name: Check out immutable PR head with no persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutation and canonical package dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Prepare canonical and isolated exact-head baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr6-qa-$CAMPAIGN-$LANE"
+          evidence="$RUNNER_TEMP/ckr6-qa-$CAMPAIGN-$LANE-evidence"
+          mkdir -p "$scratch/src/scripts" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          cp "$scratch/scripts/agent_os_architecture_receipts.py" "$scratch/src/scripts/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" \
+            "${tests[@]}" > "$evidence/canonical.log" 2>&1 || {
+              echo "Canonical baseline failed"; tail -n 100 "$evidence/canonical.log"; exit 1;
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" \
+              "${tests[@]}" > "$evidence/isolated.log" 2>&1
+          ) || {
+            echo "Isolated baseline failed"; tail -n 100 "$evidence/isolated.log"; exit 1;
+          }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
+          test "$(cat "$evidence/source-sha.txt")" = "$EXPECTED_HEAD"
+      - name: Execute only selected mutmut targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 77m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo "Scoped mutmut failed or timed out"; tail -n 100 "$EVIDENCE/mutation.log"; exit 1;
+            }
+      - name: Verify all kills with actual assertions and require zero survivors
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$SCRATCH/mutants"
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report --evidence "$EVIDENCE"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
+          states = summary["states"]
+          assert summary["head"] == os.environ["EXPECTED_HEAD"]
+          assert summary["lane"] == os.environ["LANE"]
+          assert summary["campaign"] == os.environ["CAMPAIGN"]
+          assert summary["reported_target_results"] > 0
+          assert states.get("killed", 0) > 0
+          assert states.get("survived", 0) == 0
+          assert set(states) <= {"killed", "survived"}
+          assert summary.get("independently_verified_assertion_kills") == states["killed"]
+          print(json.dumps({"head": summary["head"], "lane": summary["lane"],
+                            "campaign": summary["campaign"], "states": states},
+                           sort_keys=True))
+          PY
+      - name: Upload complete evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr6-qa-${{ matrix.campaign }}-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr6-qa-${{ matrix.campaign }}-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14

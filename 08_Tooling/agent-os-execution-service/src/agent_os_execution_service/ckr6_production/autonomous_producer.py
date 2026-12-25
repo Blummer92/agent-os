@@ -15,6 +15,8 @@ import re
 import textwrap
 from typing import Any, Mapping
 
+from agent_memory_context_manager.coding_knowledge_selection import _hint_tokens
+
 from .. import ckr6_github_bridge as bridge
 from ..ckr6_github_bridge import GITHUB_REPOSITORY as _REPO
 from .github_transport import bind_live_pull_request
@@ -97,11 +99,31 @@ def decode_direct_receipt(source: object) -> DirectCkr6Receipt:
     return DirectCkr6Receipt(parsed["payload"], parsed["mac"])
 
 def _criterion_hint_groups(criteria: tuple) -> tuple[tuple[str, ...], ...]:
-    """Retain scope boundaries of the finite, owner-approved criteria."""
-    groups = tuple(tuple(textwrap.wrap(item.text, bridge.MAX_TEXT)) for item in criteria)
-    if any(not group for group in groups) or sum(map(len, groups)) > bridge.MAX_HINTS:
+    """Split approved text only when it preserves the selector's semantics.
+
+    The bridge limits each public hint to 512 characters. Blind wrapping can
+    detach "Exclude" (or a negated pre-state) from the words it governs and
+    turn forbidden lesson matches into positive evidence. Compare the canonical
+    CKR2 positive *and* exclusion token projections before accepting fragments.
+    An unsafe long criterion is a STOP, never a partial interpretation.
+    """
+    groups = []
+    for item in criteria:
+        pieces = tuple(textwrap.wrap(item.text, bridge.MAX_TEXT))
+        if not pieces:
+            raise DirectCkr6Blocked("ckr6-direct-criteria-oversized")
+        if len(pieces) > 1:
+            for exclusion in (False, True):
+                original = _hint_tokens(item.text, exclusion=exclusion)
+                fragmented = frozenset().union(
+                    *(_hint_tokens(piece, exclusion=exclusion) for piece in pieces)
+                )
+                if original != fragmented:
+                    raise DirectCkr6Blocked("ckr6-direct-criteria-unsafe-split")
+        groups.append(pieces)
+    if sum(map(len, groups)) > bridge.MAX_HINTS:
         raise DirectCkr6Blocked("ckr6-direct-criteria-oversized")
-    return groups
+    return tuple(groups)
 
 
 def produce_direct_head(

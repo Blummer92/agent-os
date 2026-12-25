@@ -703,6 +703,54 @@ CAMPAIGNS = {
             "intent": "excluded, incomplete or noncurrent evidence cannot clear issue-start admission",
         },
     },
+    # Independent Astra QA: bounded owner criterion semantics versus canonical
+    # producer run/attempt provenance. Narrow, separately reported CI lanes.
+    "ckr6-criterion-boundary": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".ckr6_production.autonomous_producer": [
+                "_criterion_hint_groups",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_criterion_boundary_mutation.py",
+            ],
+            "intent": "owner-approved long criteria preserve positive and veto scope, or fail closed",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.coding_knowledge_selection": [
+                "_hint_tokens",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_criterion_boundary_mutation.py",
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+            ],
+            "intent": "negation, quote, padding and clause segmentation cannot promote exclusions",
+        },
+    },
+    "ckr6-receipt-provenance": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".ckr6_producer_verification": [
+                "verify_producer",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_producer_verification.py",
+                "tests/test_agent_os_architecture_receipts.py",
+            ],
+            "intent": "exact canonical run and attempt alone prove posted result provenance",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"scripts.agent_os_architecture_receipts": [
+                "receipt_for_run",
+            ]},
+            "tests": [
+                "tests/test_agent_os_architecture_receipts.py",
+            ],
+            "intent": "cross-run proof borrowing, malformed attestation and unsafe runtime receipts fail closed",
+        },
+    },
     # PR #4461 Phase 4: every new production function is a gating mutant.
     "ckr6-phase4-handoff": {
         "positive": {
@@ -1089,7 +1137,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
                           "agent_memory_context_manager.semantic_discovery_shadow",
                           "agent_memory_context_manager.semantic_lesson_vectors",
                           "agent_memory_context_manager.coding_knowledge_selection",
-                          "agent_memory_context_manager.lesson_retrieval_orchestrator"}
+                          "agent_memory_context_manager.lesson_retrieval_orchestrator",
+                          "scripts.agent_os_architecture_receipts"}
         )
         and isinstance(functions, list) and functions
         and all(

@@ -968,6 +968,29 @@ def test_pr4467_mutation_scope_is_complete():
         assert lane["verify_killed"] is True
 
 
+def test_independent_ckr6_boundary_and_provenance_scopes():
+    criterion = c.CAMPAIGNS["ckr6-criterion-boundary"]
+    receipt = c.CAMPAIGNS["ckr6-receipt-provenance"]
+    assert set(criterion) == set(receipt) == {"positive", "negative"}
+    assert c.campaign_targets(criterion["positive"]) == {
+        "agent_os_execution_service.ckr6_production.autonomous_producer":
+            ["_criterion_hint_groups"],
+    }
+    assert c.campaign_targets(criterion["negative"]) == {
+        "agent_memory_context_manager.coding_knowledge_selection": ["_hint_tokens"],
+    }
+    assert c.campaign_targets(receipt["positive"]) == {
+        "agent_os_execution_service.ckr6_producer_verification": ["verify_producer"],
+    }
+    assert c.campaign_targets(receipt["negative"]) == {
+        "scripts.agent_os_architecture_receipts": ["receipt_for_run"],
+    }
+    for campaign in (criterion, receipt):
+        for lane in campaign.values():
+            assert lane["verify_killed"] is True
+            assert not c.diagnostic_targets(lane)
+
+
 def test_production_selector_scope_targets_canonical_layers():
     campaign = c.CAMPAIGNS["ckr6-production-selector"]
     assert set(campaign) == {"positive", "negative"}

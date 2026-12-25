@@ -144,6 +144,38 @@ class ReceiptCollectorTest(unittest.TestCase):
         self.assertEqual((first[1], first[2]['branch'], first[2]['event'], first[2]['created']),
                          ('agent-os-ckr6.yml', 'main', 'issue_comment', '>=2026-12-16T18:00:00Z'))
 
+
+    def test_result_proof_from_run_a_cannot_certify_run_b(self):
+        class TwoRuns(World):
+            def list_workflow_runs(self, workflow, params):
+                self.calls.append(('runs', workflow, dict(params)))
+                other = dict(self.run, id=RUN_ID + 1)
+                return {'total_count': 2, 'workflow_runs': [other, self.run]}
+
+            def list_run_jobs(self, run_id, *, attempt):
+                assert run_id in (str(RUN_ID), str(RUN_ID + 1)) and attempt == 1
+                return self.jobs
+
+            def download_run_artifact(self, run_id, *, name, member, max_bytes):
+                if run_id == str(RUN_ID + 1):
+                    if member == 'producer-attestation.json':
+                        invalid = dict(self.proof, run_id=RUN_ID + 1,
+                                       result_sha256='f' * 64)
+                        return json.dumps(invalid).encode()
+                    return self.result_bytes
+                return super().download_run_artifact(run_id, name=name,
+                                                     member=member, max_bytes=max_bytes)
+
+        world = TwoRuns()
+        out = self.collect(world)
+        self.assertEqual(out['status'], 'collected')
+        self.assertEqual(len(out['receipts']), 1)
+        self.assertEqual(out['receipts'][0]['producer_run_id'], RUN_ID)
+        self.assertNotIn(RUN_ID + 1, [
+            record['producer_run_id'] for record in out['receipts']
+        ])
+        self.assertEqual(sum(out['refused'].values()), 1)
+
     def test_completed_run_with_failed_revalidation_still_uses_canonical_proof(self):
         world = World()
         world.run["conclusion"] = "failure"

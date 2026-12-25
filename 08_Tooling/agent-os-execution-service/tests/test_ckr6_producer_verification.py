@@ -128,6 +128,37 @@ def test_producer_misbinding_is_refused(monkeypatch, changed):
         verify(Transport(result, record, **changed), record)
 
 
+
+def test_producer_run_binding_is_exact_and_blocks_cross_run_replay(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    kwargs = dict(thread=PR, kind="pr", request_id=700,
+                  request_created=REQUEST_AT, request_body=REQUEST_BODY,
+                  selector_created=SELECTOR_AT, expected_issue=2425)
+    assert verify_producer(
+        transport, Reader([record]), **kwargs,
+        expected_run_id=400, expected_run_attempt=1
+    ) == 900
+    for run_id, attempt in ((401, 1), (400, 2)):
+        with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+            verify_producer(
+                transport, Reader([record]), **kwargs,
+                expected_run_id=run_id, expected_run_attempt=attempt
+            )
+    with pytest.raises(ProducerUnproven, match="run-scope-invalid"):
+        verify_producer(
+            transport, Reader([record]), **kwargs,
+            expected_run_id=400
+        )
+    with pytest.raises(ProducerUnproven, match="run-scoped-cache-unproven"):
+        verify_producer(
+            transport, Reader([record]), **kwargs,
+            expected_run_id=400, expected_run_attempt=1,
+            proven_result_comment_id=900
+        )
+
 def test_stale_selector_fails_before_producer_read(monkeypatch):
     from agent_os_execution_service import ckr6_producer_verification as module
     monkeypatch.setattr(module, "datetime", TwoDaysLater)

@@ -72,6 +72,8 @@ def verify_producer(
     proven_result_comment_id: int | None = None,
     expected_operation: str = "issue-start",
     expected_attempt_id: str | None = None,
+    expected_run_id: int | None = None,
+    expected_run_attempt: int | None = None,
 ) -> int:
     """Return verified result comment ID, or fail without authorizing work.
 
@@ -85,6 +87,17 @@ def verify_producer(
     immutable completed-run/jobs/artifact provenance reads are skipped,
     and only when the single freshly selected record is that comment.
     """
+    # A run-scoped consumer must not borrow another canonical run's proof.
+    # A comment-only cache cannot bind an immutable workflow attempt.
+    if (expected_run_id is None) != (expected_run_attempt is None):
+        raise ProducerUnproven("ckr6-producer-run-scope-invalid")
+    if expected_run_id is not None:
+        if (type(expected_run_id) is not int or expected_run_id < 1
+                or type(expected_run_attempt) is not int or expected_run_attempt < 1):
+            raise ProducerUnproven("ckr6-producer-run-scope-invalid")
+        if proven_result_comment_id is not None:
+            raise ProducerUnproven("ckr6-producer-run-scoped-cache-unproven")
+
     selected_at = utc_time(selector_created)
     request_at = utc_time(request_created)
     if now is None:
@@ -164,6 +177,10 @@ def verify_producer(
     matching: set[int] = set()
     for run in runs:
         run_id, attempt = run.get("id"), run.get("run_attempt")
+        if expected_run_id is not None and (
+            run_id != expected_run_id or attempt != expected_run_attempt
+        ):
+            continue
         repo = run.get("repository")
         actor = run.get("actor")
         if (type(run_id) is not int or type(attempt) is not int
