@@ -36,7 +36,7 @@ dependencies = [
   "mcp>=2.3,<2.4",
   # Ed25519 receipt transport: an owner-pinned verification key authenticates
   # the Actions publisher without exporting guidance or attestation publicly.
-  "cryptography>=43,<48",
+  "cryptography>=43,<52",
 ]
 
 [project.scripts]
