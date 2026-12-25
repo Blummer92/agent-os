@@ -37,6 +37,7 @@ SCOPES = {
         "tests": [
             f"{SVC}/tests/test_ckr6_autonomous_e2e.py",
             f"{SVC}/tests/test_ready_for_review_mcp_tool.py",
+            f"{SVC}/tests/test_mcp_ready_host_gate_tools.py",
             "tests/agent_os_issue_labels/test_ready_admission_actions.py",
             "tests/agent_os_issue_labels/test_ready_for_review_admission.py",
         ],
@@ -277,7 +278,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     source_text = project.read_text(encoding="utf-8")
     if "[tool.mutmut]" in source_text:
         raise ValueError("Refusing to override mutmut configuration")
-    also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src") + ["qa_mutation_import_guard.py"]
+    also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src")
     skip_names = tuple(config.get("mutation_only_test_exclusions", ()))
     skipped_filter = (["-k", " and ".join("not " + name for name in skip_names)]
                       if skip_names else [])
@@ -305,6 +306,10 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         '    from pathlib import Path as _P\n'
         '    _mutated_scripts = str(_P(os.environ["SCRATCH"]) / "mutants" / "src" / "scripts")\n'
         '    scripts.__path__ = [_mutated_scripts] + [p for p in scripts.__path__ if p != _mutated_scripts]\n'
+        # Root tests/conftest.py prepends the unmutated nested execution-service
+        # src before this hook runs; restore the mutated tree to the front.
+        '    import sys\n'
+        '    sys.path.insert(0, str(_P(os.environ["SCRATCH"]) / "mutants" / "src"))\n'
         "    for module_name, functions in targets.items():",
         1,
     )
@@ -318,21 +323,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         '        if missing:\n'
         '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',
     )
-    # Route all mutation-worker imports into the generated source mirror
-    # before any test-conftest path hooks or editable packages can shadow it.
-    guard = guard.replace(
-        "def pytest_sessionstart(session):",
-        "def pytest_load_initial_conftests(early_config, parser, args):\n"
-        "    import sys\n"
-        "    mutated = (Path(os.environ['SCRATCH']) / 'mutants' / 'src').resolve()\n"
-        "    if not mutated.is_dir():\n"
-        "        raise pytest.UsageError('Mutation source tree missing')\n"
-        "    sys.path[:] = [str(mutated)] + [p for p in sys.path if Path(p).resolve() != mutated]\n"
-        "\n"
-        "def pytest_sessionstart(session):",
-        1,
-    )
-    (scratch / "qa_mutation_import_guard.py").write_text(guard,
+    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
