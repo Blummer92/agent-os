@@ -1,9 +1,9 @@
 {
- "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+ "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection.expected_runtime_source_sha",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -33,7 +33,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.expected_runtime_source_sha",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L111"
     }
    ],
    "incoming_not_shown": 0,
@@ -45,7 +45,7 @@
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L32"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L32"
   },
   {
    "fields": [],
@@ -53,7 +53,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection.alternate_sha",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -61,7 +61,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection._remote_source",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.alternate_sha",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L46"
     }
    ],
    "incoming_not_shown": 0,
@@ -73,7 +73,7 @@
    "parameters": [
     "expected_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L39"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L39"
   },
   {
    "fields": [],
@@ -81,7 +81,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection._remote_source",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 51,
@@ -89,7 +89,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.command",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._remote_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L51"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L51"
     }
    ],
    "incoming_not_shown": 0,
@@ -98,7 +98,7 @@
    "line": 45,
    "outgoing": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -106,14 +106,14 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection._remote_source",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.alternate_sha",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L46"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "expected_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L45"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L45"
   },
   {
    "fields": [],
@@ -121,7 +121,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection.command",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 157,
@@ -129,7 +129,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.command",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L157"
     }
    ],
    "incoming_not_shown": 0,
@@ -138,7 +138,7 @@
    "line": 50,
    "outgoing": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 51,
@@ -146,14 +146,14 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.command",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._remote_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L51"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L51"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "expected_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L50"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L50"
   },
   {
    "fields": [],
@@ -161,7 +161,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection.unavailable_sudo_admission",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 112,
@@ -169,10 +169,10 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.unavailable_sudo_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L112"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -180,7 +180,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.unavailable_sudo_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L156"
     }
    ],
    "incoming_not_shown": 0,
@@ -193,7 +193,7 @@
     "expected_sha",
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L54"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L54"
   },
   {
    "fields": [],
@@ -201,7 +201,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection._project_meta",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 118,
@@ -209,7 +209,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection._project_payload",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._project_meta",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L118"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L118"
     }
    ],
    "incoming_not_shown": 0,
@@ -222,7 +222,7 @@
     "expected_path",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L68"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L68"
   },
   {
    "fields": [],
@@ -230,7 +230,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection._project_payload",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -238,7 +238,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._project_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L175"
     }
    ],
    "incoming_not_shown": 0,
@@ -247,7 +247,7 @@
    "line": 86,
    "outgoing": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 118,
@@ -255,7 +255,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection._project_payload",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._project_meta",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L118"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L118"
     }
    ],
    "outgoing_not_shown": 0,
@@ -263,7 +263,7 @@
     "expected_sha",
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L86"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L86"
   },
   {
    "fields": [],
@@ -271,7 +271,7 @@
    "id": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 113,
@@ -279,7 +279,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L113"
     }
    ],
    "incoming_not_shown": 0,
@@ -288,7 +288,7 @@
    "line": 152,
    "outgoing": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -296,10 +296,10 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection._project_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L175"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 157,
@@ -307,10 +307,10 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.command",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L157"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -318,7 +318,7 @@
      "source": "workflow_scheduler.governance.sudo_admission_inspection.collect_sudo_admission",
      "target": "workflow_scheduler.governance.sudo_admission_inspection.unavailable_sudo_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L156"
     }
    ],
    "outgoing_not_shown": 0,
@@ -326,7 +326,7 @@
     "expected_sha",
     "run_ssh"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L152"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py#L152"
   }
  ]
 }

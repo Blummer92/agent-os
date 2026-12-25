@@ -1,9 +1,9 @@
 {
- "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+ "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py"
   },
   {
    "fields": [],
@@ -25,24 +25,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.resolve_rlimit_key",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._resolve_rlimit_key",
      "target": "workflow_scheduler.execution._posix_process_primitives.resolve_rlimit_key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L129"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment._resolve_rlimit_key",
      "target": "workflow_scheduler.execution._posix_process_primitives.resolve_rlimit_key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L113"
     }
    ],
    "incoming_not_shown": 0,
@@ -56,7 +56,7 @@
     "key",
     "resource_module"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L15"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L15"
   },
   {
    "fields": [],
@@ -64,24 +64,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.validate_rlimits",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._validate_rlimits",
      "target": "workflow_scheduler.execution._posix_process_primitives.validate_rlimits",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L136"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L136"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment._validate_rlimits",
      "target": "workflow_scheduler.execution._posix_process_primitives.validate_rlimits",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L120"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L120"
     }
    ],
    "incoming_not_shown": 0,
@@ -95,7 +95,7 @@
     "resolve_key",
     "rlimits"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L38"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L38"
   },
   {
    "fields": [],
@@ -103,24 +103,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.rlimit_display_name",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._rlimit_display_name",
      "target": "workflow_scheduler.execution._posix_process_primitives.rlimit_display_name",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L145"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment._rlimit_display_name",
      "target": "workflow_scheduler.execution._posix_process_primitives.rlimit_display_name",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L127"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L127"
     }
    ],
    "incoming_not_shown": 0,
@@ -133,7 +133,7 @@
     "res",
     "resource_module"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L70"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L70"
   },
   {
    "fields": [],
@@ -141,24 +141,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.cgroup_delegation_available",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._cgroup_delegation_available",
      "target": "workflow_scheduler.execution._posix_process_primitives.cgroup_delegation_available",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L216"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L216"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment._cgroup_delegation_available",
      "target": "workflow_scheduler.execution._posix_process_primitives.cgroup_delegation_available",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L145"
     }
    ],
    "incoming_not_shown": 0,
@@ -170,7 +170,7 @@
    "parameters": [
     "candidates"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L78"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L78"
   },
   {
    "fields": [],
@@ -178,24 +178,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.live_group_members",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._pgid_live_survivors",
      "target": "workflow_scheduler.execution._posix_process_primitives.live_group_members",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L163"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment.pgid_live_survivors",
      "target": "workflow_scheduler.execution._posix_process_primitives.live_group_members",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L279"
     }
    ],
    "incoming_not_shown": 0,
@@ -209,7 +209,7 @@
     "pgid",
     "read_stat"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L97"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L97"
   },
   {
    "fields": [],
@@ -217,24 +217,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.proc_filesystem_usable",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter.posix_containment_preflight",
      "target": "workflow_scheduler.execution._posix_process_primitives.proc_filesystem_usable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L279"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment.preflight_check",
      "target": "workflow_scheduler.execution._posix_process_primitives.proc_filesystem_usable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L228"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L228"
     }
    ],
    "incoming_not_shown": 0,
@@ -244,7 +244,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L116"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L116"
   },
   {
    "fields": [],
@@ -252,24 +252,24 @@
    "id": "workflow_scheduler.execution._posix_process_primitives.read_proc_stat",
    "incoming": [
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.posix_process_adapter._pgid_live_survivors",
      "target": "workflow_scheduler.execution._posix_process_primitives.read_proc_stat",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py#L163"
     },
     {
-     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
+     "commit": "f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.process_group_containment.pgid_live_survivors",
      "target": "workflow_scheduler.execution._posix_process_primitives.read_proc_stat",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py#L279"
     }
    ],
    "incoming_not_shown": 0,
@@ -281,7 +281,7 @@
    "parameters": [
     "pid"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L127"
+   "url": "https://github.com/Blummer92/agent-os/blob/f7bb0b61cd9849e3a3c1a384ac978bc7cd4df204/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py#L127"
   }
  ]
 }
