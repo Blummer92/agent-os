@@ -803,3 +803,59 @@ def test_transient_staging_unlink_failure_rolls_back(tmp_path, monkeypatch):
     assert calls == [calls[0], target.name, calls[0]]
     assert list(tmp_path.iterdir()) == []
     _install(target)
+
+
+def test_verified_installed_receipt_must_match_signed_private_source(monkeypatch, tmp_path):
+    target = tmp_path / "pin.json"
+    record = receipt()
+    expected = subject._validated_receipt(record, repository=REPO,
+                                         thread=THREAD, request_id=REQUEST)
+    monkeypatch.setattr(subject, "download_receipt", lambda **kwargs: record)
+    monkeypatch.setattr(subject, "private_attestation_from_file",
+                        lambda *args, **kwargs: expected)
+    subject.verify_installed_receipt(
+        destination=target, repository=REPO, token="private-token",
+        key_hex=PUBLIC, thread=THREAD, request_id=REQUEST,
+    )
+
+
+@pytest.mark.parametrize("local_pin", [None, "different-pinned-identity"])
+def test_verified_installed_receipt_blocks_absent_or_changed_local_pin(
+    monkeypatch, tmp_path, local_pin,
+):
+    monkeypatch.setattr(subject, "download_receipt", lambda **kwargs: receipt())
+    monkeypatch.setattr(subject, "private_attestation_from_file",
+                        lambda *args, **kwargs: local_pin)
+    with pytest.raises(subject.SignedReceiptRefused, match="signed-receipt-unavailable"):
+        subject.verify_installed_receipt(
+            destination=tmp_path / "pin.json", repository=REPO,
+            token="private-token", key_hex=PUBLIC,
+            thread=THREAD, request_id=REQUEST,
+        )
+
+
+def test_cli_verified_installed_receipt_is_read_only(monkeypatch, tmp_path, capsys):
+    target = tmp_path / "pin.json"
+    called = []
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", REPO)
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN", "read-token")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_RECEIPT_VERIFY_KEY", PUBLIC)
+    monkeypatch.setattr(
+        subject, "install_receipt",
+        lambda *args, **kwargs: pytest.fail("verification must not install"),
+    )
+    monkeypatch.setattr(
+        subject, "verify_installed_receipt",
+        lambda **kwargs: called.append(kwargs),
+    )
+    assert subject.main([
+        "verify-installed", "--thread", str(THREAD),
+        "--request-id", str(REQUEST), "--destination", str(target),
+    ]) == 0
+    assert called == [{
+        "destination": target, "repository": REPO, "token": "read-token",
+        "key_hex": PUBLIC, "thread": THREAD, "request_id": REQUEST,
+    }]
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "installed-receipt-source-matches",
+    }
