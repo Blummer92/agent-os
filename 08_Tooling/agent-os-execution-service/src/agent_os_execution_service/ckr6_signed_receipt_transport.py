@@ -173,7 +173,10 @@ def download_receipt(*, repository: str, token: str, key_hex: str,
             or type(response.get("size")) is not int
             or response["size"] > _MAX_SIGNED_BYTES):
         _refuse()
-    # A size of zero or a negative metadata value cannot match the decoded\n    # signed envelope. The exact byte-count and strict envelope checks below\n    # refuse those cases; only an oversized claim needs early rejection.\n    encoded = response["content"].replace("\n", "")
+    # A size of zero or a negative metadata value cannot match the decoded
+    # signed envelope. The exact byte-count and strict envelope checks below
+    # refuse those cases; only an oversized claim needs early rejection.
+    encoded = response["content"].replace("\n", "")
     try:
         raw = base64.b64decode(encoded, validate=True)
     except (ValueError, base64.binascii.Error):
