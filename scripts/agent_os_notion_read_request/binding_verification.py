@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import stat
 from datetime import datetime
 from collections.abc import Mapping
 from pathlib import Path
@@ -628,9 +630,34 @@ def verify_live_bindings(adapter: object, *, generated_at: str) -> dict[str, obj
 
 
 def _read_transport(path: Path) -> object:
-    if path.stat().st_size > MAX_TRANSPORT_BYTES:
-        raise NotionReadRequestError("transport evidence exceeds byte bound")
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Read one bounded, regular transport snapshot without a path re-open race.
+
+    Admission must not parse attacker-controlled symlinks, devices, or a file
+    which grows after its size was inspected. The descriptor is opened once,
+    and the actual bytes consumed are independently bounded.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    except OSError:
+        raise NotionReadRequestError("transport evidence unavailable") from None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise NotionReadRequestError("transport evidence is not a regular file")
+        if info.st_size > MAX_TRANSPORT_BYTES:
+            raise NotionReadRequestError("transport evidence exceeds byte bound")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(MAX_TRANSPORT_BYTES + 1)
+        if len(raw) > MAX_TRANSPORT_BYTES:
+            raise NotionReadRequestError("transport evidence exceeds byte bound")
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise NotionReadRequestError("transport evidence malformed") from None
+    except OSError:
+        raise NotionReadRequestError("transport evidence unavailable") from None
+    finally:
+        os.close(fd)
 
 
 def main(argv: list[str] | None = None) -> int:
