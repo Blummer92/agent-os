@@ -230,6 +230,17 @@ def test_what_reconcile_needs_to_start_is_checked(ready, changes, reason):
     assert ready(**changes) == reason
 
 
+@pytest.mark.parametrize("actors", ["", ",", "not valid!", "Blummer92,"])
+def test_preflight_rejects_invalid_qa_dispatch_actor_config(ready, actors):
+    assert ready(AGENT_OS_QA_DISPATCH_ACTORS=actors) == {
+        "identities": "agent_os_qa_dispatch_actors-invalid"
+    }
+
+
+def test_preflight_accepts_pinned_qa_dispatch_actor(ready):
+    assert ready(AGENT_OS_QA_DISPATCH_ACTORS="Blummer92") == {}
+
+
 def test_either_worker_credential_is_enough(ready):
     assert ready(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="token") == {}
 
