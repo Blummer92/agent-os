@@ -1,14 +1,48 @@
 {
  "collection": {
-  "collected_at": "2026-12-24T19:00:28Z",
+  "collected_at": "2026-12-25T06:22:48Z",
   "malformed_dropped": 0,
-  "refused": {},
+  "refused": {
+   "ckr6-producer-result-blocked": 1
+  },
   "status": "collected"
  },
- "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+ "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
+  {
+   "evidence_class": "runtime-verified",
+   "lesson_source_read": true,
+   "operation": "issue-start",
+   "producer_run_attempt": 1,
+   "producer_run_id": 51686912780,
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/51686912780",
+   "proves": {
+    "ckr6-lesson-retrieval-and-delivery": [
+     "CKR6 bridge",
+     "lesson catalogue"
+    ],
+    "issue-to-coding-task": [
+     "CKR6 request comment",
+     "classify job",
+     "CKR6 bridge",
+     "execute job",
+     "producer attestation"
+    ]
+   },
+   "request_comment_id": 8049597946,
+   "request_created_at": "2026-12-24T23:32:24Z",
+   "request_url": "https://github.com/Blummer92/agent-os/issues/4340#issuecomment-8049597946",
+   "result_comment_id": 8049628786,
+   "result_created_at": "2026-12-24T23:33:49Z",
+   "result_sha256": "b3b31d8e01432353ed1296f972925f0a17378d79a94b7353dadcc47a0b56bf8b",
+   "result_url": "https://github.com/Blummer92/agent-os/issues/4340#issuecomment-8049628786",
+   "selected_lesson_count": 0,
+   "thread": 4340,
+   "thread_kind": "issue",
+   "verified_at": "2026-12-25T06:22:48Z"
+  },
   {
    "evidence_class": "runtime-verified",
    "lesson_source_read": true,

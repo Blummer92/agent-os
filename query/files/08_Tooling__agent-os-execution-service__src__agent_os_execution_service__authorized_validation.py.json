@@ -1,9 +1,9 @@
 {
- "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+ "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 616,
    "outgoing": [
     {
-     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 622,
@@ -24,10 +24,10 @@
      "source": "agent_os_execution_service.authorized_validation.verify_authorized_validation_admission",
      "target": "agent_os_execution_service.ckr6_production.http.HttpClient.request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L622"
+     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L622"
     },
     {
-     "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 622,
@@ -35,7 +35,7 @@
      "source": "agent_os_execution_service.authorized_validation.verify_authorized_validation_admission",
      "target": "agent_os_execution_service.ckr6_production.http.UrllibHttpClient.request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L622"
+     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L622"
     }
    ],
    "outgoing_not_shown": 0,
@@ -43,7 +43,7 @@
     "evaluated_at",
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/a402eebb3be2cc1559c420d5411716d21b640e5c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L616"
+   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation.py#L616"
   }
  ]
 }

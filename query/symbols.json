@@ -1,5 +1,5 @@
 {
- "commit": "a402eebb3be2cc1559c420d5411716d21b640e5c",
+ "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -137,6 +137,13 @@
     "class"
    ]
   ],
+  "AssignmentRefused": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.AssignmentRefused",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "class"
+   ]
+  ],
   "AttemptKey": [
    [
     "agent_os_execution_service.lesson_learning_metrics.AttemptKey",
@@ -183,6 +190,13 @@
    [
     "agent_os_execution_service.ckr6_applied_evidence.ChangeEvidence",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_applied_evidence.py.json",
+    "class"
+   ]
+  ],
+  "CheckFailed": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "class"
    ]
   ],
@@ -702,6 +716,13 @@
     "class"
    ]
   ],
+  "InstalledAssignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "class"
+   ]
+  ],
   "InvocationOutcome": [
    [
     "agent_os_execution_service.ckr6_model_gateway.contract.InvocationOutcome",
@@ -1136,6 +1157,13 @@
     "class"
    ]
   ],
+  "ResultPublicationScope": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.ResultPublicationScope",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "class"
+   ]
+  ],
   "ReuseAcceptance": [
    [
     "agent_os_execution_service.ckr6_production.learning_acceptance.ReuseAcceptance",
@@ -1329,6 +1357,13 @@
    [
     "agent_os_execution_service.ckr6_model_gateway.supervisor.UidAllocator",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__supervisor.py.json",
+    "class"
+   ]
+  ],
+  "UnitState": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.UnitState",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "class"
    ]
   ],
@@ -2161,6 +2196,11 @@
   ],
   "_bindings": [
    [
+    "agent_os_execution_service.ckr6_production.owner_authorization.ResultPublicationScope._bindings",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "method"
+   ],
+   [
     "agent_os_execution_service.ckr6_production.owner_authorization._bindings",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
     "function"
@@ -2328,6 +2368,13 @@
    [
     "agent_os_execution_service.ckr6_application_observation._cell",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_application_observation.py.json",
+    "function"
+   ]
+  ],
+  "_cgroup": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -2562,6 +2609,13 @@
     "function"
    ]
   ],
+  "_configuration": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._configuration",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "_connect": [
    [
     "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher._connect",
@@ -2584,6 +2638,11 @@
     "agent_os_execution_service.ckr6_model_gateway.provider.HttpProviderBackend._connection",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__provider.py.json",
     "method"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._connection",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "_consume": [
@@ -2597,6 +2656,13 @@
    [
     "agent_os_execution_service.ckr6_guidance_coding_session._contains_relay_forgery",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_guidance_coding_session.py.json",
+    "function"
+   ]
+  ],
+  "_continuation_reason": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_service._continuation_reason",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "function"
    ]
   ],
@@ -2769,6 +2835,13 @@
     "function"
    ]
   ],
+  "_directories": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._directories",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "_dismiss_just_posted": [
    [
     "agent_os_execution_service.ckr6_production.qa_approver.IndependentQAApprover._dismiss_just_posted",
@@ -2842,6 +2915,13 @@
     "agent_os_execution_service.ckr6_production.observability.Ckr6Observer._emit",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__observability.py.json",
     "method"
+   ]
+  ],
+  "_encoded": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._encoded",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "_enforcing": [
@@ -3214,6 +3294,13 @@
     "function"
    ]
   ],
+  "_identities": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._identities",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "_inside": [
    [
     "agent_os_execution_service.coding_worker_sandbox._inside",
@@ -3232,6 +3319,13 @@
    [
     "agent_os_execution_service.lesson_learning_loop._installed_comment_fetch",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_learning_loop.py.json",
+    "function"
+   ]
+  ],
+  "_installed_source": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -3413,6 +3507,13 @@
     "function"
    ]
   ],
+  "_json_file": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_cli._json_file",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
   "_json_response": [
    [
     "agent_os_execution_service.ckr6_private_coder_delivery._json_response",
@@ -3442,6 +3543,13 @@
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._key",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
+   ]
+  ],
+  "_keys": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._keys",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
    ]
   ],
   "_latest_run": [
@@ -3836,6 +3944,13 @@
     "function"
    ]
   ],
+  "_output_journal": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._output_journal",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_outside_fence_has_result_object": [
    [
     "agent_os_execution_service.coding_worker_claude_adapter._outside_fence_has_result_object",
@@ -4009,6 +4124,13 @@
     "function"
    ]
   ],
+  "_planned": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._planned",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_planning_result_payload": [
    [
     "scripts.agent_os_issue_acceptance.scheduler_handoff._planning_result_payload",
@@ -4106,6 +4228,13 @@
     "method"
    ]
   ],
+  "_prepared_launcher": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch._prepared_launcher",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ]
+  ],
   "_private_connection": [
    [
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState._private_connection",
@@ -4155,6 +4284,13 @@
     "function"
    ]
   ],
+  "_prompt_bytes": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._prompt_bytes",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_proof": [
    [
     "agent_os_execution_service.ckr6_production.sandbox_local.LocalQualification._proof",
@@ -4173,6 +4309,13 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_cli._protected_store",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
+  "_protected_stores": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -4204,6 +4347,13 @@
     "function"
    ]
   ],
+  "_provisioning_lock": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._provisioning_lock",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_public_selection_match": [
    [
     "agent_os_execution_service.ckr6_card_evidence._public_selection_match",
@@ -4223,6 +4373,20 @@
     "agent_os_execution_service.ckr6_production.learning_acceptance._publication_matches",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__learning_acceptance.py.json",
     "function"
+   ]
+  ],
+  "_publication_scope": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._publication_scope",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
+  "_publication_slot": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._publication_slot",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
    ]
   ],
   "_publish_result": [
@@ -4461,6 +4625,11 @@
     "agent_os_execution_service.ckr6_production.autonomous_service._reason",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._reason",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
    ]
   ],
   "_receipt_barrier_stop": [
@@ -4481,6 +4650,20 @@
    [
     "agent_os_execution_service.ckr6_github_bridge._receipt_comment_fetch",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
+    "function"
+   ]
+  ],
+  "_receipt_exists": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._receipt_exists",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
+  "_receipt_may_exist": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._receipt_may_exist",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -4648,6 +4831,13 @@
     "function"
    ]
   ],
+  "_register": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._register",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_reject_secret_keys": [
    [
     "agent_os_execution_service.ckr6_production.config._reject_secret_keys",
@@ -4776,6 +4966,16 @@
   ],
   "_require": [
    [
+    "agent_os_execution_service.ckr6_production.host_preflight._require",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._require",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_production.task_approval._require",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__task_approval.py.json",
     "function"
@@ -4795,6 +4995,13 @@
     "function"
    ]
   ],
+  "_require_current": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._require_current",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_require_exact_keys": [
    [
     "scripts.agent_os_issue_acceptance.scheduler_handoff._require_exact_keys",
@@ -4806,6 +5013,13 @@
    [
     "scripts.agent_os_issue_acceptance.scheduler_handoff._require_nested_string_arrays",
     "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json",
+    "function"
+   ]
+  ],
+  "_require_no_other": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._require_no_other",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -4830,6 +5044,20 @@
     "function"
    ]
   ],
+  "_require_reconcile_unit": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._require_reconcile_unit",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
+  "_require_same_approval": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._require_same_approval",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "_require_schema": [
    [
     "agent_os_execution_service.ckr6_production.autonomous_producer._require_schema",
@@ -4848,6 +5076,13 @@
    [
     "scripts.agent_os_issue_acceptance.scheduler_handoff._require_string_array",
     "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json",
+    "function"
+   ]
+  ],
+  "_required_assignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._required_assignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -5005,10 +5240,31 @@
     "function"
    ]
   ],
+  "_sandbox": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "_sanitize_diagnostic_text": [
    [
     "agent_os_execution_service.ckr6_github_bridge._sanitize_diagnostic_text",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
+    "function"
+   ]
+  ],
+  "_scheduler_file": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._scheduler_file",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
+  "_scheduler_store": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -5185,6 +5441,13 @@
     "staticmethod"
    ]
   ],
+  "_status_writer_id": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_cli._status_writer_id",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
   "_still_current": [
    [
     "agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway._still_current",
@@ -5350,6 +5613,11 @@
   ],
   "_tokens": [
    [
+    "agent_os_execution_service.ckr6_production.host_preflight._tokens",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.lesson_publication_review._tokens",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__lesson_publication_review.py.json",
     "function"
@@ -5443,6 +5711,13 @@
    [
     "agent_os_execution_service.ckr6_request_composer._unique_pairs",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_request_composer.py.json",
+    "function"
+   ]
+  ],
+  "_unit_cgroup": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._unit_cgroup",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -5827,6 +6102,13 @@
     "staticmethod"
    ]
   ],
+  "_worker_credential": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "_worker_slot": [
    [
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal._worker_slot",
@@ -5845,6 +6127,13 @@
    [
     "agent_os_execution_service.ckr6_private_coder_delivery._write_all",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json",
+    "function"
+   ]
+  ],
+  "_write_assignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment._write_assignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -6415,6 +6704,13 @@
     "agent_os_execution_service.ckr6_production.qa_producer.ProtectedQARecordStore.bootstrap",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_producer.py.json",
     "method"
+   ]
+  ],
+  "bootstrap_scheduler_store": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.bootstrap_scheduler_store",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "bound_receipt": [
@@ -7259,6 +7555,13 @@
     "function"
    ]
   ],
+  "current_publish_grant": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.publish_grant_reader.current_publish_grant",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "current_targets": [
    [
     "agent_os_execution_service.ckr6_gate_revalidate.current_targets",
@@ -7611,6 +7914,11 @@
   ],
   "from_dict": [
    [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.from_dict",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "classmethod"
+   ],
+   [
     "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest.from_dict",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json",
     "classmethod"
@@ -7806,6 +8114,13 @@
     "method"
    ]
   ],
+  "git": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._installed_source.git",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "git_objects": [
    [
     "agent_os_execution_service.ckr6_production.continuation.git_objects",
@@ -7839,6 +8154,20 @@
     "agent_os_execution_service.ckr6_production.github_transport",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
     "module"
+   ]
+  ],
+  "grant": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.ResultPublicationScope.grant",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "method"
+   ]
+  ],
+  "grant_branch": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.ResultPublicationScope.grant_branch",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "method"
    ]
   ],
   "guarded_invoke": [
@@ -7926,6 +8255,18 @@
     "module"
    ]
   ],
+  "host_preflight": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "module"
+   ],
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+    "function"
+   ]
+  ],
   "http": [
    [
     "agent_os_execution_service.ckr6_production.http",
@@ -7992,6 +8333,13 @@
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.installed",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__protected_state.py.json",
     "method"
+   ]
+  ],
+  "installed_assignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "module"
    ]
   ],
   "integer": [
@@ -8233,6 +8581,13 @@
     "function"
    ]
   ],
+  "load_autonomous_continuation": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.load_autonomous_continuation",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "load_config": [
    [
     "agent_os_execution_service.ckr6_production.config.load_config",
@@ -8251,6 +8606,13 @@
    [
     "agent_os_execution_service.ckr6_actions_protected_host.load_owner_service_module",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_protected_host.py.json",
+    "function"
+   ]
+  ],
+  "load_result_publication": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.load_result_publication",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -8378,6 +8740,13 @@
     "agent_os_execution_service.coding_worker_handoff_budget.measure_native_argv",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
     "function"
+   ]
+  ],
+  "metadata": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.metadata",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "method"
    ]
   ],
   "no_constant": [
@@ -8508,8 +8877,20 @@
   ],
   "outcome": [
    [
+    "agent_os_execution_service.ckr6_production.installed_assignment.prepare_assignment.outcome",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_task_start.observe_task_start.outcome",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_task_start.py.json",
+    "function"
+   ]
+  ],
+  "owned": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -8714,6 +9095,13 @@
     "function"
    ]
   ],
+  "prepare_assignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.prepare_assignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "preview_lessons_by_area": [
    [
     "agent_os_execution_service.lesson_reader_composition.preview_lessons_by_area",
@@ -8854,6 +9242,13 @@
     "module"
    ]
   ],
+  "provision": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.prepare_assignment.provision",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "public_guidance_approvals": [
    [
     "agent_os_execution_service.ckr6_card_evidence.public_guidance_approvals",
@@ -8875,6 +9270,27 @@
     "function"
    ]
   ],
+  "publication_authorization_comment": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.publication_authorization_comment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "function"
+   ]
+  ],
+  "publication_is_current": [
+   [
+    "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.publication_is_current",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
+    "method"
+   ]
+  ],
+  "publication_record": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.publication_record",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
+   ]
+  ],
   "publish": [
    [
     "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish",
@@ -8892,6 +9308,13 @@
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.publish_active",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__protected_state.py.json",
     "method"
+   ]
+  ],
+  "publish_grant_reader": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.publish_grant_reader",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "publish_private_record": [
@@ -8926,6 +9349,13 @@
    [
     "agent_os_execution_service.ckr6_scoped_publisher.publish_verified_repair_result",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scoped_publisher.py.json",
+    "function"
+   ]
+  ],
+  "published": [
+   [
+    "agent_os_execution_service.ckr6_production.continuation.AssignmentConnection.publish.published",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
     "function"
    ]
   ],
@@ -9077,6 +9507,13 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_cli._qa_attest.read_assessment",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
+  "read_assignment": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.read_assignment",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
     "function"
    ]
   ],
@@ -9299,6 +9736,13 @@
     "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService.read_trusted_run",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
     "method"
+   ]
+  ],
+  "read_unit": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.read_unit",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "read_verified_failed_attempt": [
@@ -9559,6 +10003,13 @@
     "method"
    ]
   ],
+  "record_published": [
+   [
+    "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.record_published",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_workspace.py.json",
+    "method"
+   ]
+  ],
   "record_published_head": [
    [
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.record_published_head",
@@ -9571,6 +10022,20 @@
     "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_worker_output_once",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
     "method"
+   ]
+  ],
+  "record_worker_publication_once": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.record_worker_publication_once",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
+  "recover_claim": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.recover_claim",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "redirect_request": [
@@ -9816,6 +10281,13 @@
   "require_protected_scheduler_store": [
    [
     "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
+    "function"
+   ]
+  ],
+  "require_protected_store_file": [
+   [
+    "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_store_file",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
     "function"
    ]
@@ -10120,6 +10592,13 @@
     "scripts.agent_os_issue_acceptance.scheduler_handoff",
     "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json",
     "module"
+   ]
+  ],
+  "scheduler_store": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.scheduler_store",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "function"
    ]
   ],
   "seal_intake_approval": [
@@ -10447,6 +10926,13 @@
     "function"
    ]
   ],
+  "stopped": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.UnitState.stopped",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "method"
+   ]
+  ],
   "stream": [
    [
     "agent_os_execution_service.ckr6_model_gateway.gateway.ProviderBackend.stream",
@@ -10578,6 +11064,11 @@
   ],
   "to_dict": [
    [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.to_dict",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "method"
+   ],
+   [
     "agent_os_execution_service.coding_worker_contract.CodingWorkerRequest.to_dict",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json",
     "method"
@@ -10637,6 +11128,11 @@
   ],
   "unique": [
    [
+    "agent_os_execution_service.ckr6_production.autonomous_cli._json_file.unique",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ],
+   [
     "agent_os_execution_service.ckr6_production.autonomous_wake._json.unique",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_wake.py.json",
     "function"
@@ -10644,6 +11140,13 @@
    [
     "agent_os_execution_service.ckr6_production.qa_producer.parse_assessment_artifact.unique",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_producer.py.json",
+    "function"
+   ]
+  ],
+  "unreadable": [
+   [
+    "agent_os_execution_service.ckr6_production.host_preflight._installed_source.unreadable",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
     "function"
    ]
   ],
@@ -10961,6 +11464,13 @@
     "function"
    ]
   ],
+  "was_published": [
+   [
+    "agent_os_execution_service.coding_worker_workspace.WorkerOutputReceipts.was_published",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_workspace.py.json",
+    "method"
+   ]
+  ],
   "with_": [
    [
     "agent_os_execution_service.ckr6_model_gateway.contract.InvocationRequest.with_",
@@ -10982,11 +11492,32 @@
     "module"
    ]
   ],
+  "worker_output_was_published": [
+   [
+    "agent_os_execution_service.ckr6_production.journal.FileTaskRequestJournal.worker_output_was_published",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
+    "method"
+   ]
+  ],
   "worker_reply": [
    [
     "agent_os_execution_service.ckr6_worker_process.worker_reply",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_worker_process.py.json",
     "function"
+   ]
+  ],
+  "worker_settings": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.worker_settings",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "method"
+   ]
+  ],
+  "workspace": [
+   [
+    "agent_os_execution_service.ckr6_production.installed_assignment.InstalledAssignment.workspace",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+    "method"
    ]
   ],
   "write": [
