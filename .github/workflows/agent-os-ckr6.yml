@@ -171,50 +171,6 @@ jobs:
             --retrieval-required true \
             --output "$RUNNER_TEMP/agent-os-ckr6/result.json" "${evidence[@]+"${evidence[@]}"}"
 
-      # The private writer is a short-lived GitHub App installation token,
-      # minted only when the owner explicitly enables the private handoff.
-      # Never use github.token or a long-lived broad PAT for cross-repo writes.
-      - name: Mint private CKR6 inbox App token
-        id: ckr6_inbox_token
-        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.AGENT_OS_CKR6_INBOX_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AGENT_OS_CKR6_INBOX_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
-          permission-contents: write
-
-      # Separate, owner-controlled cross-repo delivery. No source code here
-      # can supply the private token or turn this feature on. The target
-      # must be a verified PRIVATE repository before any content write.
-      # Never upload the private record to this public repo's artifacts.
-      - name: Deliver selected CKR6 guidance to private GitHub connector inbox
-        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
-        env:
-          AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED: ${{ vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED }}
-          AGENT_OS_CKR6_PRIVATE_REPOSITORY: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
-          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ steps.ckr6_inbox_token.outputs.token }}
-          AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY: ${{ secrets.AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY }}
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
-        run: |
-          set -euo pipefail
-          # Refuse missing signer BEFORE publishing private guidance.
-          python -m agent_os_execution_service.ckr6_signed_receipt_transport check-signer
-          # Receipt never enters public logs/artifacts. It is retained only on
-          # this ephemeral runner until its detached Ed25519-signed copy is
-          # published to the independently owner-configured PRIVATE inbox.
-          receipt="$RUNNER_TEMP/agent-os-ckr6/private-receipt.json"
-          python -m agent_os_execution_service.ckr6_private_github_handoff \
-            --event "$GITHUB_EVENT_PATH" \
-            --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
-            --receipt-file "$receipt"
-          if [[ -f "$receipt" ]]; then
-            python -m agent_os_execution_service.ckr6_signed_receipt_transport publish \
-              --receipt-file "$receipt"
-          fi
-
       - name: Publish bounded CKR6 summary
         if: ${{ always() }}
         run: |
@@ -304,6 +260,72 @@ jobs:
           path: ${{ runner.temp }}/agent-os-ckr6/producer-attestation.json
           if-no-files-found: error
           retention-days: 3
+
+      # The private writer is a short-lived GitHub App installation token,
+      # minted only when the owner explicitly enables the private handoff.
+      # Never use github.token or a long-lived broad PAT for cross-repo writes.
+      - name: Mint private CKR6 inbox App token
+        id: ckr6_inbox_token
+        continue-on-error: true
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENT_OS_CKR6_INBOX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_OS_CKR6_INBOX_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
+          permission-contents: write
+
+      # Separate, owner-controlled cross-repo delivery. No source code here
+      # can supply the private token or turn this feature on. The target
+      # must be a verified PRIVATE repository before any content write.
+      # Never upload the private record to this public repo's artifacts.
+      - name: Deliver selected CKR6 guidance to private GitHub connector inbox
+        id: ckr6_private_delivery
+        continue-on-error: true
+        if: ${{ needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' && steps.ckr6_inbox_token.outcome == 'success' }}
+        env:
+          AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED: ${{ vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED }}
+          AGENT_OS_CKR6_PRIVATE_REPOSITORY: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
+          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ steps.ckr6_inbox_token.outputs.token }}
+          AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY: ${{ secrets.AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          # Refuse missing signer BEFORE publishing private guidance.
+          python -m agent_os_execution_service.ckr6_signed_receipt_transport check-signer
+          # Receipt never enters public logs/artifacts. It is retained only on
+          # this ephemeral runner until its detached Ed25519-signed copy is
+          # published to the independently owner-configured PRIVATE inbox.
+          receipt="$RUNNER_TEMP/agent-os-ckr6/private-receipt.json"
+          python -m agent_os_execution_service.ckr6_private_github_handoff \
+            --event "$GITHUB_EVENT_PATH" \
+            --result "$RUNNER_TEMP/agent-os-ckr6/result.json" \
+            --receipt-file "$receipt"
+          if [[ -f "$receipt" ]]; then
+            python -m agent_os_execution_service.ckr6_signed_receipt_transport publish \
+              --receipt-file "$receipt"
+          fi
+
+      - name: Report optional CKR6 private handoff status
+        if: ${{ always() }}
+        env:
+          CKR6_HANDOFF_ENABLED: ${{ vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED }}
+          CKR6_TOKEN_OUTCOME: ${{ steps.ckr6_inbox_token.outcome }}
+          CKR6_DELIVERY_OUTCOME: ${{ steps.ckr6_private_delivery.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$CKR6_HANDOFF_ENABLED" != "enabled" ]]; then
+            state=private-delivery-disabled
+          elif [[ "$CKR6_DELIVERY_OUTCOME" == "success" ]]; then
+            state=private-delivery-succeeded
+          elif [[ "$CKR6_TOKEN_OUTCOME" == "failure" || "$CKR6_DELIVERY_OUTCOME" == "failure" ]]; then
+            state=private-delivery-failed
+          else
+            state=private-delivery-not-attempted
+          fi
+          printf 'Private CKR6 guidance handoff: `%s`\n' "$state" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish sanitized retrieval diagnostics
         if: ${{ always() }}
