@@ -459,3 +459,134 @@ def test_compatibility_layer_malformed_provenance_fails_closed():
     assert result.status.name != "VALID"
     assert result.record is None
     assert "handoff-invalid" in result.reason_codes
+
+
+# Exact survivor regressions: build_request.compose_governed_build_request
+# Historical mutation evidence: negative 609b9365, build_request mutants
+# 3-6, 10-19, 24-53. Test the resulting cross-component contract, not
+# implementation details or the mere absence of a raised exception.
+
+
+def _governed_composer_inputs():
+    def replacement(token, value):
+        return {
+            "replaceAllText": {
+                "containsText": {"text": token, "matchCase": True},
+                "replaceText": value,
+            }
+        }
+
+    transport = object()
+    return {
+        "slides_template_id": "approved-slides-template-1",
+        "doc_template_id": "approved-docs-template-2",
+        "target_folder_id": "approved-target-folder-3",
+        "content_title": "Synthetic classroom lesson",
+        "idempotency_key": "c" * 64,
+        "slides_requests": (replacement("{{slide_title}}", "Real slide title"),),
+        "docs_requests": (replacement("{{doc_title}}", "Real worksheet title"),),
+        "visual_placements": (),
+        "resume_dir": "/synthetic/resume",
+        "placement_transport": transport,
+        "placement_receipts_dir": "/synthetic/receipts",
+        "qa_evidence_dir": "/synthetic/qa",
+    }
+
+
+@pytest.mark.parametrize(
+    "required_field",
+    (
+        "slides_template_id",
+        "doc_template_id",
+        "target_folder_id",
+        "content_title",
+        "idempotency_key",
+    ),
+)
+def test_governed_composer_refuses_each_missing_identity_exactly(required_field):
+    from instructional_materials_coach.build_request import compose_governed_build_request
+
+    inputs = _governed_composer_inputs()
+    inputs[required_field] = ""
+    with pytest.raises(ValueError) as error:
+        compose_governed_build_request(**inputs)
+    assert str(error.value) == "governed-build-request-identity-missing"
+
+
+def test_governed_composer_preserves_every_downstream_build_and_qa_binding():
+    from instructional_materials_coach.build_request import (
+        GovernedBuildRequest, compose_governed_build_request,
+    )
+
+    inputs = _governed_composer_inputs()
+    result = compose_governed_build_request(**inputs)
+
+    assert type(result) is GovernedBuildRequest
+    built = result.build_input
+    assert built.slides_template_id == inputs["slides_template_id"]
+    assert built.doc_template_id == inputs["doc_template_id"]
+    assert built.target_folder_id == inputs["target_folder_id"]
+    assert built.slides_name == "Synthetic classroom lesson - Slides"
+    assert built.doc_name == "Synthetic classroom lesson - Worksheet"
+    assert built.idempotency_key == inputs["idempotency_key"]
+    assert built.input_fingerprint == inputs["idempotency_key"]
+    assert built.slides_requests == inputs["slides_requests"]
+    assert built.docs_requests == inputs["docs_requests"]
+    assert built.visual_placements == ()
+    assert built.qa_expectations is not None
+    qa = built.qa_expectations
+    assert qa.idempotency_key == inputs["idempotency_key"]
+    assert [(v.token, v.expected_text) for v in qa.docs_content] == [
+        ("{{doc_title}}", "Real worksheet title"),
+    ]
+    assert [(v.token, v.expected_text) for v in qa.slides_content] == [
+        ("{{slide_title}}", "Real slide title"),
+    ]
+    assert qa.visuals == ()
+    assert dict(result.builder_options) == {
+        "resume_dir": inputs["resume_dir"],
+        "placement_transport": inputs["placement_transport"],
+        "placement_receipts_dir": inputs["placement_receipts_dir"],
+        "qa_evidence_dir": inputs["qa_evidence_dir"],
+    }
+
+
+def test_governed_composer_binds_image_captions_into_the_exact_qa_contract():
+    from instructional_materials_coach.build_request import compose_governed_build_request
+    from instructional_materials_coach.connected_visual_placement import VisualPlacementBinding
+
+    inputs = _governed_composer_inputs()
+    binding = VisualPlacementBinding(
+        role_id="worked-example", slot_id="0",
+        asset_id="asset-a", drive_file_id="file-a",
+        content_identity={"sha256": "a" * 64},
+        source_plan_id="plan-a", image_provenance=ImageProvenance("ai-generated"),
+    )
+    inputs["visual_placements"] = (binding,)
+    result = compose_governed_build_request(**inputs)
+    built = result.build_input
+    caption_requests = tuple(build_provenance_caption_requests((binding,)))
+
+    assert len(caption_requests) == 1
+    assert built.docs_requests == inputs["docs_requests"] + caption_requests
+    assert built.visual_placements == (binding,)
+    qa = built.qa_expectations
+    assert qa is not None
+    assert len(qa.docs_content) == 2
+    assert [(e.token, e.expected_text) for e in qa.docs_content] == [
+        ("{{doc_title}}", "Real worksheet title"),
+        (
+            caption_requests[0]["replaceAllText"]["containsText"]["text"],
+            caption_requests[0]["replaceAllText"]["replaceText"],
+        ),
+    ]
+    assert len(qa.visuals) == 1
+    assert (qa.visuals[0].role_id, qa.visuals[0].slot_id, qa.visuals[0].asset_id) == (
+        "worked-example", "0", "asset-a",
+    )
+    assert qa.visuals[0].content_identity == {"sha256": "a" * 64}
+    assert qa.visuals[0].provenance == binding.image_provenance.to_dict()
+    assert [(e.token, e.expected_text) for e in qa.slides_content] == [
+        ("{{slide_title}}", "Real slide title"),
+    ]
+
