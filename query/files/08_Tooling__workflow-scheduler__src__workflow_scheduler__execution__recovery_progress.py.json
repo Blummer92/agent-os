@@ -1,0 +1,599 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "recovery_progress",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L271"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L89"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L109"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L264"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L174"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "RecoveryProgressDisposition",
+   "line": 24,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L24"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 135,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L135"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L144"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.mcp_server.admit_agent_os_failed_repair_tool",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L470"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L266"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.recovery_progress._semantic_payload",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L221"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 152,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L152"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "RecoverySemanticEvidence",
+   "line": 32,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "target": "workflow_scheduler.execution.continuation.ContinuationDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L32"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L32"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 54,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 55,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.continuation.ContinuationDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L55"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 57,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L57"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 78,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._semantic_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L78"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L54"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 273,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L273"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L156"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "RecoveryProgressDecision",
+   "line": 89,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L89"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L89"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision.__post_init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 106,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L109"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L111"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L106"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
+     "target": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L266"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "classify_recovery_progress",
+   "line": 151,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L156"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 174,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L174"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 152,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L152"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 170,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L170"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L173"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 184,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._transition_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L184"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "current",
+    "prior",
+    "prior_transition_fingerprint"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L151"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress._semantic_payload",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 78,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._semantic_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L78"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_semantic_payload",
+   "line": 221,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.recovery_progress._semantic_payload",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L221"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "evidence"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L221"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress._transition_fingerprint",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 184,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._transition_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L184"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_transition_fingerprint",
+   "line": 256,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "after",
+    "before"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L256"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress._result",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 173,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L173"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_result",
+   "line": 263,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 273,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L273"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L264"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress._result",
+     "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L266"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "action",
+    "current",
+    "disposition",
+    "prior",
+    "prior_transition",
+    "progress",
+    "reasons",
+    "transition"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L263"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "id": "workflow_scheduler.execution.recovery_progress._bounded_text",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDecision.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L111"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 57,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L57"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 170,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
+     "target": "workflow_scheduler.execution.recovery_progress._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L170"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_text",
+   "line": 287,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py#L287"
+  }
+ ]
+}

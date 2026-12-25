@@ -1,0 +1,1219 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "github_ruleset_admin_adapter",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L282"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_path",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L150"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._client",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L144"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 204,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._require_exact",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L204"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L224"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 213,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L213"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L264"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 188,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L188"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 70,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter._translate_request_error",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L70"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L81"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L271"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 125,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L125"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._require_prestate",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L82"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 250,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.execute_claimed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L250"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 194,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.reconcile",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L194"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitHubRulesetAdminAdapterError",
+   "line": 54,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L54"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter._translate_request_error",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 168,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter._translate_request_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L168"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_translate_request_error",
+   "line": 62,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 70,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter._translate_request_error",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L70"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "error"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L62"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 280,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L280"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 283,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L283"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 196,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.reconcile",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L196"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "mutation_prestate_sha256",
+   "line": 78,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L81"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L78"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 251,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._put_body",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L251"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 243,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L243"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 270,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L270"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "required_status_rule",
+   "line": 95,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L95"
+  },
+  {
+   "fields": [
+    "_http_get",
+    "_http_put",
+    "timeout",
+    "token"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 75,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L75"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L265"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.reconcile",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L163"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 50,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.github_ruleset_admin_gce.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_ruleset_admin_gce.py#L50"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitHubRulesetAdminAdapter",
+   "line": 108,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L108"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L108"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L275"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 75,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L75"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L265"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.reconcile",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L163"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 50,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.github_ruleset_admin_gce.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_ruleset_admin_gce.py#L50"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 111,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L123"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 124,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_put",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L124"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "http_get",
+    "http_put",
+    "timeout",
+    "token"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L111"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._client",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._client",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L160"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_client",
+   "line": 127,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._client",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L144"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L127"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_path",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 162,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L162"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_canonical_path",
+   "line": 146,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 150,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_path",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L150"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L146"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 177,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_get",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L177"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 183,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_put",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L183"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_canonical_request",
+   "line": 153,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 162,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L162"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._client",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L160"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 168,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter._translate_request_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L168"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "headers",
+    "method",
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L153"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_get",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 123,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L123"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_canonical_get",
+   "line": 170,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 177,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_get",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L177"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "headers",
+    "timeout",
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L170"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_put",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 124,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_put",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L124"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_canonical_put",
+   "line": 179,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 183,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_put",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._canonical_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L183"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "headers",
+    "timeout",
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L179"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 185,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 187,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L187"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 188,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L188"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+     "target": "workflow_scheduler.models.task.Task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L185"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "task"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L185"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._headers",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 278,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L278"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter._execute_governed",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L279"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 184,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_enforcement_adapter.GitHubRulesetEnforcementAdapter.reconcile",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py#L184"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_headers",
+   "line": 191,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L191"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._require_exact",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 207,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._require_exact",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L207"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_require_exact",
+   "line": 202,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 204,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._require_exact",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L204"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "expected",
+    "field",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L202"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 276,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L276"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_validate_request",
+   "line": 206,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 207,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._require_exact",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L207"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 213,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L213"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L206"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L279"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_validate_prestate",
+   "line": 222,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L224"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 243,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L243"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "current"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L222"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._put_body",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._put_body",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L291"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_put_body",
+   "line": 249,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 251,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._put_body",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L251"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "current"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L249"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L295"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_verify_readback",
+   "line": 262,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 264,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L264"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 270,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.required_status_rule",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L270"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "after",
+    "before"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L262"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "id": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 187,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L187"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_apply",
+   "line": 275,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L275"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 278,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L278"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 291,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._put_body",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L291"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_prestate",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L279"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 276,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._validate_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L276"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._verify_readback",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L295"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L282"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 280,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter._apply",
+     "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.mutation_prestate_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L280"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py#L275"
+  }
+ ]
+}

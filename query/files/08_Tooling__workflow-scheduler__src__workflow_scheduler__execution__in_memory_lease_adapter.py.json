@@ -1,0 +1,400 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "in_memory_lease_adapter",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter._ActiveLease",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 44,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter._ActiveLease",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L44"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter._ActiveLease",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L90"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "_ActiveLease",
+   "line": 27,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L27"
+  },
+  {
+   "fields": [
+    "_active",
+    "_generations",
+    "_lock",
+    "_max_lease_identities",
+    "_terminal"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteRuntimeAdapters",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L704"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L81"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "InMemoryLeaseAdapter",
+   "line": 32,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L32"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L81"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter._reset_for_tests",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L223"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L48"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L101"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L162"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 35,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 44,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter._ActiveLease",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L44"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "max_lease_identities"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L35"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "acquire",
+   "line": 48,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L48"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter._ActiveLease",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L90"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 59,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L59"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 50,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L50"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 54,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_holder_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L54"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 53,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_lease_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L53"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L48"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.record_terminal_disposition",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "record_terminal_disposition",
+   "line": 101,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L101"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 102,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L102"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 103,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseTerminalRecord",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L103"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "disposition",
+    "grant"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L101"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 193,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "release",
+   "line": 162,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L162"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 164,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L164"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 172,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseReleaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L172"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "grant"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L162"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "id": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter._reset_for_tests",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_reset_for_tests",
+   "line": 223,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter._reset_for_tests",
+     "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L223"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py#L223"
+  }
+ ]
+}

@@ -1,0 +1,64 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+   "id": "workflow_scheduler.adapters",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "adapters",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+   "id": "workflow_scheduler.adapters.__getattr__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "__getattr__",
+   "line": 81,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py#L81"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+   "id": "workflow_scheduler.adapters.__dir__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "__dir__",
+   "line": 92,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py#L92"
+  }
+ ]
+}

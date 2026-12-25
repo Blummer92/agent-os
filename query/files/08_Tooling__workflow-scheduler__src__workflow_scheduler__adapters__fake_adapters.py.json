@@ -1,0 +1,644 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "fake_adapters",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters._task_id",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 65,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L65"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L82"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 28,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L28"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_task_id",
+   "line": 15,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 16,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L16"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L15"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeSuccessAdapter",
+   "line": 19,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L19"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L19"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 24,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 28,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L28"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L24"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeFailureAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeFailureAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeFailureAdapter",
+   "line": 32,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeFailureAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L32"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L32"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeFailureAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 37,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L37"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeRetryableAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeRetryableAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeRetryableAdapter",
+   "line": 45,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeRetryableAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L45"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L45"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeRetryableAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 50,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L50"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeNeverCalledAdapter",
+   "line": 58,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L58"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L58"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 63,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 65,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L65"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L63"
+  },
+  {
+   "fields": [
+    "_in_flight",
+    "_state_lock",
+    "executed_task_ids",
+    "hold_seconds",
+    "max_in_flight"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeSlowAdapter",
+   "line": 69,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L69"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L69"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L81"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 74,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "hold_seconds"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L74"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 81,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L81"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 82,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter.execute",
+     "target": "workflow_scheduler.adapters.fake_adapters._task_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L82"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L81"
+  },
+  {
+   "fields": [
+    "malformed_value"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeMalformedReturnAdapter",
+   "line": 96,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L96"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L96"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter.__init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 101,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "malformed_value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L101"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 104,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L104"
+  },
+  {
+   "fields": [
+    "exception"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeRaisingAdapter",
+   "line": 108,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L108"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L108"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter.__init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 113,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "exception"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L113"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 116,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L116"
+  },
+  {
+   "fields": [
+    "approval_reason",
+    "blocked_reason",
+    "message",
+    "output",
+    "retry_after",
+    "status"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeContractAdapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "FakeContractAdapter",
+   "line": 120,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeContractAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L120"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L120"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeContractAdapter.__init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 123,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "approval_reason",
+    "blocked_reason",
+    "message",
+    "output",
+    "retry_after",
+    "status"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L123"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "id": "workflow_scheduler.adapters.fake_adapters.FakeContractAdapter.execute",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 139,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.fake_adapters.FakeContractAdapter.execute",
+     "target": "workflow_scheduler.models.task.Task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L139"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "task"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py#L139"
+  }
+ ]
+}

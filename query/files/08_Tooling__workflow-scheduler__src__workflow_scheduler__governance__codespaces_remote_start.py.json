@@ -1,0 +1,327 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "codespaces_remote_start",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_remote_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start._matches_trusted_event",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 143,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._matches_trusted_event",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L143"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_matches_trusted_event",
+   "line": 34,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 53,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start._matches_trusted_event",
+     "target": "workflow_scheduler.governance.github_issue_comment_ingress.admit_issue_comment_event",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L53"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event",
+    "run_attempt",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L34"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start._receipt",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 209,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._receipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L209"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._receipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L144"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_receipt",
+   "line": 64,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "comment_id",
+    "lifecycle_authorized",
+    "name",
+    "post_state",
+    "pre_state",
+    "reason",
+    "run_id",
+    "ssh_ready",
+    "start_issued",
+    "status"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L64"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start._list_target",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._list_target",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L148"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_list_target",
+   "line": 87,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 89,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start._list_target",
+     "target": "workflow_scheduler.governance.codespaces_lifecycle._api",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L89"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "read_token",
+    "run"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L87"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 222,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "target": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L222"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "run_fixed_start",
+   "line": 117,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_lifecycle._api",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L175"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 181,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_lifecycle._ssh_ready",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L181"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 161,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_lifecycle._state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L161"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 148,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._list_target",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L148"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 143,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._matches_trusted_event",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L143"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 144,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._receipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L144"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "lifecycle_token",
+    "read_token",
+    "run",
+    "sleep",
+    "transport",
+    "trusted_event",
+    "trusted_run_attempt",
+    "wait_attempts"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L117"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "id": "workflow_scheduler.governance.codespaces_remote_start.main",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "workflow-command",
+     "evidence_class": "source-defined",
+     "line": 1553,
+     "source": "job::.github/workflows/agent-os-governed-invocation.yml::codespace_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "type": "declares-entrypoint",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1553"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.codespaces_remote_start",
+     "target": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "main",
+   "line": 197,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 209,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "target": "workflow_scheduler.governance.codespaces_remote_start._receipt",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L209"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 222,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.codespaces_remote_start.main",
+     "target": "workflow_scheduler.governance.codespaces_remote_start.run_fixed_start",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L222"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py#L197"
+  }
+ ]
+}

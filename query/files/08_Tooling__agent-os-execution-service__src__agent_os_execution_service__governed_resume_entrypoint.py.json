@@ -1,0 +1,42 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+   "id": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_validation_only_pilot_dispatch",
+   "line": 445,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 457,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
+     "target": "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L457"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "cancelled",
+    "executor",
+    "lease",
+    "pilot_input",
+    "validator",
+    "workspace"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L445"
+  }
+ ]
+}

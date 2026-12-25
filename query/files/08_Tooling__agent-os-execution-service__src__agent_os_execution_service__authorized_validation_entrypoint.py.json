@@ -1,0 +1,149 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py",
+   "id": "agent_os_execution_service.authorized_validation_entrypoint.publish_authorized_validation_handoff",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "publish_authorized_validation_handoff",
+   "line": 87,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 114,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.publish_authorized_validation_handoff",
+     "target": "agent_os_execution_service.authorized_validation.verify_authorized_validation_admission",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L114"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 124,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.publish_authorized_validation_handoff",
+     "target": "agent_os_execution_service.handoff_publication.publish_governed_handoff",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L124"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 96,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.publish_authorized_validation_handoff",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L96"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "admission_request",
+    "checkpoint",
+    "compatibility_decision",
+    "dependency_readiness",
+    "evaluated_at",
+    "pilot_input",
+    "required_return_evidence",
+    "resume_plan",
+    "route_decision",
+    "stop_conditions",
+    "store_root"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L87"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py",
+   "id": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 71,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.first_publication_source_capture.run_production_authorized_validation_with_source_capture",
+     "target": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_source_capture.py#L71"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "run_authorized_validation_lifecycle",
+   "line": 141,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 185,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+     "target": "agent_os_execution_service.authorized_validation.verify_authorized_validation_admission",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L185"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 193,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+     "target": "agent_os_execution_service.execution_composition.compose_and_run_validation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L193"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 146,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+     "target": "workflow_scheduler.execution.single_issue_pilot.CancellationProbe",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L146"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 145,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.authorized_validation_entrypoint.run_authorized_validation_lifecycle",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L145"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "admission_request",
+    "cancelled",
+    "changed_paths_inspector",
+    "compatibility_decision",
+    "evaluated_at",
+    "git_runner",
+    "pilot_input",
+    "process_cancelled"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py#L141"
+  }
+ ]
+}

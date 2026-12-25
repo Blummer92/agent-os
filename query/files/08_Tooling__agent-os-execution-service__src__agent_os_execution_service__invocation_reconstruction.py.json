@@ -1,0 +1,590 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 249,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.handoff_publication.publish_governed_handoff",
+     "target": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/handoff_publication.py#L249"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 396,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "target": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L396"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 662,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L662"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "CurrentInvocationEvidence",
+   "line": 110,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "target": "workflow_scheduler.execution.runtime_configuration.ConcreteRuntimeConfiguration",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L110"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L110"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L110"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence.__post_init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 123,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.runtime_configuration.ConcreteRuntimeConfiguration",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L134"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 145,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence.__post_init__",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L145"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L123"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 682,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L682"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "inspect",
+   "line": 163,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L163"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L163"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L163"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 281,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._result",
+     "target": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L281"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 604,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L604"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "InvocationReconstructionResult",
+   "line": 167,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L167"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L167"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult.__post_init__",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 190,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 212,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult.__post_init__",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L212"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L190"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction._result",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 625,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L625"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_result",
+   "line": 273,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 281,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._result",
+     "target": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L281"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 280,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._result",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L280"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "descriptor",
+    "handoff_id",
+    "lease_identity",
+    "pilot_input",
+    "reasons",
+    "status"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L273"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction._lease_request",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._lease_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L680"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_lease_request",
+   "line": 333,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 336,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._lease_request",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L336"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction._lease_request",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L333"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "pilot_input"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L333"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 533,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "target": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L533"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_workspace_identity",
+   "line": 348,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L348"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 349,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L349"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 355,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_workspace_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L355"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "pilot_input"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L348"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction._cross_check",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 670,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L670"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_cross_check",
+   "line": 394,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 396,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "target": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L396"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 533,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "target": "agent_os_execution_service.invocation_reconstruction._workspace_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L533"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 578,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "target": "workflow_scheduler.execution.runtime_configuration.ConcreteRuntimeConfigurationError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L578"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "current",
+    "descriptor",
+    "evaluated_at"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L394"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "id": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 293,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
+     "target": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L293"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "reconstruct_governed_invocation",
+   "line": 597,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 662,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.CurrentInvocationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L662"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 604,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.InvocationReconstructionResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L604"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 682,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L682"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 670,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._cross_check",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L670"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._lease_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L680"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 625,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "agent_os_execution_service.invocation_reconstruction._result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L625"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 690,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L690"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 681,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_lease_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L681"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "descriptor_loader",
+    "evaluated_at",
+    "handoff_id",
+    "lease_reader",
+    "resolver"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L597"
+  }
+ ]
+}

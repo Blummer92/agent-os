@@ -1,12 +1,12 @@
 {
- "commit": "d3ec7eaca0dfebf0e8073587abb91d55d08fcb79",
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
  "counts": {
-  "edges": 6202,
-  "nodes": 4217,
-  "source_files": 106
+  "edges": 13358,
+  "nodes": 9058,
+  "source_files": 230
  },
  "evidence_classes": {
-  "runtime-verified": "Trusted execution evidence proves an operation happened (not connected; none emitted).",
+  "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
   "source-defined": "The relationship exists in committed code or workflow YAML at head_sha.",
   "workflow-observed": "GitHub reported that a workflow run or job executed (only in query/workflow-observations.json, never on graph edges)."
  },
@@ -17,19 +17,39 @@
    "symbols": 1
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/authorized_validation_entrypoint.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__authorized_validation_entrypoint.py.json",
+   "symbols": 2
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__candidate_environment_provenance.py.json",
+   "symbols": 2
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite.py.json",
    "symbols": 9
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_prewrite_summary.py.json",
+   "symbols": 4
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_protected_host.py.json",
-   "symbols": 9
+   "symbols": 13
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_actions_receipt_guard.py.json",
    "symbols": 4
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_agent_guidance_mcp.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_agent_guidance_mcp.py.json",
+   "symbols": 5
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_observation.py",
@@ -64,12 +84,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_gate_revalidate.py.json",
-   "symbols": 21
+   "symbols": 22
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_github_bridge.py.json",
-   "symbols": 62
+   "symbols": 65
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_reader.py",
@@ -119,7 +139,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/provider.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__provider.py.json",
-   "symbols": 19
+   "symbols": 20
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/rpc.py",
@@ -139,7 +159,22 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_mutation_gate.py.json",
-   "symbols": 26
+   "symbols": 27
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_ab_experiment.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_ab_experiment.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_coder_delivery.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json",
+   "symbols": 21
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_github_handoff.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+   "symbols": 31
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
@@ -149,7 +184,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_producer_verification.py.json",
-   "symbols": 4
+   "symbols": 5
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/__init__.py",
@@ -169,7 +204,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
-   "symbols": 27
+   "symbols": 44
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py",
@@ -194,12 +229,17 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
-   "symbols": 42
+   "symbols": 46
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_wake.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_wake.py.json",
    "symbols": 6
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__ci_failure_source.py.json",
+   "symbols": 9
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/config.py",
@@ -209,7 +249,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__continuation.py.json",
-   "symbols": 11
+   "symbols": 12
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/debugging.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__debugging.py.json",
+   "symbols": 6
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py",
@@ -222,14 +267,24 @@
    "symbols": 8
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_app_minter.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_app_minter.py.json",
+   "symbols": 23
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
-   "symbols": 44
+   "symbols": 48
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host.py.json",
-   "symbols": 31
+   "symbols": 42
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__host_preflight.py.json",
+   "symbols": 19
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/http.py",
@@ -237,9 +292,14 @@
    "symbols": 12
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/installed_assignment.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__installed_assignment.py.json",
+   "symbols": 42
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__journal.py.json",
-   "symbols": 32
+   "symbols": 42
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
@@ -259,7 +319,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__owner_authorization.py.json",
-   "symbols": 16
+   "symbols": 22
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/protected_state.py",
@@ -267,14 +327,29 @@
    "symbols": 38
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_approver.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_approver.py.json",
+   "symbols": 10
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_attestation.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_attestation.py.json",
-   "symbols": 11
+   "symbols": 13
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_dispatch_provenance.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_dispatch_provenance.py.json",
+   "symbols": 3
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_producer.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_producer.py.json",
    "symbols": 17
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_status_publisher.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_status_publisher.py.json",
+   "symbols": 11
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/sandbox_local.py",
@@ -304,12 +379,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scheduler_dispatch.py.json",
-   "symbols": 33
+   "symbols": 50
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_scoped_publisher.py.json",
-   "symbols": 19
+   "symbols": 22
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_session_diagnostics.py",
@@ -324,7 +399,7 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_task_start.py.json",
-   "symbols": 13
+   "symbols": 17
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_text_normalize.py",
@@ -357,6 +432,11 @@
    "symbols": 27
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_handoff_budget.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
+   "symbols": 4
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_sandbox.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_sandbox.py.json",
    "symbols": 14
@@ -364,12 +444,17 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_workspace.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_workspace.py.json",
-   "symbols": 13
+   "symbols": 15
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/cohort_admission.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__cohort_admission.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/current_invocation_resolver.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__current_invocation_resolver.py.json",
+   "symbols": 4
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/evidence_ledger.py",
@@ -382,9 +467,59 @@
    "symbols": 6
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_composition.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__execution_composition.py.json",
+   "symbols": 4
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__failed_repair_admission.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_host_observation.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_producer.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_producer.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_source_capture.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__first_publication_source_capture.py.json",
+   "symbols": 2
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/gate2_production_controller.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__gate2_production_controller.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__governed_resume_entrypoint.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__governed_resume_restart_capsule.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/handoff_publication.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__handoff_publication.py.json",
+   "symbols": 2
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_github_read_transport.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__host_github_read_transport.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__host_ingress.py.json",
+   "symbols": 5
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py",
@@ -395,6 +530,11 @@
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_completion_receipt.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__invocation_completion_receipt.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__invocation_reconstruction.py.json",
+   "symbols": 10
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/issue_start_lesson_preflight.py",
@@ -424,12 +564,12 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_facade.py.json",
-   "symbols": 1
+   "symbols": 2
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__mcp_server.py.json",
-   "symbols": 13
+   "symbols": 15
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/post_approval_dependency_identities.py",
@@ -444,7 +584,32 @@
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__pre_publication_evidence_capsule.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_authorized_validation_caller.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_handoff_publication.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_handoff_publication.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_bootstrap.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_composition.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_state_sources.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__production_host_state_sources.py.json",
+   "symbols": 2
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/reasoning_profile.py",
@@ -462,9 +627,459 @@
    "symbols": 13
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__validation_lifecycle_evidence.py.json",
+   "symbols": 12
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/work_reconciliation_facade.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__work_reconciliation_facade.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters____init__.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__base_adapter.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/fake_adapters.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__fake_adapters.py.json",
+   "symbols": 22
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_pr_comment_adapter.py.json",
+   "symbols": 14
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_label_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_pr_label_adapter.py.json",
+   "symbols": 14
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_readonly_adapter.py.json",
+   "symbols": 18
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_admin_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_ruleset_admin_adapter.py.json",
+   "symbols": 20
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_ruleset_enforcement_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__github_ruleset_enforcement_adapter.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_contract.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_dry_run_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_dry_run_adapter.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__instructional_materials_live_adapter.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__noop_adapter.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__notion_readonly_adapter.py.json",
+   "symbols": 31
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_response.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__notion_response.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__adapters__registry.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__audit____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__audit__audit_logger.py.json",
+   "symbols": 34
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__cli.py.json",
+   "symbols": 29
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/dependencies/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__dependencies____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/dependencies/resolver.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__dependencies__resolver.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution____init__.py.json",
+   "symbols": 2
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/_posix_process_primitives.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution___posix_process_primitives.py.json",
+   "symbols": 8
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/claude_code_executor_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__claude_code_executor_adapter.py.json",
+   "symbols": 15
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__cloud_build_lease_lifecycle.py.json",
+   "symbols": 8
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__concrete_runtime_adapters.py.json",
+   "symbols": 43
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/continuation.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__continuation.py.json",
+   "symbols": 16
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__dependency_preparation.py.json",
+   "symbols": 39
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__executor.py.json",
+   "symbols": 33
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/external_outcome.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__external_outcome.py.json",
+   "symbols": 2
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/frozen_test_validation_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__frozen_test_validation_adapter.py.json",
+   "symbols": 36
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__git_worktree_adapter.py.json",
+   "symbols": 40
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__host_local_lease_adapter.py.json",
+   "symbols": 25
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/in_memory_lease_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__in_memory_lease_adapter.py.json",
+   "symbols": 8
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/posix_process_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__posix_process_adapter.py.json",
+   "symbols": 46
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/process_group_containment.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__process_group_containment.py.json",
+   "symbols": 35
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__quarantine_review.py.json",
+   "symbols": 31
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/recovery_progress.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__recovery_progress.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_compat.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__request_compat.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__request_dispatch.py.json",
+   "symbols": 7
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/retry_manager.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__retry_manager.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/runtime_configuration.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__runtime_configuration.py.json",
+   "symbols": 31
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_pilot.py.json",
+   "symbols": 82
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_runtime.py.json",
+   "symbols": 34
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__workspace_state_evidence.py.json",
+   "symbols": 29
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/_stdout_frame.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance___stdout_frame.py.json",
+   "symbols": 2
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/cloud_identity_inspection.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__cloud_identity_inspection.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_diagnostic.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json",
+   "symbols": 13
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_first_route.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_first_route.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_lifecycle.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_lifecycle.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/codespaces_remote_start.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_remote_start.py.json",
+   "symbols": 6
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dependency_artifact_qualification.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dependency_artifact_qualification.py.json",
+   "symbols": 13
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation.py.json",
+   "symbols": 6
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_codespaces.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json",
+   "symbols": 14
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gate.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gate.py.json",
+   "symbols": 17
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gce.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_profiles.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_profiles.py.json",
+   "symbols": 12
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/discovery_codespaces.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__discovery_codespaces.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/draft_validation_dispatch.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__draft_validation_dispatch.py.json",
+   "symbols": 27
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/eia_paddleocr_runtime_qualification.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__eia_paddleocr_runtime_qualification.py.json",
+   "symbols": 4
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/first_run_validation_observation.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__first_run_validation_observation.py.json",
+   "symbols": 6
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_control_path.py.json",
+   "symbols": 30
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_gcloud_adapter.py.json",
+   "symbols": 33
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_issue_comment_ingress.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_issue_comment_ingress.py.json",
+   "symbols": 28
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/github_ruleset_admin_gce.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_ruleset_admin_gce.py.json",
+   "symbols": 4
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__governed_invocation_binding.py.json",
+   "symbols": 7
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__mobile_validation_commands.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__ppux_projection_gce.py.json",
+   "symbols": 19
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__pre_pr_dev_validation_evidence.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__qa_risk.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ready_recovery_dispatch.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__ready_recovery_dispatch.py.json",
+   "symbols": 33
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__retirement_inventory.py.json",
+   "symbols": 7
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/stop_conditions.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__stop_conditions.py.json",
+   "symbols": 11
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/sudo_admission_inspection.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__sudo_admission_inspection.py.json",
+   "symbols": 9
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/visual_asset_sheets_smoke.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__visual_asset_sheets_smoke.py.json",
+   "symbols": 8
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/approval.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__approval.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/execution_request.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__execution_request.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__task.py.json",
+   "symbols": 19
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/models/workflow.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__models__workflow.py.json",
+   "symbols": 27
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning__draft_ingestion.py.json",
+   "symbols": 27
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/projection_consumer.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__planning__projection_consumer.py.json",
+   "symbols": 5
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/queue/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__queue____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/queue/job_queue.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__queue__job_queue.py.json",
+   "symbols": 10
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/__init__.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__repository____init__.py.json",
+   "symbols": 1
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__repository__sqlite_repository.py.json",
+   "symbols": 61
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/status_cli.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__status_cli.py.json",
+   "symbols": 10
+  },
+  {
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/time_utils.py",
+   "shard": "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__time_utils.py.json",
+   "symbols": 5
   },
   {
    "file": "scripts/agent_os_issue_acceptance/__init__.py",
@@ -474,12 +1089,12 @@
   {
    "file": "scripts/agent_os_issue_acceptance/approval_records.py",
    "shard": "query/files/scripts__agent_os_issue_acceptance__approval_records.py.json",
-   "symbols": 4
+   "symbols": 7
   },
   {
    "file": "scripts/agent_os_issue_acceptance/approved_execution_projection.py",
    "shard": "query/files/scripts__agent_os_issue_acceptance__approved_execution_projection.py.json",
-   "symbols": 1
+   "symbols": 2
   },
   {
    "file": "scripts/agent_os_issue_acceptance/batch_graph.py",
@@ -509,7 +1124,7 @@
   {
    "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
    "shard": "query/files/scripts__agent_os_issue_acceptance__issueplan_current_state.py.json",
-   "symbols": 7
+   "symbols": 11
   },
   {
    "file": "scripts/agent_os_issue_acceptance/parse_issue.py",
@@ -524,7 +1139,7 @@
   {
    "file": "scripts/agent_os_issue_acceptance/planning_binding.py",
    "shard": "query/files/scripts__agent_os_issue_acceptance__planning_binding.py.json",
-   "symbols": 1
+   "symbols": 3
   },
   {
    "file": "scripts/agent_os_issue_acceptance/pr_lineage_reader.py",
@@ -540,6 +1155,11 @@
    "file": "scripts/agent_os_issue_acceptance/scheduler_handoff.py",
    "shard": "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json",
    "symbols": 40
+  },
+  {
+   "file": "scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py",
+   "shard": "query/files/scripts__agent_os_issue_acceptance__typed_subject_approval____init__.py.json",
+   "symbols": 2
   }
  ],
  "limitations": [
@@ -591,8 +1211,23 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 0,
-  "status": "not-connected"
+  "count": 34,
+  "file": "query/runtime-receipts.json",
+  "latest_verified_at": "2026-12-25T06:22:48Z",
+  "proven_stages": {
+   "ckr6-lesson-retrieval-and-delivery": [
+    "CKR6 bridge",
+    "lesson catalogue"
+   ],
+   "issue-to-coding-task": [
+    "CKR6 request comment",
+    "classify job",
+    "CKR6 bridge",
+    "execute job",
+    "producer attestation"
+   ]
+  },
+  "status": "connected"
  },
  "schema": "agent-os-architecture-query/v1",
  "symbol_index": "query/symbols.json",

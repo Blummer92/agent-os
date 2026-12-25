@@ -1,0 +1,339 @@
+{
+ "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "id": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1040,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1040"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_custody_required_environment_spec",
+   "line": 487,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 500,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.canonical_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L500"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 503,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.FirstRunValidationObservationError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L503"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.resolve_fixed_first_run_validation_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L501"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "config",
+    "content_root",
+    "fresh",
+    "provenance"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L487"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "id": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "freeze_pre_validation_evidence",
+   "line": 736,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 766,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.dev_validation.build_dev_validation_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L766"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.canonical_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L736"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 763,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.FirstRunValidationObservationError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L763"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 776,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.observed_command_from_codespaces_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L776"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 762,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.resolve_fixed_first_run_validation_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L762"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 787,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L787"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "candidate_provenance_id",
+    "configuration",
+    "evaluated_at",
+    "observed_evidence",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L736"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "id": "agent_os_execution_service.host_ingress._RemoteAttemptReplay.run",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "run",
+   "line": 854,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 856,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._RemoteAttemptReplay.run",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L856"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L854"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "id": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+   "incoming": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1048,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1048"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_replay_remote_dependency_preparation",
+   "line": 889,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 937,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L937"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 967,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L967"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "preparation",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L889"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py",
+   "id": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "record_codespaces_dependency_readiness",
+   "line": 981,
+   "outgoing": [
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1040,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "agent_os_execution_service.host_ingress._custody_required_environment_spec",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1040"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1048,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1048"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1020,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "workflow_scheduler.governance.dev_validation.build_dev_validation_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1020"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.canonical_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L981"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1017,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.FirstRunValidationObservationError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1017"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1030,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.observed_command_from_codespaces_evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1030"
+    },
+    {
+     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1016,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.record_codespaces_dependency_readiness",
+     "target": "workflow_scheduler.governance.first_run_validation_observation.resolve_fixed_first_run_validation_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1016"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "candidate_provenance_id",
+    "configuration",
+    "content_root",
+    "evaluated_at",
+    "observed_evidence",
+    "transport"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L981"
+  }
+ ]
+}
