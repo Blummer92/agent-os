@@ -264,6 +264,30 @@ def install_receipt(receipt: dict, *, destination: Path,
         os.close(fd)
 
 
+def verify_installed_receipt(*, destination: Path, repository: str, token: str,
+                             key_hex: str, thread: int, request_id: int) -> None:
+    """Reconcile the locally pinned receipt with the still-signed private source.
+
+    A successfully installed file is not by itself ongoing proof that the
+    owner-pinned signed source has the same identity. This check performs no
+    mutation. The actual MCP reader must independently reopen its protected
+    pin when the worker receives guidance; this preflight is not a delivery
+    or application receipt.
+    """
+    expected = download_receipt(
+        repository=repository, token=token, key_hex=key_hex,
+        thread=thread, request_id=request_id,
+    )
+    expected_pin = _validated_receipt(
+        expected, repository=repository, thread=thread, request_id=request_id,
+    )
+    local_pin = private_attestation_from_file(
+        str(destination), repository=repository, thread=thread, request_id=request_id,
+    )
+    if local_pin is None or local_pin != expected_pin:
+        _refuse()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="action", required=True)
@@ -271,9 +295,11 @@ def main(argv=None) -> int:
     publish = sub.add_parser("publish")
     publish.add_argument("--receipt-file", required=True)
     install = sub.add_parser("install")
-    install.add_argument("--thread", type=int, required=True)
-    install.add_argument("--request-id", type=int, required=True)
-    install.add_argument("--destination", required=True)
+    verify = sub.add_parser("verify-installed")
+    for command in (install, verify):
+        command.add_argument("--thread", type=int, required=True)
+        command.add_argument("--request-id", type=int, required=True)
+        command.add_argument("--destination", required=True)
     args = parser.parse_args(argv)
     try:
         if args.action == "check-signer":
@@ -291,6 +317,16 @@ def main(argv=None) -> int:
                 signing_key_hex=os.environ.get("AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY"),
             )
             print(json.dumps({"status": "signed-receipt-published-private"}))
+            return 0
+        if args.action == "verify-installed":
+            verify_installed_receipt(
+                destination=Path(args.destination),
+                repository=os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY"),
+                token=os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN"),
+                key_hex=os.environ.get("AGENT_OS_CKR6_PRIVATE_RECEIPT_VERIFY_KEY"),
+                thread=args.thread, request_id=args.request_id,
+            )
+            print(json.dumps({"status": "installed-receipt-source-matches"}))
             return 0
         receipt = download_receipt(
             repository=os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY"),
