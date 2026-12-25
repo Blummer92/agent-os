@@ -1502,7 +1502,8 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
         world.producer.produce(PR, run_id=world.gh.new_run(),
                                write_artifact=lambda _: None)
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    reconciled = world.host.reconcile()[0]
+    assert (reconciled.state, reconciled.reason) == ("blocked", "ckr6-dispatch-producer-attempt-unconfirmed")
     assert len(world.gh.dispatches) == 1
     with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
         world.producer.produce(PR, run_id=world.gh.new_run(),
@@ -1526,7 +1527,8 @@ def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch)
         ).fetchone()
     assert status == "blocked" and intent > 0 and claims == 1
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    reconciled = world.host.reconcile()[0]
+    assert (reconciled.state, reconciled.reason) == ("blocked", "ckr6-dispatch-head-blocked")
     assert len(world.gh.dispatches) == 1
 
 
@@ -1600,7 +1602,8 @@ def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
     queue = DurableHeadDispatcher(file)
     # A legacy dispatch might have been claimed before the upgrade, so it
     # remains an uncertain fenced intent rather than an "unclaimed" retry.
-    assert queue.due_stage(repository=REPO, pr_number=PR, now=200) is None
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=200)
     with sqlite3.connect(file) as con:
         cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
         assert "producer_claim_dispatch" in cols

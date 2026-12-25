@@ -19,6 +19,7 @@ these tests alone (see CKR6_HOST_CONSUMPTION_PROOF.md).
 from __future__ import annotations
 
 import json
+from unittest.mock import Mock
 
 import pytest
 
@@ -366,8 +367,14 @@ def test_consume_requires_expected_attempt_id_for_failed_repair():
         _consume(body, expected_operation="failed-repair")
 
 
-def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkeypatch):
+@pytest.mark.parametrize("canonical_attempt", ["attempt-42", "attempt-other"])
+def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkeypatch, canonical_attempt):
+    from agent_os_execution_service.lesson_reader_composition import (
+        LessonReadRouteResolution, LessonReadRouteStatus,
+    )
+
     canonical = {
+        "attempt_id": canonical_attempt,
         "lesson_retrieval_status": "sufficient",
         "retry_reentry_outcome": "consumed",
         "lesson_disposition": "relevant-lesson-applied",
@@ -378,9 +385,11 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
         "mutation_admissible": True,
         "blocking_attempt_id": None,
     }
-    monkeypatch.setattr(
-        bridge, "activate_agent_os_failed_repair", lambda **kwargs: canonical
-    )
+    activate = Mock(return_value=canonical)
+    reader = Mock(side_effect=AssertionError("Unexpected Notion read"))
+    route = LessonReadRouteResolution(LessonReadRouteStatus.CONFIGURED_CANONICAL_READER, reader, "test-reader")
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
+    monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", activate)
     envelope = bridge.parse_envelope(
         {
             "operation": "failed-repair",
@@ -394,7 +403,15 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
             "specialized_knowledge_required": False,
         }
     )
+    if canonical_attempt != "attempt-42":
+        with pytest.raises(ValueError, match="activation does not match the requested attempt"):
+            bridge.execute_envelope(envelope, retrieval_required=False)
+        activate.assert_called_once()
+        assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
+        return
     result = bridge.execute_envelope(envelope, retrieval_required=False)
+    activate.assert_called_once()
+    assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
     assert result["attempt_id"] == "attempt-42"
     body = bridge.serialize_ckr6_result_comment(result, request_comment_id=REQUEST_ID)
     parsed = bridge.parse_ckr6_result_comment(body)

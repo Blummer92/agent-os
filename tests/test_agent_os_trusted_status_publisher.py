@@ -48,6 +48,20 @@ def test_positive_result_requires_successful_jobs_and_steps():
     assert pub.evaluate(source(), jobs(), SAFE_PATHS)['state']=='success'
 
 
+
+def test_production_duplicate_gate_is_verified_when_present():
+    gate = {
+        "id": 5, "run_id": RUN_ID, "run_attempt": ATTEMPT,
+        "name": "Block new production duplication", "conclusion": "success",
+        "steps": [{"name": "Compare exact head and base production sources", "conclusion": "success"}],
+    }
+    assert pub.evaluate(source(), [*jobs(), gate], SAFE_PATHS)["state"] == "success"
+    failed = {**gate, "conclusion": "failure"}
+    assert pub.evaluate(source(), [*jobs(), failed], SAFE_PATHS, protected_shadow=True)["state"] == "failure"
+    missing_step = {**gate, "steps": []}
+    assert pub.evaluate(source(), [*jobs(), missing_step], SAFE_PATHS)["state"] == "error"
+
+
 def _reuse_jobs():
     copy = jobs()
     aggregate = next(j for j in copy if j["name"] == "Run aggregate validation")

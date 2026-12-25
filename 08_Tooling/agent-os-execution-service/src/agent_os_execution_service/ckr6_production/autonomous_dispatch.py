@@ -342,12 +342,15 @@ class DurableHeadDispatcher:
             row = con.execute(
                 """SELECT head_sha,status,lease_until,next_retry,receipt IS NOT NULL,
                    dispatched_until,producer_claim_dispatch
-                   FROM head_attempts WHERE repository=? AND pr_number=? AND status IN
-                   ('pending','working','produced','publishing')
+                   FROM head_attempts WHERE repository=? AND pr_number=?
                    ORDER BY seq DESC LIMIT 1""", (repository, pr_number)).fetchone()
         if row is None:
             return None
         head, status, lease, due, has_receipt, dispatched, producer_claim = row
+        if status == "blocked":
+            raise DispatchBlocked("ckr6-dispatch-head-blocked")
+        if status not in ("pending", "working", "produced", "publishing"):
+            return None
         if due > now or (status in ("working", "publishing") and lease > now):
             return None
         if not has_receipt and dispatched:
@@ -356,8 +359,10 @@ class DurableHeadDispatcher:
             # expiry. Surface an actionable recovery reason; the operator must
             # reconcile the run or advance an authorized in-scope NEW head.
             # Old-head producer workers are fenced on supersession.
-            if dispatched <= now and producer_claim == 0:
-                raise DispatchBlocked("ckr6-dispatch-unclaimed-reconcile-required")
+            if dispatched <= now:
+                if producer_claim == 0:
+                    raise DispatchBlocked("ckr6-dispatch-unclaimed-reconcile-required")
+                raise DispatchBlocked("ckr6-dispatch-producer-attempt-unconfirmed")
             return None
         return head, ("publish" if has_receipt else "produce")
 

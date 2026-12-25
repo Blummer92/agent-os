@@ -217,3 +217,42 @@ def test_long_genuine_hint_still_selects():
     # 13 tokens, 6 shared with the case: above the guard's fraction.
     hint = f"failed repair attempt ckr6 re-entry required {_padding(7)}"
     assert _matched(hint, (POSITIVE,)) is True
+
+
+def test_multi_case_specificity_uses_combined_coherent_evidence():
+    cases = (
+        "Review pagination cursors for catalog reads",
+        "Check snapshot quarantine retention",
+    )
+    hints = (
+        "Review pagination cursors",
+        "Check quarantine retention",
+        "Document dashboard typography, deployment intervals, notifications, workspace profiles",
+    )
+    assert _matched(hints, cases)
+    assert not _matched(hints, (cases[0],))
+    assert not _matched((hints[0], "quarantine", "retention", hints[2]), cases)
+
+
+@pytest.mark.parametrize("prefix", ["Exclude", "Skip", "Forbidden:", "Out of scope:"])
+def test_explicit_scope_exclusion_cannot_supply_positive_tokens(prefix):
+    case = "Review snapshot quarantine retention"
+    assert _matched("Review snapshot quarantine retention", (case,))
+    assert not _matched(f"{prefix} snapshot quarantine retention", (case,))
+
+
+def test_successful_outcome_can_supply_positive_evidence_for_nonfailure_case():
+    case = "Review snapshot quarantine retention"
+    assert _matched("Successful snapshot quarantine retention", (case,))
+
+
+def test_only_assertion_after_negated_clause_can_veto():
+    cases = (
+        "Review native host mission continuation",
+        "Do not apply to repository-side metadata",
+    )
+    matched = "Review native host mission continuation"
+    assert _matched((matched, "No repository-side metadata"), cases)
+    result = _evaluation((matched, "No live run, only repository-side metadata"), cases)
+    assert not result.matched
+    assert result.exclusions_fired == (1,)

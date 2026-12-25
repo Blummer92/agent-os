@@ -82,6 +82,19 @@ def _valid_stage(stage):
             and bool(stage["outcome"]["status"]))
 
 
+def staged_no_publication_needed(stage):
+    """Recognize a terminal non-reusable outcome from the protected journal."""
+    from agent_os_execution_service.ckr6_production.learning import (
+        NO_LESSON_WARRANTED, lesson_decision,
+    )
+
+    return (
+        _valid_stage(stage)
+        and stage["outcome"].get("lesson_proposal") is None
+        and lesson_decision(stage["outcome"])["label"] == NO_LESSON_WARRANTED
+    )
+
+
 def staged_create_entry(stage):
     """The one check that a journal record is a publishable CKR5 create; returns its draft.
 
