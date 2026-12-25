@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import stat
 from pathlib import Path
 
@@ -206,6 +207,9 @@ def install_receipt(receipt: dict, *, destination: Path,
                        request_id=request_id)
     if type(destination) is not type(Path()) or not destination.is_absolute():
         _refuse()
+    data = _canonical(receipt)
+    if len(data) > _MAX_RECEIPT_BYTES:
+        _refuse()
     try:
         fd = _open_pinned_dir(destination.parent)
     except ValueError:
@@ -215,30 +219,49 @@ def install_receipt(receipt: dict, *, destination: Path,
         if (parent.st_uid not in (0, os.geteuid())
                 or stat.S_IMODE(parent.st_mode) & 0o022):
             _refuse()
-        flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                 | os.O_NOFOLLOW
-                 | os.O_CLOEXEC)
-        try:
-            dest_fd = os.open(destination.name, flags, 0o600, dir_fd=fd)
-        except OSError:
+        # Unlike the publisher reservation, an interrupted reader install is
+        # retryable. Keep the canonical bytes and discard failed staging files.
+        temp = ".receipt-" + secrets.token_hex(16)
+        if temp == destination.name:
             _refuse()
+        flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                 | os.O_NOFOLLOW | os.O_CLOEXEC)
+        dest_fd = os.open(temp, flags, 0o600, dir_fd=fd)
         try:
-            os.fchmod(dest_fd, 0o600)
-            data = _canonical(receipt)
-            if len(data) > _MAX_RECEIPT_BYTES:
-                _refuse()
-            with os.fdopen(dest_fd, "wb", closefd=False) as handle:
-                handle.write(data)
-                handle.flush()
-                os.fsync(dest_fd)
+            try:
+                os.fchmod(dest_fd, 0o600)
+                with os.fdopen(dest_fd, "wb", closefd=False) as handle:
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(dest_fd)
+                os.link(temp, destination.name, src_dir_fd=fd, dst_dir_fd=fd,
+                        follow_symlinks=False)
+            except BaseException:
+                os.unlink(temp, dir_fd=fd)
+                raise
+            try:
+                os.unlink(temp, dir_fd=fd)
+                temp = None
+                os.fsync(fd)
+                if private_attestation_from_file(
+                    str(destination), repository=repository,
+                    thread=thread, request_id=request_id,
+                ) is None:
+                    _refuse()
+            except (OSError, SignedReceiptRefused):
+                # Never remove a competing install or a replaced destination.
+                current = os.stat(destination.name, dir_fd=fd, follow_symlinks=False)
+                if os.path.samestat(current, os.fstat(dest_fd)):
+                    os.unlink(destination.name, dir_fd=fd)
+                if temp is not None:
+                    os.unlink(temp, dir_fd=fd)
+                raise
         finally:
             os.close(dest_fd)
-        os.fsync(fd)
+    except OSError:
+        _refuse()
     finally:
         os.close(fd)
-    if private_attestation_from_file(str(destination), repository=repository,
-                                     thread=thread, request_id=request_id) is None:
-        _refuse()
 
 
 def main(argv=None) -> int:

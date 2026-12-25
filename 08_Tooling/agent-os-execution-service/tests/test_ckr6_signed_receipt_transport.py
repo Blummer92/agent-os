@@ -562,7 +562,11 @@ def test_install_flags_and_creation_mode_preserve_host_file_security(
     original_open = os.open
 
     def audited_open(filename, flags, mode=0o777, *, dir_fd=None):
-        if str(filename) == target.name and dir_fd is not None:
+        if dir_fd is not None and (flags & os.O_WRONLY or str(filename) == target.name):
+            if flags & os.O_WRONLY:
+                assert str(filename) != target.name
+                assert str(filename).startswith(".receipt-")
+                assert len(str(filename)) == len(".receipt-") + 32
             opened.append((flags, mode))
         return original_open(filename, flags, mode, dir_fd=dir_fd)
 
@@ -632,3 +636,160 @@ def test_install_refuses_untrusted_parent_owner_without_creating_file(
             thread=THREAD, request_id=REQUEST,
         )
     assert not destination.exists()
+
+
+def _install(target):
+    subject.install_receipt(receipt(), destination=target, repository=REPO,
+                            thread=THREAD, request_id=REQUEST)
+
+
+@pytest.mark.parametrize("failure", ["fdopen", "fsync", "link", "directory", "readback"])
+def test_failed_install_is_clean_and_retryable(tmp_path, monkeypatch, failure):
+    import os
+    import stat
+
+    target = tmp_path / "receipt.json"
+    sync = os.fsync
+    hits = []
+
+    def fail(*args, **kwargs):
+        hits.append(failure)
+        raise OSError("injected")
+
+    def fail_directory(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            fail()
+        sync(fd)
+
+    with monkeypatch.context() as patch:
+        if failure == "directory":
+            patch.setattr(os, "fsync", fail_directory)
+        elif failure == "readback":
+            patch.setattr(subject, "private_attestation_from_file",
+                          lambda *a, **kw: hits.append(failure))
+        else:
+            patch.setattr(os, failure, fail)
+        with pytest.raises(subject.SignedReceiptRefused, match="^signed-receipt-unavailable$"):
+            _install(target)
+    assert hits == [failure]
+    assert list(tmp_path.iterdir()) == []
+    _install(target)
+    assert list(tmp_path.iterdir()) == [target]
+    assert target.read_bytes() == subject._canonical(receipt())
+
+
+def test_oversized_install_never_opens_parent(tmp_path, monkeypatch):
+    target = tmp_path / "receipt.json"
+    with monkeypatch.context() as patch:
+        patch.setattr(subject, "_MAX_RECEIPT_BYTES", len(subject._canonical(receipt())) - 1)
+        patch.setattr(subject, "_open_pinned_dir", lambda *a: pytest.fail("parent opened"))
+        with pytest.raises(subject.SignedReceiptRefused):
+            _install(target)
+    assert list(tmp_path.iterdir()) == []
+    _install(target)
+
+
+@pytest.mark.parametrize("symlink", [False, True])
+def test_existing_install_is_untouched(tmp_path, symlink):
+    target = tmp_path / "receipt.json"
+    existing = tmp_path / "existing" if symlink else target
+    existing.write_bytes(b"original")
+    if symlink:
+        target.symlink_to(existing)
+    before = set(tmp_path.iterdir())
+    with pytest.raises(subject.SignedReceiptRefused):
+        _install(target)
+    assert set(tmp_path.iterdir()) == before
+    assert target.is_symlink() is symlink
+    assert target.read_bytes() == b"original"
+
+
+def test_install_syncs_completed_temp_before_create_only_link(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    target = tmp_path / "receipt.json"
+    sync, link = os.fsync, os.link
+    events = []
+
+    def observe_sync(fd):
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):
+            assert not target.exists()
+            assert os.fstat(fd).st_size == len(subject._canonical(receipt()))
+            events.append("file")
+        else:
+            assert list(tmp_path.iterdir()) == [target]
+            events.append("directory")
+        sync(fd)
+
+    def observe_link(src, dst, *, src_dir_fd, dst_dir_fd, follow_symlinks):
+        assert not target.exists()
+        assert dst == target.name
+        assert follow_symlinks is False
+        assert src_dir_fd == dst_dir_fd
+        assert os.path.samestat(os.fstat(src_dir_fd), tmp_path.stat())
+        assert (tmp_path / src).read_bytes() == subject._canonical(receipt())
+        events.append("publish")
+        link(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd,
+             follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(os, "fsync", observe_sync)
+    monkeypatch.setattr(os, "link", observe_link)
+    _install(target)
+    assert events == ["file", "publish", "directory"]
+
+
+def test_install_refuses_staging_name_collision(tmp_path, monkeypatch):
+    monkeypatch.setattr(subject.secrets, "token_hex", lambda n: "a" * 32)
+    target = tmp_path / (".receipt-" + "a" * 32)
+    monkeypatch.setattr(subject.os, "fdopen", lambda *a, **kw: pytest.fail("opened target"))
+    with pytest.raises(subject.SignedReceiptRefused):
+        _install(target)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_failed_readback_preserves_replacement(tmp_path, monkeypatch):
+    import os
+    target = tmp_path / "receipt.json"
+    observed = []
+    original_stat = os.stat
+
+    def replace(*args, **kwargs):
+        target.unlink()
+        target.write_bytes(b"replacement")
+
+    def check_stat(path, *args, **kwargs):
+        if path == target.name:
+            assert kwargs["follow_symlinks"] is False
+            assert os.path.samestat(os.fstat(kwargs["dir_fd"]), tmp_path.stat())
+            observed.append(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(subject, "private_attestation_from_file", replace)
+    monkeypatch.setattr(os, "stat", check_stat)
+    with pytest.raises(subject.SignedReceiptRefused):
+        _install(target)
+    assert observed == [target.name]
+    assert target.read_bytes() == b"replacement"
+
+
+def test_transient_staging_unlink_failure_rolls_back(tmp_path, monkeypatch):
+    import os
+
+    target = tmp_path / "receipt.json"
+    unlink = os.unlink
+    calls = []
+
+    def fail_once(path, *, dir_fd):
+        calls.append(path)
+        if len(calls) == 1:
+            raise OSError("transient")
+        unlink(path, dir_fd=dir_fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "unlink", fail_once)
+        with pytest.raises(subject.SignedReceiptRefused):
+            _install(target)
+    assert calls == [calls[0], target.name, calls[0]]
+    assert list(tmp_path.iterdir()) == []
+    _install(target)
