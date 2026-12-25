@@ -637,7 +637,7 @@ def _read_transport(path: Path) -> object:
     and the actual bytes consumed are independently bounded.
     """
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
     except OSError:
         raise NotionReadRequestError("transport evidence unavailable") from None
     try:
