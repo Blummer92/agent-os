@@ -497,11 +497,19 @@ def generate_likec4(model: dict) -> str:
         except ValueError:
             raise ValueError("internals-render-invalid") from None
         lines.extend(detail_elements)
+    # Reuse the same scope-aware static analysis for the bounded drill-down.
+    # No source node without an incoming edge is thereby considered dead.
+    from scripts import agent_os_architecture_reachability as reachability
+    unreferenced_declarations, unreferenced_shown = reachability.render_likec4(
+        reachability.analyze(model)
+    )
+    lines.extend(unreferenced_declarations)
     lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
     if shown:
         lines.extend(storage_choices.render_view(profile, shown))
     for view in detail_views:
         lines.extend(view)
+    lines.extend(reachability.render_view(unreferenced_shown))
     lines.extend(["}", ""])
     return "\n".join(lines)
 
