@@ -19,7 +19,7 @@ For the architecture change, run the pinned Pyan3 advisory first and pass its ra
 
 ## Architecture integration follow-up
 
-The verified draft #4488 head and source evidence are both pinned to b10bac3a0e1748e8c590be98ddc3348eee8acab8. Read hosted checks for that revision.
+The graph and compiler-validated source preview are pinned to b10bac3a0e1748e8c590be98ddc3348eee8acab8. Read the current draft #4488 head for hosted checks after the fixture and evidence commits.
 
 - Submit the same hints as an ordinary comment and as owner-bound criteria. Check that the ordinary request still obeys the aggregate ratio. Check complete matching in one approved criterion, per-criterion padding, malformed scope, known-reference bait, conflicting lesson freshness and veto text elsewhere in the task.
 - Replay a successful execute job with failed canonical revalidation, then replay an execute failure, duplicate job, wrong attempt and artifact substitution. Confirm that only the genuine producer evidence can pass.

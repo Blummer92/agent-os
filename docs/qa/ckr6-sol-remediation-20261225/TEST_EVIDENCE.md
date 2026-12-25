@@ -41,3 +41,8 @@ The first exact-head focused job found positive tests whose test doubles did not
 The canonical preview snapshot was 92df9e6b582a707fc4b3c34f9f5ee6382ed6d792. Its compiler-validated LikeC4 file has SHA-256 b062dd3a1ec4911ede3f27684f4ee780a6d37d7589f725312c0039877f3fd78e. The expanded local snapshot manifest verified 266 files including 89 Scheduler source-file query shards.
 
 The fixture checkpoint passed 544 focused admission, runtime and receipt tests; 431 adjacent protected-host, Gateway, CI-failure-source and debugging tests; and four Stage 1 production-connection tests. The selector group remained at 362 passing. The first hosted comparison found zero missing baseline test IDs and 114 new failures before fixture correction. The next hosted comparison is required to confirm the complete regression effect.
+
+
+At sanitized checkpoint 7c7a9d5bdb8e86305d85324264729dfda4c1e163, all four hosted focused suites passed (834, 161, 1,148 and 284 tests). The hosted comparison collected 10,354 baseline and 10,373 candidate cases. It reported zero missing baseline IDs, two new failures and one preexisting failure. The two remaining failures shared an obsolete private-delivery simulator job-read signature. The fixture correction passes all three resolver-composition cases locally. The preexisting isolated-worker guidance failure remains for separate qualification. [Focused and comparison run](https://github.com/Blummer92/agent-os/actions/runs/51828176968)
+
+The separate CKR6 admission boundary reported ckr6-issue-link-missing at that head. The PR needs a verified canonical issue link and normal owner admission. [Exact-head boundary job](https://github.com/Blummer92/agent-os/actions/runs/51828176968/job/160230577722)
