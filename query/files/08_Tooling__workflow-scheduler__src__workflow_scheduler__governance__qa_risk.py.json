@@ -1,9 +1,9 @@
 {
- "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "workflow_scheduler.governance.qa_risk.QaRiskRequest",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -33,10 +33,10 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L243"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 157,
@@ -44,7 +44,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L157"
     }
    ],
    "incoming_not_shown": 0,
@@ -54,7 +54,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L44"
   },
   {
    "fields": [],
@@ -62,17 +62,17 @@
    "id": "workflow_scheduler.governance.qa_risk.QaRiskPlan",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.qa_risk.QaValidationProjection",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -80,7 +80,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L158"
     }
    ],
    "incoming_not_shown": 0,
@@ -90,7 +90,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L57"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L57"
   },
   {
    "fields": [],
@@ -98,7 +98,7 @@
    "id": "workflow_scheduler.governance.qa_risk._paths",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 105,
@@ -106,10 +106,10 @@
      "source": "workflow_scheduler.governance.qa_risk._renames",
      "target": "workflow_scheduler.governance.qa_risk._paths",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L105"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -117,7 +117,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._paths",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L172"
     }
    ],
    "incoming_not_shown": 0,
@@ -129,7 +129,7 @@
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L72"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L72"
   },
   {
    "fields": [],
@@ -137,7 +137,7 @@
    "id": "workflow_scheduler.governance.qa_risk._renames",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 173,
@@ -145,7 +145,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._renames",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L173"
     }
    ],
    "incoming_not_shown": 0,
@@ -154,7 +154,7 @@
    "line": 95,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 105,
@@ -162,7 +162,7 @@
      "source": "workflow_scheduler.governance.qa_risk._renames",
      "target": "workflow_scheduler.governance.qa_risk._paths",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L105"
     }
    ],
    "outgoing_not_shown": 0,
@@ -170,7 +170,7 @@
     "paths",
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L95"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L95"
   },
   {
    "fields": [],
@@ -178,7 +178,7 @@
    "id": "workflow_scheduler.governance.qa_risk._is_test_path",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 182,
@@ -186,7 +186,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._is_test_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L182"
     }
    ],
    "incoming_not_shown": 0,
@@ -198,7 +198,7 @@
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L116"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L116"
   },
   {
    "fields": [],
@@ -206,7 +206,7 @@
    "id": "workflow_scheduler.governance.qa_risk._is_configuration",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -214,7 +214,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._is_configuration",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L184"
     }
    ],
    "incoming_not_shown": 0,
@@ -227,7 +227,7 @@
     "path",
     "rule_map"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L123"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L123"
   },
   {
    "fields": [],
@@ -235,7 +235,7 @@
    "id": "workflow_scheduler.governance.qa_risk._failures",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -243,7 +243,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._failures",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L175"
     }
    ],
    "incoming_not_shown": 0,
@@ -255,7 +255,7 @@
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L144"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L144"
   },
   {
    "fields": [],
@@ -263,7 +263,7 @@
    "id": "workflow_scheduler.governance.qa_risk.select_qa_risk",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 263,
@@ -271,7 +271,7 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L263"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L263"
     }
    ],
    "incoming_not_shown": 0,
@@ -280,7 +280,7 @@
    "line": 156,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -288,10 +288,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L158"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 157,
@@ -299,10 +299,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L157"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L157"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -310,10 +310,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._failures",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L175"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -321,10 +321,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._is_configuration",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L184"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 182,
@@ -332,10 +332,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._is_test_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L182"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 172,
@@ -343,10 +343,10 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._paths",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L172"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L172"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 173,
@@ -354,7 +354,7 @@
      "source": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "target": "workflow_scheduler.governance.qa_risk._renames",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L173"
     }
    ],
    "outgoing_not_shown": 0,
@@ -362,7 +362,7 @@
     "request",
     "rule_map"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L156"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L156"
   },
   {
    "fields": [],
@@ -370,7 +370,7 @@
    "id": "workflow_scheduler.governance.qa_risk.QaValidationProjection",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 247,
@@ -378,7 +378,7 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.QaValidationProjection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L247"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L247"
     }
    ],
    "incoming_not_shown": 0,
@@ -387,19 +387,19 @@
    "line": 223,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.qa_risk.QaValidationProjection",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L223"
   },
   {
    "fields": [],
@@ -412,7 +412,7 @@
    "line": 242,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -420,10 +420,10 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.QaRiskRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L243"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 247,
@@ -431,10 +431,10 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.QaValidationProjection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L247"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L247"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 263,
@@ -442,7 +442,7 @@
      "source": "workflow_scheduler.governance.qa_risk.project_qa_validation",
      "target": "workflow_scheduler.governance.qa_risk.select_qa_risk",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L263"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L263"
     }
    ],
    "outgoing_not_shown": 0,
@@ -451,7 +451,7 @@
     "request",
     "rule_map"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L242"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/qa_risk.py#L242"
   }
  ]
 }

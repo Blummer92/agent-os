@@ -1,9 +1,9 @@
 {
- "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+ "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py"
   },
   {
    "fields": [
@@ -28,7 +28,7 @@
    "id": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -36,7 +36,7 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
     }
    ],
    "incoming_not_shown": 0,
@@ -45,19 +45,19 @@
    "line": 16,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L16"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L16"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L16"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L16"
   },
   {
    "fields": [],
@@ -65,7 +65,7 @@
    "id": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.__init__",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -73,7 +73,7 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
     }
    ],
    "incoming_not_shown": 0,
@@ -82,14 +82,14 @@
    "line": 19,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.__init__",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L19"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L19"
     }
    ],
    "outgoing_not_shown": 0,
@@ -97,7 +97,7 @@
     "adapter",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L19"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L19"
   },
   {
    "fields": [],
@@ -110,7 +110,7 @@
    "line": 23,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 29,
@@ -118,10 +118,10 @@
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.execute",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter.execute",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L29"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L29"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 24,
@@ -129,24 +129,24 @@
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.execute",
      "target": "workflow_scheduler.execution.request_compat.build_execution_request_from_task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L24"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.execute",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L23"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L23"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L23"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L23"
   },
   {
    "fields": [],
@@ -159,21 +159,21 @@
    "line": 31,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.__getattr__",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L31"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L31"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "name"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L31"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L31"
   },
   {
    "fields": [
@@ -184,7 +184,7 @@
    "id": "workflow_scheduler.execution.request_dispatch.Executor",
    "incoming": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 789,
@@ -192,10 +192,10 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
      "target": "workflow_scheduler.execution.request_dispatch.Executor",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L789"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L789"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -203,7 +203,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.__init__",
      "target": "workflow_scheduler.execution.request_dispatch.Executor",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L98"
     }
    ],
    "incoming_not_shown": 0,
@@ -212,19 +212,19 @@
    "line": 35,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch.Executor",
      "target": "workflow_scheduler.execution.executor.Executor",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L35"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L35"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L35"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L35"
   },
   {
    "fields": [],
@@ -237,7 +237,7 @@
    "line": 38,
    "outgoing": [
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 40,
@@ -245,10 +245,10 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L40"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L40"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 42,
@@ -256,20 +256,20 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L42"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L42"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.execution.executor.Executor.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L38"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L38"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -277,10 +277,10 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -288,10 +288,10 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.execution.request_dispatch._ExecutionRequestBridge.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L50"
     },
     {
-     "commit": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+     "commit": "7c7a9d5bdb8e86305d85324264729dfda4c1e163",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 41,
@@ -299,7 +299,7 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L41"
     }
    ],
    "outgoing_not_shown": 0,
@@ -311,7 +311,7 @@
     "repository",
     "run_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L38"
+   "url": "https://github.com/Blummer92/agent-os/blob/7c7a9d5bdb8e86305d85324264729dfda4c1e163/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L38"
   }
  ]
 }
