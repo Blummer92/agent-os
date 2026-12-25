@@ -315,7 +315,8 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         '        missing = [fn for fn in functions if not _instrumented(module, fn)]\n'
         '        if missing:\n'
         '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',
-    )\n    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
+    )
+    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
