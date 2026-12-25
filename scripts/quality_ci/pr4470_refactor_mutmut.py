@@ -277,7 +277,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     source_text = project.read_text(encoding="utf-8")
     if "[tool.mutmut]" in source_text:
         raise ValueError("Refusing to override mutmut configuration")
-    also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src")
+    also_copy = sorted(x.name for x in scratch.iterdir() if x.name != "src") + ["qa_mutation_import_guard.py"]
     skip_names = tuple(config.get("mutation_only_test_exclusions", ()))
     skipped_filter = (["-k", " and ".join("not " + name for name in skip_names)]
                       if skip_names else [])
@@ -332,7 +332,7 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         "def pytest_sessionstart(session):",
         1,
     )
-    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
+    (scratch / "qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
                  "targets": targets, "tests": config["tests"],
