@@ -15,7 +15,7 @@ All three services also need `AGENT_OS_CKR6_STATE_DIR`, `AGENT_OS_CKR6_WITNESS_F
 
 ## What the owner must install
 
-`/opt/agent-os/ckr6_host_bindings.py`, owned by root or the service user and not writable by anyone else:
+`/opt/agent-os/ckr6_host_bindings.py` in one of two trusted shapes: **root-owned, mode 0644** (readable by the non-root service, writable by nobody else — the tamper-resistant shape, since code running as the service user cannot rewrite it), or **service-user-owned, mode 0600/0400**. Root-owned 0600 is refused when the service is non-root because the service cannot open it; group/other-writable and service-owned group/other-readable files are always refused. Ancestor directories must be root- or service-owned and not group/other-writable.
 
 ```python
 from agent_os_execution_service.ckr6_production.installed_assignment import (
