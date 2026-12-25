@@ -1235,12 +1235,10 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
         subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
         if any(_subclause_negated(subclause) for subclause in subclauses):
             continue  # negated segment: asserts the opposite, evidences nothing
-        token_allowed = True
         for subclause in subclauses:
             if _HINT_PRE_STATE.search(subclause):
-                token_allowed = False  # condition has not happened yet
-            if token_allowed:
-                tokens |= _applicability_tokens(subclause, exclusion=exclusion)
+                break  # The pre-state and every following subclause are unasserted.
+            tokens |= _applicability_tokens(subclause, exclusion=exclusion)
     return frozenset(tokens)
 
 

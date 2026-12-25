@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -59,6 +59,8 @@ class Transport:
             "posted_comment_id": record["id"],
         }
         self.proof.update(overrides)
+        self.query_request_at = REQUEST_AT
+        self.query_selector_at = SELECTOR_AT
         self.run = {
             "id": 400, "run_attempt": 1,
             "repository": {"full_name": REPO},
@@ -70,6 +72,16 @@ class Transport:
         }
 
     def list_workflow_runs(self, workflow, params):
+        lower = (datetime.fromisoformat(
+            self.query_request_at.replace("Z", "+00:00")
+        ) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expected = {
+            "event": "issue_comment", "branch": "main",
+            "created": f"{lower}..{self.query_selector_at}",
+            "per_page": "100", "page": "1",
+        }
+        assert workflow == "agent-os-ckr6.yml"
+        assert params == expected, (params, expected)
         return {"total_count": 1, "workflow_runs": [self.run]}
 
     def list_run_jobs(self, run_id, *, attempt):
@@ -78,6 +90,11 @@ class Transport:
                  "run_attempt": 1, "conclusion": "success"}]
 
     def download_run_artifact(self, run_id, *, name, member, max_bytes):
+        assert run_id == "400"
+        assert (name, member, max_bytes) in {
+            ("agent-os-ckr6-proof-400-1", "producer-attestation.json", 4096),
+            ("agent-os-ckr6-result-400-1", "result.json", 65536),
+        }, (name, member, max_bytes)
         if member == "producer-attestation.json":
             return json.dumps(self.proof).encode()
         return self.result_bytes
@@ -124,7 +141,7 @@ def test_producer_misbinding_is_refused(monkeypatch, changed):
     from agent_os_execution_service import ckr6_producer_verification as module
     monkeypatch.setattr(module, "datetime", FrozenDatetime)
     result, record = fixture()
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
         verify(Transport(result, record, **changed), record)
 
 
@@ -142,7 +159,7 @@ def test_producer_run_binding_is_exact_and_blocks_cross_run_replay(monkeypatch):
         expected_run_id=400, expected_run_attempt=1
     ) == 900
     for run_id, attempt in ((401, 1), (400, 2)):
-        with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+        with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
             verify_producer(
                 transport, Reader([record]), **kwargs,
                 expected_run_id=run_id, expected_run_attempt=attempt
@@ -163,7 +180,7 @@ def test_stale_selector_fails_before_producer_read(monkeypatch):
     from agent_os_execution_service import ckr6_producer_verification as module
     monkeypatch.setattr(module, "datetime", TwoDaysLater)
     result, record = fixture()
-    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-task-evidence-stale$"):
         verify(Transport(result, record), record)
 
 
@@ -173,7 +190,7 @@ def test_synthetic_bot_record_without_matching_run_is_refused(monkeypatch):
     result, record = fixture()
     transport = Transport(result, record)
     transport.run["conclusion"] = "failure"
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
         verify(transport, record)
 
 
@@ -204,7 +221,7 @@ def test_proven_receipt_must_name_the_freshly_selected_record(monkeypatch, prove
     from agent_os_execution_service import ckr6_producer_verification as module
     monkeypatch.setattr(module, "datetime", FrozenDatetime)
     _, record = fixture()
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-changed$"):
         _verify_proven(record, proven)
 
 
@@ -213,12 +230,12 @@ def test_proven_receipt_never_bypasses_freshness_checks(monkeypatch):
     monkeypatch.setattr(module, "datetime", FrozenDatetime)
     result, record = fixture()
     duplicate = dict(record, id=902)
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-ambiguous"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-ambiguous$"):
         _verify_proven(record, 900, records=[record, duplicate])
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-result-changed"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-changed$"):
         _verify_proven(record, 900, expected_result=dict(result, status="not-needed"))
     monkeypatch.setattr(module, "datetime", TwoDaysLater)
-    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-task-evidence-stale$"):
         _verify_proven(record, 900)
 
 
@@ -233,7 +250,7 @@ def _hostile(monkeypatch, mutate):
     result, record = fixture()
     transport = Transport(result, record)
     mutate(transport)
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
         verify(transport, record)
 
 
@@ -292,7 +309,7 @@ def test_run_with_invalid_created_at_is_typed_refusal(monkeypatch):
     result, record = fixture()
     transport = Transport(result, record)
     transport.run["created_at"] = "not-a-time"
-    with pytest.raises(ProducerUnproven, match="ckr6-producer-time-invalid"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-time-invalid$"):
         verify(transport, record)
 
 
@@ -369,7 +386,7 @@ def test_hostile_run_population_is_refused(monkeypatch, response, reason):
     result, record = fixture()
     transport = Transport(result, record)
     transport.list_workflow_runs = lambda workflow, params: response
-    with pytest.raises(ProducerUnproven, match=reason):
+    with pytest.raises(ProducerUnproven, match=f"^{reason}$"):
         verify(transport, record)
 
 
@@ -387,7 +404,7 @@ def test_three_full_pages_are_incomplete_not_truncated(monkeypatch):
 
     transport.list_workflow_runs = runs
     with pytest.raises(ProducerUnproven,
-                       match="ckr6-producer-runs-incomplete"):
+                       match=r"^ckr6-producer-runs-incomplete$"):
         verify(transport, record)
     assert pages == ["1", "2", "3"]
 
@@ -400,6 +417,8 @@ def _verify_at(monkeypatch, *, request_at=REQUEST_AT, selector=SELECTOR_AT,
     # The proof binds the request creation time; keep it consistent so only
     # the freshness bound under test can refuse.
     transport = Transport(result, record, request_created_at=request_at)
+    transport.query_request_at = request_at
+    transport.query_selector_at = selector
     return verify_producer(
         transport, Reader([record]), thread=PR, kind="pr",
         request_id=700, request_created=request_at,
@@ -413,7 +432,7 @@ def test_24h_request_to_selector_boundary(monkeypatch):
     assert _verify_at(
         monkeypatch, request_at="2026-12-08T17:02:00Z",
         now=datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc)) == 900
-    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-task-evidence-stale$"):
         _verify_at(monkeypatch, request_at="2026-12-08T17:01:59Z",
                    now=datetime(2026, 12, 9, 17, 3, tzinfo=timezone.utc))
 
@@ -422,7 +441,7 @@ def test_24h_selector_to_now_boundary(monkeypatch):
     assert _verify_at(
         monkeypatch,
         now=datetime(2026, 12, 10, 17, 2, tzinfo=timezone.utc)) == 900
-    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-task-evidence-stale$"):
         _verify_at(monkeypatch,
                    now=datetime(2026, 12, 10, 17, 2, 1,
                                 tzinfo=timezone.utc))
@@ -433,6 +452,266 @@ def test_24h_selector_to_now_boundary(monkeypatch):
     (REQUEST_AT, "2026-12-09T17:03:01Z", None),    # selector after now
 ])
 def test_chronology_inversion_is_stale(monkeypatch, request_at, selector, now):
-    with pytest.raises(ProducerUnproven, match="ckr6-task-evidence-stale"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-task-evidence-stale$"):
         _verify_at(monkeypatch, request_at=request_at, selector=selector,
                    now=now)
+
+
+@pytest.mark.parametrize(("scope", "code"), [
+    ({"expected_run_id": 400}, "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_attempt": 1}, "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_id": 0, "expected_run_attempt": 1},
+     "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_id": True, "expected_run_attempt": 1},
+     "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_id": "400", "expected_run_attempt": 1},
+     "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_id": 400, "expected_run_attempt": False},
+     "ckr6-producer-run-scope-invalid"),
+    ({"expected_run_id": 400, "expected_run_attempt": 0},
+     "ckr6-producer-run-scope-invalid"),
+])
+def test_run_scope_invalid_fields_fail_with_stable_reason(monkeypatch, scope, code):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    with pytest.raises(ProducerUnproven) as exc:
+        verify_producer(
+            Transport(result, record), Reader([record]),
+            thread=PR, kind="pr", request_id=700,
+            request_created=REQUEST_AT, request_body=REQUEST_BODY,
+            selector_created=SELECTOR_AT, expected_issue=2425, **scope
+        )
+    assert str(exc.value) == code
+
+
+def test_result_body_nonstring_is_ignored_before_parsing(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    malformed = dict(record, id=901, body=None)
+    assert verify(
+        Transport(result, record), record
+    ) == 900
+    assert verify_producer(
+        Transport(result, record), Reader([malformed, record]),
+        thread=PR, kind="pr", request_id=700,
+        request_created=REQUEST_AT, request_body=REQUEST_BODY,
+        selector_created=SELECTOR_AT, expected_issue=2425
+    ) == 900
+
+
+def test_unscoped_two_distinct_valid_producer_runs_are_ambiguous(monkeypatch):
+    """A second successful run cannot borrow an existing posted comment's authority."""
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class TwoProducers(Transport):
+        def list_workflow_runs(self, workflow, params):
+            original = super().list_workflow_runs(workflow, params)
+            second = dict(self.run, id=401)
+            return {"total_count": 2, "workflow_runs": [self.run, second]}
+
+        def list_run_jobs(self, run_id, *, attempt):
+            assert run_id in ("400", "401") and attempt == 1
+            return [{"name": "Execute finite CKR6 request",
+                     "run_attempt": 1, "status": "completed",
+                     "conclusion": "success"}]
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            assert run_id in ("400", "401")
+            suffix = "proof" if member == "producer-attestation.json" else "result"
+            assert name == f"agent-os-ckr6-{suffix}-{run_id}-1"
+            assert max_bytes == (4096 if suffix == "proof" else 65536)
+            if suffix == "proof":
+                return json.dumps(dict(self.proof, run_id=int(run_id))).encode()
+            return self.result_bytes
+
+    transport = TwoProducers(result, record)
+    with pytest.raises(ProducerUnproven) as exc:
+        verify(transport, record)
+    assert str(exc.value) == "ckr6-producer-unproven"
+    assert verify_producer(
+        transport, Reader([record]), thread=PR, kind="pr",
+        request_id=700, request_created=REQUEST_AT,
+        request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
+        expected_issue=2425, expected_run_id=400, expected_run_attempt=1
+    ) == 900
+
+
+def test_exact_run_id_one_is_a_valid_positive_scope(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class FirstRun(Transport):
+        def __init__(self, result, record):
+            super().__init__(result, record)
+            self.run["id"] = self.proof["run_id"] = 1
+
+        def list_run_jobs(self, run_id, *, attempt):
+            assert (run_id, attempt) == ("1", 1)
+            return [{"name": "Execute finite CKR6 request",
+                     "run_attempt": 1, "status": "completed",
+                     "conclusion": "success"}]
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            assert run_id == "1"
+            prefix = "proof" if member == "producer-attestation.json" else "result"
+            assert name == f"agent-os-ckr6-{prefix}-1-1"
+            assert max_bytes == (4096 if prefix == "proof" else 65536)
+            return (json.dumps(self.proof).encode() if prefix == "proof"
+                    else self.result_bytes)
+
+    transport = FirstRun(result, record)
+    assert verify_producer(
+        transport, Reader([record]), thread=PR, kind="pr",
+        request_id=700, request_created=REQUEST_AT,
+        request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
+        expected_issue=2425, expected_run_id=1, expected_run_attempt=1
+    ) == 900
+
+
+def test_utc_now_passes_timezone_when_now_is_implicit(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+
+    class StrictDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is timezone.utc
+            return datetime(2026, 12, 9, 17, 3, tzinfo=tz)
+
+    monkeypatch.setattr(module, "datetime", StrictDatetime)
+    result, record = fixture()
+    assert verify(Transport(result, record), record) == 900
+
+
+def test_exact_selector_now_boundary_is_fresh(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    now = datetime.fromisoformat(SELECTOR_AT.replace("Z", "+00:00"))
+    assert verify_producer(
+        Transport(result, record), Reader([record]),
+        thread=PR, kind="pr", request_id=700,
+        request_created=REQUEST_AT, request_body=REQUEST_BODY,
+        selector_created=SELECTOR_AT, expected_issue=2425, now=now
+    ) == 900
+
+
+
+def test_operation_and_attempt_binding_are_forwarded_to_canonical_selector(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    original = module.select_ckr6_result_comment
+    calls = []
+
+    def recording_selector(*args, **kwargs):
+        calls.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, "select_ckr6_result_comment", recording_selector)
+    result, record = fixture()
+    transport = Transport(result, record)
+    # A failed-repair envelope is required to test the exact attempt without
+    # inventing an admissible failed-repair result; inspect the forwarding call
+    # while the canonical selector rejects a mismatched attempt.
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-unavailable$"):
+        verify_producer(
+            transport, Reader([record]), thread=PR, kind="pr",
+            request_id=700, request_created=REQUEST_AT,
+            request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
+            expected_issue=2425,
+            expected_operation="failed-repair", expected_attempt_id="attempt-boundary"
+        )
+    assert calls[-1]["expected_operation"] == "failed-repair"
+    assert calls[-1]["expected_attempt_id"] == "attempt-boundary"
+
+
+def test_false_boundary_admission_refuses_before_producer_queries(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    monkeypatch.setattr(module, "ckr6_result_admits_boundary", lambda payload: False)
+    result, record = fixture()
+
+    class NoProvenance(Transport):
+        def list_workflow_runs(self, *args, **kwargs):
+            raise AssertionError("blocked result must not read producer artifacts")
+
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-blocked$"):
+        verify(NoProvenance(result, record), record)
+
+
+
+@pytest.mark.parametrize("failure", [
+    "run-metadata", "producer-job", "missing-artifact", "proof-identity",
+])
+def test_unrelated_first_run_never_prevents_later_valid_proof(monkeypatch, failure):
+    """One hostile run must not mask the next complete canonical producer."""
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class HostileFirst(Transport):
+        def list_workflow_runs(self, workflow, params):
+            super().list_workflow_runs(workflow, params)
+            bad = dict(self.run, id=401)
+            if failure == "run-metadata":
+                bad["actor"] = {"id": 42}
+            return {"total_count": 2, "workflow_runs": [bad, self.run]}
+
+        def list_run_jobs(self, run_id, *, attempt):
+            if run_id == "401":
+                return [{
+                    "name": "Execute finite CKR6 request",
+                    "run_attempt": 1, "status": "completed",
+                    "conclusion": ("failure" if failure == "producer-job" else "success"),
+                }]
+            return super().list_run_jobs(run_id, attempt=attempt)
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            if run_id == "401":
+                if failure == "missing-artifact":
+                    raise OSError("invalid artifact for unrelated run")
+                if member == "producer-attestation.json":
+                    return json.dumps(dict(self.proof, run_id=401,
+                        request_sha256="f" * 64)).encode()
+                return self.result_bytes
+            return super().download_run_artifact(
+                run_id, name=name, member=member, max_bytes=max_bytes
+            )
+
+    assert verify(HostileFirst(result, record), record) == 900
+
+
+def test_unrelated_invalid_result_record_does_not_hide_canonical_result(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    malformed = dict(record, id=999, body="not a CKR6 result")
+    assert verify_producer(
+        Transport(result, record), Reader([malformed, record]),
+        thread=PR, kind="pr", request_id=700,
+        request_created=REQUEST_AT, request_body=REQUEST_BODY,
+        selector_created=SELECTOR_AT, expected_issue=2425,
+    ) == 900
+
+
+def test_request_selector_and_now_can_be_the_same_instant(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    same_time = SELECTOR_AT
+    equal_record = dict(record, created_at=same_time, updated_at=same_time)
+    transport = Transport(result, equal_record, request_created_at=same_time)
+    transport.query_request_at = same_time
+    transport.query_selector_at = same_time
+    transport.run["created_at"] = same_time
+    instant = datetime.fromisoformat(same_time.replace("Z", "+00:00"))
+    assert verify_producer(
+        transport, Reader([equal_record]), thread=PR, kind="pr",
+        request_id=700, request_created=same_time,
+        request_body=REQUEST_BODY, selector_created=same_time,
+        expected_issue=2425, now=instant,
+    ) == 900

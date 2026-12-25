@@ -174,7 +174,8 @@ def verify_producer(
     else:
         raise ProducerUnproven("ckr6-producer-runs-incomplete")
 
-    matching: set[int] = set()
+    # Ambiguity is about distinct producer executions, not comment IDs.
+    matching: set[tuple[int, int, int]] = set()
     for run in runs:
         run_id, attempt = run.get("id"), run.get("run_attempt")
         if expected_run_id is not None and (
@@ -184,7 +185,7 @@ def verify_producer(
         repo = run.get("repository")
         actor = run.get("actor")
         if (type(run_id) is not int or type(attempt) is not int
-                or attempt < 1
+                or run_id < 1 or attempt < 1
                 or not isinstance(repo, Mapping)
                 or repo.get("full_name") != GITHUB_REPOSITORY
                 or not isinstance(actor, Mapping) or actor.get("id") != 32861845
@@ -230,7 +231,7 @@ def verify_producer(
                 or result != {k: v for k, v in payload.items()
                               if k != "request_comment_id"}):
             continue
-        matching.add(proof["posted_comment_id"])
+        matching.add((run_id, attempt, proof["posted_comment_id"]))
     if len(matching) != 1:
         raise ProducerUnproven("ckr6-producer-unproven")
-    return next(iter(matching))
+    return next(iter(matching))[2]

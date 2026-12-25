@@ -163,3 +163,50 @@ def test_double_negation_is_a_narrow_exception_not_arbitrary_marker_count():
         "not true that no snapshot quarantine retention exists"
     )
 
+
+
+def test_long_criterion_checks_both_original_and_fragment_modes(monkeypatch):
+    """A veto-only tokenizer mode must never default to positive tokens."""
+    import agent_os_execution_service.ckr6_production.autonomous_producer as producer
+    observed = []
+    canonical = producer._hint_tokens
+
+    def inspect(text, *, exclusion=False):
+        observed.append((text, exclusion))
+        return canonical(text, exclusion=exclusion)
+
+    monkeypatch.setattr(producer, "_hint_tokens", inspect)
+    text = " ".join(f"word{i}" for i in range(180))
+    pieces = tuple(textwrap.wrap(text, bridge.MAX_TEXT))
+    assert len(pieces) > 1
+    assert _group(text) == pieces
+    assert observed == (
+        [(text, False)] + [(part, False) for part in pieces] +
+        [(text, True)] + [(part, True) for part in pieces]
+    )
+
+
+@pytest.mark.parametrize(("hint", "normalized_part"), [
+    ("doesn't apply to snapshot quarantine retention", "does not apply"),
+    ("wasn't required for the repaired writer", "was not required"),
+    ("non-failed repair attempt", "not failed repair"),
+    ("non-required snapshot retention", "not required snapshot"),
+])
+def test_negation_normalization_preserves_recognized_markers(
+    monkeypatch, hint, normalized_part,
+):
+    """Capture input to the real segment parser, not just bag-of-words output."""
+    import agent_memory_context_manager.coding_knowledge_selection as selection
+    original = selection._HINT_CLAUSE_SPLIT
+    seen = []
+
+    class CapturingSplitter:
+        def split(self, value):
+            seen.append(value)
+            return original.split(value)
+
+    monkeypatch.setattr(selection, "_HINT_CLAUSE_SPLIT", CapturingSplitter())
+    selection._hint_tokens(hint)
+    assert len(seen) == 1
+    assert normalized_part in seen[0]
+
