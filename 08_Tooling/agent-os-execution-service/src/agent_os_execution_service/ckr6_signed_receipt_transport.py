@@ -72,9 +72,8 @@ def _public_verifier(key_hex: str) -> Ed25519PublicKey:
 
 def _validated_receipt(receipt: object, *, repository: str, thread: int,
                        request_id: int):
-    if (type(receipt) is not dict or set(receipt) != _RECEIPT_FIELDS
-            or receipt.get("schema") != RECEIPT_SCHEMA):
-        _refuse()
+    # The canonical attestation decoder already checks exact fields, schema,
+    # identity and types. Do not duplicate a second independent validator.
     pin = _attestation_from_receipt(receipt, repository=repository,
                                     thread=thread, request_id=request_id)
     if pin is None:

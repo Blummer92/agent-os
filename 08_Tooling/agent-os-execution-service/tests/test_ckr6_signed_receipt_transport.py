@@ -339,3 +339,34 @@ def test_cli_install_failure_is_opaque_and_never_writes(monkeypatch, capsys, tmp
     assert json.loads(output) == {
         "status": "blocked", "reason": "signed-receipt-unavailable",
     }
+
+
+def test_cli_help_presents_signed_receipt_purpose(capsys):
+    with pytest.raises(SystemExit) as error:
+        subject.main(["--help"])
+    assert error.value.code == 0
+    output = capsys.readouterr()
+    assert subject.__doc__.splitlines()[0] in output.out
+    assert "publish" in output.out
+    assert "install" in output.out
+    assert output.err == ""
+
+
+@pytest.mark.parametrize("argv", [
+    [],
+    ["publish"],
+    ["install", "--request-id", str(REQUEST), "--destination", "/unused.json"],
+    ["install", "--thread", str(THREAD), "--destination", "/unused.json"],
+    ["install", "--thread", str(THREAD), "--request-id", str(REQUEST)],
+])
+def test_cli_requires_action_and_all_security_binding_arguments(argv, capsys):
+    # A missing binding is a parser error, not a caught runtime refusal.
+    # This guarantees no partial or ambiguous request reaches the publisher
+    # or the private reader.
+    with pytest.raises(SystemExit) as error:
+        subject.main(argv)
+    assert error.value.code == 2
+    output = capsys.readouterr()
+    assert "error:" in output.err
+    assert "signed-receipt-published-private" not in output.out
+    assert "owner-verified-receipt-installed" not in output.out
