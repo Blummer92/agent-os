@@ -1051,7 +1051,7 @@ def _run_head_binding_scenario(scenario, request_overrides=None):
 
     data = {"acceptance_issue_number": 200,
             "acceptance_validated_head_sha": "c" * 40, **(request_overrides or {})}
-    return fake, observation, observed_transport, request_obj(200, **data), seen, run_post_merge_closure_dispatch
+    return fake, observation, observed_transport, post_merge_request_obj(200, **data), seen, run_post_merge_closure_dispatch
 
 
 def test_post_merge_head_bound_acceptance_reverified_before_existing_fake_writer():

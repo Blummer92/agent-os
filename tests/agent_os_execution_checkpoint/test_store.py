@@ -768,7 +768,7 @@ def test_capacity_is_shared_by_concurrent_appenders(tmp_path, monkeypatch):
             return "capacity"
 
     first = make_checkpoint()
-    second_checkpoint = make_checkpoint(source_sha="8" * 40)
+    # Competing independent executions both admit one valid genesis; the\n    # check under test is serialized capacity, not same-execution fork refusal.\n    second_checkpoint = make_checkpoint(source_sha="8" * 40, execution_id="exe-2")
     assert first.checkpoint_id != second_checkpoint.checkpoint_id
     with ThreadPoolExecutor(2) as pool:
         outcomes = list(pool.map(append, [first, second_checkpoint]))
