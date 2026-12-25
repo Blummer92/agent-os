@@ -119,7 +119,8 @@ jobs:
           export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
           export SCRATCH
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          # Import the exact instrumented mirror first in every mutation worker.
+          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH"
           timeout --signal=INT --kill-after=25s 95m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               tail -n 80 "$EVIDENCE/mutation.log"; exit 1;
