@@ -571,8 +571,13 @@ def test_install_flags_and_creation_mode_preserve_host_file_security(
         receipt(), destination=target, repository=REPO,
         thread=THREAD, request_id=REQUEST,
     )
-    assert len(opened) == 1
-    flags, mode = opened[0]
+    # The installer must create the file once, then the canonical pin reader
+    # independently opens it read-only to verify the persisted receipt.
+    writes = [(flags, mode) for flags, mode in opened if flags & os.O_WRONLY]
+    reads = [(flags, mode) for flags, mode in opened if not flags & os.O_WRONLY]
+    assert len(writes) == 1
+    assert len(reads) == 1
+    flags, mode = writes[0]
     assert mode == 0o600
     assert flags & os.O_WRONLY
     assert flags & os.O_CREAT
