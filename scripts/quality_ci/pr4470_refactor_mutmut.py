@@ -290,7 +290,9 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         "pytest_add_cli_args = " + json.dumps(
             ["-q", "-c", "pytest.ini", "-p", "qa_mutation_import_guard", *skipped_filter]) + "\n" +
         'mutants_dir = "mutants"\n' +
-        'process_isolation = "forkserver"\n' +
+        "process_isolation = " + json.dumps(
+            "spawn" if scope == "dispatch" else "forkserver"
+        ) + "\n" +
         'forkserver_warmup = "none"\n' +
         'max_stack_depth = 20\n' +
         'debug = true\n', encoding="utf-8")
@@ -353,8 +355,17 @@ def report(evidence: Path) -> None:
                 invalid.append({"mutant": mutant, "state": state})
         (evidence / "unverified-mutants.json").write_text(
             json.dumps(invalid, indent=2, sort_keys=True))
+        # Keep every mutant ID and state in unverified-mutants.json and
+        # results.txt. Bound only expensive individual diff reconstruction:
+        # thousands of unverified mutants must not make artifact reporting
+        # time out and discard the authoritative full inventory.
         diffs = []
-        for entry in invalid:
+        diff_limit = 40
+        diffs.append(
+            f"Showing first {min(diff_limit, len(invalid))} of {len(invalid)}"
+            " unverified mutants; see unverified-mutants.json for all names."
+        )
+        for entry in invalid[:diff_limit]:
             try:
                 shown = subprocess.run(["mutmut", "show", entry["mutant"]],
                                        capture_output=True, text=True,
@@ -370,7 +381,13 @@ def report(evidence: Path) -> None:
     if stats.is_file():
         (evidence / "all-generated-stats.json").write_bytes(stats.read_bytes())
     with (evidence / "survivor-diffs.txt").open("w") as out:
-        for name in survivors:
+        diff_limit = 40
+        out.write(
+            f"Showing first {min(diff_limit, len(survivors))} of "
+            f"{len(survivors)} surviving mutants. Full names in summary.json"
+            " and results.txt.\n"
+        )
+        for name in survivors[:diff_limit]:
             try:
                 diff = subprocess.run(["mutmut", "show", name], capture_output=True,
                                       text=True, check=True, timeout=10).stdout
