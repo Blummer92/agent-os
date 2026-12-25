@@ -1,9 +1,9 @@
 {
- "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+ "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 267,
@@ -19,10 +19,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.publication_is_current",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L267"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L267"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -30,10 +30,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.require_owner_current",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L132"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -41,10 +41,10 @@
      "source": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 526,
@@ -52,10 +52,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L526"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L526"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 154,
@@ -63,7 +63,7 @@
      "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L154"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L154"
     }
    ],
    "incoming_not_shown": 0,
@@ -73,7 +73,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L56"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L56"
   },
   {
    "fields": [],
@@ -81,17 +81,17 @@
    "id": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizationSourceBlocked.__init__",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L56"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L56"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 279,
@@ -99,10 +99,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.original_is_active",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L279"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L279"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -110,10 +110,10 @@
      "source": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 527,
@@ -121,7 +121,7 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L527"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L527"
     }
    ],
    "incoming_not_shown": 0,
@@ -131,7 +131,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L63"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L63"
   },
   {
    "fields": [],
@@ -139,7 +139,7 @@
    "id": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -147,30 +147,30 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.__init__",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L243"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.publication_is_current",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L261"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L261"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.require_current",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L257"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L257"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 117,
@@ -178,10 +178,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.require_owner_current",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L117"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 490,
@@ -189,10 +189,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L490"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L490"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 118,
@@ -200,10 +200,10 @@
      "source": "agent_os_execution_service.human_approval_custody.produce_human_approval_custody",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L118"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/human_approval_custody.py#L118"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 240,
@@ -211,7 +211,7 @@
      "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L240"
     }
    ],
    "incoming_not_shown": 0,
@@ -221,7 +221,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L194"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L194"
   },
   {
    "fields": [],
@@ -229,7 +229,7 @@
    "id": "agent_os_execution_service.execution_authorization_source.serialize_execution_authorization_comment",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 94,
@@ -237,10 +237,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.owner_authorization_comment",
      "target": "agent_os_execution_service.execution_authorization_source.serialize_execution_authorization_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L94"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -248,7 +248,7 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.publication_authorization_comment",
      "target": "agent_os_execution_service.execution_authorization_source.serialize_execution_authorization_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L191"
     }
    ],
    "incoming_not_shown": 0,
@@ -260,7 +260,7 @@
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L358"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L358"
   },
   {
    "fields": [],
@@ -268,27 +268,27 @@
    "id": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.publication_is_current",
      "target": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L261"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L261"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.require_owner_current",
      "target": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L116"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L116"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 569,
@@ -296,17 +296,17 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L569"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L569"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
      "target": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L65"
     }
    ],
    "incoming_not_shown": 0,
@@ -315,7 +315,7 @@
    "line": 462,
    "outgoing": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -323,10 +323,10 @@
      "source": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -334,7 +334,7 @@
      "source": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L471"
     }
    ],
    "outgoing_not_shown": 0,
@@ -347,7 +347,7 @@
     "expected_authorization_id",
     "expires_at"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L462"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L462"
   },
   {
    "fields": [],
@@ -355,7 +355,7 @@
    "id": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
    "incoming": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 265,
@@ -363,10 +363,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.OwnerAuthorizedIntake.publication_is_current",
      "target": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L265"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L265"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 124,
@@ -374,10 +374,10 @@
      "source": "agent_os_execution_service.ckr6_production.owner_authorization.require_owner_current",
      "target": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L124"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/owner_authorization.py#L124"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -385,7 +385,7 @@
      "source": "agent_os_execution_service.production_authorized_validation_caller.run_production_authorized_validation",
      "target": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_authorized_validation_caller.py#L140"
     }
    ],
    "incoming_not_shown": 0,
@@ -394,7 +394,7 @@
    "line": 488,
    "outgoing": [
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 568,
@@ -402,10 +402,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.ckr6_production.config.ModeSwitch.current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 568,
@@ -413,10 +413,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.ckr6_scoped_publisher.publish_verified_repair_result.current",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L568"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 527,
@@ -424,10 +424,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L527"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L527"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 526,
@@ -435,10 +435,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L526"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L526"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 490,
@@ -446,10 +446,10 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source.ExecutionAuthorizationSourceTransport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L490"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L490"
     },
     {
-     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
+     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 569,
@@ -457,7 +457,7 @@
      "source": "agent_os_execution_service.execution_authorization_source.reacquire_execution_authorization",
      "target": "agent_os_execution_service.execution_authorization_source._decide_authorization_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L569"
+     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L569"
     }
    ],
    "outgoing_not_shown": 0,
@@ -474,7 +474,7 @@
     "repository",
     "transport"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L488"
+   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_authorization_source.py#L488"
   }
  ]
 }
