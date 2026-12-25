@@ -36,10 +36,12 @@ from instructional_materials_coach.artifact_content_qa import (
     QA_STATE_VISUAL_MISMATCH,
     QA_STATE_VISUAL_ROLE_MISMATCH,
     ArtifactObservation,
+    DocsContentBlock,
     TerminalQAExpectations,
     VisualExpectation,
     evaluate_artifact_qa,
 )
+from instructional_materials_coach.image_provenance import ImageProvenance
 from instructional_materials_coach.connected_visual_placement import (
     PlacementExecutionError,
     VisualPlacementBinding,
@@ -168,6 +170,7 @@ def _binding(role_id: str, slot_id: str, asset_id: str, *,
         required=True, slot_id=slot_id,
         expected_representation_class=expected,
         observed_representation_class=observed,
+        image_provenance=ImageProvenance("ai-generated"),
     )
 
 
@@ -185,14 +188,28 @@ def _record(role_id: str, slot_id: str, asset_id: str, observed: str | None,
         eligibility_evidence=None, transport_name="test",
         post_insertion_revision=revision,
         observed_representation_class=observed,
+        image_provenance={"origin_kind": "ai-generated"},
     )
 
 
 def _observation(*, revision: str = "r1", images: tuple[str, ...] = ("img-0",),
                  text: str = "Fix This Photo worksheet") -> ArtifactObservation:
+    # Give the semantic-role tests a real synthetic provenance disclosure,
+    # so a semantic role mismatch is not masked by missing provenance. The
+    # explicit missing-provenance refusal is covered by the #3389 suite.
+    blocks = []
+    for i, image_id in enumerate(images):
+        blocks.append(DocsContentBlock(
+            container=("body",), index=2 * i, text="", image_ids=(image_id,),
+        ))
+        blocks.append(DocsContentBlock(
+            container=("body",), index=2 * i + 1,
+            text="AI-generated image", image_ids=(),
+        ))
     return ArtifactObservation(
         artifact_type="docs", artifact_id="doc-1", revision_id=revision,
-        full_text=text, token_hits=(), image_element_ids=images,
+        full_text=text + ("\n" + "AI-generated image" * len(images) if images else ""),
+        token_hits=(), image_element_ids=images, docs_blocks=tuple(blocks),
     )
 
 

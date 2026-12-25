@@ -707,11 +707,20 @@ def test_cli_reports_final_only_on_qa_pass(capsys):
 
 def _cache_receipt_fixture(tmp_path):
     docs = FakeDocsService()
-    docs.add("doc-1", ["Worksheet"], ["img-1"], revision="r1")
+    # The cache fixture exercises a fully proven success first: the placed
+    # image has explicit, synthetic provenance and its visible disclosure is
+    # adjacent to the persisted image. Missing provenance remains refused
+    # by the dedicated #3389 regression suite.
+    docs.add(
+        "doc-1", ["Worksheet", "", "AI-generated image"], ["img-1"],
+        revision="r1", image_at_paragraph={1: "img-1"},
+    )
     receipts_dir = tmp_path / "receipts"
     qa_dir = tmp_path / "qa"
     _store_receipt(receipts_dir, revision="r1", inserted="img-1")
-    expectations = _expectations(visuals=(_visual(),))
+    expectations = _expectations(
+        visuals=(_visual(provenance={"origin_kind": "ai-generated"}),)
+    )
     result = _run(docs=docs, expectations=expectations,
                   receipts_dir=receipts_dir, qa_evidence_dir=qa_dir)
     assert result.state == QA_STATE_VERIFIED
