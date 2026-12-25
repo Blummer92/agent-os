@@ -26,6 +26,7 @@ import tempfile
 from typing import Any
 
 from scripts.agent_os_execution_checkpoint.identity import parse_canonical_utc
+from workflow_scheduler.execution.posix_process_adapter import MAX_STDIN_BYTES
 
 from ..ckr6_mutation_gate import DEFAULT_ALLOWED_ACTOR
 from ..ckr6_scheduler_dispatch import (
@@ -34,6 +35,8 @@ from ..ckr6_scheduler_dispatch import (
 )
 from ..coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
 from ..coding_worker_contract import CodingWorkerOperation, CodingWorkerRequest
+from ..ckr_guidance_delivery import MAX_GUIDANCE_BLOCK_BYTES
+from ..coding_worker_handoff_budget import measure_native_argv
 from ..coding_worker_sandbox import _PASSED_ON
 from ..coding_worker_workspace import GitWorkspace, WorkerOutputReceipts
 from .continuation import AssignmentConnection, ResultPublication, git_objects
@@ -42,7 +45,10 @@ from .host import TrustedTaskMetadata
 from .journal import FileTaskRequestJournal
 from .observability import AuditLog
 from .owner_authorization import ResultPublicationScope, publication_authorization_comment
-from .task_approval import ScopedTaskApproval, task_approval_identity, verify_task_head
+from .protected_state import ProtectedStateBlocked
+from .task_approval import (
+    ScopedTaskApproval, TaskApprovalBlocked, task_approval_identity, verify_task_head,
+)
 
 ROOT = Path("/var/lib/agent-os")
 WORKER_LAUNCHER = "/opt/agent-os/worker/claude"
@@ -52,6 +58,8 @@ TASK_OWNER = "system"
 RECONCILE_UNIT = "agent-os-ckr6-reconcile"
 CGROUP_ROOT = "/sys/fs/cgroup"
 PUBLICATION_WINDOW = timedelta(hours=24)
+
+MAX_PACKET_PROMPT_BYTES = MAX_STDIN_BYTES - MAX_GUIDANCE_BLOCK_BYTES
 
 _SCHEMA = "agent-os-ckr6-assignment/v1"
 _MAX_FILE = 256 * 1024
@@ -170,11 +178,17 @@ def _required_assignment(request_id: str | None = None) -> InstalledAssignment:
     return assignment
 
 
+def _encoded(assignment: InstalledAssignment) -> bytes:
+    data = json.dumps(assignment.to_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
+    _require(len(data) <= _MAX_FILE, f"ckr6-assignment-too-large: {len(data)} bytes, limit {_MAX_FILE}")
+    return data
+
+
 def _write_assignment(assignment: InstalledAssignment) -> None:
     fd, temporary = tempfile.mkstemp(prefix=".assignment-", dir=ROOT)  # created 0600
     try:
         with os.fdopen(fd, "wb") as file:
-            file.write(json.dumps(assignment.to_dict(), sort_keys=True).encode("utf-8"))
+            file.write(_encoded(assignment))
             file.flush()
             os.fsync(file.fileno())
         os.replace(temporary, ROOT / "assignment.json")
@@ -240,6 +254,15 @@ def _receipt_exists(request_id: str) -> bool:
         raise AssignmentRefused("ckr6-worker-output-unavailable") from None
 
 
+def _receipt_may_exist(request_id: str) -> bool:
+    """False only when the store is readable and holds no receipt: a damaged one cannot settle either."""
+    journal = _output_journal()
+    try:
+        return journal.read_worker_output(request_id) is not None
+    except (RuntimeError, OSError):
+        return True
+
+
 # ------------------------------------------------------------------ provisioning
 def _planned(service: Any, proposal: ScopedTaskApproval, worker_request: object,
              packet: object) -> InstalledAssignment:
@@ -272,19 +295,37 @@ def _planned(service: Any, proposal: ScopedTaskApproval, worker_request: object,
     # Everything the launch would refuse later is refused now, before any write.
     try:
         planned.metadata().validate()
-        ProtectedClaudeCodingWorkerHost(
+        _encoded(planned)
+        host = ProtectedClaudeCodingWorkerHost(
             request=request, workflow_id=planned.scheduler_claim["workflow_id"],
             expected_owner=TASK_OWNER, working_directory=str(ROOT / "workspaces" / "current"),
             receipt_writer=lambda *_: None, receipt_reader=lambda _: None,
             workspace_reader=lambda _: None, environment={}, **planned.worker_settings())
+    except AssignmentRefused:
+        raise
     except (TypeError, ValueError):
         raise AssignmentRefused("ckr6-assignment-packet-invalid") from None
+    # The lessons are chosen later, so room for the largest valid selection is kept now.
+    prompt = _prompt_bytes(host)
+    _require(prompt <= MAX_PACKET_PROMPT_BYTES,
+             f"ckr6-assignment-prompt-too-large: {prompt} bytes, limit {MAX_PACKET_PROMPT_BYTES}")
     return planned
+
+
+def _prompt_bytes(host: ProtectedClaudeCodingWorkerHost) -> int:
+    native = host.invocation.native_invocation
+    return measure_native_argv(native.argv, native.prompt).prompt_utf8_bytes
 
 
 def _require_current(service: Any, proposal: ScopedTaskApproval, planned: InstalledAssignment) -> None:
     """The owner's record, the live PR at the approved head, and an untouched checkout."""
     service._intake.require_current(proposal)
+    # ``reconcile`` acts on the registered approval, so any other one could never launch.
+    try:
+        registered = service._approval(proposal.repository, proposal.pr_number)
+    except (ProtectedStateBlocked, TaskApprovalBlocked):
+        registered = None
+    _require(registered == proposal, "ckr6-assignment-approval-not-registered")
     verify_task_head(service._transport, proposal, proposal.first_head_sha, clock=service._clock)
     try:
         changed = planned.workspace()(planned.worker_request).changed_paths
@@ -306,6 +347,9 @@ def _require_no_other(service: Any, repository: Any, planned: InstalledAssignmen
         return
     previous = repository.get_task(installed.worker_request.task_id)
     _require(previous is not None, "ckr6-assignment-previous-unknown")
+    # The confirmation names the approval, not the packet, so a packet is never swapped silently.
+    _require(installed.worker_request.request_id != planned.worker_request.request_id,
+             "ckr6-assignment-packet-changed")
     # Settled coding still has to be published, reviewed, merged and closed.
     _require(previous.status is not TaskStatus.COMPLETED
              or installed.scheduler_claim["pr_number"] not in service.active_pull_requests(),
@@ -385,12 +429,18 @@ def prepare_assignment(service: Any, *, proposal: ScopedTaskApproval, worker_req
                 "execution_authorized": False}
 
     def provision() -> dict[str, object]:
+        from workflow_scheduler.models import TaskStatus
+
         repository = scheduler_store()
         try:
             installed = read_assignment()
-            if installed == planned and repository.get_task(planned.worker_request.task_id) is not None:
+            task = repository.get_task(planned.worker_request.task_id)
+            if installed == planned and task is not None:
                 _require_same_approval(
                     repository.get_approval_request(planned.worker_request.task_id), planned)
+                if task.status is not TaskStatus.DRAFT:
+                    return {**outcome("already-prepared"), "task_status": task.status.value}
+                _require_current(service, proposal, planned)
                 return outcome("already-prepared")
             _require(installed != planned, "ckr6-scheduler-store-lost")
             _require_no_other(service, repository, planned, installed)
@@ -425,6 +475,15 @@ def _connection(assignment: InstalledAssignment, learning: Any,
         **assignment.worker_settings())
 
 
+def _require_reconcile_unit() -> None:
+    """A claim is bound to this process's cgroup, and recovery only knows the unit's."""
+    from workflow_scheduler.repository import current_holder_cgroup
+
+    unit, own = RECONCILE_UNIT + ".service", current_holder_cgroup()
+    _require(own is not None and own == _unit_cgroup(unit, read_unit(unit).slice),
+             "ckr6-assignment-not-in-reconcile-unit")
+
+
 def load_autonomous_continuation(service: Any) -> None:
     """Bind the installed assignment to ``reconcile``.
 
@@ -436,6 +495,7 @@ def load_autonomous_continuation(service: Any) -> None:
     from .autonomous_cli import independent_qa_reader
 
     assignment = _required_assignment()
+    _require_reconcile_unit()
     learning = build_production_ckr6_service()
     read_qa = independent_qa_reader(service)
     # Only what the sandbox passes on; every other variable stays in this process.
@@ -476,7 +536,9 @@ def _publication_scope(service: Any, assignment: InstalledAssignment) -> ResultP
         workflow_id=claim["workflow_id"], task_id=claim["task_id"], request_id=request.request_id,
         worker_result_id=result.result_id, task_approval_id=assignment.task_approval_id,
         branch=approval.head_ref, expected_head_sha=claim["head_sha"],
-        allowed_paths=tuple(sorted(files)))
+        allowed_paths=tuple(sorted(files)),
+        output_sha256=hashlib.sha256(json.dumps(sorted(
+            (path, *identity) for path, identity in files.items())).encode("utf-8")).hexdigest())
 
 
 def publication_record(service: Any, request_id: str) -> tuple[str, dict[str, str]]:
@@ -529,7 +591,7 @@ class UnitState:
 
     @property
     def stopped(self) -> bool:
-        return (self.load_state == "loaded" and self.active_state in ("inactive", "failed")
+        return (self.load_state in ("loaded", "masked") and self.active_state in ("inactive", "failed")
                 and self.main_pid in ("", "0"))  # a timer has no main process
 
 
@@ -555,13 +617,15 @@ def _unit_cgroup(unit: str, slice_name: str) -> str:
     return "/".join((CGROUP_ROOT, *nested, unit))
 
 
-def recover_claim(*, task_id: str, request_id: str, review_id: str,
+def recover_claim(*, task_id: str, request_id: str, review_id: str, result_unsettled: bool = False,
                   read_unit: Callable[[str], UnitState] = read_unit) -> dict[str, object]:
     """End a claim whose ``reconcile`` process is gone. Never launches, retries or publishes.
 
     It reads the stopped units and the receipt store; the Scheduler decides,
     from the cgroup it bound to this exact claim. It only stops work, so it
-    needs no current owner approval.
+    needs no current owner approval. ``result_unsettled`` is the operator's
+    statement that ``reconcile`` cannot settle the stored receipt, for example
+    because the head moved; the receipt is kept and never published.
     """
     from workflow_scheduler.execution.posix_process_adapter import ServiceInvocationTerminationEvidence
     from workflow_scheduler.repository import HolderTerminationAttestation, current_holder_cgroup
@@ -584,7 +648,10 @@ def recover_claim(*, task_id: str, request_id: str, review_id: str,
         # Also refused while the bound cgroup still exists, whatever systemd says.
         _require(token is not None, "ckr6-recovery-claim-not-recoverable")
         # A receipt means the outcome is known: ordinary reconcile settles it.
-        _require(not _receipt_exists(request_id), "ckr6-recovery-receipt-exists-run-reconcile")
+        if result_unsettled:
+            _require(_receipt_may_exist(request_id), "ckr6-recovery-receipt-missing")
+        else:
+            _require(not _receipt_exists(request_id), "ckr6-recovery-receipt-exists-run-reconcile")
         try:
             attestation = HolderTerminationAttestation(
                 task_id=task_id, request_id=request_id,
@@ -600,9 +667,11 @@ def recover_claim(*, task_id: str, request_id: str, review_id: str,
             done = repository.recover_stranded_coding_worker_claim(
                 task_id, request_id, attestation=attestation)
         else:
-            state = "claim-quarantined-provider-outcome-unknown"
+            state = ("claim-quarantined-result-not-settled" if result_unsettled
+                     else "claim-quarantined-provider-outcome-unknown")
             done = repository.quarantine_unreceipted_coding_worker_claim(
-                task_id, request_id, attestation=attestation, receipt_absent=True)
+                task_id, request_id, attestation=attestation,
+                receipt_absent=not result_unsettled, result_unsettled=result_unsettled)
         _require(done is True, "ckr6-recovery-claim-not-recoverable")
     finally:
         repository.close()

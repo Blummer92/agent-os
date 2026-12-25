@@ -12,18 +12,28 @@ import importlib
 import os
 from pathlib import Path
 import re
+import sqlite3
 import stat
 import subprocess
+import sys
+from urllib.parse import quote
 
+from ..ckr6_actions_protected_host import _HOST_BINDINGS_FILE, require_owner_installed
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_scheduler_dispatch import require_protected_store_file
 from ..coding_worker_sandbox import MINIMUM_ABI, landlock_abi, require_installed
 from . import installed_assignment as installed
 from .autonomous_dispatch import DurableHeadDispatcher
 from .config import Ckr6Mode, load_config
 
 CHECKOUT = Path("/opt/agent-os/checkout")
+ENVIRONMENT = Path(sys.prefix)
 _INSTALLER_UID = 0
 _SOURCES = ("agent_os_execution_service", "workflow_scheduler", "scripts")
+_STORE_TABLES = frozenset({
+    "workflows", "tasks", "approval_requests", "audit_log",
+    "coding_worker_claim_holders", "coding_worker_dispatch_authorizations"})
+_WORKER_CREDENTIALS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 _REASON = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
 
 
@@ -44,7 +54,9 @@ def _installed_source(qualified_sha: str) -> None:
     root = os.path.realpath(CHECKOUT)
     _require(root == str(CHECKOUT) and os.path.isdir(root), "checkout-missing")
     for name in _SOURCES:
-        paths = [os.path.realpath(path) for path in importlib.import_module(name).__path__]
+        # An editable install adds a placeholder that is not a path.
+        paths = [os.path.realpath(path) for path in importlib.import_module(name).__path__
+                 if os.path.isabs(path)]
         _require(bool(paths) and all(path.startswith(root + "/") for path in paths),
                  "imported-source-outside-checkout")
 
@@ -57,10 +69,18 @@ def _installed_source(qualified_sha: str) -> None:
     def unreadable(error: OSError) -> None:
         raise error
 
-    owned(root)
-    for folder, folders, files in os.walk(root, onerror=unreadable):
-        for name in (*folders, *files):
-            owned(os.path.join(folder, name))
+    # The checkout, and the environment whose files decide what is imported.
+    for tree in (root, os.path.realpath(ENVIRONMENT)):
+        owned(tree)
+        for folder, folders, files in os.walk(tree, onerror=unreadable):
+            for name in (*folders, *files):
+                owned(os.path.join(folder, name))
+        for parent in Path(tree).parents:
+            info = os.lstat(parent)
+            # Whoever can rename an entry of an ancestor can replace the whole tree.
+            _require(info.st_uid in (0, _INSTALLER_UID)
+                     and (bool(info.st_mode & stat.S_ISVTX) or not stat.S_IMODE(info.st_mode) & 0o022),
+                     "checkout-ancestor-untrusted")
 
     def git(*args: str) -> str:
         # The owner is root, not this user, which Git refuses unless told to trust it.
@@ -82,6 +102,46 @@ def _cgroup() -> None:
     from workflow_scheduler.repository import current_holder_cgroup
 
     _require(current_holder_cgroup() is not None, "own-cgroup-unknown-or-root")
+
+
+def _scheduler_store() -> None:
+    """Read-only: opening the repository itself would create or migrate the file."""
+    path = str(installed._scheduler_file())
+    _require(os.path.lexists(path), "ckr6-scheduler-store-missing")
+    require_protected_store_file(path)
+    assignment = installed.read_assignment()
+    connection = sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)
+    try:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        _require(_STORE_TABLES <= tables, "ckr6-scheduler-store-lost")
+        _require(assignment is None or connection.execute(
+            "SELECT 1 FROM tasks WHERE id = ?", (assignment.worker_request.task_id,)).fetchone() is not None,
+            "ckr6-scheduler-store-lost")
+    finally:
+        connection.close()
+
+
+def _directories() -> None:
+    installed._output_journal()  # private, and owned by this user
+    for name in ("workspaces", "workspace-git", "audit"):
+        try:
+            info = os.lstat(installed.ROOT / name)
+        except FileNotFoundError:
+            raise CheckFailed(f"{name}-missing") from None
+        _require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                 and not stat.S_IMODE(info.st_mode) & 0o077, f"{name}-untrusted")
+
+
+def _identities(env: Mapping[str, str]) -> None:
+    from .autonomous_cli import _qa_identity, _status_writer_id
+
+    _qa_identity(env)
+    _status_writer_id(env)
+    _require(bool(env.get("AGENT_OS_CKR6_STATUS_WRITER", "").strip()), "agent_os_ckr6_status_writer-missing")
+
+
+def _worker_credential(env: Mapping[str, str]) -> None:
+    _require(any(env.get(name, "").strip() for name in _WORKER_CREDENTIALS), "worker-credential-missing")
 
 
 def _protected_stores(env: Mapping[str, str]) -> None:
@@ -134,10 +194,14 @@ def host_preflight(env: Mapping[str, str], *, qualified_sha: str) -> tuple[dict[
         ("installed-source", lambda: _installed_source(qualified_sha)),
         ("worker-sandbox", _sandbox),
         ("own-cgroup", _cgroup),
-        ("scheduler-store", lambda: installed.scheduler_store().close()),
+        ("scheduler-store", _scheduler_store),
+        ("directories", _directories),
+        ("host-bindings", lambda: require_owner_installed(_HOST_BINDINGS_FILE)),
         ("protected-stores", lambda: _protected_stores(env)),
         ("keys", lambda: _keys(env)),
+        ("identities", lambda: _identities(env)),
         ("tokens", lambda: _tokens(env)),
+        ("worker-credential", lambda: _worker_credential(env)),
         ("configuration", lambda: _configuration(env)),
     )
     results = []

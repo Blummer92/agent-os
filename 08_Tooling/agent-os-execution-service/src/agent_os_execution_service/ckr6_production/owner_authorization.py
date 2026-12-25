@@ -151,6 +151,7 @@ class ResultPublicationScope:
     branch: str
     expected_head_sha: str
     allowed_paths: tuple[str, ...]  # the changed files, not the wider coding scope
+    output_sha256: str  # their recorded modes and blob SHAs, bound only in the owner's record
 
     @property
     def grant_branch(self) -> str:
@@ -160,7 +161,7 @@ class ResultPublicationScope:
     def grant(self, ref_oid: str) -> dict[str, object]:
         """The mapping ``ckr6_scoped_publisher`` compares field by field."""
         fields = asdict(self)
-        del fields["repository"], fields["issue_number"]
+        del fields["repository"], fields["issue_number"], fields["output_sha256"]
         return {"authorized": True, "authorization_ref": "refs/heads/" + self.grant_branch,
                 "authorization_oid": ref_oid, **fields}
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import timedelta
 import io
 import json
 import sqlite3
@@ -23,13 +24,15 @@ from agent_os_execution_service.ckr6_production import installed_assignment as i
 from agent_os_execution_service.ckr6_production.task_approval import approval_payload, task_approval_identity
 from agent_os_execution_service.ckr_guidance_delivery import guidance_identity_sha256
 from workflow_scheduler.models import ApprovalDecision, TaskStatus
-from workflow_scheduler.repository import SQLiteRepository
+from workflow_scheduler.repository import SQLiteRepository, sqlite_repository
 
 import test_ckr6_production_connection as base
 import test_ckr6_trusted_host as trusted
 from ckr_v2_fixtures import selected_reader
 from test_ckr6_assignment_learning_replay import ASSIGNMENT, LESSON, assignment  # noqa: F401
-from test_ckr6_autonomous_e2e import A, B, ISSUE, MAIN, OWNER, PR, REPO, _terminal_lines, world  # noqa: F401
+from test_ckr6_autonomous_e2e import (  # noqa: F401
+    A, B, ISSUE, MAIN, OWNER, PR, REPO, T0, _terminal_lines, _ts, world,
+)
 from test_ckr6_production_connection import (  # noqa: F401
     Connected, GitHubWithQA, _delivery, _expected, connected, later,
 )
@@ -80,6 +83,16 @@ class Installed(Connected):
         module.write_text(
             "from agent_os_execution_service.ckr6_production.installed_assignment import (\n"
             "    load_autonomous_continuation, load_result_publication)\n")
+        # This process is the reconcile unit, as systemd would have started it.
+        cgroups, self.proc_cgroup = tmp_path / "worker" / "cgroup2", tmp_path / "worker" / "proc-cgroup"
+        cgroups.mkdir()
+        (cgroups / "cgroup.controllers").write_text("")
+        self.proc_cgroup.write_text(f"0::/{SLICE}/{UNIT}\n")
+        monkeypatch.setattr(sqlite_repository, "_CGROUP_V2_ROOT", str(cgroups))
+        monkeypatch.setattr(sqlite_repository, "_PROC_SELF_CGROUP", str(self.proc_cgroup))
+        monkeypatch.setattr(installed, "CGROUP_ROOT", str(cgroups))
+        monkeypatch.setattr(installed, "read_unit", lambda name: installed.UnitState(
+            "loaded", "active", "1", SLICE))
         assert self.command("scheduler-bootstrap") == (0, [{"state": "scheduler-store-bootstrapped"}])
         if self.prepared:
             assert self.prepare()[1]["state"] == "prepared"
@@ -326,7 +339,7 @@ def test_altered_or_unusable_inputs_are_refused(host):
                      normalized_failure_evidence_id_or_none="ci-1-attempt-1")
     assert run.refused(request=repair.to_dict()) == "ckr6-assignment-operation-unsupported"
     for change in ({"worker_environment": {}}, {"worker_version": 1}, {"packet_source_fingerprint": "x"},
-                   {"implementation_packet": {"objective": "x" * 70000}}):
+                   {"implementation_packet": {"objective": ["x"] * 3, "unusable": float("nan")}}):
         assert run.refused(packet={**PACKET, **change}) in (
             "ckr6-assignment-packet-invalid", "ckr6-assignment-invalid")
     assert run.task() is None
@@ -485,7 +498,6 @@ def stranded(host, monkeypatch, tmp_path):
         cgroups.mkdir()
         (cgroups / "cgroup.controllers").write_text("")
         proc = tmp_path / "state" / "proc-self-cgroup"
-        from workflow_scheduler.repository import sqlite_repository
         monkeypatch.setattr(sqlite_repository, "_CGROUP_V2_ROOT", str(cgroups))
         monkeypatch.setattr(sqlite_repository, "_PROC_SELF_CGROUP", str(proc))
         monkeypatch.setattr(installed, "CGROUP_ROOT", str(cgroups))
@@ -584,7 +596,9 @@ def test_after_a_quarantine_only_a_new_request_can_be_prepared(stranded):
     run = stranded("dispatched")
     assert run.recover()[0] == 0
     run.units = {}
-    assert run.prepare()[1]["state"] == "already-prepared"  # the same request stays ended
+    outcome = run.prepare()[1]  # the same request stays ended
+    assert (outcome["state"], outcome["task_status"]) == ("already-prepared", "governance_blocked")
+    run.enter(f"{SLICE}/{UNIT}")
     assert run.reconcile()[0] == "producer-dispatched"
     run.world.run_producer()
     run.world.tick()
@@ -623,3 +637,334 @@ def test_every_new_writing_command_obeys_the_kill_switch(capsys):
                   "--confirm", "c"]):
         assert cli.main(argv, env={}) == 3
     assert capsys.readouterr().out.count("disabled") == 4
+
+
+# ------------------------------------------------------------------ confirmed QA findings of PR #4477
+def _to_launch(run):
+    assert run.reconcile()[0] == "producer-dispatched"
+    run.world.run_producer()
+    run.world.tick()
+    return run.reconcile()
+
+
+def _later_request(run):
+    return replace(run.request, request_id="", task_id="stage-b-2").to_dict()
+
+
+def _receipt(run):
+    return installed._output_journal().read_worker_output(run.request.request_id)
+
+
+@pytest.fixture
+def unit(monkeypatch):
+    """The reconcile unit has stopped, and the operator is in another one."""
+
+    def stop(run):
+        cgroups = run.proc_cgroup.parent / "cgroup2"
+        assert not (cgroups / SLICE / UNIT).exists(), "the kernel removed the holder"
+        run.units = {UNIT: installed.UnitState("loaded", "failed", "0", SLICE),
+                     UNIT.replace(".service", ".timer"): installed.UnitState("loaded", "inactive", "", "")}
+        real = installed.recover_claim
+        monkeypatch.setattr(installed, "recover_claim",
+                            lambda **ids: real(**ids, read_unit=lambda name: run.units[name]))
+        run.enter = lambda name: run.proc_cgroup.write_text(f"0::/{name}\n")
+        run.enter(f"{SLICE}/recovery.service")
+
+    return stop
+
+
+def _unsettled(run):
+    code, (outcome,) = run.command("recover-claim", "--task", run.request.task_id, "--request",
+                                   run.request.request_id, "--review", "review-1", "--result-unsettled")
+    return code, outcome.get("reason", outcome["state"])
+
+
+def _ends_once_and_frees_the_slot(run, unit):
+    launches, receipt = len(run.launches()), _receipt(run)
+    assert run.task().status is TaskStatus.RUNNING and receipt is not None
+    for _ in range(2):
+        run.world.tick()
+        run.command("reconcile")
+    assert run.task().status is TaskStatus.RUNNING, "ordinary settlement cannot accept it"
+    unit(run)
+    assert _recover(run) == (1, "ckr6-recovery-receipt-exists-run-reconcile"), "never by default"
+    assert _unsettled(run) == (0, "claim-quarantined-result-not-settled")
+    task = run.task()
+    assert task.status is TaskStatus.GOVERNANCE_BLOCKED and _blocks(run) == 1
+    assert task.payload["error"] == "worker-result-not-settled" and _receipt(run) == receipt
+    assert _unsettled(run) == (1, "ckr6-recovery-claim-not-recoverable") and _blocks(run) == 1
+    run.enter(f"{SLICE}/{UNIT}")
+    run.world.tick()
+    run.command("reconcile")
+    assert len(run.launches()) == launches and run.git.writes == []
+
+
+@pytest.mark.parametrize("event", ["head-moved", "approval-revoked"])
+def test_a_result_overtaken_by_the_owner_can_be_ended(host, unit, monkeypatch, event):
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as worker_host
+
+    run = host()
+    real = worker_host.run_bounded_posix_process
+
+    def meanwhile(*args, **options):
+        done = real(*args, **options)
+        if event == "head-moved":
+            run.world.gh.head = B
+        else:
+            run.world.authorize(run.world.proposal(), active=False)
+        return done
+
+    monkeypatch.setattr(worker_host, "run_bounded_posix_process", meanwhile)
+    _to_launch(run)
+    _ends_once_and_frees_the_slot(run, unit)
+
+
+def test_a_result_the_checkout_does_not_confirm_can_be_ended(host, unit):
+    run = host(edit='Path("src/b.py").write_text("b = 2\\n"); Path("scratch.log").write_text("x")')
+    _to_launch(run)
+    _ends_once_and_frees_the_slot(run, unit)
+    for path, text in (("src/b.py", "b = 1\n"),):
+        (run.tree / path).write_text(text)
+    (run.tree / "scratch.log").unlink()
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+
+
+@pytest.mark.parametrize("status", ["blocked", "needs-decision"])
+def test_an_interrupted_blocked_answer_can_be_ended(host, unit, status):
+    from agent_os_execution_service.coding_worker_contract import CodingWorkerStatus
+    from agent_os_execution_service.coding_worker_workspace import WorkerOutputReceipts
+
+    run = host(edit="pass", changed=())
+    write = WorkerOutputReceipts.write
+
+    def answer_then_die(self, request, result):
+        write(self, request, replace(
+            result, result_id="", status=CodingWorkerStatus(status),
+            blocked_reason_or_none="needs-owner-input", unresolved_question_ids=("q-1",)))
+        _die()
+
+    with run.monkeypatch.context() as patch:
+        patch.setattr(WorkerOutputReceipts, "write", answer_then_die)
+        with pytest.raises(KeyboardInterrupt):
+            _to_launch(run)
+    _ends_once_and_frees_the_slot(run, unit)
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+
+
+def test_the_unsettled_flag_needs_a_receipt_and_accepts_a_damaged_one(stranded):
+    run = stranded("dispatched")
+    assert _unsettled(run) == (1, "ckr6-recovery-receipt-missing")
+    assert run.task().status is TaskStatus.RUNNING and _blocks(run) == 0
+    slot = run.root / "worker-output" / f"worker-{run.request.request_id.rsplit(':', 1)[-1]}.json"
+    slot.write_text("{")
+    slot.chmod(0o600)
+    assert run.recover() == (1, "ckr6-worker-output-unavailable")
+    assert _unsettled(run) == (0, "claim-quarantined-result-not-settled")
+
+
+@pytest.mark.parametrize("ending", ["closed-unmerged", "merged"])
+def test_revoking_a_finished_assignment_frees_the_slot(host, ending):
+    """Q-02: the closed PR has no gate to re-run, so withdrawal must not wait for one."""
+    run = host()
+    run.code_at_a()
+    run.world.gh.pr_state = "closed"
+    if ending == "merged":
+        run.world.gh.merge_commit = MAIN
+    assert run.refused(request=_later_request(run)) == "ckr6-assignment-other-active"
+    run.world.authorize(run.world.proposal(), active=False)
+    run.world.tick()
+    assert run.reconcile()[0] == "withdrawn"
+    run.world.gh.pr_state = "open"  # the later assignment's own live PR
+    assert run.refused(request=_later_request(run)) != "ckr6-assignment-other-active"
+
+
+def test_a_cancelled_unlaunched_task_frees_the_slot(host):
+    """Q-04: the documented operator command, run exactly as documented."""
+    from workflow_scheduler import cli as scheduler_cli
+
+    run = host()
+    assert run.refused(request=_later_request(run)) == "ckr6-assignment-other-active"
+    run.monkeypatch.setattr(sys, "argv", [
+        "workflow_scheduler.cli", "cancel-task", run.request.task_id, "--reason", "approval withdrawn",
+        "--db", str(run.root / "scheduler" / "tasks.sqlite")])
+    try:
+        scheduler_cli.main()
+    except SystemExit as done:
+        assert not done.code
+    assert run.task().status is TaskStatus.CANCELLED
+    assert run.prepare()[1]["task_status"] == "cancelled"
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+
+
+def test_only_the_registered_approval_can_be_prepared(host):
+    """Q-05: a current owner record that ``register`` never installed cannot launch."""
+    run = host(Unprepared)
+    other = run.world.proposal(expires_at=_ts(T0 + timedelta(days=3)))
+    run.world.tick()
+    run.world.authorize(other)
+    assert run.refused(proposal=other) == "ckr6-assignment-approval-not-registered"
+    assert run.task() is None and not (run.root / "assignment.json").exists()
+
+
+@pytest.mark.parametrize("where", ["user.slice/session-1.scope", f"user.slice/{UNIT}", f"{SLICE}/{UNIT}/nested"])
+def test_reconcile_outside_its_unit_never_takes_a_claim(host, where):
+    """Q-07: recovery could never prove that such a holder is gone."""
+    run = host()
+    run.proc_cgroup.write_text(f"0::/{where}\n")
+    code, (outcome,) = run.command("reconcile")
+    assert (code, outcome["reason"]) == (4, "ckr6-assignment-not-in-reconcile-unit")
+    assert run.task().status is TaskStatus.DRAFT and run.launches() == []
+
+
+def test_one_grant_publishes_once_even_after_a_branch_reset(settled):
+    """Q-06"""
+    assert settled.publish_result() == (0, "result-published")
+    writes = list(settled.git.writes)
+    settled.world.gh.head = A
+    settled.git.head = A
+    assert settled.publish_result() == (1, "ckr6-publish-grant-already-used")
+    assert settled.git.writes == writes
+
+
+def test_the_owner_record_binds_the_exact_output(settled):
+    """Q-15"""
+    service = settled.world.make_service()
+    scope = installed._publication_scope(service, installed.read_assignment())
+    assert service._intake.publication_is_current(replace(scope, output_sha256="0" * 64)) is False
+
+
+def test_already_prepared_is_only_said_of_a_launchable_draft(host):
+    """Q-13"""
+    run = host()
+    (run.tree / "stray").write_text("")
+    assert run.refused() == "ckr6-assignment-checkout-not-clean"
+    (run.tree / "stray").unlink()
+    run.world.authorize(run.world.proposal(), active=False)
+    assert run.refused() == "ckr6-owner-authorization-authorization-revoked"
+
+
+def test_a_prepared_packet_is_never_swapped(host):
+    """Q-14: ``--confirm`` names the approval, not the packet."""
+    run = host()
+    before = (run.root / "assignment.json").read_bytes()
+    changed = {**PACKET, "implementation_packet": {"objective": "something else"}}
+    assert run.refused(packet=changed) == "ckr6-assignment-packet-changed"
+    assert (run.root / "assignment.json").read_bytes() == before
+
+
+def test_a_busy_store_is_a_named_refusal(stranded):
+    """Q-16"""
+    run = stranded("dispatched")
+    lock = sqlite3.connect(run.root / "scheduler" / "tasks.sqlite", isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    try:
+        assert run.recover() == (1, "ckr6-host-store-unavailable")
+    finally:
+        lock.execute("ROLLBACK")
+        lock.close()
+    assert run.recover()[0] == 0
+
+
+def test_a_file_that_could_not_be_read_back_is_never_written(host):
+    """Q-17"""
+    run = host(Unprepared)
+    reason = run.refused(packet={**PACKET, "task_reference": "x" * (installed._MAX_FILE - 1000)})
+    assert reason.startswith("ckr6-assignment-too-large: ") and reason.endswith("bytes, limit 262144")
+    assert run.task() is None and not (run.root / "assignment.json").exists()
+
+
+def test_duplicate_keys_and_linked_inputs_are_refused(host, tmp_path):
+    """Q-18"""
+    run = host(Unprepared)
+    path = tmp_path / "worker" / "input.json"
+    path.write_text('{"a": 1, "a": 2}')
+    with pytest.raises(cli.ConfigError, match="^packet-invalid$"):
+        cli._json_file(str(path), "packet")
+    path.write_text('{"a": {"b": 1}}')
+    assert cli._json_file(str(path), "packet") == {"a": {"b": 1}}
+    link = tmp_path / "worker" / "link.json"
+    link.symlink_to(path)
+    with pytest.raises(cli.ConfigError, match="^packet-invalid$"):
+        cli._json_file(str(link), "packet")
+    assert run.task() is None
+
+
+def test_a_stray_file_costs_no_claim(later):  # noqa: F811
+    """Q-20: with lessons selected, the launch is built and refused before the claim."""
+    run = later()
+    (run.tree / "stray").write_text("")
+    state, _head, reason = _outcome(run)
+    assert state == "coding-continuation-pending"
+    assert reason.startswith("ckr6-guidance-launch-refused: coding-worker-checkout-not-clean (lessons 1, ")
+    assert run.task().status is TaskStatus.DRAFT and run.launches() == []
+    (run.tree / "stray").unlink()
+    run.world.tick()
+    run.reconcile()
+    assert len(run.launches()) == 1
+
+
+def _outcome(run):
+    _code, outcomes = run.command("reconcile")
+    return outcomes[-1]["state"], outcomes[-1]["head_sha"], outcomes[-1]["reason"]
+
+
+def test_prepare_refuses_the_publication_credential(host):
+    """Q-21"""
+    run = host(Unprepared)
+    run.env = {**run.env, "AGENT_OS_CKR6_PUBLISH_TOKEN": "write"}
+    assert run.refused() == "agent_os_ckr6_publish_token-not-allowed"
+
+
+def test_a_masked_unit_counts_as_stopped(stranded):
+    """Q-24"""
+    run = stranded("dispatched")
+    run.units = {name: replace(state, load_state="masked") for name, state in run.units.items()}
+    assert run.recover()[0] == 0
+
+
+# ------------------------------------------------------------------ Q-11: guards that had no failing test
+def test_recovery_refuses_a_nested_or_unknown_own_cgroup(stranded):
+    run = stranded("dispatched")
+    for name in (f"{SLICE}/{UNIT}/nested", ""):
+        run.enter(name)
+        assert run.recover() == (1, "ckr6-recovery-needs-its-own-unit")
+    assert run.task().status is TaskStatus.RUNNING
+
+
+def test_recovery_only_ends_coding_worker_tasks(stranded):
+    run = stranded("dispatched")
+    with sqlite3.connect(run.root / "scheduler" / "tasks.sqlite") as con:
+        con.execute("UPDATE tasks SET action = 'other:implement'")
+    assert run.recover() == (1, "ckr6-recovery-task-mismatch")
+
+
+def test_the_assignment_file_and_its_directory_are_both_synced(host, monkeypatch):
+    run = host(Unprepared)
+    steps, fsync, rename = [], installed.os.fsync, installed.os.replace
+
+    def synced(fd):
+        steps.append("directory" if installed.stat.S_ISDIR(installed.os.fstat(fd).st_mode) else "file")
+        fsync(fd)
+
+    def renamed(old, new):
+        steps.append("rename")
+        rename(old, new)
+
+    monkeypatch.setattr(installed.os, "fsync", synced)
+    monkeypatch.setattr(installed.os, "replace", renamed)
+    assert run.prepare()[0] == 0
+    assert steps[-3:] == ["file", "rename", "directory"]
+
+
+def test_an_assignment_file_of_another_user_is_refused(host, monkeypatch):
+    host()
+    monkeypatch.setattr(installed.os, "geteuid", lambda: installed.os.getuid() + 1)
+    with pytest.raises(installed.AssignmentRefused, match="^ckr6-assignment-untrusted$"):
+        installed.read_assignment()
+
+
+def test_a_replaced_approval_leaves_nothing_to_publish(settled):
+    assignment_now = installed.read_assignment()
+    with pytest.raises(installed.AssignmentRefused, match="^ckr6-assignment-approval-conflict$"):
+        installed._publication_scope(
+            settled.world.make_service(), replace(assignment_now, task_approval_id="other"))

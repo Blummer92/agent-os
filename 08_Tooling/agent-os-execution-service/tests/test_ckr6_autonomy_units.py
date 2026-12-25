@@ -73,6 +73,8 @@ def test_every_service_has_resource_limits_and_the_worker_keeps_its_full_time():
         assert service["TasksMax"].isdecimal() and re.fullmatch(r"[1-9][0-9]*%", service["CPUQuota"])
     unit, _ = _unit(UNITS / "agent-os-ckr6-reconcile.service")
     assert int(unit["Service"]["TimeoutStartSec"]) >= 2 * WORKER_TIMEOUT_SECONDS
+    # With systemd's default, a worker killed for memory would take reconcile with it.
+    assert unit["Service"]["OOMPolicy"] == "continue"
 
 
 def test_the_documented_binding_matches_the_code_it_calls():

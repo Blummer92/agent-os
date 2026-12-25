@@ -18,8 +18,9 @@ from workflow_scheduler.repository import sqlite_repository
 from ckr_v2_fixtures import write_config
 import test_ckr6_qa_producer as qa
 
-NAMES = ["installed-source", "worker-sandbox", "own-cgroup", "scheduler-store", "protected-stores",
-         "keys", "tokens", "configuration"]
+NAMES = ["installed-source", "worker-sandbox", "own-cgroup", "scheduler-store", "directories",
+         "host-bindings", "protected-stores", "keys", "identities", "tokens", "worker-credential",
+         "configuration"]
 
 
 @pytest.fixture
@@ -46,7 +47,12 @@ def ready(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(checkout / "src"))
     monkeypatch.setattr(preflight, "CHECKOUT", checkout)
     monkeypatch.setattr(preflight, "_SOURCES", ("preflight_probe_package",))
+    environment = tmp_path / "venv"
+    environment.mkdir(mode=0o755)
+    monkeypatch.setattr(preflight, "ENVIRONMENT", environment)
     monkeypatch.setattr(preflight, "_INSTALLER_UID", os.geteuid())
+    # Its own tests cover the trust rule; here only that the answer is reported.
+    monkeypatch.setattr(preflight, "require_owner_installed", lambda path: None)
     monkeypatch.setattr(preflight, "landlock_abi", lambda: 4)
     monkeypatch.setattr(preflight, "require_installed", lambda *_: None)
 
@@ -61,13 +67,17 @@ def ready(tmp_path, monkeypatch):
     root.mkdir(mode=0o700)
     monkeypatch.setattr(installed, "ROOT", root)
     installed.bootstrap_scheduler_store()
+    for name in ("workspaces", "workspace-git", "worker-output", "audit"):
+        (root / name).mkdir(mode=0o700)
 
     witness = tmp_path / "witness"
     witness.mkdir(mode=0o700)
     (tmp_path / "config").mkdir()
     env = {**qa._env(tmp_path), **write_config(tmp_path / "config", ceiling="observe", mode="observe"),
            "AGENT_OS_CKR6_WITNESS_FILE": str(witness / "witness.db"),
-           "GITHUB_TOKEN": "read", "AGENT_OS_CKR6_STATUS_TOKEN": "status", "NOTION_TOKEN": "notion"}
+           "GITHUB_TOKEN": "read", "AGENT_OS_CKR6_STATUS_TOKEN": "status", "NOTION_TOKEN": "notion",
+           "AGENT_OS_CKR6_STATUS_WRITER": "status-bot", "AGENT_OS_CKR6_STATUS_WRITER_ID": "77",
+           "ANTHROPIC_API_KEY": "model"}
     # One temporary folder is one filesystem, so the comparison itself is simulated.
     monkeypatch.setattr(protected_state, "_device", lambda path: str(path))
     for command in ("bootstrap", "qa-bootstrap"):
@@ -177,3 +187,86 @@ def test_an_enforcing_ceiling_is_refused(ready):
 def test_a_failure_never_prints_paths_or_secrets():
     assert preflight._reason(FileNotFoundError(2, "No such file", "/etc/key")) == "check-unavailable"
     assert preflight._reason(ValueError("token ghp_secret is bad")) == "check-unavailable"
+
+
+def test_the_scheduler_store_is_read_and_never_written(ready):
+    """Q-08: an empty or foreign file is a lost store, and looking at it changes no byte."""
+    store = ready.root / "scheduler" / "tasks.sqlite"
+    before = (store.read_bytes(), store.stat().st_mtime_ns)
+    assert ready() == {} and (store.read_bytes(), store.stat().st_mtime_ns) == before
+    assert [path.name for path in store.parent.iterdir()] == ["tasks.sqlite"]
+    store.write_bytes(b"")
+    assert ready() == {"scheduler-store": "ckr6-scheduler-store-lost"} and store.read_bytes() == b""
+    store.write_bytes(b"not a database" * 100)
+    assert ready() == {"scheduler-store": "check-unavailable"}
+
+
+def test_a_store_without_the_installed_assignments_task_is_lost(ready, monkeypatch):
+    task = type("Request", (), {"task_id": "stage-b-1"})()
+    monkeypatch.setattr(installed, "read_assignment",
+                        lambda: type("Assignment", (), {"worker_request": task})())
+    assert ready() == {"scheduler-store": "ckr6-scheduler-store-lost"}
+
+
+@pytest.mark.parametrize("name", ["workspaces", "workspace-git", "worker-output", "audit"])
+def test_every_directory_must_exist_and_be_private(ready, name):
+    folder = ready.root / name
+    folder.chmod(0o750)
+    assert list(ready()) == ["directories"]
+    folder.rmdir()
+    assert ready() == {"directories": f"{name}-missing" if name != "worker-output"
+                       else "ckr6-worker-output-missing"}
+    assert not folder.exists()
+
+
+@pytest.mark.parametrize("changes, reason", [
+    ({"AGENT_OS_QA_WORKFLOW_ID": ""}, {"identities": "agent_os_qa_workflow_id-invalid"}),
+    ({"AGENT_OS_QA_JOB_NAME": ""}, {"identities": "agent_os_qa_job_name-invalid"}),
+    ({"AGENT_OS_CKR6_STATUS_WRITER": " "}, {"identities": "agent_os_ckr6_status_writer-missing"}),
+    ({"AGENT_OS_CKR6_STATUS_WRITER_ID": "0"}, {"identities": "agent_os_ckr6_status_writer_id-invalid"}),
+    ({"ANTHROPIC_API_KEY": ""}, {"worker-credential": "worker-credential-missing"}),
+])
+def test_what_reconcile_needs_to_start_is_checked(ready, changes, reason):
+    assert ready(**changes) == reason
+
+
+def test_either_worker_credential_is_enough(ready):
+    assert ready(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="token") == {}
+
+
+def test_the_bindings_file_is_checked_by_the_loaders_own_rule(ready, monkeypatch):
+    from agent_os_execution_service import ckr6_actions_protected_host as host
+
+    seen = []
+
+    def refuse(path):
+        seen.append(path)
+        raise host.ProtectedHostBlocked("ckr6-host-installation-missing")
+
+    monkeypatch.setattr(preflight, "require_owner_installed", refuse)
+    assert ready() == {"host-bindings": "ckr6-host-installation-missing"}
+    assert seen == [host._HOST_BINDINGS_FILE]
+
+
+def test_nobody_else_can_replace_the_checkout_or_the_environment(ready):
+    environment = ready.tmp / "venv"
+    planted = environment / "planted.pth"
+    planted.write_text("")
+    planted.chmod(0o666)
+    assert ready() == {"installed-source": "checkout-not-installer-owned"}
+    planted.unlink()
+    mode = ready.tmp.stat().st_mode & 0o7777
+    ready.tmp.chmod(0o777)
+    assert ready()["installed-source"] == "checkout-ancestor-untrusted"
+    ready.tmp.chmod(mode)
+    assert ready() == {}
+
+
+def test_an_editable_install_placeholder_is_not_a_source_path(ready, monkeypatch, tmp_path):
+    """Q-27: the placeholder resolves against the working directory, so it must not count."""
+    import preflight_probe_package
+
+    monkeypatch.setattr(preflight_probe_package, "__path__",
+                        [*preflight_probe_package.__path__, "__editable__.probe.finder.__path_hook__"])
+    monkeypatch.chdir(tmp_path)
+    assert ready() == {}

@@ -11,7 +11,7 @@
 
 All three services also need `AGENT_OS_CKR6_STATE_DIR`, `AGENT_OS_CKR6_WITNESS_FILE`, `AGENT_OS_CKR6_APPROVAL_KEY_FILE`, `AGENT_OS_CKR6_RECEIPT_KEY_FILE`, `AGENT_OS_CKR6_STATUS_WRITER` and `AGENT_OS_CKR6_STATUS_WRITER_ID`. Leave `AGENT_OS_CKR6_CONTINUATION` unset for the last two.
 
-`reconcile` refuses to start while `AGENT_OS_CKR6_PUBLISH_TOKEN` is set, because it launches the worker. `publish-result` refuses a token shared with another role.
+`reconcile` and `prepare-assignment` refuse to start while `AGENT_OS_CKR6_PUBLISH_TOKEN` is set, because they launch or prepare the worker. `reconcile` also refuses to connect the worker outside `agent-os-ckr6-reconcile.service`, because `recover-claim` could never prove that such a process is gone. `publish-result` refuses a token shared with another role.
 
 ## What the owner must install
 
@@ -25,7 +25,8 @@ from agent_os_execution_service.ckr6_production.installed_assignment import (
 
 The composition itself is `installed_assignment.py`, reviewed and tested here. For the assignment in `/var/lib/agent-os/assignment.json` it connects:
 
-- **Lesson retrieval.** The launch looks up lessons for the exact verified head through the canonical Notion reader and records which lesson revisions the worker was given. Without that reader nothing starts.
+- **Lesson retrieval.** The producer workflow selects lessons for the exact verified head, so it needs the Notion configuration too. The launch reads the selected lessons again through the canonical Notion reader and records which revisions the worker was given. Without that reader nothing starts.
+- **Prompt.** The worker gets its whole prompt on standard input, at most 262,144 bytes of UTF-8. Of these, 98,304 are kept free for the largest valid lesson selection, so `prepare-assignment` refuses a packet whose own prompt is over 163,840 bytes. Lessons are never shortened: a launch that does not fit is refused before the claim, with its byte counts.
 - **Coding and recovery.** One launch through the sandbox, limited to 300 seconds, and settlement from the host's own receipt.
 - **Learning.** The signed QA outcome of the published head goes to the existing learning intake, which compares it with the existing lessons and at most stages a proposal in the private journal. Publishing a lesson stays with the separate publisher.
 - **Publication.** `publish-result` reads the owner's record and grant ref live before each write.
@@ -57,18 +58,31 @@ Run the read-only checks as a one-off unit with the settings of the `reconcile` 
 autonomous_cli host-preflight --qualified-sha <reviewed main commit>
 ```
 
-It prints one result per requirement and exits 0 only if all pass, otherwise 4: `installed-source`, `worker-sandbox`, `own-cgroup`, `scheduler-store`, `protected-stores`, `keys`, `tokens` and `configuration`. `installed-source` needs the packages installed in editable mode from `/opt/agent-os/checkout`, with every file owned by root. `configuration` needs the `observe` ceiling, so no provider credential is loaded.
+It prints one result per requirement and exits 0 only if all pass, otherwise 4: `installed-source`, `worker-sandbox`, `own-cgroup`, `scheduler-store`, `directories`, `host-bindings`, `protected-stores`, `keys`, `identities`, `tokens`, `worker-credential` and `configuration`. `installed-source` needs the packages installed in editable mode from `/opt/agent-os/checkout`. Every file there and in the Python environment must belong to root, and nobody else may be able to rename a folder above them. It cannot check the system Python that the environment points to, or whether a credential is accepted. `configuration` needs the `observe` ceiling, so no provider credential is loaded.
 
 ## One assignment, step by step
 
 1. Once per host, create `/var/lib/agent-os` with `workspaces`, `workspace-git`, `worker-output` and `audit` (0700, service user), then run `bootstrap`, `qa-bootstrap` and `scheduler-bootstrap`. None of them replaces an existing store.
 2. The owner posts the `owner-record` text on the linked issue, and `register` installs the approval.
 3. Check out the PR head at `workspaces/current`, with its Git directory at `workspace-git/current`.
-4. Run `prepare-assignment --proposal F --worker-request F --packet F --confirm TASK_APPROVAL_ID`, first with `--dry-run`. The packet file holds exactly `implementation_packet`, `packet_source_fingerprint`, `source_identity_fingerprint`, `task_reference` and `worker_version`. It refuses unless the owner's record is current, the live PR is at the approved first head, the request matches the approval, the checkout is clean, and no other assignment is unfinished. It writes one draft task, one approval that names the owner, and `assignment.json`. After an interruption, run it again with the same files.
+4. Run `prepare-assignment --proposal F --worker-request F --packet F --confirm TASK_APPROVAL_ID`, first with `--dry-run`. The packet file holds exactly `implementation_packet`, `packet_source_fingerprint`, `source_identity_fingerprint`, `task_reference` and `worker_version`. It refuses unless the owner's record is current, the live PR is at the approved first head, the request matches the approval, the checkout is clean, and no other assignment is unfinished. It writes one draft task, one approval that names the owner, and `assignment.json`. After an interruption, run it again with the same files. `already-prepared` with a `task_status` means that this request has already started or ended. A changed packet needs a new worker request.
 5. `reconcile` does the rest up to the settled coding output.
-6. To allow publication, run `publication-record --request ID`. The owner posts the printed record on the linked issue, and creates the grant ref printed on stderr at the claim head. The record is valid for at most 24 hours and names one result, branch, head and file list. Neither part counts alone. Deleting or moving the ref, editing the record, or revoking the coding approval withdraws it.
+6. To allow publication, run `publication-record --request ID`. The owner posts the printed record on the linked issue, and creates the grant ref printed on stderr at the claim head. The record is valid for at most 24 hours and names one result, branch, head and the exact content of each changed file. Neither part counts alone, and one grant publishes once, even if the branch is later reset. Deleting or moving the ref, deleting the record, or revoking the coding approval withdraws it. Do not edit the record: an edited one is refused, and it also blocks the coding approval until the comment is deleted.
 
 Leave `AGENT_OS_CKR6_CONTINUATION` unset for steps 4 and 6; both ignore it. A `repair` request is not supported by either step.
+
+## Making room for the next assignment
+
+Only one assignment can be unfinished. To end one early:
+
+- **Prepared, never launched.** Revoke the approval, stop the reconcile timer and service, then cancel the task with the existing Scheduler command:
+
+  ```text
+  python -m workflow_scheduler.cli cancel-task TASK_ID --reason "approval withdrawn" --db /var/lib/agent-os/scheduler/tasks.sqlite
+  ```
+
+- **Coding finished, but the PR was merged, closed or abandoned.** The owner revokes the coding approval. The next `reconcile` reports `withdrawn`, and the next assignment can be prepared.
+- **A held claim.** Use `recover-claim`, below.
 
 ## When `reconcile` died holding a claim
 
@@ -77,7 +91,11 @@ An ordinary restart settles from the receipt, if there is one. If the claim stay
 1. Stop `agent-os-ckr6-reconcile.timer` and the service, and check what happened.
 2. From another unit of the same user (not a shell inside the reconcile unit), run `recover-claim --task ID --request ID --review REVIEW_ID`.
 
-Before a launch was reserved, the claim is released into a governance block. After that the provider may have run, so it is quarantined as `provider-outcome-unknown`. Both are final: the same request never runs again, and another attempt needs a new worker request and a clean checkout. It refuses while the unit is active, while the kernel still shows the cgroup that took the claim, and when a receipt exists; then run `reconcile`. The command needs `AGENT_OS_CKR6_AUTONOMY=enabled` in its own environment; the stopped unit does not need to run again.
+Before a launch was reserved, the claim is released into a governance block. After that the provider may have run, so it is quarantined as `provider-outcome-unknown`. Both are final: the same request never runs again, and another attempt needs a new worker request and a clean checkout. It refuses while the unit is active, while the kernel still shows the cgroup that took the claim, and when a receipt exists; then run `reconcile`.
+
+If `reconcile` keeps reporting that it cannot settle that receipt (the PR head moved, the approval was revoked, or the checkout does not match the receipt), repeat the command with `--result-unsettled`. The claim is then blocked as `worker-result-not-settled`. The receipt is kept, but its result can never be published. Do not use the flag before `reconcile` has had its chance: it gives up a result that might still settle.
+
+`ckr6-host-store-unavailable` means that the database or disk was busy, full or damaged. The command changed nothing it did not finish, so it can be repeated. The command needs `AGENT_OS_CKR6_AUTONOMY=enabled` in its own environment; the stopped unit does not need to run again.
 
 ## Still needed from outside this repository
 
@@ -86,11 +104,14 @@ Before a launch was reserved, the claim is released into a governance block. Aft
 
 ## Limits to know first
 
-- The worker sandbox protects files, secrets and other processes' memory. It is not an egress firewall: the worker needs its model credential and could send that, or the checkout, to any HTTPS server or by UDP. Give it a credential of its own with a low spending limit. Before Landlock ABI 6 (Linux 6.12) it could also signal, and so stop, other processes of the service user.
+- The worker sandbox protects files, secrets and other processes' memory. It is not an egress firewall: the worker needs its model credential and could send that, or the checkout, to any HTTPS server or by UDP. Give it a credential of its own with a low spending limit. Before Landlock ABI 6 (Linux 6.12) it could also signal, and so stop, other processes of the service user. It can connect to UNIX sockets that have a path and that the service user may open, so keep none on that host.
+- A process that the worker moved to a new session can outlive a confirmed stop of the worker. It stays in the unit's cgroup, and systemd ends it with the unit.
+- When the lookup finds no matching lesson, the Scheduler task records nothing about it. The producer's receipt is the evidence.
 - The QA record uses a shared-key signature, so the process that checks it could also forge it. `reconcile` and `qa-sweep` are separate processes with separate environments, but the stores require one user for both.
 - The QA workflow passes a head only if the full suite is green and every test that ran on the base still runs, so renaming or skipping a test fails it. It gives no verdict, and nothing is signed, without a current owner record on the linked issue, if the PR changes test or CI configuration or any path in `touches_authority`, or if a suite did not finish. The tests run the PR's own code, so a worker that set out to forge test results could: this is evidence about honest mistakes, not proof against a hostile author.
 - That workflow never claims a reusable rule, because running tests cannot prove one. Its outcome is journaled once as `learning-outcome-recorded` with the label `no-lesson-warranted`. Staging a lesson draft (`learning-proposal-staged`) needs a reviewer that can state and support a rule, and none exists yet.
-- One assignment at a time. A prepared task that never launches (for example, because its approval was revoked) blocks the next one, and `recover-claim` does not apply because nothing was claimed. No command here cancels it.
+- One assignment at a time. See "Making room for the next assignment".
+- A launch without selected lessons finds a dirty checkout only after it has taken the claim, so that claim then needs recovery. With lessons, it is refused before.
 - A deleted file cannot be published. The existing Git writer supports only added and changed regular files.
 - A hard timeout leaves the claim or the branch update uncertain. The next run reads the receipt or the branch. It never launches the worker again or retries an unread write.
 

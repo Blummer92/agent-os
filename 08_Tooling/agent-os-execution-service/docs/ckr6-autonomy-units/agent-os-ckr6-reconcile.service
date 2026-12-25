@@ -24,6 +24,8 @@ TimeoutStartSec=900
 KillMode=control-group
 # Covers the worker and everything it starts. Lower it to fit the host.
 MemoryMax=4G
+# A worker killed for memory must not take reconcile, which still has to record the outcome.
+OOMPolicy=continue
 TasksMax=512
 CPUQuota=200%
 UMask=0077
