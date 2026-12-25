@@ -1,9 +1,9 @@
 {
- "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+ "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._failure",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -33,7 +33,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._failure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L131"
     }
    ],
    "incoming_not_shown": 0,
@@ -43,7 +43,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L54"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L54"
   },
   {
    "fields": [],
@@ -51,7 +51,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._blocked",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 171,
@@ -59,7 +59,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._blocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L171"
     }
    ],
    "incoming_not_shown": 0,
@@ -71,7 +71,7 @@
    "parameters": [
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L58"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L58"
   },
   {
    "fields": [],
@@ -79,7 +79,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 71,
@@ -87,10 +87,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._relative_path",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L71"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 83,
@@ -98,10 +98,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._safe_token",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L83"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L83"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 94,
@@ -109,10 +109,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L94"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 137,
@@ -120,7 +120,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L137"
     }
    ],
    "incoming_not_shown": 0,
@@ -134,7 +134,7 @@
     "maximum",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L62"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L62"
   },
   {
    "fields": [],
@@ -142,7 +142,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._relative_path",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -150,7 +150,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._relative_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L150"
     }
    ],
    "incoming_not_shown": 0,
@@ -159,7 +159,7 @@
    "line": 70,
    "outgoing": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 71,
@@ -167,14 +167,14 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._relative_path",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L71"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L71"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L70"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L70"
   },
   {
    "fields": [],
@@ -182,7 +182,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._safe_token",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 152,
@@ -190,7 +190,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._safe_token",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L152"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L152"
     }
    ],
    "incoming_not_shown": 0,
@@ -199,7 +199,7 @@
    "line": 81,
    "outgoing": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 83,
@@ -207,14 +207,14 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._safe_token",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L83"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L83"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L81"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L81"
   },
   {
    "fields": [],
@@ -222,7 +222,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -230,7 +230,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L130"
     }
    ],
    "incoming_not_shown": 0,
@@ -239,7 +239,7 @@
    "line": 89,
    "outgoing": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 94,
@@ -247,10 +247,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L94"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L94"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 92,
@@ -258,10 +258,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "target": "workflow_scheduler.models.execution_request.ExecutionContext",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L92"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L92"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -269,14 +269,14 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L90"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L89"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L89"
   },
   {
    "fields": [],
@@ -284,7 +284,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract._has_exact_keys",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 134,
@@ -292,7 +292,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._has_exact_keys",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L134"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L134"
     }
    ],
    "incoming_not_shown": 0,
@@ -305,7 +305,7 @@
     "expected",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L119"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L119"
   },
   {
    "fields": [],
@@ -313,7 +313,7 @@
    "id": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 18,
@@ -321,7 +321,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_dry_run_adapter.InstructionalMaterialsDryRunAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_dry_run_adapter.py#L18"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_dry_run_adapter.py#L18"
     }
    ],
    "incoming_not_shown": 0,
@@ -330,7 +330,7 @@
    "line": 128,
    "outgoing": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 171,
@@ -338,10 +338,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._blocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L171"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L171"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 137,
@@ -349,10 +349,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._exact_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L137"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L137"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -360,10 +360,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._failure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L131"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 134,
@@ -371,10 +371,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._has_exact_keys",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L134"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L134"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -382,10 +382,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._relative_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L150"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 152,
@@ -393,10 +393,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._safe_token",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L152"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L152"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -404,24 +404,24 @@
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.adapters.instructional_materials_contract._valid_request_shell",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L130"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_contract.validate_instructional_materials_contract",
      "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L128"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L128"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_contract.py#L128"
   }
  ]
 }

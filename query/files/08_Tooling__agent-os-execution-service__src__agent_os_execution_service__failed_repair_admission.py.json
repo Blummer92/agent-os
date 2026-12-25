@@ -1,9 +1,9 @@
 {
- "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+ "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
    "incoming": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 145,
@@ -19,7 +19,7 @@
      "source": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
      "target": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L145"
     }
    ],
    "incoming_not_shown": 0,
@@ -28,7 +28,7 @@
    "line": 127,
    "outgoing": [
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 271,
@@ -36,10 +36,10 @@
      "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
      "target": "workflow_scheduler.execution.recovery_progress.RecoveryProgressDisposition",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L271"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 135,
@@ -47,10 +47,10 @@
      "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
      "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L135"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L135"
     },
     {
-     "commit": "f21e0bcc091083ba12239adca8537581051b4f8f",
+     "commit": "a3d47827be5fe9b3e35e615032ef8aded41849b1",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 266,
@@ -58,7 +58,7 @@
      "source": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
      "target": "workflow_scheduler.execution.recovery_progress.classify_recovery_progress",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L266"
+     "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L266"
     }
    ],
    "outgoing_not_shown": 0,
@@ -78,7 +78,7 @@
     "validation_head",
     "zero_job"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/f21e0bcc091083ba12239adca8537581051b4f8f/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L127"
+   "url": "https://github.com/Blummer92/agent-os/blob/a3d47827be5fe9b3e35e615032ef8aded41849b1/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L127"
   }
  ]
 }
