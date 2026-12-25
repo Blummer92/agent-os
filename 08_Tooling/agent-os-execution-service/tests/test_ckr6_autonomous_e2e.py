@@ -2473,3 +2473,38 @@ def test_advance_blocked_preserves_reason_and_withdrawal_target(error):
     host._withdraw_if_revoked = Mock(return_value=None)
     assert host.advance(PR, now=1) == service_mod.ReconcileOutcome(PR, "blocked", None, reason)
     host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+
+
+@pytest.mark.parametrize("pr_number", [PR, PR + 1])
+@pytest.mark.parametrize("idle_path", ["no-continuation", "already-dispatched"])
+def test_advance_idle_preserves_exact_pr_identity_without_widening_authority(
+    pr_number, idle_path,
+):
+    """A no-op is scoped to its original PR, not an unidentified global idle."""
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    if idle_path == "no-continuation":
+        host._dispatcher = SimpleNamespace(due_stage=Mock(return_value=None))
+        host._on_verified_head = None
+    else:
+        host._dispatcher = SimpleNamespace(
+            due_stage=Mock(
+                side_effect=service_mod.DispatchBlocked(
+                    "ckr6-dispatch-already-dispatched"
+                )
+            )
+        )
+        host._withdraw_if_revoked = Mock()
+
+    result = host.advance(pr_number, now=29)
+
+    host._dispatcher.due_stage.assert_called_once_with(
+        repository=service_mod.GITHUB_REPOSITORY, pr_number=pr_number, now=29
+    )
+    assert result == service_mod.ReconcileOutcome(pr_number, "idle")
+    assert result.pr_number == pr_number
+    assert result.head_sha is None
+    assert result.reason is None
+    if idle_path == "already-dispatched":
+        host._withdraw_if_revoked.assert_not_called()
