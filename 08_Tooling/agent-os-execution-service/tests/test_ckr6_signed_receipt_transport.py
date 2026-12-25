@@ -370,3 +370,258 @@ def test_cli_requires_action_and_all_security_binding_arguments(argv, capsys):
     assert "error:" in output.err
     assert "signed-receipt-published-private" not in output.out
     assert "owner-verified-receipt-installed" not in output.out
+
+
+# Positive-lane exact-head mutation regressions. All I/O is synthetic.
+# These distinguish producer/reader contracts from superficially equivalent
+# responses, preserve the original acceptance behavior and never use secrets.
+
+@pytest.mark.parametrize("thread,request_id", [
+    (1, 1), (1, REQUEST), (THREAD, 1),
+])
+def test_receipt_path_accepts_valid_minimum_identifiers(thread, request_id):
+    assert subject.receipt_path(thread, request_id) == (
+        f"ckr6/v1/receipts/issues/{thread}/requests/{request_id}.json"
+    )
+
+
+@pytest.mark.parametrize("thread,request_id", [
+    (True, REQUEST), (THREAD, True), (1.0, REQUEST),
+    (THREAD, 1.0), (0, REQUEST), (THREAD, 0),
+    (-1, REQUEST), (THREAD, -1),
+])
+def test_receipt_path_strict_identity_boundaries(thread, request_id):
+    with pytest.raises(subject.SignedReceiptRefused):
+        subject.receipt_path(thread, request_id)
+
+
+def _publisher_api(monkeypatch, *, status=201, malformed=None):
+    signed = subject.signed_envelope(receipt(), SECRET)
+    raw = subject._canonical(signed)
+    expected = hashlib.sha1(
+        b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+    ).hexdigest()
+    path = subject.receipt_path(THREAD, REQUEST)
+    seen = []
+    monkeypatch.setattr(
+        subject, "_checked_private_repo",
+        lambda repository, token: {"id": 123456, "default_branch": "main"},
+    )
+
+    def api(method, url, token, payload=None):
+        assert (method, url, token) == (
+            "PUT", f"/repos/{REPO}/contents/{path}", "private-token"
+        )
+        assert payload["message"] == (
+            "Store signed CKR6 record receipt for authenticated reader"
+        )
+        assert payload["branch"] == "main"
+        assert base64.b64decode(payload["content"], validate=True) == raw
+        seen.append((method, url))
+        item = {"path": path, "sha": expected}
+        if malformed == "path":
+            item["path"] = "wrong/path.json"
+        elif malformed == "sha":
+            item["sha"] = "0" * 40
+        elif malformed == "content":
+            item = None
+        return status, {"content": item}
+
+    monkeypatch.setattr(subject, "github_api", api)
+    return raw, seen
+
+
+@pytest.mark.parametrize("status,malformed", [
+    (403, None), (200, None), (201, "path"), (201, "sha"),
+    (201, "content"),
+])
+def test_publisher_requires_authenticated_create_only_response(
+    monkeypatch, status, malformed,
+):
+    _raw, seen = _publisher_api(monkeypatch, status=status, malformed=malformed)
+    with pytest.raises(subject.SignedReceiptRefused):
+        subject.publish_receipt(
+            receipt(), repository=REPO, token="private-token",
+            signing_key_hex=SECRET,
+        )
+    assert len(seen) == 1
+
+
+def test_publisher_accepts_exact_signed_envelope_size_limit(monkeypatch):
+    raw, seen = _publisher_api(monkeypatch)
+    monkeypatch.setattr(subject, "_MAX_SIGNED_BYTES", len(raw))
+    subject.publish_receipt(
+        receipt(), repository=REPO, token="private-token",
+        signing_key_hex=SECRET,
+    )
+    assert len(seen) == 1
+
+
+def _reader_response(monkeypatch, *, status=200, change=None):
+    original = receipt()
+    raw = subject._canonical(subject.signed_envelope(original, SECRET))
+    path = subject.receipt_path(THREAD, REQUEST)
+    blob = hashlib.sha1(
+        b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+    ).hexdigest()
+    data = {
+        "type": "file", "path": path, "encoding": "base64",
+        "size": len(raw), "sha": blob,
+        "content": base64.b64encode(raw).decode("ascii"),
+    }
+    if change == "type":
+        data["type"] = "dir"
+    elif change == "path":
+        data["path"] = "untrusted/path.json"
+    elif change == "encoding":
+        data["encoding"] = "hex"
+    elif change == "content-type":
+        data["content"] = []
+    elif change == "size-type":
+        data["size"] = str(len(raw))
+    elif change == "size-mismatch":
+        data["size"] = len(raw) - 1
+    elif change == "size-zero":
+        data["size"] = 0
+    elif change == "sha":
+        data["sha"] = "0" * 40
+    elif change == "base64-junk":
+        data["content"] = data["content"][:8] + "!" + data["content"][8:]
+    elif change == "newline":
+        data["content"] = data["content"][:60] + "\n" + data["content"][60:]
+    monkeypatch.setattr(
+        subject, "_checked_private_repo",
+        lambda repository, token: {"id": 123456, "default_branch": "main"},
+    )
+    calls = []
+
+    def api(method, url, token, payload=None):
+        assert (method, url, token, payload) == (
+            "GET", f"/repos/{REPO}/contents/{path}", "read-token", None,
+        )
+        calls.append(url)
+        return status, data
+
+    monkeypatch.setattr(subject, "github_api", api)
+    return raw, calls
+
+
+@pytest.mark.parametrize("status,change", [
+    (403, None), (201, None),
+    (200, "type"), (200, "path"), (200, "encoding"),
+    (200, "content-type"), (200, "size-type"),
+    (200, "size-mismatch"), (200, "size-zero"),
+    (200, "sha"), (200, "base64-junk"),
+])
+def test_download_transport_rejects_untrusted_response_fields(
+    monkeypatch, status, change,
+):
+    _raw, calls = _reader_response(monkeypatch, status=status, change=change)
+    with pytest.raises(subject.SignedReceiptRefused):
+        subject.download_receipt(
+            repository=REPO, token="read-token", key_hex=PUBLIC,
+            thread=THREAD, request_id=REQUEST,
+        )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("change", [None, "newline"])
+def test_download_succeeds_for_authenticated_blob_and_allowed_base64_wrap(
+    monkeypatch, change,
+):
+    raw, calls = _reader_response(monkeypatch, change=change)
+    monkeypatch.setattr(subject, "_MAX_SIGNED_BYTES", len(raw))
+    assert subject.download_receipt(
+        repository=REPO, token="read-token", key_hex=PUBLIC,
+        thread=THREAD, request_id=REQUEST,
+    ) == receipt()
+    assert len(calls) == 1
+
+
+def test_install_rejects_non_path_destination_before_directory_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        subject, "_open_pinned_dir",
+        lambda *args: pytest.fail("invalid destination reached directory access"),
+    )
+    with pytest.raises(subject.SignedReceiptRefused):
+        subject.install_receipt(
+            receipt(), destination=str(tmp_path / "receipt.json"),
+            repository=REPO, thread=THREAD, request_id=REQUEST,
+        )
+    assert not (tmp_path / "receipt.json").exists()
+
+
+def test_install_flags_and_creation_mode_preserve_host_file_security(
+    monkeypatch, tmp_path,
+):
+    import os
+    target = tmp_path / "secure-receipt.json"
+    # A readable/traversable but non-writable-for-others parent is allowed.
+    tmp_path.chmod(0o755)
+    opened = []
+    original_open = os.open
+
+    def audited_open(filename, flags, mode=0o777, *, dir_fd=None):
+        if str(filename) == target.name and dir_fd is not None:
+            opened.append((flags, mode))
+        return original_open(filename, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(subject.os, "open", audited_open)
+    subject.install_receipt(
+        receipt(), destination=target, repository=REPO,
+        thread=THREAD, request_id=REQUEST,
+    )
+    assert len(opened) == 1
+    flags, mode = opened[0]
+    assert mode == 0o600
+    assert flags & os.O_WRONLY
+    assert flags & os.O_CREAT
+    assert flags & os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        assert flags & os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        assert flags & os.O_CLOEXEC
+    assert target.stat().st_mode & 0o777 == 0o600
+
+
+def test_install_accepts_exact_receipt_size_limit(monkeypatch, tmp_path):
+    raw = subject._canonical(receipt())
+    monkeypatch.setattr(subject, "_MAX_RECEIPT_BYTES", len(raw))
+    destination = tmp_path / "exact-maximum-receipt.json"
+    subject.install_receipt(
+        receipt(), destination=destination, repository=REPO,
+        thread=THREAD, request_id=REQUEST,
+    )
+    assert destination.read_bytes() == raw
+
+
+def test_install_refuses_untrusted_parent_owner_without_creating_file(
+    monkeypatch, tmp_path,
+):
+    import os
+    from types import SimpleNamespace
+
+    original_open = os.open
+    original_fstat = os.fstat
+    pinned = set()
+    destination = tmp_path / "untrusted-owner.json"
+
+    def open_parent(path):
+        fd = original_open(path, os.O_RDONLY)
+        pinned.add(fd)
+        return fd
+
+    def fstat(fd):
+        info = original_fstat(fd)
+        if fd in pinned:
+            return SimpleNamespace(st_uid=-1, st_mode=info.st_mode)
+        return info
+
+    monkeypatch.setattr(subject, "_open_pinned_dir", open_parent)
+    monkeypatch.setattr(subject.os, "fstat", fstat)
+    with pytest.raises(subject.SignedReceiptRefused):
+        subject.install_receipt(
+            receipt(), destination=destination, repository=REPO,
+            thread=THREAD, request_id=REQUEST,
+        )
+    assert not destination.exists()
