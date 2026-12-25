@@ -326,7 +326,7 @@ PR4373_LANES = {
     "negative": {
         "targets": {
             _PR4373_STATUS: ["AdmissionStatusWriter.__init__"],
-            _PR4373_CLI: ["_publish_admission"],
+            _PR4373_CLI: ["_publish_admission", "_reconcile_admission"],
             _PR4373_SERVICE: ["Ckr6AutonomyService.read_live_head"],
         },
         "tests": list(_PR4373_TESTS),
