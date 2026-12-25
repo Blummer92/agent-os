@@ -388,6 +388,45 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     assert world.host.reconcile()[0].state == "idle"
 
 
+def test_approved_multi_criterion_task_keeps_relevant_canonical_guidance(world, monkeypatch):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    from ckr_v2_fixtures import notion_row
+
+    body = (
+        "## Acceptance criteria\n"
+        "- [ ] Verify pagination cursors and quarantine retention.\n"
+        "- [ ] Update dashboard navigation, keyboard shortcuts, publication typography, and deployment analytics.\n"
+        "- [ ] Document notification templates, onboarding profiles, editorial calendars, and accessibility formatting.\n"
+        "- [ ] Review onboarding recordings and accessibility theme metadata for exported videos.\n"
+    )
+    row = notion_row(87, title="Review bounded pagination", next_time="Verify pagination cursors and quarantine retention.")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{
+            "type": "text",
+            "text": {"content": "Verify pagination cursors; Verify quarantine retention"},
+        }],
+    }
+    read = []
+
+
+    def read_page(query):
+        read.append(query)
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read_page))
+    world.gh.issue_body = body
+    approval = world.proposal(issue_digest=issue_body_digest(body))
+    world.authorize(approval)
+    world.host.register(approval)
+    receipt = world.cycle()
+    assert receipt.head_sha == A
+    proof = world.host.verify_completed(PR, A)
+    assert proof.status == "sufficient"
+    assert proof.selected_lesson_ids == ("LL-87",)
+    assert len(read) == 1
+
+
 def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
     """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
     registered(world)

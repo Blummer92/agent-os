@@ -87,6 +87,8 @@ class World:
                     'head_branch': 'main', 'status': 'completed', 'conclusion': 'success',
                     'created_at': '2026-12-17T17:00:10Z'}
         self.artifacts, self.runs_down, self.calls = artifacts, runs_down, []
+        self.jobs = [{'name': 'Execute finite CKR6 request', 'run_attempt': 1,
+                      'status': 'completed', 'conclusion': 'success'}]
 
     # transport
     def list_workflow_runs(self, workflow, params):
@@ -95,8 +97,9 @@ class World:
             raise OSError('down')
         return {'total_count': 1, 'workflow_runs': [self.run]}
 
-    def list_run_jobs(self, run_id):
-        return [{'name': 'Execute finite CKR6 request', 'run_attempt': 1, 'conclusion': 'success'}]
+    def list_run_jobs(self, run_id, *, attempt):
+        assert (run_id, attempt) == (str(RUN_ID), 1)
+        return self.jobs
 
     def download_run_artifact(self, run_id, *, name, member, max_bytes):
         if not self.artifacts:
@@ -140,6 +143,16 @@ class ReceiptCollectorTest(unittest.TestCase):
         first = world.calls[0]
         self.assertEqual((first[1], first[2]['branch'], first[2]['event'], first[2]['created']),
                          ('agent-os-ckr6.yml', 'main', 'issue_comment', '>=2026-12-16T18:00:00Z'))
+
+    def test_completed_run_with_failed_revalidation_still_uses_canonical_proof(self):
+        world = World()
+        world.run["conclusion"] = "failure"
+        world.jobs.append({
+            "name": "Revalidate exact-head CKR6 gate after trusted result postback",
+            "run_attempt": 1, "status": "completed", "conclusion": "failure",
+        })
+        self.assertEqual(len(self.collect(world)["receipts"]), 1)
+        self.assertEqual(world.calls[0][2]["status"], "completed")
 
     def test_untrusted_edited_or_out_of_scope_requests_are_refused(self):
         cases = {'request-untrusted': [World(author_id=1), World(edited=True)],

@@ -96,14 +96,12 @@ def decode_direct_receipt(source: object) -> DirectCkr6Receipt:
         raise DirectCkr6Blocked("ckr6-direct-receipt-invalid") from None
     return DirectCkr6Receipt(parsed["payload"], parsed["mac"])
 
-def _criterion_hints(criteria: tuple) -> list[str]:
-    """Every approved criterion in bounded pieces; the bridge refuses more than it can read."""
-    pieces = [part for item in criteria
-              for part in textwrap.wrap(item.text, bridge.MAX_TEXT) if part.strip()]
-    if len(pieces) > bridge.MAX_HINTS:
-        # A partial reading could report a false no-match, so stop instead.
+def _criterion_hint_groups(criteria: tuple) -> tuple[tuple[str, ...], ...]:
+    """Retain scope boundaries of the finite, owner-approved criteria."""
+    groups = tuple(tuple(textwrap.wrap(item.text, bridge.MAX_TEXT)) for item in criteria)
+    if any(not group for group in groups) or sum(map(len, groups)) > bridge.MAX_HINTS:
         raise DirectCkr6Blocked("ckr6-direct-criteria-oversized")
-    return pieces
+    return groups
 
 
 def produce_direct_head(
@@ -151,8 +149,11 @@ def produce_direct_head(
         # The owner's approval pins the issue body by digest, so its criteria are
         # approved text. Without them the selector sees only a task number and
         # can neither match a lesson nor establish that none applies.
+        criterion_groups = _criterion_hint_groups(before.criteria)
         hints["capability_keywords"] = [
-            *hints.get("capability_keywords", ()), *_criterion_hints(before.criteria)]
+            *hints.get("capability_keywords", ()),
+            *(hint for group in criterion_groups for hint in group),
+        ]
         payload = dict(
             operation="issue-start", repository=repository,
             issue_number=issue, task_reference=task_ref, **hints)
@@ -161,7 +162,8 @@ def produce_direct_head(
         if type(plan.get("retrieval_required")) is not bool:
             raise ValueError("materiality")
         raw_result = bridge.execute_envelope(
-            envelope, retrieval_required=plan["retrieval_required"])
+            envelope, retrieval_required=plan["retrieval_required"],
+            approved_criterion_groups=criterion_groups)
         result = _validate_result(raw_result, repository, issue)
     except DirectCkr6Blocked:
         raise

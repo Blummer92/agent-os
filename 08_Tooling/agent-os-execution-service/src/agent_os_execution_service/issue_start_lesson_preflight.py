@@ -191,6 +191,7 @@ def activate_issue_start_lesson_preflight(
     known_knowledge_refs: tuple[str, ...] = (),
     specialized_knowledge_required: bool | None = None,
     structural_findings: tuple[StructuralFinding, ...] = (),
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
     execute_read: ReadExecutor | None = None,
     include_guidance_digest: bool = False,
     match_evidence_sink: dict[str, dict] | None = None,
@@ -224,6 +225,7 @@ def activate_issue_start_lesson_preflight(
         known_knowledge_refs=known_knowledge_refs,
         specialized_knowledge_required=issue_start_materiality,
         structural_findings=structural_findings,
+        approved_criterion_groups=approved_criterion_groups,
     )
     wanted = frozenset(f"LL-{n}" for n in known_lesson_numbers(known_knowledge_refs))
     skipped: list[dict[str, str]] = []

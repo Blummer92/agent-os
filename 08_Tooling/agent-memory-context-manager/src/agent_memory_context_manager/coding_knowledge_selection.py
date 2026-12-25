@@ -143,6 +143,9 @@ class CodingKnowledgeRequest:
     # existing matcher decides exactly as before.
     structural_findings: tuple[StructuralFinding, ...] = ()
 
+    # Internal producer input. The public request envelope cannot supply groups.
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = ()
+
     def __post_init__(self) -> None:
         _validate_text(self.task_reference, "task_reference")
         for name in (
@@ -155,6 +158,16 @@ class CodingKnowledgeRequest:
             "known_knowledge_refs",
         ):
             _validate_text_tuple(getattr(self, name), name)
+        groups = self.approved_criterion_groups
+        if type(groups) is not tuple or len(groups) > MAX_SIGNAL_ITEMS:
+            raise ValueError("invalid approved criterion groups")
+        for group in groups:
+            _validate_text_tuple(group, "approved criterion group")
+            if not group:
+                raise ValueError("empty approved criterion group")
+        approved_hints = tuple(hint for group in groups for hint in group)
+        if approved_hints and self.capability_keywords[-len(approved_hints):] != approved_hints:
+            raise ValueError("approved criterion groups must match request hints")
         if type(self.attempted_retrieval) is not tuple:
             raise TypeError("attempted_retrieval must be a tuple")
         if len(self.attempted_retrieval) > len(RetrievalEscalation):
@@ -1353,6 +1366,27 @@ def evaluate_applicability(
     )
 
 
+def _approved_criterion_evidence(
+    request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
+    cases: tuple[str, ...], positive_indexes: list[int],
+) -> list[tuple[int, tuple[str, ...]]]:
+    """Accept only a complete positive match within one approved criterion."""
+    groups = request.approved_criterion_groups
+    offset = len(task_signals) - sum(map(len, groups))
+    case_tokens = [(index, _applicability_tokens(cases[index])) for index in positive_indexes]
+    for group in groups:
+        scoped = task_signals[offset:offset + len(group)]
+        offset += len(group)
+        matches = [(index, _strongest_case_evidence(tokens, scoped)) for index, tokens in case_tokens]
+        if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
+            continue
+        aggregate = frozenset().union(*scoped)
+        positive = {token for _, match in matches for token in match}
+        if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
+            return matches
+    return []
+
+
 def _evaluate_applicability_with_signals(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
@@ -1463,9 +1497,22 @@ def _evaluate_applicability_with_signals(
             for token in shared
         }
         if 4 * len(positive_evidence) < len(aggregate):
-            unsatisfied = sorted((*unsatisfied, *(i for i in satisfied if kinds[i] == "positive")))
-            satisfied = [index for index in satisfied if kinds[index] != "positive"]
-            evidence = [(index, shared) for index, shared in evidence if kinds[index] != "positive"]
+            scoped_evidence = []
+            positive_indexes = [index for index in satisfied if kinds[index] == "positive"]
+            if (request.approved_criterion_groups and positive_indexes and not fired
+                    and all(kinds[index] != "positive" for index in unsatisfied)):
+                scoped_evidence = _approved_criterion_evidence(
+                    request, task_signals, cases, positive_indexes,
+                )
+            if scoped_evidence:
+                evidence = sorted([
+                    *((index, shared) for index, shared in evidence if kinds[index] != "positive"),
+                    *scoped_evidence,
+                ])
+            else:
+                unsatisfied = sorted((*unsatisfied, *positive_indexes))
+                satisfied = [index for index in satisfied if kinds[index] != "positive"]
+                evidence = [(index, shared) for index, shared in evidence if kinds[index] != "positive"]
 
     if fired:
         return _result(

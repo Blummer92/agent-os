@@ -39,6 +39,29 @@ def utc_time(value: object) -> datetime:
         raise ProducerUnproven("ckr6-producer-time-invalid") from None
 
 
+_PRODUCER_JOB = "Execute finite CKR6 request"
+_REVALIDATION_JOB = "Revalidate exact-head CKR6 gate after trusted result postback"
+
+
+def _producer_job_succeeded(jobs: list, attempt: int, *, run_failed: bool) -> bool:
+    if any(
+        not isinstance(job, Mapping) or job.get("run_attempt") != attempt
+        or job.get("status") != "completed"
+        for job in jobs
+    ):
+        return False
+    producers = [job for job in jobs if job.get("name") == _PRODUCER_JOB]
+    if len(producers) != 1 or producers[0].get("conclusion") != "success":
+        return False
+    if not run_failed:
+        return True
+    # Postback revalidation is a separate consumer. Its failure does not
+    # invalidate the exact artifacts uploaded by a successful producer job.
+    unsuccessful = [job for job in jobs if job.get("conclusion") not in ("success", "skipped")]
+    return (len(unsuccessful) == 1 and unsuccessful[0].get("name") == _REVALIDATION_JOB
+            and unsuccessful[0].get("conclusion") == "failure")
+
+
 def verify_producer(
     transport: Any, reader: Any, *,
     thread: int, kind: str, request_id: int, request_created: str,
@@ -152,17 +175,12 @@ def verify_producer(
                 or run.get("event") != "issue_comment"
                 or run.get("head_branch") != "main"
                 or run.get("status") != "completed"
-                or run.get("conclusion") != "success"
+                or run.get("conclusion") not in ("success", "failure")
                 or utc_time(run.get("created_at")) > selected_at):
             continue
         try:
-            jobs = transport.list_run_jobs(str(run_id))
-            if len([job for job in jobs if (
-                isinstance(job, Mapping)
-                and job.get("name") == "Execute finite CKR6 request"
-                and job.get("conclusion") == "success"
-                and job.get("run_attempt") == attempt
-            )]) != 1:
+            jobs = transport.list_run_jobs(str(run_id), attempt=attempt)
+            if not _producer_job_succeeded(jobs, attempt, run_failed=run["conclusion"] == "failure"):
                 continue
             proof = json.loads(transport.download_run_artifact(
                 str(run_id),

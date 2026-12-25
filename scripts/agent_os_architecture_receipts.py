@@ -144,14 +144,14 @@ def receipt_for_run(run: Mapping[str, Any], *, transport: Any, reader: Any, rt: 
 
 def collect(*, transport: Any, reader: Any, rt: Mapping[str, Any] | None = None,
             now: datetime | None = None, carried: list | None = None) -> dict:
-    """Verify every recent successful CKR6 run; keep carried receipts from the main snapshot."""
+    """Collect receipts from recent completed runs through the canonical producer verifier."""
     now = now or _now()
     out: dict[str, Any] = {"status": "collected", "collected_at": _stamp(now), "refused": {},
                            "receipts": list(carried or [])}
     try:
         rt = rt or _runtime()
         response = transport.list_workflow_runs(WORKFLOW_FILE, {
-            "event": "issue_comment", "branch": "main", "status": "success",
+            "event": "issue_comment", "branch": "main", "status": "completed",
             "created": ">=" + _stamp(now - WINDOW), "per_page": str(MAX_RUNS)})
         runs = response.get("workflow_runs") if isinstance(response, Mapping) else None
         if type(runs) is not list:
@@ -162,6 +162,8 @@ def collect(*, transport: Any, reader: Any, rt: Mapping[str, Any] | None = None,
         return out
     known = {r.get("result_comment_id") for r in out["receipts"] if isinstance(r, Mapping)}
     for run in runs[:MAX_RUNS]:
+        if isinstance(run, Mapping) and run.get("conclusion") not in ("success", "failure"):
+            continue
         try:
             receipt = receipt_for_run(run, transport=transport, reader=reader, rt=rt, now=now)
         except Unproven as exc:

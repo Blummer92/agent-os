@@ -1074,3 +1074,56 @@ def test_trusted_v4_result_consumer_rejects_malformed_or_untrusted_evidence(chan
         record["body"] = body.replace("card-data:v4 ", "card-data:v3 ")
     with pytest.raises(ValueError):
         _consume(record, request_id=request_id)
+
+
+@pytest.mark.parametrize(("failed_job", "verified"), [
+    ("Revalidate exact-head CKR6 gate after trusted result postback", True),
+    ("Execute finite CKR6 request", False),
+    ("Unrecognized downstream job", False),
+])
+def test_producer_attestation_survives_only_the_known_revalidation_failure(failed_job, verified):
+    from datetime import datetime
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    from agent_os_execution_service.ckr6_producer_verification import WORKFLOW, ProducerUnproven, verify_producer
+
+    result = _result()
+    comment = _comment(result)
+    # The uploaded result uses the same canonical fields as the posted body.
+    posted = bridge.parse_ckr6_result_comment(comment["body"])
+    result_bytes = json.dumps({k: v for k, v in posted.items() if k != "request_comment_id"}).encode()
+    request_body = "/agent-os ckr6 test request"
+    proof = json.dumps({
+        "schema": "agent-os-ckr6-producer-v2", "repository": REPOSITORY, "workflow": WORKFLOW,
+        "run_id": 419, "run_attempt": 2, "request_comment_id": REQUEST_ID,
+        "request_created_at": REQUEST_AT, "request_sha256": sha256(request_body.encode()).hexdigest(),
+        "thread_number": ISSUE, "result_sha256": sha256(result_bytes).hexdigest(),
+        "posted_comment_id": RESULT_ID,
+    }).encode()
+    run = {
+        "id": 419, "run_attempt": 2, "repository": {"full_name": REPOSITORY}, "actor": {"id": 32861845},
+        "path": WORKFLOW, "event": "issue_comment", "head_branch": "main",
+        "status": "completed", "conclusion": "failure", "created_at": REQUEST_AT,
+    }
+    producer = "Execute finite CKR6 request"
+    names = dict.fromkeys((producer, failed_job))
+    jobs = [dict(name=name, run_attempt=2, status="completed",
+                 conclusion="failure" if name == failed_job else "success") for name in names]
+    read_jobs = Mock(return_value=jobs)
+    transport = SimpleNamespace(
+        list_workflow_runs=lambda *_: {"total_count": 1, "workflow_runs": [run]},
+        list_run_jobs=read_jobs,
+        download_run_artifact=Mock(side_effect=[proof, result_bytes]),
+    )
+    reader = SimpleNamespace(read_issue_comments=lambda *_: [comment])
+    options = dict(thread=ISSUE, kind="issue", request_id=REQUEST_ID, request_created=REQUEST_AT,
+                   request_body=request_body, selector_created=RESULT_AT,
+                   expected_issue=ISSUE, now=datetime.fromisoformat(RESULT_AT))
+    if verified:
+        assert verify_producer(transport, reader, **options) == RESULT_ID
+        read_jobs.assert_called_once_with("419", attempt=2)
+    else:
+        with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+            verify_producer(transport, reader, **options)
+        transport.download_run_artifact.assert_not_called()

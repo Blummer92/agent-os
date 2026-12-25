@@ -812,7 +812,10 @@ def execute_envelope(
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
     structural_findings: tuple = (),
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
 ) -> dict[str, object]:
+    if approved_criterion_groups and envelope.operation != "issue-start":
+        raise ValueError("approved criterion groups require issue-start")
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
     if envelope.operation == "failed-repair":
@@ -829,6 +832,7 @@ def execute_envelope(
         envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
         match_evidence_sink=match_evidence_sink,
         structural_findings=structural_findings,
+        **({"approved_criterion_groups": approved_criterion_groups} if approved_criterion_groups else {}),
         **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
     )
 
@@ -856,6 +860,7 @@ def _execute_with_read_route(
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
     structural_findings: tuple = (),
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -922,6 +927,7 @@ def _execute_with_read_route(
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
             **({"structural_findings": structural_findings} if structural_findings else {}),
+            **({"approved_criterion_groups": approved_criterion_groups} if approved_criterion_groups else {}),
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
             **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )

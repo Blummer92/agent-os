@@ -37,13 +37,14 @@ def _candidate(cases):
     )
 
 
-def _evaluation(hints, cases):
+def _evaluation(hints, cases, **request_options):
     if isinstance(hints, str):
         hints = (hints,)
     request = CodingKnowledgeRequest(
         task_reference="scheduler repair",
         capability_keywords=hints,
         specialized_knowledge_required=True,
+        **request_options,
     )
     return evaluate_applicability(request, _candidate(cases))
 
@@ -256,3 +257,29 @@ def test_only_assertion_after_negated_clause_can_veto():
     result = _evaluation((matched, "No live run, only repository-side metadata"), cases)
     assert not result.matched
     assert result.exclusions_fired == (1,)
+
+
+def test_approved_criteria_assess_each_coherent_scope_without_disabling_veto():
+    cases = ("Review pagination cursors", "Verify quarantine retention")
+    relevant = ("pagination cursors", "quarantine retention")
+    unrelated = (
+        "dashboard navigation keyboard shortcuts publication editorial typography deployment analytics telemetry schedule",
+        "notification templates onboarding profiles release calendars accessibility formatting notes",
+    )
+    groups = (relevant, unrelated)
+    hints = relevant + unrelated
+    assert not _evaluation(hints, cases).matched
+    assert _evaluation(hints, cases, approved_criterion_groups=groups).matched
+    assert not _evaluation(hints, cases, approved_criterion_groups=(hints,)).matched
+    assert not _evaluation(hints, cases, approved_criterion_groups=((relevant[0],), (relevant[1],), unrelated)).matched
+
+    exclusion = "Do not apply to dashboard navigation keyboard shortcuts"
+    result = _evaluation(hints, (*cases, exclusion), approved_criterion_groups=groups)
+    assert not result.matched
+    assert result.exclusions_fired == (2,)
+
+
+def test_approved_criteria_must_match_the_request_hints():
+    with pytest.raises(ValueError, match="approved criterion groups"):
+        _evaluation(("pagination cursors",), ("Review pagination cursors",),
+                    approved_criterion_groups=(("quarantine retention",),))

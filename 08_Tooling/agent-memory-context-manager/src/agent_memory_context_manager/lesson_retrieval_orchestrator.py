@@ -315,6 +315,7 @@ def build_escalation_query(
             language_hints=(),
             library_hints=(),
             capability_keywords=(),
+            approved_criterion_groups=(),
             target_path_hints=(),
             known_knowledge_refs=(),
         )
@@ -339,6 +340,7 @@ def build_escalation_query(
             language_hints=(),
             library_hints=(),
             capability_keywords=(),
+            approved_criterion_groups=(),
             target_path_hints=(),
             known_knowledge_refs=(),
         )
