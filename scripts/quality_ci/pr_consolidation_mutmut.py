@@ -292,7 +292,12 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
     # Exclude exactly that structural checksum in the mutation subprocess.
     # Every changed production function remains in the mutation scope.
     mutation_only_exclusions = (
-        ["test_component_modules_and_exports_are_unchanged"] if pr == 3648 else []
+        [
+            "test_component_modules_and_exports_are_unchanged",
+            # This checks raw AST imports against the *checked-in* module;
+            # mutmut adds harness calls into its instrumented source copy.
+            "test_no_duplicate_cw5a_mechanics_or_import_side_effects",
+        ] if pr == 3648 else []
     )
     mutation_pytest_args = ["-q", "-p", "qa_mutation_import_guard"]
     if mutation_only_exclusions:
