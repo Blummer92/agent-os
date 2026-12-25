@@ -94,7 +94,8 @@ jobs:
           export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
           cd "$SCRATCH"
           # Prepend mutation-generated source for all worker processes.
-          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/src:$SCRATCH"
+          # Import plugin from scratch/src; early pytest hook prioritizes mutated modules.
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH/mutants/src:$SCRATCH"
           timeout --signal=INT --kill-after=25s 85m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               tail -n 100 "$EVIDENCE/mutation.log"; exit 1;
