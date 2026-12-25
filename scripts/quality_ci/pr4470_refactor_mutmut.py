@@ -310,10 +310,10 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
     # target so a decorated/non-mutated function cannot masquerade as
     # successful coverage or an anonymous harness failure.
     guard = guard.replace(
-        '        if not all(_instrumented(module, fn) for fn in functions):\\n'
+        '        if not all(_instrumented(module, fn) for fn in functions):\n'
         '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)',
-        '        missing = [fn for fn in functions if not _instrumented(module, fn)]\\n'
-        '        if missing:\\n'
+        '        missing = [fn for fn in functions if not _instrumented(module, fn)]\n'
+        '        if missing:\n'
         '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',
     )\n    (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
