@@ -20,7 +20,6 @@ from typing import Callable, Sequence
 from .coding_knowledge_selection import CodingKnowledgeRequest, KnowledgeCurrentness
 from .lesson_activation_bridge import _LESSON_ID_REFERENCE
 from .lesson_preflight import LessonRecordEvidence, _lesson_is_eligible, _text
-from .semantic_discovery_shadow import _to_unit_length
 
 MAX_ROWS = 3200
 MAX_DIMENSIONS = 2048
@@ -82,7 +81,10 @@ def _unit_vector(value: object, dimension: int) -> tuple[float, ...]:
     scale = max(abs(float(x)) for x in value)
     if scale == 0:
         raise SemanticVectorUnavailable("vector-zero-invalid")
-    return _to_unit_length(value, scale)
+    scaled = tuple(float(x) / scale for x in value)
+    # Never zero or infinite: see semantic_discovery_shadow._vector.
+    norm = math.hypot(*scaled)
+    return tuple(v / norm for v in scaled)
 
 
 def _strict_json(raw: bytes) -> object:
