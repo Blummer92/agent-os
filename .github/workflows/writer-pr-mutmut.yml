@@ -1,19 +1,15 @@
 # PR #3748: exact-head Writer mutation targets, no secrets or Notion writes.
-name: Writer PR3748 positive and negative mutmut
+name: Writer PR3748 exact-branch positive and negative mutmut
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches: [main]
+  push:
+    branches: [agent/3418-lesson-evidence-catalog-20261029]
 permissions:
   contents: read
 concurrency:
-  group: writer-pr3748-mutation-${{ github.event.pull_request.head.sha }}
+  group: writer-pr3748-mutation-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   mutation:
-    if: >-
-      ${{ github.event.pull_request.number == 3748 &&
-          github.event.pull_request.head.repo.full_name == github.repository }}
     name: PR3748 ${{ matrix.lane }} ${{ matrix.surface }} mutmut
     runs-on: ubuntu-latest
     timeout-minutes: 95
@@ -23,7 +19,7 @@ jobs:
         lane: [positive, negative]
         surface: [writer]
     env:
-      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      EXPECTED_HEAD: ${{ github.sha }}
       LANE: ${{ matrix.lane }}
       SURFACE: ${{ matrix.surface }}
       SERVICE: 08_Tooling/agent-os-execution-service
@@ -117,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: writer-pr3748-${{ matrix.lane }}-${{ matrix.surface }}-${{ github.event.pull_request.head.sha }}
+          name: writer-pr3748-${{ matrix.lane }}-${{ matrix.surface }}-${{ github.sha }}
           path: ${{ runner.temp }}/writer-pr3748-${{ matrix.lane }}-${{ matrix.surface }}-evidence/
           if-no-files-found: warn
           retention-days: 21
