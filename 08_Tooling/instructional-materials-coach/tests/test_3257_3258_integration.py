@@ -17,6 +17,7 @@ from instructional_materials_coach.connected_visual_placement import (
 from instructional_materials_coach.placement_receipts import (
     append_placement_record,
     load_placement_records,
+    reconcile_placement_batch,
 )
 from test_3258_terminal_content_qa import (
     FakeDocsService,
@@ -30,10 +31,49 @@ from test_3258_terminal_content_qa import (
 ROLES = ('worked-example', 'comparison', 'diagram', 'reference')
 
 
+def _attest_synthetic_four_placements(receipts_dir, records, artifact_type, artifact_id):
+    """Use the real batch-proof producer for this isolated, already-placed
+    fixture. This is not a substitute for the production transport checks:
+    connected-transport continuity has independent tests under #3258.
+    """
+    fields = (
+        "role_id", "slot_id", "artifact_type", "artifact_id", "asset_id",
+        "drive_file_id", "content_identity", "inserted_element_id",
+        "post_insertion_revision_id",
+    )
+    members = [{**{name: record[name] for name in fields}, "member_source": "placed"} for record in records]
+    continuity = [
+        {
+            "role_id": record["role_id"], "slot_id": record["slot_id"],
+            "inserted_element_id": record["inserted_element_id"],
+            "pre_revision_id": (
+                record["artifact_revision_id"] if index == 0
+                else records[index - 1]["post_insertion_revision_id"]
+            ),
+            "post_revision_id": record["post_insertion_revision_id"],
+        }
+        for index, record in enumerate(records)
+    ]
+    return reconcile_placement_batch(
+        receipts_dir=receipts_dir, idempotency_key=KEY,
+        artifact_type=artifact_type, artifact_id=artifact_id,
+        ordered_members=members, insertion_continuity=continuity,
+        initial_revision_id=continuity[0]["pre_revision_id"],
+        final_revision_id=continuity[-1]["post_revision_id"],
+    )
+
+
 def _four_placements(tmp_path):
     receipts_dir = tmp_path / 'receipts'
     docs = FakeDocsService()
-    docs.add('doc-1', ['Worksheet'], [f'img-{i}' for i in range(1, 5)], revision='r5')
+    # Four independently visible images and adjacent source disclosures.
+    docs.add(
+        'doc-1',
+        ['Worksheet'] + [paragraph for _ in range(4)
+                         for paragraph in ('', 'AI-generated image')],
+        [f'img-{i}' for i in range(1, 5)], revision='r5',
+        image_at_paragraph={2 * i - 1: f'img-{i}' for i in range(1, 5)},
+    )
     # The helper creates the first receipt in the shared build ledger.
     first = _store_receipt(
         receipts_dir, role_id=ROLES[0], revision='r2', inserted='img-1'
@@ -52,9 +92,13 @@ def _four_placements(tmp_path):
         )
         record.pop('recorded_at', None)
         append_placement_record(receipts_dir, KEY, record)
-    expected = _expectations(visuals=tuple(_visual(role) for role in ROLES))
+    expected = _expectations(
+        visuals=tuple(_visual(role, provenance={"origin_kind": "ai-generated"})
+                      for role in ROLES)
+    )
     records = load_placement_records(receipts_dir, KEY)
     assert len(records) == len(ROLES)
+    _attest_synthetic_four_placements(receipts_dir, records, "docs", "doc-1")
     return docs, receipts_dir, expected, records
 
 
@@ -116,7 +160,13 @@ def _four_slides(tmp_path):
     slides = FakeSlidesService()
     slides.add('slides-1', [{
         'objectId': 'slide-1',
-        'elements': [{'objectId': f'img-{i}', 'image': True} for i in range(1, 5)],
+        'elements': [
+            element for i in range(1, 5)
+            for element in (
+                {'objectId': f'img-{i}', 'image': True},
+                {'objectId': f'caption-{i}', 'text': 'AI-generated image'},
+            )
+        ],
     }], revision='r5')
     root = tmp_path / 'receipts'
     first = _store_receipt(
@@ -133,7 +183,13 @@ def _four_slides(tmp_path):
         )
         record.pop('recorded_at', None)
         append_placement_record(root, KEY, record)
-    return slides, root, _expectations(visuals=tuple(_visual(role) for role in ROLES))
+    _attest_synthetic_four_placements(
+        root, load_placement_records(root, KEY), "slides", "slides-1"
+    )
+    return slides, root, _expectations(
+        visuals=tuple(_visual(role, provenance={"origin_kind": "ai-generated"})
+                      for role in ROLES)
+    )
 
 
 def test_four_legitimate_slides_placements_pass_terminal_qa(tmp_path):

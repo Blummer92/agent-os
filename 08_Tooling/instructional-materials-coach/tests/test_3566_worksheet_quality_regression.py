@@ -46,6 +46,9 @@ from instructional_materials_coach.artifact_structure import (
 from instructional_materials_coach.visual_completeness import (
     validate_visual_completeness,
 )
+from instructional_materials_coach.placement_receipts import (
+    BATCH_PROOF_CONTRACT, batch_proof_fingerprint,
+)
 from instructional_materials_coach.worksheet_pagination import HeadingParagraph
 from instructional_materials_coach.worksheet_revision_qa import (
     validate_revision_render_visuals,
@@ -213,12 +216,35 @@ def test_day1_verified_visual_placement_passes() -> None:
         _day1_receipt(v.role_id, v.slot_id, v.asset_id, dict(v.content_identity))
         for v in _DAY1_VISUALS
     )
+    # Both figures are already present in this isolated Day-1 fixture.
+    # Bind them into one complete recovery-only batch before testing
+    # visual placement and provenance; missing-proof refusals are covered
+    # in the dedicated batch integrity suite.
+    fields = (
+        "role_id", "slot_id", "artifact_type", "artifact_id", "asset_id",
+        "drive_file_id", "content_identity", "inserted_element_id",
+        "post_insertion_revision_id",
+    )
+    proof = {
+        "proof_contract": BATCH_PROOF_CONTRACT,
+        "idempotency_key": "synthetic-day1",
+        "artifact_type": "docs", "artifact_id": "day1-marketing-detectives",
+        "initial_revision_id": observation.revision_id,
+        "final_revision_id": observation.revision_id,
+        "ordered_members": [
+            {**{k: r[k] for k in fields}, "member_source": "recovered"}
+            for r in records
+        ],
+        "insertion_continuity": [], "reconciled_at": "synthetic-test",
+    }
+    proof["proof_fingerprint"] = batch_proof_fingerprint(proof)
     findings = _evaluate_visuals(
         artifact_type="docs",
         artifact_id="day1-marketing-detectives",
         observation=observation,
         visual_expectations=_DAY1_VISUALS,
         placement_records=records,
+        batch_proofs=(proof,),
     )
     assert findings == []
 

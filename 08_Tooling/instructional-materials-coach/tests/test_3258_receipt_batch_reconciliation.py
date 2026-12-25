@@ -293,7 +293,13 @@ def test_edit_after_reconciliation_rejected(tmp_path):
 
 def test_same_id_byte_replacement_rejected(tmp_path):
     bindings, docs, drive, _ = _docs_env(2)
-    docs.documents_store["doc-1"]["inline_objects"].append("pre-existing-id")
+    # The reused id must really be referenced in persisted content so
+    # the same-ID continuity gate, not an earlier dangling-metadata check,
+    # is the reason that refuses this simulated remote response.
+    store = docs.documents_store["doc-1"]
+    store["inline_objects"].append("pre-existing-id")
+    store["paragraphs"].append("")
+    store["image_at_paragraph"][len(store["paragraphs"]) - 1] = "pre-existing-id"
     receipts_dir = tmp_path / "receipts"
 
     class _ReusedIdTransport(_fakes.FakePlacementTransport):
@@ -316,7 +322,9 @@ def test_drift_between_runs_rejected(tmp_path):
     # External edit between two runs: the anchor (latest proof final
     # revision) no longer matches the run's initial observation.
     docs.documents_store["doc-1"]["revisionId"] += "-external"
-    with pytest.raises(PlacementExecutionError, match="placement-batch-unreconciled"):
+    # The earlier recovery gate now identifies revision drift before a
+    # new proof is constructed. It remains a precise negative check.
+    with pytest.raises(PlacementExecutionError, match="placement-recovery-stale: unaccounted artifact revision drift"):
         _place_docs(bindings, docs, drive, transport, receipts_dir)
     assert len(load_batch_proofs(receipts_dir, KEY)) == 1
 

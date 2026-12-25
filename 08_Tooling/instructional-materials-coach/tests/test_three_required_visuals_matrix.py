@@ -143,7 +143,10 @@ def test_a_three_required_three_embedded_is_verified(tmp_path):
 def test_c_three_written_zero_persisted_is_a_visual_mismatch(tmp_path):
     """The writer reported success, but the persisted artifact holds no images."""
     bindings, docs, receipts = _placed_docs(tmp_path)
+    # Keep the fake persisted Docs object table and paragraph references
+    # consistent: deleting an inline object also removes its DOM position.
     docs.documents_store["doc-1"]["inline_objects"] = []
+    docs.documents_store["doc-1"]["image_at_paragraph"] = {}
     report = _terminal(bindings, docs, receipts)
     assert report.state == QA_STATE_VISUAL_MISMATCH
     assert "qa-visual-element-mismatch" in _codes(report)
@@ -155,6 +158,10 @@ def test_d_only_two_of_three_persisted_names_exactly_the_missing_role(tmp_path):
     bindings, docs, receipts = _placed_docs(tmp_path)
     store = docs.documents_store["doc-1"]
     store["inline_objects"] = store["inline_objects"][:2]
+    store["image_at_paragraph"] = {
+        index: image_id for index, image_id in store["image_at_paragraph"].items()
+        if image_id in store["inline_objects"]
+    }
     report = _terminal(bindings, docs, receipts)
     assert report.state == QA_STATE_VISUAL_MISMATCH
     assert _roles(report, "qa-visual-element-mismatch") == {"figure-2"}
@@ -216,8 +223,12 @@ def test_j_a_build_whose_persisted_output_cannot_be_inspected_is_not_verified(tm
 def test_f_correct_images_on_the_wrong_slide_are_a_visual_mismatch(tmp_path):
     receipts = tmp_path / "receipts"
     receipts.mkdir()
+    from instructional_materials_coach.image_provenance import ImageProvenance
     bindings = tuple(
-        FAKES._binding(role, asset_id=f"asset-{index}", drive_file_id=f"file-{index}")
+        dataclasses.replace(
+            FAKES._binding(role, asset_id=f"asset-{index}", drive_file_id=f"file-{index}"),
+            image_provenance=ImageProvenance("ai-generated"),
+        )
         for index, role in enumerate(FIGURES)
     )
     docs = FAKES.FakeDocsService()
@@ -225,7 +236,8 @@ def test_f_correct_images_on_the_wrong_slide_are_a_visual_mismatch(tmp_path):
     slides = FAKES.FakeSlidesService()
     slides.add_presentation("slides-1", [
         {"objectId": f"slide-{index}", "elements": [
-            {"objectId": f"shape-{index}", "text": "{{visual:" + role + "}}"}]}
+            {"objectId": f"shape-{index}", "text": "{{visual:" + role + "}}"},
+            {"objectId": f"caption-{index}", "text": "AI-generated image"}]}
         for index, role in enumerate(FIGURES)
     ])
     drive = FAKES.FakeDriveService({f"file-{index}": FAKES._drive_metadata(f"file-{index}") for index in range(3)})

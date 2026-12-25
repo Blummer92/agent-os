@@ -41,6 +41,9 @@ from instructional_materials_coach.image_provenance import (
     ImageProvenance,
     ImageProvenanceError,
 )
+from instructional_materials_coach.placement_receipts import (
+    BATCH_PROOF_CONTRACT, batch_proof_fingerprint,
+)
 
 
 IDENTITY = {"sha256": "c" * 64}
@@ -88,10 +91,37 @@ def _evaluate(visuals: tuple[VisualExpectation, ...],
     expectations = TerminalQAExpectations(
         idempotency_key=KEY, visuals=visuals,
     )
+    # These tests isolate caption placement, not mutation continuity. The
+    # multi-image positive fixture has a valid, synthetic preexisting-image
+    # batch proof; the actual proof producer and race invariants are tested
+    # separately in the #3258 batch-proof integrity suite.
+    batch_proofs = ()
+    if len(records) > 1:
+        member_fields = (
+            "role_id", "slot_id", "artifact_type", "artifact_id", "asset_id",
+            "drive_file_id", "content_identity", "inserted_element_id",
+            "post_insertion_revision_id",
+        )
+        proof = {
+            "proof_contract": BATCH_PROOF_CONTRACT,
+            "idempotency_key": KEY, "artifact_type": "docs",
+            "artifact_id": "doc-1",
+            "initial_revision_id": observation.revision_id,
+            "final_revision_id": observation.revision_id,
+            "ordered_members": [
+                {**{field: record[field] for field in member_fields},
+                 "member_source": "recovered"}
+                for record in records
+            ],
+            "insertion_continuity": [], "reconciled_at": "synthetic-test",
+        }
+        proof["proof_fingerprint"] = batch_proof_fingerprint(proof)
+        batch_proofs = (proof,)
     return evaluate_artifact_qa(
         artifact_type="docs", artifact_id="doc-1",
         expectations=expectations, observation=observation,
         placement_records=records, idempotency_key=KEY,
+        batch_proofs=batch_proofs,
     )
 
 

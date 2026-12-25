@@ -1084,6 +1084,24 @@ def _verify_single_batch_proof(
                         )
                     ],
                 )
+        # Bind each newly placed member to the actual insertion's before/
+        # after revision chain, not merely to its final recorded image id.
+        if member.get("member_source") == "placed":
+            edges = [
+                edge for edge in proof["insertion_continuity"]
+                if str(edge.get("role_id")) == key[0]
+                and str(edge.get("slot_id")) == key[1]
+            ]
+            if len(edges) != 1 or (
+                str(edges[0].get("pre_revision_id")) != str(match.get("artifact_revision_id"))
+                or str(edges[0].get("post_revision_id")) != str(match.get("post_insertion_revision_id"))
+                or str(edges[0].get("inserted_element_id")) != str(match.get("inserted_element_id"))
+            ):
+                return ("invalid", claimed, [_fail(
+                    "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+                    "Batch proof insertion continuity is inconsistent with its stored receipt.",
+                    role_id=key[0], slot_id=key[1],
+                )])
         element_id = str(member.get("inserted_element_id") or "")
         if element_id not in observation.image_element_ids:
             return (

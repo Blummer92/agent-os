@@ -240,23 +240,23 @@ def _batch_proof(records: tuple[dict[str, Any], ...]) -> dict[str, Any]:
         {
             "role_id": r["role_id"],
             "slot_id": r["slot_id"],
-            "batch_artifact_type": "docs",
+            "artifact_type": "docs",
             "artifact_id": "doc-1",
             "asset_id": r.get("asset_id"),
             "drive_file_id": r.get("drive_file_id"),
             "content_identity": dict(r["content_identity"]),
             "inserted_element_id": r["inserted_element_id"],
             "post_insertion_revision_id": r["post_insertion_revision_id"],
-            "member_source": "placed",
+            "member_source": "recovered",
         }
         for r in records
     ]
     proof = {
         "proof_contract": BATCH_PROOF_CONTRACT,
         "idempotency_key": KEY,
-        "batch_artifact_type": "docs",
+        "artifact_type": "docs",
         "artifact_id": "doc-1",
-        "initial_revision_id": "r0",
+        "initial_revision_id": "r1",
         "final_revision_id": "r1",
         "ordered_members": members,
         "insertion_continuity": [],
@@ -510,6 +510,7 @@ def _diagram_candidate() -> dict[str, Any]:
     illustrations placed where photographs were required)."""
     cand = _repo_fixture("valid_visual_asset_compatibility_v2.json")
     cand["compatibility_evidence"]["cohesion_profile"]["representation_class"] = "diagram"
+    cand["image_provenance"] = {"origin_kind": "ai-generated"}
     return cand
 
 
@@ -542,6 +543,7 @@ def _receipt_from_binding(binding: VisualPlacementBinding, image_id: str) -> dic
         eligibility_evidence=binding.eligibility_evidence,
         observed_representation_class=binding.observed_representation_class,
         transport_name="test", post_insertion_revision="r1",
+        image_provenance=(binding.image_provenance.to_dict() if binding.image_provenance else None),
     )
 
 

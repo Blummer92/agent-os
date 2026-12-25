@@ -839,9 +839,10 @@ def test_image_type_proof_invalidates_legacy_v3_verified_cache(tmp_path):
     slides = FakeSlidesService()
     slides.add("slides-1", [{"objectId": "s1", "elements": [
         {"objectId": "img-1", "image": True},
+        {"objectId": "caption-1", "text": "AI-generated image"},
     ]}], revision="r1")
     _store_receipt(receipts_dir, artifact_type="slides", artifact_id="slides-1")
-    expectations = _expectations(visuals=(_visual(),))
+    expectations = _expectations(visuals=(_visual(provenance={"origin_kind": "ai-generated"}),))
     first = _run(slides=slides, receipts_dir=receipts_dir, qa_evidence_dir=qa_dir, expectations=expectations)
     assert first.state == QA_STATE_VERIFIED
     path = qa_evidence_path(qa_dir, KEY)

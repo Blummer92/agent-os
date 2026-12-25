@@ -49,6 +49,7 @@ from instructional_materials_coach.artifact_content_qa import (
     TerminalQAExpectations,
     evaluate_artifact_qa,
 )
+from instructional_materials_coach.placement_receipts import BATCH_PROOF_CONTRACT, batch_proof_fingerprint
 from instructional_materials_coach.connected_visual_placement import (
     PlacementExecutionError,
     VisualPlacementBinding,
@@ -232,9 +233,35 @@ def _observation(*, images: tuple[str, ...] = ("img-0",),
 def _evaluate(bindings, records, observation):
     expectations = TerminalQAExpectations.build_from_requests(
         idempotency_key=KEY, visual_placements=bindings)
+    # The independent provenance scenario models a previously reconciled
+    # pre-existing four-image artifact. The proof binds exact member images
+    # and receipts; absent-origin behavior is exercised without an unrelated
+    # missing-batch-proof refusal obscuring the intended cause.
+    proofs = ()
+    if len(records) > 1:
+        fields = (
+            "role_id", "slot_id", "artifact_type", "artifact_id", "asset_id",
+            "drive_file_id", "content_identity", "inserted_element_id",
+            "post_insertion_revision_id",
+        )
+        proof = {
+            "proof_contract": BATCH_PROOF_CONTRACT,
+            "idempotency_key": KEY,
+            "artifact_type": "docs", "artifact_id": "doc-1",
+            "initial_revision_id": observation.revision_id,
+            "final_revision_id": observation.revision_id,
+            "ordered_members": [
+                {**{key: item[key] for key in fields}, "member_source": "recovered"}
+                for item in records
+            ],
+            "insertion_continuity": [], "reconciled_at": "synthetic-test",
+        }
+        proof["proof_fingerprint"] = batch_proof_fingerprint(proof)
+        proofs = (proof,)
     return evaluate_artifact_qa(
         artifact_type="docs", artifact_id="doc-1", expectations=expectations,
         observation=observation, placement_records=records, idempotency_key=KEY,
+        batch_proofs=proofs,
     )
 
 
