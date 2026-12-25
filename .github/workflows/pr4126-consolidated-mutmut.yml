@@ -113,7 +113,8 @@ jobs:
           export SCRATCH
           cd "$SCRATCH"
           # Import the exact instrumented mirror first in every mutation worker.
-          export PYTHONPATH="$SCRATCH/mutants/src:$SCRATCH/mutants:$SCRATCH/tests:$SCRATCH/src:$SCRATCH"
+          # Import plugin from scratch/src; its early hook prioritizes mutated modules.
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH/tests:$SCRATCH/mutants/src:$SCRATCH"
           timeout --signal=INT --kill-after=25s 95m \
             mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
               tail -n 80 "$EVIDENCE/mutation.log"; exit 1;
