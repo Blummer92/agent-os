@@ -382,6 +382,14 @@ def failed_repair_execution(monkeypatch):
         "selected_lesson_ids": [],
         "selected_lessons": [],
         "canonical_github_refs": ["Blummer92/agent-os#2425"],
+        # The real failed-repair facade supplies the canonical handoff; the
+        # former fixture omitted this field and did not model its own producer.
+        "handoff_projection": {
+            "known_facts": ["coding-knowledge-sufficiency:sufficient"],
+            "prior_decisions": [],
+            "allowed_inspect_first": [],
+            "stop_conditions": [],
+        },
         "mutation_admissible": True,
         "blocking_attempt_id": None,
     }
@@ -412,6 +420,7 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(failed
     activate.assert_called_once()
     assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
     assert result["attempt_id"] == "attempt-42"
+    assert result["handoff_projection"] == activate.return_value["handoff_projection"]
     body = bridge.serialize_ckr6_result_comment(result, request_comment_id=REQUEST_ID)
     parsed = bridge.parse_ckr6_result_comment(body)
     assert parsed["attempt_id"] == "attempt-42"

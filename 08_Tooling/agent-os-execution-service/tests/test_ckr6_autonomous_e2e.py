@@ -1549,7 +1549,8 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
                                write_artifact=lambda _: None)
 
 
-def test_known_local_producer_failure_retries_on_new_reservation(world, monkeypatch):
+def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+    """Preserve baseline test identity; known-local failure permits bounded retry."""
     from agent_os_execution_service.ckr6_production import autonomous_runner as runner
 
     registered(world)
