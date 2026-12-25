@@ -101,7 +101,7 @@ def test_build_translates_canonical_request_into_existing_claude_invocation() ->
     assert invocation.provider == "claude-code"
     assert invocation.native_invocation.argv[0] == "/usr/local/bin/claude"
     assert invocation.native_invocation.argv[1] == "-p"
-    prompt = invocation.native_invocation.argv[2]
+    prompt = invocation.native_invocation.prompt
     assert request.request_id in prompt
     assert '"operation":"implement"' in prompt
     assert '"validation_authorized":"boolean, exactly false"' in prompt

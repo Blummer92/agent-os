@@ -91,9 +91,8 @@ _COPY_EXACTLY = "string, copy exactly"
 _ID_LIST_TYPE = "array of identifier strings, [] if none"
 _AUTHORITY_TYPE = "boolean, exactly false"
 
-# Type strings stay terse: the whole prompt rides in one argv argument capped
-# at 4096 bytes by the bounded POSIX host, alongside the packet and any
-# advisory lessons, so this contract cannot afford prose per field.
+# Type strings stay terse: this fixed contract accompanies every launch, so its
+# bytes are taken from the packet and the advisory lessons.
 _RESULT_FIELD_TYPES: dict[str, str] = {
     "schema_version": f'string, exactly "{CODING_WORKER_SCHEMA_VERSION}"',
     "request_id": _COPY_EXACTLY,
@@ -173,8 +172,7 @@ def _diagnostic_id(invocation_id: str, terminal_status: ClaudeCodeTerminalStatus
 
 def _provider_response_contract(*, repair: bool = False) -> dict[str, object]:
     # One canonical field set for both routes. The REPAIR mode keeps all 27
-    # exact keys and type constraints but removes repeated prose: the bounded
-    # POSIX runner refuses any one argv argument over 4096 bytes.
+    # exact keys and type constraints but removes repeated prose.
     if repair:
         fields = {}
         for name in _RESULT_FIELD_NAMES:

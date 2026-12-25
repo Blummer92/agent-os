@@ -18,6 +18,10 @@ def test_writer_mutation_targets_are_disjoint_and_cover_the_changed_writers():
         "SQLiteRepository.record_coding_worker_guidance_launch",
         "SQLiteRepository.authorize_coding_worker_provider_dispatch",
         "SQLiteRepository.recover_stranded_coding_worker_claim",
+        # Reserved claims without a receipt, and the holder proof both share.
+        "SQLiteRepository.quarantine_unreceipted_coding_worker_claim",
+        "SQLiteRepository._claim_of_terminated_holder",
+        "SQLiteRepository._audit_claim_blocked",
         "SQLiteRepository.update_claimed_task",
         "SQLiteRepository._validate_transition_audits",
         "SQLiteRepository.coding_worker_provider_dispatch_authorized",

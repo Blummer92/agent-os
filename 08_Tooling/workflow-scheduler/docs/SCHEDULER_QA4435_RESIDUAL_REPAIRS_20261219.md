@@ -30,6 +30,15 @@ autonomous execution remains prohibited and is not addressed here.
   attestation for this exact claim, the claim stays held.
 - Not provided: the protected host's producer that binds a holder's contained
   invocation to its claim token digest. That is a deployment item.
+- A holder that was a systemd service is attested with
+  `ServiceInvocationTerminationEvidence` (unit, state, no main process, its
+  cgroup) instead. Both evidence types only support the deciding check: the
+  cgroup bound when the claim was taken is gone from the kernel.
+- `quarantine_unreceipted_coding_worker_claim` covers the state this section
+  excludes: a `dispatch_reserved` claim whose holder terminated and whose
+  output store holds no receipt. The provider may have run, so the claim ends
+  once in `governance_blocked` as `provider-outcome-unknown`, with one audit
+  row. It is never launched again, settled or published.
 
 ## F07: settlement composition and audit sequences
 - Every SQLite-family store, subclasses included, settles only through the

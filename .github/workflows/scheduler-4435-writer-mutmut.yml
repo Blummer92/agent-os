@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/tests/test_scheduler_claim_quarantine.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_qa4435_residual_repairs.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_4435_writer_survivors.py"
       - "08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py"
@@ -93,12 +94,12 @@ jobs:
           scratch = Path(os.environ["SCRATCH"])
           guard = scratch / "src/qa_mutation_import_guard.py"
           code = guard.read_text(encoding="utf-8")
-          original = '"Uninstrumented mutation import: " + module_name)'
-          replacement = ('"Uninstrumented mutation import: " + module_name '
-                         '+ " actual=" + str(Path(module.__file__).resolve()) '
-                         '+ " expected=" + str(expected.resolve()))')
-          assert original in code
-          code = code.replace(original, replacement)
+          # The canonical harness already emits actual and expected paths.
+          # Assert that both import-origin and instrumentation protections
+          # survive; do not patch a stale copy of the old guard.
+          assert 'if Path(module.__file__).resolve() != expected.resolve():' in code
+          assert ' actual=' in code and ' expected=' in code
+          assert 'if not all(_instrumented(module, fn) for fn in functions):' in code
           # Pytest's mutmut subprocess may import the installed wheel even
           # when an outer PYTHONPATH prioritizes mutants/src. Rebuild the
           # package path on pytest_sessionstart, before test collection.

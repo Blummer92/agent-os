@@ -91,7 +91,7 @@ def test_full_offline_lifecycle_from_no_lesson_to_later_launch_with_the_new_guid
         result = stage(world, repository, request, claim, guidance_reader=selected_reader([row]),
                        guided_launcher=launcher_factory(launches, run_calls=runs))
         assert result.status == "pass" and runs == [request.request_id]
-        prompt = launches[0].argv[2]
+        prompt = launches[0].prompt
         guidance = resolve_guidance([SelectedLesson(*s) for s in selection], selected_reader([row]))
         context = advisory_context(guidance)
         assert "Deduplicate mapping but retain the two checks." in prompt
