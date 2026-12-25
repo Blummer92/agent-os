@@ -319,9 +319,10 @@ def test_a_large_prompt_reaches_the_confined_worker_unchanged(host):
 
     from workflow_scheduler.execution.posix_process_adapter import MAX_STDIN_BYTES, run_bounded_posix_process
 
-    host.worker.write_text(f"#!{sys.executable}\nimport hashlib, sys\n"
+    host.worker.write_text("#!/usr/bin/python3\nimport hashlib, sys\n"
                            "print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())\n")
-    code = ("import sys; from agent_os_execution_service.coding_worker_sandbox import main; "
+    code = (f"import sys\n{INSTALLED}"
+            "from agent_os_execution_service.coding_worker_sandbox import main; "
             f"sys.exit(main([], executable={str(host.worker)!r}, workspaces={str(host.workspaces)!r}, "
             f"scratch={str(host.scratch)!r}))")
     data = os.urandom(MAX_STDIN_BYTES)
