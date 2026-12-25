@@ -919,3 +919,83 @@ def test_failed_parent_sync_refuses_publication_and_retains_recovery_path(
     second = make_checkpoint(execution_id="independent-execution")
     assert store.append_checkpoint(root, second).already_present is False
     assert {x.checkpoint for x in store.load_checkpoints(root, first.issue_number).valid} == {first, second}
+
+
+# Mutation campaign regressions for the descriptor-pinned directory walk.
+# These assertions exercise the real filesystem and descriptor lifetime,
+# not merely whether a high-level checkpoint round trip succeeds.
+
+
+def test_secure_directory_open_creates_private_nested_directories_and_closes_fd(
+    tmp_path: Path,
+) -> None:
+    import os
+
+    directory = tmp_path / "nested" / "checkpoints"
+    assert not directory.exists()
+    with store._open_directory(directory, create=True) as fd:
+        assert os.path.samestat(os.fstat(fd), directory.stat())
+        assert stat.S_ISDIR(os.fstat(fd).st_mode)
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE(directory.parent.stat().st_mode) == 0o700
+    with pytest.raises(OSError):
+        os.fstat(fd)
+
+
+def test_secure_directory_open_never_creates_missing_parent_on_read(tmp_path: Path) -> None:
+    directory = tmp_path / "missing" / "records"
+    with pytest.raises(FileNotFoundError):
+        with store._open_directory(directory, create=False):
+            pytest.fail("missing checkpoint directory unexpectedly opened")
+    assert not directory.parent.exists()
+
+
+@pytest.mark.parametrize("target_kind", ["file", "directory"])
+def test_secure_directory_open_refuses_symlink_components(tmp_path: Path, target_kind: str) -> None:
+    target = tmp_path / "real-target"
+    if target_kind == "file":
+        target.write_text("unsafe target", encoding="utf-8")
+    else:
+        target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=(target_kind == "directory"))
+    with pytest.raises(store.CheckpointStoreUnavailable):
+        with store._open_directory(link / "hidden", create=True):
+            pytest.fail("symlink component was followed")
+    assert not (target / "hidden").exists()
+
+
+def test_secure_directory_open_rejects_parent_traversal(tmp_path: Path) -> None:
+    path = tmp_path / ".." / "external"
+    with pytest.raises(
+        store.CheckpointStoreUnavailable, match="refusing parent traversal",
+    ):
+        with store._open_directory(path, create=True):
+            pytest.fail("parent traversal was allowed")
+
+
+def test_secure_directory_open_uses_dir_fd_and_nofollow_for_every_component(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+
+    child = tmp_path / "secure" / "records"
+    child.mkdir(parents=True)
+    recorded = []
+    original = os.open
+
+    def observed_open(name, flags, *args, **kwargs):
+        recorded.append((name, flags, kwargs.get("dir_fd")))
+        return original(name, flags, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.os, "open", observed_open)
+        with store._open_directory(child) as fd:
+            assert os.path.samestat(os.fstat(fd), child.stat())
+    assert len(recorded) >= 3
+    assert recorded[0][2] is None
+    assert all(not (flags & (os.O_WRONLY | os.O_RDWR)) for _, flags, _ in recorded)
+    assert all(flags & os.O_DIRECTORY for _, flags, _ in recorded)
+    assert all(flags & os.O_NOFOLLOW for _, flags, _ in recorded)
+    assert all(dir_fd is not None for _, _, dir_fd in recorded[1:])
+
