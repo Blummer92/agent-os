@@ -155,8 +155,12 @@ def _sync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-@contextmanager
-def _open_directory(directory: Path, *, create: bool = False):
+def _open_directory_impl(directory: Path, *, create: bool = False):
+    """Generator implementation used by the fixed contextmanager adapter.
+
+    Keeping the security-critical directory traversal undecorated makes it
+    directly mutation-testable; the public context manager remains identical.
+    """
     """Walk pinned descriptors; never look through a symlink component."""
     path = directory.absolute()
     try:
@@ -187,6 +191,11 @@ def _open_directory(directory: Path, *, create: bool = False):
         raise CheckpointStoreUnavailable(f"unable to use store directory {directory}") from exc
     finally:
         os.close(fd)
+
+
+# A single standard-library adapter preserves yield/finally and descriptor
+# lifetime semantics without hiding the traversing implementation from mutmut.
+_open_directory = contextmanager(_open_directory_impl)
 
 
 def _read_at(fd: int, filename: str, max_bytes: int) -> bytes:

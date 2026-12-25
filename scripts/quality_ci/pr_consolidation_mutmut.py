@@ -142,8 +142,13 @@ def pytest_sessionstart(session):
                 "Uninstrumented mutation import: " + module_name
                 + " actual=" + str(Path(module.__file__).resolve())
                 + " expected=" + str(expected.resolve()))
-        if not all(_instrumented(module, fn) for fn in functions):
-            raise pytest.UsageError("Missing mutation instrumentation: " + module_name)
+        missing = [fn for fn in functions if not _instrumented(module, fn)]
+        if missing:
+            raise pytest.UsageError(
+                "Missing mutation instrumentation: " + module_name
+                + " functions=" + ",".join(missing)
+                + " actual=" + str(Path(module.__file__).resolve())
+            )
 '''
 
 
