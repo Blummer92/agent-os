@@ -291,8 +291,11 @@ def reconstruct_pre_pr_validation_evidence_bundle(
         raise ValueError("plan.plan-id-mismatch")
     # Validate canonical ordered error evidence before dataclass construction;
     # otherwise its passed-state invariant masks the stronger wire diagnosis.
-    _canonical_labels(value["reason_codes"], "reason-codes")
-    _canonical_labels(value["details"], "details")
+    for label_field in ("reason_codes", "details"):
+        labels = value[label_field]
+        if type(labels) is not list or any(type(item) is not str for item in labels):
+            raise TypeError(f"{label_field} must be a list of exact strings")
+        _canonical_labels(labels, label_field.replace("_", "-"))
     raw_repository = value["repository_identity"]
     if type(raw_repository) is not dict:
         raise TypeError("repository_identity must be an exact object")
@@ -303,7 +306,7 @@ def reconstruct_pre_pr_validation_evidence_bundle(
     _validate_expected_projection(value, repository, evidence_type, expected_projection)
     normalized = _read_results(value, plan)
     if value["status"] == "passed" and len(normalized) != len(plan.commands):
-        raise ValueError("results.missing")
+        raise ValueError("results.missing: passed bundle requires complete successful command evidence")
     fields = {name: value[name] for name in _BUNDLE_SERIALIZED_KEYS - set(_AUTHORITY) - {
         "repository_identity", "repository_evidence_type", "validation_plan", "command_results",
         "reason_codes", "details",
