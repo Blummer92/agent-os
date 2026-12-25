@@ -222,6 +222,25 @@ class ReceiptCollectorTest(unittest.TestCase):
         self.assertEqual(result['refused'], {})
         self.assertEqual(result['receipts'][0]['producer_run_id'], 1)
 
+    def test_positive_request_comment_id_one_is_valid(self):
+        # GitHub comment IDs begin at one; the canonical result must be newer.
+        world = World()
+        world.request['id'] = 1
+        world.request['html_url'] = (
+            f'https://github.com/{REPO}/pull/{THREAD}#issuecomment-1'
+        )
+        world.proof['request_comment_id'] = 1
+        world.result['body'] = serialize_ckr6_result_comment(
+            result_payload(), request_comment_id=1
+        )
+        world.read_comment = lambda comment_id: {
+            1: world.request, RESULT_ID: world.result,
+        }[comment_id]
+        out = self.collect(world)
+        self.assertEqual(out['refused'], {})
+        self.assertEqual(len(out['receipts']), 1)
+        self.assertEqual(out['receipts'][0]['request_comment_id'], 1)
+
     def test_bad_run_identifiers_refuse_before_reading_artifacts(self):
         for run_id, attempt in (
             (None, 1), (False, 1), ("400", 1), (0, 1),

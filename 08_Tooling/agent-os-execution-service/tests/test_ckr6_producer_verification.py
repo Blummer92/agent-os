@@ -645,7 +645,7 @@ def test_false_boundary_admission_refuses_before_producer_queries(monkeypatch):
 
 
 @pytest.mark.parametrize("failure", [
-    "run-metadata", "producer-job", "missing-artifact", "proof-identity",
+    "run-metadata", "producer-job", "missing-artifact", "proof-identity", "unexpected-error",
 ])
 def test_unrelated_first_run_never_prevents_later_valid_proof(monkeypatch, failure):
     """One hostile run must not mask the next complete canonical producer."""
@@ -674,6 +674,8 @@ def test_unrelated_first_run_never_prevents_later_valid_proof(monkeypatch, failu
             if run_id == "401":
                 if failure == "missing-artifact":
                     raise OSError("invalid artifact for unrelated run")
+                if failure == "unexpected-error":
+                    raise RuntimeError("invalid response for unrelated run")
                 if member == "producer-attestation.json":
                     return json.dumps(dict(self.proof, run_id=401,
                         request_sha256="f" * 64)).encode()
@@ -715,3 +717,57 @@ def test_request_selector_and_now_can_be_the_same_instant(monkeypatch):
         request_body=REQUEST_BODY, selector_created=same_time,
         expected_issue=2425, now=instant,
     ) == 900
+
+
+def test_run_scoped_cache_refusal_code_is_exact():
+    """The cache cannot convey immutable workflow-attempt authority."""
+    result, record = fixture()
+    with pytest.raises(ProducerUnproven) as exc:
+        _verify_proven(
+            record, 900, expected_run_id=400, expected_run_attempt=1
+        )
+    assert str(exc.value) == "ckr6-producer-run-scoped-cache-unproven"
+
+
+def test_nonmapping_earlier_comment_does_not_shadow_verified_result(monkeypatch):
+    """A malformed unrelated item cannot suppress a valid later comment."""
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    assert verify_producer(
+        Transport(result, record), Reader([None, record]),
+        thread=PR, kind="pr", request_id=700,
+        request_created=REQUEST_AT, request_body=REQUEST_BODY,
+        selector_created=SELECTOR_AT, expected_issue=2425
+    ) == 900
+
+
+def test_unscoped_zero_run_id_never_admits_a_valid_looking_proof(monkeypatch):
+    """Run ID zero is never a genuine GitHub Actions execution identity."""
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class ZeroRun(Transport):
+        def __init__(self, result, record):
+            super().__init__(result, record)
+            self.run["id"] = 0
+            self.proof["run_id"] = 0
+
+        def list_run_jobs(self, run_id, *, attempt):
+            assert (run_id, attempt) == ("0", 1)
+            return [{"name": "Execute finite CKR6 request",
+                     "run_attempt": 1, "status": "completed",
+                     "conclusion": "success"}]
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            assert run_id == "0"
+            kind = "proof" if member == "producer-attestation.json" else "result"
+            assert name == f"agent-os-ckr6-{kind}-0-1"
+            assert max_bytes == (4096 if kind == "proof" else 65536)
+            return (json.dumps(self.proof).encode()
+                    if kind == "proof" else self.result_bytes)
+
+    with pytest.raises(ProducerUnproven) as exc:
+        verify(ZeroRun(result, record), record)
+    assert str(exc.value) == "ckr6-producer-unproven"
