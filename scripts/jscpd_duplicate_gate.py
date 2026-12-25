@@ -55,6 +55,7 @@ POLICY_PATHS = (
     "scripts/jscpd-advisory-profiles.json",
     "scripts/jscpd_advisory.py",
     "scripts/jscpd_duplicate_gate.py",
+    "scripts/advisory_evidence_guard.py",
     "scripts/agent_os_ci_source_inventory.py",
 )
 _SIDES = ("firstFile", "secondFile")
@@ -137,6 +138,10 @@ def load_evidence(
             receipt["full_report_sha256"] != digest
             or report["head_sha"] != sha
             or len(report["duplicates"]) != receipt["candidate_count"]
+            or hashlib.sha256(
+                (directory / "raw/source-inventory.json").read_bytes()
+            ).hexdigest()
+            != receipt["source_inventory_sha256"]
         ):
             raise NotQualified("evidence-digest-or-identity-mismatch")
     except NotQualified:
@@ -192,19 +197,21 @@ def _own_lines(lines: dict[str, list[bytes]], row: dict) -> list[bytes]:
 def _require_whole_population(head_dir: Path, base_dir: Path) -> None:
     """A source this change adds or edits must have been scanned, not skipped as unreadable."""
 
-    def unreadable(directory: Path) -> dict[str, str]:
+    def unreadable(directory: Path) -> list[dict]:
         entries = json.loads((directory / "raw/source-inventory.json").read_bytes())[
             "entries"
         ]
-        return {
-            entry["blob"]: entry["path"]
-            for entry in entries
-            if entry["reason"] in ("unsupported-encoding", "unsupported-binary")
-        }
+        return [
+            entry for entry in entries if entry["reason"].startswith("unsupported-")
+        ]
 
-    before = unreadable(base_dir)
+    before = Counter(entry["blob"] for entry in unreadable(base_dir))
+    after = unreadable(head_dir)
+    copies = Counter(entry["blob"] for entry in after)
     added = sorted(
-        path for blob, path in unreadable(head_dir).items() if blob not in before
+        entry["path"]
+        for entry in after
+        if copies[entry["blob"]] > before[entry["blob"]]
     )
     if added:
         raise NotQualified(f"production-source-cannot-be-scanned: {added[0]}")
@@ -254,11 +261,11 @@ def _require_no_policy_escape(
         for entry in entries["head"]
         if entry["profile"] == PROFILE and entry["reason"] in _SELECTED
     }
-    before = {entry["blob"] for entry in entries["base"]}
+    before = {(entry["path"], entry["blob"]) for entry in entries["base"]}
     hidden = sorted(
         path
         for path, blob in expected.items()
-        if path not in selected and blob not in before
+        if path not in selected and (path, blob) not in before
     )
     if hidden:
         raise NotQualified(f"policy-change-hides-changed-source: {hidden[0]}")

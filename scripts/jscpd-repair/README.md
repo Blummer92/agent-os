@@ -66,6 +66,10 @@ requires that job's exact success on pull requests and dispatches.
   either, as long as the base already held both texts as many times as the head.
 - The same edit made in both copies of an old clone counts as new duplication:
   extract the shared code instead. There is no allowlist.
+- Like every check here, the job runs the pull request's own scripts. An edit to them
+  is flagged in the log and summary and needs a human review.
+- A dispatch for a head that is already on `main` compares only its last commit.
+- Uncommenting an old copy is not reported: the text was already there twice.
 - The 3-line/25-token comparison is stored next to the verdict for reviewers only.
 - The engine tokenizes the `{...}` expressions of a TSX/JSX file a second time,
   without the markup between them. A row from that extra map counts as a clone only

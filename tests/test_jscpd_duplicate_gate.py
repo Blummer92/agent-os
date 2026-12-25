@@ -474,6 +474,35 @@ def test_policy_edit_cannot_hide_the_source_it_adds(policy_repo, tmp_path, monke
     assert result["reason"] == "policy-change-hides-changed-source: src/b/copied.py"
 
 
+def test_policy_edit_cannot_hide_a_verbatim_file_copy(
+    policy_repo, tmp_path, monkeypatch
+):
+    write(policy_repo, "src/b/copied.py", (policy_repo / "src/a/plain.py").read_text())
+    exclude(policy_repo, monkeypatch, "src/b/copied.py")
+    commit(policy_repo, "copy a whole file and exclude it")
+    assert (
+        run(policy_repo, tmp_path)["reason"]
+        == "policy-change-hides-changed-source: src/b/copied.py"
+    )
+
+
+def test_copy_of_an_unreadable_source_is_not_qualified(repo, tmp_path):
+    data = b"# \xe9\n" + block("latin").encode()
+    (repo / "src/b/latin.py").write_bytes(data)
+    commit(repo, "unreadable")
+    (repo / "src/b/latin_copy.py").write_bytes(data)
+    commit(repo, "copy it")
+    assert run(repo, tmp_path)["reason"].startswith(
+        "production-source-cannot-be-scanned: "
+    )
+
+
+@pytest.mark.parametrize("side", ["base", "head"])
+def test_edited_source_inventory_is_not_qualified(evidence, side):
+    (evidence[side][1] / "raw/source-inventory.json").write_text('{"entries": []}')
+    refuse(evidence, "evidence-digest-or-identity-mismatch")
+
+
 def test_policy_edit_alone_is_reported_and_judged(policy_repo, tmp_path, monkeypatch):
     exclude(policy_repo, monkeypatch, "src/a/plain.py")
     commit(policy_repo, "policy only")
