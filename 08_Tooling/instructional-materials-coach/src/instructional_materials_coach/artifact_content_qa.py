@@ -48,6 +48,8 @@ from .placement_receipts import (
     batch_proof_fingerprint,
     batch_proofs_fingerprint,
     load_batch_proofs,
+    load_receipt_store_snapshot,
+    validate_batch_proof_structure,
     receipt_set_fingerprint,
     assert_no_unresolved_placement_attempts,
     load_placement_evidence,
@@ -987,8 +989,16 @@ def _verify_single_batch_proof(
     proof's member entries. A missing or conflicting proof is never
     verification: callers route those to manual review.
     """
+    # Verify structural integrity before fingerprinting or iterating any member.
+    issues = validate_batch_proof_structure(proof)
+    if issues:
+        return ("invalid", {}, [_fail(
+            "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+            "Batch proof has invalid structure: " + "; ".join(issues),
+            artifact_type=artifact_type, artifact_id=artifact_id,
+        )])
     claimed: dict[tuple[str, str], Mapping[str, Any]] = {}
-    for member in proof.get("ordered_members") or ():
+    for member in proof["ordered_members"]:
         if isinstance(member, Mapping):
             claimed[(str(member.get("role_id")), str(member.get("slot_id")))] = member
     stored_fingerprint = proof.get("proof_fingerprint")
@@ -1092,6 +1102,22 @@ def _verify_single_batch_proof(
                 ],
             )
         members[key] = member
+    receipt_members = {
+        (str(record.get("role_id")), str(record.get("slot_id")))
+        for record in placement_records
+        if record.get("state") == "verified"
+        and record.get("artifact_type") == artifact_type
+        and str(record.get("artifact_id")) == artifact_id
+    }
+    # Reject omitted as well as fabricated members; canonical proof must
+    # cover the complete record set for this artifact and build.
+    if set(members) != receipt_members:
+        return ("invalid", members, [_fail(
+            "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+            "Batch proof membership differs from the complete verified receipt set.",
+            missing_members=sorted(receipt_members - set(members)),
+            extra_members=sorted(set(members) - receipt_members),
+        )])
     return ("verified", members, [])
 
 
@@ -1117,6 +1143,21 @@ def _resolve_batch_proof(
         and str(proof.get("artifact_id")) == artifact_id
     ]
     if not candidates:
+        # A legacy single-image receipt can still be checked at its exact
+        # revision. Multiple image insertions require a batch proof instead
+        # of assuming the intervening revisions came only from placement.
+        placed = [
+            record for record in placement_records
+            if record.get("state") == "verified"
+            and record.get("artifact_type") == artifact_type
+            and str(record.get("artifact_id")) == artifact_id
+        ]
+        if len(placed) > 1:
+            return ("absent", {}, [_fail(
+                "qa-batch-proof-missing", QA_STATE_ARTIFACT_STALE,
+                "Multiple placed images lack a reconciled batch proof.",
+                artifact_type=artifact_type, artifact_id=artifact_id,
+            )])
         return ("absent", {}, [])
     if len(candidates) > 1:
         return (
@@ -1874,10 +1915,10 @@ def run_terminal_qa(
         if receipts_dir is not None:
             # Snapshot and digest come from the same read, avoiding a cache
             # fingerprint detached from the evidence the evaluator consumed.
-            placement_records, placement_evidence_hash = load_placement_evidence(
-                receipts_dir, expectations.idempotency_key,
+            # All facets and hash must originate in a single snapshot.
+            placement_records, batch_proofs, placement_evidence_hash = (
+                load_receipt_store_snapshot(receipts_dir, expectations.idempotency_key)
             )
-            batch_proofs = load_batch_proofs(receipts_dir, expectations.idempotency_key)
 
     pending_attempt_issue: str | None = None
     if receipts_dir is not None:

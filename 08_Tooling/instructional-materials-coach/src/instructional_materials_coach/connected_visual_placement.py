@@ -54,6 +54,8 @@ from .placement_receipts import (
     build_placement_record,
     find_verified_record,
     load_batch_proofs,
+    validate_batch_proof_structure,
+    batch_proof_fingerprint,
     reconcile_placement_batch,
     load_placement_records,
     load_placement_records_strict,
@@ -1146,6 +1148,15 @@ def _reconcile_completed_batch(
         if proof.get("artifact_type") == artifact_type
         and str(proof.get("artifact_id")) == artifact_id
     ]
+    # A previously reconciled proof is security-sensitive; never iterate
+    # malformed, duplicated or digest-mismatched members on recovery.
+    for proof in prior_proofs:
+        malformed = validate_batch_proof_structure(proof)
+        if malformed or proof.get("proof_fingerprint") != batch_proof_fingerprint(proof):
+            raise PlacementExecutionError(
+                "placement-batch-unreconciled: prior proof integrity invalid "
+                + "; ".join(malformed)
+            )
     latest = prior_proofs[-1] if prior_proofs else None
     initial_rev = initial_observation.revision_id
     # All revisions ever explained by prior proofs for this artifact.

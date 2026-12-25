@@ -39,6 +39,7 @@ mutation occurs in this suite.
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 import importlib.util
 import json
 from pathlib import Path
@@ -56,6 +57,7 @@ from instructional_materials_coach.connected_visual_placement import (
     PlacementExecutionError,
     execute_artifact_visual_placements,
 )
+from instructional_materials_coach.image_provenance import ImageProvenance
 from instructional_materials_coach.placement_receipts import (
     batch_proof_fingerprint,
     load_batch_proofs,
@@ -83,12 +85,20 @@ KEY = "k" * 64
 
 def _docs_env(n: int):
     """Build an offline docs world with n genuine marker paragraphs."""
+    # Positive proof-integrity cases require all independent provenance
+    # assertions to hold. The negative missing-provenance tests live in #3389.
     bindings = tuple(
-        _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}")
+        replace(
+            _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}"),
+            image_provenance=ImageProvenance("ai-generated"),
+        )
         for i in range(n)
     )
     docs = _fakes.FakeDocsService()
-    docs.add_document("doc-1", [f"{{{{visual:figure-{i}}}}}" for i in range(n)])
+    docs.add_document("doc-1", [
+        paragraph for i in range(n)
+        for paragraph in (f"{{{{visual:figure-{i}}}}}", "AI-generated image")
+    ])
     drive = _fakes.FakeDriveService(
         {f"file-{i}": _fakes._drive_metadata(f"file-{i}") for i in range(n)}
     )

@@ -319,6 +319,67 @@ def batch_proofs_fingerprint(proofs: tuple[dict[str, Any], ...] | list[dict[str,
     return hashlib.sha256(_canonical_json(fingerprints).encode("utf-8")).hexdigest()
 
 
+_BATCH_PROOF_CONSUMER_FIELDS = tuple(
+    field for field in _BATCH_PROOF_MEMBER_FIELDS if field != "drive_file_id"
+)
+
+
+def validate_batch_proof_structure(proof: Any) -> tuple[str, ...]:
+    """Structural validation for a reconciled batch proof (consumer gate).
+
+    Returns a tuple of human-readable issue strings; an empty tuple means
+    the proof is structurally valid. Mirrors the producer-side invariants
+    enforced by :func:`reconcile_placement_batch` for the fields terminal
+    QA actually verifies (see ``_BATCH_PROOF_CONSUMER_FIELDS``):
+    ``ordered_members`` is a non-empty list of mappings carrying every
+    consumer-required field (non-empty strings, non-empty mapping for
+    ``content_identity``), a valid ``member_source``, and no duplicate
+    ``(role_id, slot_id)`` keys; ``insertion_continuity`` is a list of
+    mappings.
+
+    Consumers must call this BEFORE iterating ``ordered_members``,
+    fingerprinting, or membership reconciliation: malformed evidence must
+    fail closed, never crash iteration and never be silently skipped.
+    """
+    if not isinstance(proof, Mapping):
+        return ("batch proof is not a mapping",)
+    issues: list[str] = []
+    members = proof.get("ordered_members")
+    if not isinstance(members, (list, tuple)) or not members:
+        issues.append("ordered_members must be a non-empty list")
+    else:
+        seen: set[tuple[str, str]] = set()
+        for index, member in enumerate(members):
+            label = f"ordered_members[{index}]"
+            if not isinstance(member, Mapping):
+                issues.append(f"{label} is not a mapping")
+                continue
+            for field in _BATCH_PROOF_CONSUMER_FIELDS:
+                value = member.get(field)
+                if field == "content_identity":
+                    if not isinstance(value, Mapping) or not value:
+                        issues.append(f"{label} is missing {field}")
+                    continue
+                if not isinstance(value, str) or not value.strip():
+                    issues.append(f"{label} is missing {field}")
+            if member.get("member_source") not in ("placed", "recovered"):
+                issues.append(f"{label} has invalid member_source")
+            key = (str(member.get("role_id")), str(member.get("slot_id")))
+            if key in seen:
+                issues.append(
+                    f"duplicate proof member for role={key[0]} slot={key[1]}"
+                )
+            seen.add(key)
+    continuity = proof.get("insertion_continuity")
+    if not isinstance(continuity, (list, tuple)):
+        issues.append("insertion_continuity must be a list")
+    else:
+        for index, entry in enumerate(continuity):
+            if not isinstance(entry, Mapping):
+                issues.append(f"insertion_continuity[{index}] is not a mapping")
+    return tuple(issues)
+
+
 def load_batch_proofs(receipts_dir: str | Path, idempotency_key: str) -> tuple[dict[str, Any], ...]:
     """Load all reconciled batch proofs for one build, oldest first."""
     proofs = _load_payload(receipts_dir, idempotency_key).get("batch_proofs")
@@ -328,6 +389,52 @@ def load_batch_proofs(receipts_dir: str | Path, idempotency_key: str) -> tuple[d
         proof for proof in proofs
         if isinstance(proof, dict) and proof.get("proof_contract") == BATCH_PROOF_CONTRACT
     )
+
+
+def load_receipt_store_snapshot(
+    receipts_dir: str | Path, idempotency_key: str,
+) -> tuple[tuple[dict[str, Any], ...], tuple[dict[str, Any], ...], str | None]:
+    """Read the receipt store file ONCE; derive records, proofs, and hash.
+
+    ``load_placement_evidence()`` and ``load_batch_proofs()`` each read the
+    store file independently, so a writer landing between the two reads
+    mixes receipts from one snapshot with proofs from another while the
+    evidence hash attests only to the receipts (#3258 P1-3). Terminal QA
+    consumes this single-snapshot loader so records, proofs, and the
+    evidence hash always describe the same bytes. The other loaders stay
+    available for callers that need only one facet; valid proofs keep the
+    exact ``load_batch_proofs`` contract (dict + proof contract filter).
+    """
+    path = placement_record_path(receipts_dir, idempotency_key)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return (), (), hashlib.sha256(b"placement-receipt:absent:v1").hexdigest()
+    except OSError:
+        return (), (), None
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return (), (), None
+    if not isinstance(payload, dict):
+        return (), (), None
+    # Same strict gate and byte-identity hash as load_placement_evidence,
+    # over exactly these bytes.
+    try:
+        records = load_placement_records_strict(
+            receipts_dir, idempotency_key, _raw=raw,
+        )
+    except PlacementStoreIntegrityError:
+        return (), (), None
+    proofs_raw = payload.get("batch_proofs")
+    proofs: tuple[dict[str, Any], ...] = ()
+    if isinstance(proofs_raw, list):
+        proofs = tuple(
+            proof for proof in proofs_raw
+            if isinstance(proof, dict)
+            and proof.get("proof_contract") == BATCH_PROOF_CONTRACT
+        )
+    return records, proofs, hashlib.sha256(raw).hexdigest()
 
 
 def reconcile_placement_batch(
