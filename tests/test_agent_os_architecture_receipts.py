@@ -296,20 +296,31 @@ class ReceiptCollectorTest(unittest.TestCase):
         out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
         self.assertEqual(out['refused'], {'producer-comment-mismatch': 1})
 
+    def test_nonlist_selection_never_fabricates_lesson_count(self):
+        """Defense in depth if a parser or future result format returns no list."""
+        world = World()
+        rt = dict(receipts._runtime())
+        rt["verify"] = lambda *args, **kwargs: RESULT_ID
+
+        with mock.patch.object(
+            rt["bridge"], "parse_ckr6_result_comment",
+            return_value={"selected_lesson_ids": None, "notion_read_performed": False},
+        ):
+            out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(out["refused"], {})
+        self.assertEqual(len(out["receipts"]), 1)
+        self.assertEqual(out["receipts"][0]["selected_lesson_count"], 0)
+
     def test_invalid_result_parser_has_stable_refusal(self):
         world = World()
         rt = dict(receipts._runtime())
         rt['verify'] = lambda *args, **kwargs: RESULT_ID
 
-        def bad_bridge():
-            class FailingBridge:
-                @staticmethod
-                def parse_ckr6_result_comment(body):
-                    raise ValueError('invalid result')
-            return FailingBridge
-
-        rt['bridge'] = bad_bridge()
-        out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        with mock.patch.object(
+            rt['bridge'], 'parse_ckr6_result_comment',
+            side_effect=ValueError('invalid result'),
+        ):
+            out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
         self.assertEqual(out['refused'], {'result-invalid': 1})
 
     def test_expired_artifacts_and_outages_keep_carried_receipts(self):
