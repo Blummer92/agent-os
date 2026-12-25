@@ -951,3 +951,12 @@ def test_transport_reader_refuses_oversized_file_and_malformed_json(tmp_path):
     path.write_text('{"incomplete":', encoding="utf-8")
     with pytest.raises(NotionReadRequestError, match="malformed"):
         binding_verification_module._read_transport(path)
+
+
+def test_transport_reader_refuses_nonregular_fifo_without_blocking(tmp_path):
+    import os
+
+    path = tmp_path / "untrusted.fifo"
+    os.mkfifo(path)
+    with pytest.raises(NotionReadRequestError, match="not a regular file"):
+        binding_verification_module._read_transport(path)
