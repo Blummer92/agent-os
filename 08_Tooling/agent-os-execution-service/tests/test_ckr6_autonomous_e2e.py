@@ -2467,3 +2467,68 @@ def test_reconcile_reports_prior_outcomes_when_inventory_page_fails(
 
     assert autonomous_cli.main(["reconcile"], env=env) == 0
     assert len(world.gh.dispatches) == 1
+
+
+def test_reconcile_admission_auto_publishes_only_trusted_verified_head(monkeypatch, capsys):
+    from agent_os_execution_service import ckr6_mutation_gate as gate
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    pull = {"number": PR, "state": "open", "head": {"sha": A, "ref": "branch",
+            "repo": {"full_name": REPO}}, "body": f"Part of #{ISSUE}", "draft": True}
+    observed = []
+    writer_calls = []
+    service = SimpleNamespace(
+        _transport=SimpleNamespace(read_pull=lambda number: pull),
+        read_live_head=lambda number: A,
+    )
+
+    def decide(args, **kwargs):
+        observed.append((args, kwargs["event_payload"]))
+        return gate.GateRun(gate.GateDecision(True, gate.ADMITTED), PR, A)
+
+    monkeypatch.setattr(gate, "decide", decide)
+    monkeypatch.setattr(
+        autonomous_cli, "_admission_writer",
+        lambda env, *, head_sha: SimpleNamespace(
+            publish=lambda decision: writer_calls.append(head_sha) or "success",
+        ),
+    )
+    outcome = SimpleNamespace(pr_number=PR, state="verified-current-head", head_sha=A)
+    assert autonomous_cli._reconcile_admission(
+        service, {"AGENT_OS_CKR6_ADMISSION_RECONCILE": "enabled"}, (outcome,)
+    ) == 0
+    assert observed == [(["--repository", REPO], {"pull_request": pull})]
+    assert writer_calls == [A]
+    report = json.loads(capsys.readouterr().out)
+    assert report["state"] == "published"
+    assert report["head_sha"] == A
+
+
+def test_reconcile_admission_never_loads_writer_when_head_moves(monkeypatch, capsys):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+
+    pull = {"number": PR, "state": "open", "head": {"sha": B}}
+    service = SimpleNamespace(
+        _transport=SimpleNamespace(read_pull=lambda number: pull),
+        read_live_head=lambda number: B,
+    )
+    monkeypatch.setattr(
+        autonomous_cli, "_admission_writer",
+        lambda *args, **kwargs: pytest.fail("stale head loaded status writer"),
+    )
+    outcome = SimpleNamespace(pr_number=PR, state="verified-current-head", head_sha=A)
+    assert autonomous_cli._reconcile_admission(
+        service, {"AGENT_OS_CKR6_ADMISSION_RECONCILE": "enabled"}, (outcome,)
+    ) == 1
+    assert json.loads(capsys.readouterr().out)["state"] == "not-published"
+
+
+def test_reconcile_admission_is_default_off_and_invalid_mode_fails_closed(capsys):
+    from agent_os_execution_service.ckr6_production import autonomous_cli
+    outcome = SimpleNamespace(pr_number=PR, state="verified-current-head", head_sha=A)
+    assert autonomous_cli._reconcile_admission(None, {}, (outcome,)) == 0
+    assert capsys.readouterr().out == ""
+    with pytest.raises(autonomous_cli.ConfigError, match="admission_reconcile-invalid"):
+        autonomous_cli._reconcile_admission(
+            None, {"AGENT_OS_CKR6_ADMISSION_RECONCILE": "maybe"}, (outcome,),
+        )
