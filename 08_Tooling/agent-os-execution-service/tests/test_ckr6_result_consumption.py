@@ -367,14 +367,14 @@ def test_consume_requires_expected_attempt_id_for_failed_repair():
         _consume(body, expected_operation="failed-repair")
 
 
-@pytest.mark.parametrize("canonical_attempt", ["attempt-42", "attempt-other"])
-def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkeypatch, canonical_attempt):
+@pytest.fixture
+def failed_repair_execution(monkeypatch):
     from agent_os_execution_service.lesson_reader_composition import (
         LessonReadRouteResolution, LessonReadRouteStatus,
     )
 
     canonical = {
-        "attempt_id": canonical_attempt,
+        "attempt_id": "attempt-42",
         "lesson_retrieval_status": "sufficient",
         "retry_reentry_outcome": "consumed",
         "lesson_disposition": "relevant-lesson-applied",
@@ -403,12 +403,11 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
             "specialized_knowledge_required": False,
         }
     )
-    if canonical_attempt != "attempt-42":
-        with pytest.raises(ValueError, match="activation does not match the requested attempt"):
-            bridge.execute_envelope(envelope, retrieval_required=False)
-        activate.assert_called_once()
-        assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
-        return
+    return envelope, activate
+
+
+def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(failed_repair_execution):
+    envelope, activate = failed_repair_execution
     result = bridge.execute_envelope(envelope, retrieval_required=False)
     activate.assert_called_once()
     assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
@@ -420,6 +419,15 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
         _record(body), expected_operation="failed-repair", expected_attempt_id="attempt-42"
     )
     assert consumed["attempt_id"] == "attempt-42"
+
+
+def test_execute_envelope_refuses_activation_for_different_attempt(failed_repair_execution):
+    envelope, activate = failed_repair_execution
+    activate.return_value["attempt_id"] = "attempt-other"
+    with pytest.raises(ValueError, match="activation does not match the requested attempt"):
+        bridge.execute_envelope(envelope, retrieval_required=False)
+    activate.assert_called_once()
+    assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
 
 
 # --- serializer/parser compatibility ---------------------------------------

@@ -661,6 +661,48 @@ CAMPAIGNS = {
             "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
     },
+    # Opt-in production selection. Existing semantic-shadow jobs retain their
+    # own inventory; this campaign is selected explicitly by the operator.
+    "ckr6-production-selector": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.coding_knowledge_selection": [
+                    "_evaluate_applicability_with_signals",
+                ],
+                "agent_memory_context_manager.lesson_retrieval_orchestrator": [
+                    "orchestrate_lesson_retrieval",
+                ],
+            },
+            "tests": [
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+                PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+            ],
+            "intent": "independently satisfied lesson conditions and bounded canonical retrieval",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.coding_knowledge_selection": [
+                    "_hint_tokens", "_match_candidate",
+                ],
+                "agent_memory_context_manager.lesson_retrieval_orchestrator": [
+                    "is_complete_assessment_not_needed",
+                ],
+                PACKAGE + ".issue_start_lesson_preflight": [
+                    "resolve_issue_start_materiality", "activate_issue_start_lesson_preflight",
+                ],
+            },
+            "tests": [
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+                PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+                SERVICE + "/tests/test_issue_start_lesson_preflight.py",
+            ],
+            "intent": "excluded, incomplete or noncurrent evidence cannot clear issue-start admission",
+        },
+    },
     # PR #4461 Phase 4: every new production function is a gating mutant.
     "ckr6-phase4-handoff": {
         "positive": {
@@ -1045,7 +1087,9 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
             or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
                           PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER,
                           "agent_memory_context_manager.semantic_discovery_shadow",
-                          "agent_memory_context_manager.semantic_lesson_vectors"}
+                          "agent_memory_context_manager.semantic_lesson_vectors",
+                          "agent_memory_context_manager.coding_knowledge_selection",
+                          "agent_memory_context_manager.lesson_retrieval_orchestrator"}
         )
         and isinstance(functions, list) and functions
         and all(

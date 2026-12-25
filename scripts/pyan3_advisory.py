@@ -48,7 +48,11 @@ def _safe_detail(exc: BaseException) -> str:
         text = text[:237].rsplit(" ", 1)[0] + "..."
     return text
 
-SCOPE = ("scripts/agent_os_issue_acceptance", "08_Tooling/agent-os-execution-service/src")
+SCOPE = (
+    "scripts/agent_os_issue_acceptance",
+    "08_Tooling/agent-os-execution-service/src",
+    "08_Tooling/workflow-scheduler/src",
+)
 VERSION = "2.9.0"
 STRUCTURAL = {"module", "class", "function", "method", "staticmethod", "classmethod"}
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -56,8 +60,8 @@ _ARG_PLACEHOLDER = "^^^argument^^^"
 MAX_CANDIDATES = 100
 MAX_UNRESOLVED = 100
 MAX_CYCLES = 50
-MAX_NODES = 5000
-MAX_EDGES = 10000
+MAX_NODES = 8000
+MAX_EDGES = 16000
 MAX_PROFILE_NODES = 20_000
 MAX_PROFILE_EDGES = 60_000
 MAX_RAW_CANDIDATES = 5_000

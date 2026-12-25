@@ -20,7 +20,7 @@ env:
 jobs:
   ingress:
     name: Validate and transport bounded Agent OS invocation
-    if: ${{ github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/agent-os ') && !startsWith(github.event.comment.body, '/agent-os ready-admit') && !startsWith(github.event.comment.body, '/agent-os merge-admit') && !startsWith(github.event.comment.body, '/agent-os validate-draft') && !startsWith(github.event.comment.body, '/agent-os recover-ready') && github.event.comment.body != '/agent-os codespace-start' }}
+    if: ${{ github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/agent-os ') && !startsWith(github.event.comment.body, '/agent-os ready-admit') && !startsWith(github.event.comment.body, '/agent-os merge-admit') && !startsWith(github.event.comment.body, '/agent-os validate-draft') && !startsWith(github.event.comment.body, '/agent-os recover-ready') && !startsWith(github.event.comment.body, '/agent-os ckr6 ') && !startsWith(github.event.comment.body, '/agent-os notion-write ') && github.event.comment.body != '/agent-os codespace-start' }}
     runs-on: ubuntu-latest
     # Eligibility is evaluated before the command occupies a pending job slot.
     # This remains a bounded queue, NOT a durable event receipt or recovery.

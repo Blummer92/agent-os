@@ -968,6 +968,20 @@ def test_pr4467_mutation_scope_is_complete():
         assert lane["verify_killed"] is True
 
 
+def test_production_selector_scope_targets_canonical_layers():
+    campaign = c.CAMPAIGNS["ckr6-production-selector"]
+    assert set(campaign) == {"positive", "negative"}
+    targets = _lane_targets("ckr6-production-selector")
+    assert set(targets) == {
+        "agent_memory_context_manager.coding_knowledge_selection",
+        "agent_memory_context_manager.lesson_retrieval_orchestrator",
+        "agent_os_execution_service.issue_start_lesson_preflight",
+    }
+    for lane in campaign.values():
+        assert lane["verify_killed"] is True
+        assert not c.diagnostic_targets(lane)
+
+
 def test_semantic_phase5_mutation_scope_is_complete():
     """F6/F7: both semantic modules are fully targeted, no exclusions."""
     root = Path(__file__).resolve().parents[2]
