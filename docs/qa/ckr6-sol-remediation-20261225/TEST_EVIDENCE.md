@@ -22,3 +22,22 @@ The results above establish local and synthetic behavior. Provider delivery, phy
 - `python -m pytest -q tests/quality_ci/test_mutmut_campaign.py -k 'production_selector or unverified_target_state or generated_mutant_inventory or real_kills_and_survivors or incomplete_mutation_triage'` exited 0 with 12 passing tests. The production selector campaign prepared two positive and five negative function targets through the real harness. The selector retrieval/preflight baseline ran 171 tests successfully. One legacy MCP compatibility test could not import `httpx2.EventSource` in this environment.
 - The tagged Pyan3 2.9.0 source scan used the 325 committed Python inputs from the pinned repository subset and the two published runtime changes within that scope. It exported 5,317 nodes and 12,196 edges without truncation. The linked graph builder completed with 9,051 nodes, 13,350 edges and 89 Scheduler source files.
 - Draft #4488 exact-head CI executed all eight baseline and eight candidate shard jobs. The comparison reported zero new test failures, one preexisting failure and one missing baseline test ID. The follow-up repairs that missing ID locally. The CKR6 mutation boundary gate reported a separate failure. Opening the draft automatically started the pre-existing Phase 5 shadow workflow. No full campaign was manually started or rerun.
+
+## Architecture integration checkpoint
+
+Tested source b10bac3a0e1748e8c590be98ddc3348eee8acab8.
+
+- **362 passed.** `python -m pytest -q 08_Tooling/agent-memory-context-manager/tests/{test_ckr2_negation_hints,test_ckr2_applicability_evidence,test_lesson_applicability_invariance,test_lesson_retrieval_orchestrator}.py`. The new approved-group tests first failed on baseline. Negative controls cover cross-criterion stitching, overstuffing, mismatched group text and global exclusion precedence.
+- **470 passed.** `python -m pytest -q 08_Tooling/agent-os-execution-service/tests/{test_ckr6_autonomous_e2e,test_ckr6_result_consumption,test_ckr6_github_bridge,test_ckr6_autonomous_run_evidence}.py tests/test_agent_os_architecture_receipts.py`. The synthetic owner-approved task reaches a sufficient signed receipt from one retrieval read. A verified producer result with failed downstream revalidation is accepted. Failed producer jobs, unrelated failures and forged evidence are refused.
+- Both Pyan3 projections completed at the exact source SHA and produced untruncated raw node and edge exports. The Draw.io XML was parsed and every connector endpoint validated against its page. The historical reconciliation includes 168 distinct rows.
+- Hosted LikeC4 1.61.1 validation and public snapshot readback passed for the canonical projection at the source checkpoint. The expanded projection and Draw.io views contain source evidence only. [Hosted architecture run](https://github.com/Blummer92/agent-os/actions/runs/51826558823)
+- No mutation campaign was launched locally. Draft synchronization can start the repository’s existing CI and Phase 5 workflow. Preserve their exact head identity and interpret all results separately from the opt-in production selector mutation inventory.
+
+
+## Hosted fixture correction
+
+The first exact-head focused job found positive tests whose test doubles did not accept the verifier’s exact-attempt API. The GitHub simulator reproduced the same mismatch in protected debugging tests, and an earlier long-criterion test still imported the former helper name. The follow-up changes only these tests and fixtures plus this documentation. It leaves the original test identities and assertions on refusal boundaries intact.
+
+The canonical preview snapshot was 92df9e6b582a707fc4b3c34f9f5ee6382ed6d792. Its compiler-validated LikeC4 file has SHA-256 b062dd3a1ec4911ede3f27684f4ee780a6d37d7589f725312c0039877f3fd78e. The expanded local snapshot manifest verified 266 files including 89 Scheduler source-file query shards.
+
+The fixture checkpoint passed 544 focused admission, runtime and receipt tests; 431 adjacent protected-host, Gateway, CI-failure-source and debugging tests; and four Stage 1 production-connection tests. The selector group remained at 362 passing. The first hosted comparison found zero missing baseline test IDs and 114 new failures before fixture correction. The next hosted comparison is required to confirm the complete regression effect.

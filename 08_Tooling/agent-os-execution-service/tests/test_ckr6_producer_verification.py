@@ -72,8 +72,9 @@ class Transport:
     def list_workflow_runs(self, workflow, params):
         return {"total_count": 1, "workflow_runs": [self.run]}
 
-    def list_run_jobs(self, run_id):
-        return [{"name": "Execute finite CKR6 request",
+    def list_run_jobs(self, run_id, *, attempt):
+        assert (run_id, attempt) == ("400", 1)
+        return [{"name": "Execute finite CKR6 request", "status": "completed",
                  "run_attempt": 1, "conclusion": "success"}]
 
     def download_run_artifact(self, run_id, *, name, member, max_bytes):
@@ -266,20 +267,22 @@ def test_run_with_invalid_created_at_is_typed_refusal(monkeypatch):
 
 @pytest.mark.parametrize("jobs", [
     [],
-    [{"name": "Other job", "run_attempt": 1, "conclusion": "success"}],
-    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+    [{"name": "Other job", "run_attempt": 1, "status": "completed", "conclusion": "success"}],
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1, "status": "completed",
       "conclusion": "failure"}],
-    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1, "status": "completed",
       "conclusion": None}],
-    [{"name": "Execute finite CKR6 request", "run_attempt": 2,
+    [{"name": "Execute finite CKR6 request", "run_attempt": 2, "status": "completed",
       "conclusion": "success"}],
-    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1, "status": "completed",
       "conclusion": "success"}] * 2,              # two execute jobs
+    [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+      "status": "in_progress", "conclusion": "success"}],
     ["not-a-mapping"],
 ])
 def test_single_field_hostile_job_set_is_refused(monkeypatch, jobs):
     _hostile(monkeypatch, lambda t: setattr(t, "list_run_jobs",
-                                           lambda run_id: jobs))
+                                           lambda run_id, *, attempt: jobs))
 
 
 @pytest.mark.parametrize("changed", [

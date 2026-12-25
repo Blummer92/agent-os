@@ -974,12 +974,15 @@ def test_stage_1_a_dormant_or_irrelevant_lesson_is_not_selected(later, criterion
 
 
 def test_stage_1_long_criteria_are_read_whole_or_not_at_all():
-    from agent_os_execution_service.ckr6_production.autonomous_producer import DirectCkr6Blocked, _criterion_hints
+    from agent_os_execution_service.ckr6_production.autonomous_producer import DirectCkr6Blocked, _criterion_hint_groups
     words = " ".join(f"word{n}" for n in range(300))
-    pieces = _criterion_hints((SimpleNamespace(text=words), SimpleNamespace(text="Short.")))
-    assert " ".join(pieces) == words + " Short." and max(map(len, pieces)) <= bridge.MAX_TEXT
+    long_criterion, short_criterion = _criterion_hint_groups(
+        (SimpleNamespace(text=words), SimpleNamespace(text="Short.")),
+    )
+    assert " ".join(long_criterion) == words and max(map(len, long_criterion)) <= bridge.MAX_TEXT
+    assert short_criterion == ("Short.",)
     with pytest.raises(DirectCkr6Blocked, match="criteria-oversized"):
-        _criterion_hints(tuple(SimpleNamespace(text=f"Criterion {n}") for n in range(bridge.MAX_HINTS + 1)))
+        _criterion_hint_groups(tuple(SimpleNamespace(text=f"Criterion {n}") for n in range(bridge.MAX_HINTS + 1)))
 
 
 def test_stage_2_the_selection_names_the_exact_revision_and_digest(later):

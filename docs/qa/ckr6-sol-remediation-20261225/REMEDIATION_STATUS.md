@@ -1,6 +1,8 @@
 # CKR6 remediation status — December 25, 2026
 
-Reviewed against live GitHub main at `858c64b1be73594c9f54e07150355af7bfbdd5c6`. The findings below refer to the attached root-cause register. See the test evidence for local qualification and the draft PR for exact-head CI.
+The architecture integration checkpoint repairs RC-003 and RC-016 and incorporates the previous follow-up. [Current implementation](IMPLEMENTATION_REPORT.md) · [Architecture findings](ARCHITECTURE_FINDINGS.md)
+
+The earlier remediation was reviewed against GitHub main at `858c64b1be73594c9f54e07150355af7bfbdd5c6`. The findings below refer to the attached root-cause register. See the test evidence for local qualification and the draft PR for exact-head CI.
 
 | Finding | Classification and status | Files and evidence | Remaining uncertainty |
 | --- | --- | --- | --- |
@@ -20,4 +22,4 @@ Reviewed against live GitHub main at `858c64b1be73594c9f54e07150355af7bfbdd5c6`.
 | RC-054 | Architecture coverage. Repaired on the follow-up branch. | Pyan3 scope includes Scheduler. Local source-linked graph produced 89 Scheduler file shards with no raw graph truncation. | Hosted snapshot refresh remains pending. |
 | RC-045–047 | Test isolation and assertion defects. Repaired. | Execution-service `conftest.py`, result consumption and host preflight tests. Ambient Notion binding is cleared, failed-repair execution proves the stub ran, and the checkout fixture is independent of ambient umask. | Run the full package suite on the authorized runtime before merge. |
 
-**Open implementation work.** RC-003 needs an approved-criteria assessment that reuses canonical retrieval while bounding multi-result aggregation. RC-016, RC-019 and RC-050 remain open. #4478 already forwards the private receipt at the checked head for RC-018. Its delivery and publication-order claims are pending that PR’s own verification. RC-001 retains the existing threshold pending a labeled relevance oracle. The remaining register rows retain their archived classifications.
+**Open implementation work.** RC-019 and RC-050 remain open. The RC-023/024 retry and RC-037 ruleset items remain pending the verification or owner action described above. #4478 already forwards the private receipt at the checked head for RC-018. Its delivery and publication-order claims are pending that PR’s own verification. RC-001 retains the existing threshold pending a labeled relevance oracle. The remaining register rows retain their archived classifications.

@@ -123,8 +123,12 @@ class GitHubApiSim:
             return self.artifacts[int(run)][member]
 
         transport.list_workflow_runs = runs
-        transport.list_run_jobs = lambda run: [{"name": "Execute finite CKR6 request",
-                                                 "run_attempt": 1, "conclusion": "success"}]
+        def jobs(run, *, attempt=None):
+            assert attempt is None or attempt == 1
+            return [{"name": "Execute finite CKR6 request", "run_attempt": 1,
+                     "status": "completed", "conclusion": "success"}]
+
+        transport.list_run_jobs = jobs
         transport.download_run_artifact = artifact
 
     @staticmethod

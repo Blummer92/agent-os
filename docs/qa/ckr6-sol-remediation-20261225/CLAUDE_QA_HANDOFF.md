@@ -16,3 +16,12 @@ Use the separate #4470 patch only against its stated base. Its report change kee
 Use the production selector campaign only when authorized to spend CI compute. The existing `mutmut_campaign.py` entry point accepts `--campaign ckr6-production-selector`. Run the normal baseline comparison, both lanes, reporting, and kill replay with the existing runtime installed. Treat any survivor, incomplete inventory, or unverifiable kill as an unqualified lane.
 
 For the architecture change, run the pinned Pyan3 advisory first and pass its raw graph to the linked architecture builder. Assert Scheduler file coverage and check both raw truncation flags. For command reconciliation, check that an ordinary ingress command still needs provider receipt evidence, while dedicated workflow commands do not create false omissions in that ingress audit.
+
+## Architecture integration follow-up
+
+The verified draft #4488 head and source evidence are both pinned to b10bac3a0e1748e8c590be98ddc3348eee8acab8. Read hosted checks for that revision.
+
+- Submit the same hints as an ordinary comment and as owner-bound criteria. Check that the ordinary request still obeys the aggregate ratio. Check complete matching in one approved criterion, per-criterion padding, malformed scope, known-reference bait, conflicting lesson freshness and veto text elsewhere in the task.
+- Replay a successful execute job with failed canonical revalidation, then replay an execute failure, duplicate job, wrong attempt and artifact substitution. Confirm that only the genuine producer evidence can pass.
+- For RC-023/024, require a durable proof of the specific failed attempt and evidence of no ambiguous second launch. For RC-019 and RC-050, use the #4478 delivery lineage and the existing protected CI-repair path.
+- Compare the [candidate reconciliation](architecture/DISCONNECTED_RECONCILIATION.csv) with the canonical graph. Challenge the ten reviewed source pointers and the ten unresolved path hops before proposing connection or deletion work.

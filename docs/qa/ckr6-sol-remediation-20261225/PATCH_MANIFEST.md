@@ -11,7 +11,12 @@
 
 #4470 also changes the autonomous integration tests. Resolve shared test-file changes against the exact current PR head. The reporter patch is specific to #4470 and should not be applied to main before the reporter exists there.
 
-Evidence inputs and SHA-256 hashes
+Evidence references
 
-- `ckr6-evidence-20261225T164840Z (1).tar.gz` · `675e7ec77b5f1265779a3b6c16d4bd6f14ae6031007ceb299314eadfebbe1da2`. Internal checksum manifest verified.
-- `CKR6_RECOVERY_EVIDENCE(2).zip` · `c988d2a26f4697be6730da64f1fa97e5c0618a4508c31dbb94d421f31db33e5e`. The reporter replay used `ci/17831883146.zip`.
+- Historical GitHub source (exact revision) · 858c64b1be73594c9f54e07150355af7bfbdd5c6.
+- Current GitHub source (exact revision) · b10bac3a0e1748e8c590be98ddc3348eee8acab8.
+- Raw archives and private operational evidence are stored separately with the owner.
+
+## Integrated architecture checkpoint
+
+The old follow-up branch tip b1b3cbf842fc3cc9e63b1777039d75fbfd793914 is the direct parent of source checkpoint b10bac3a0e1748e8c590be98ddc3348eee8acab8. Graph and diagram links use the latter. The PR head includes a child commit containing test-fixture corrections and sanitized reports. The graph scanner’s production inputs are identical at both commits.
