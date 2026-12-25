@@ -1,9 +1,9 @@
 {
- "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+ "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py",
  "symbols": [
   {
    "fields": [],
@@ -16,139 +16,139 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeFailureAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeMalformedReturnAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeNeverCalledAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeRaisingAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeRetryableAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeSlowAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.fake_adapters.FakeSuccessAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.github_pr_label_adapter.GitHubPRLabelAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.github_ruleset_admin_adapter.GitHubRulesetAdminAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
   },
   {
    "fields": [],
@@ -156,7 +156,7 @@
    "id": "workflow_scheduler.adapters.registry.available_adapters",
    "incoming": [
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -164,7 +164,7 @@
      "source": "workflow_scheduler.adapters.registry.resolve_adapter",
      "target": "workflow_scheduler.adapters.registry.available_adapters",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L50"
     }
    ],
    "incoming_not_shown": 0,
@@ -174,7 +174,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L40"
+   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L40"
   },
   {
    "fields": [],
@@ -187,17 +187,17 @@
    "line": 45,
    "outgoing": [
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry.resolve_adapter",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L45"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L45"
     },
     {
-     "commit": "813c642946dea3bd24c7577d7de2ce0cce1a7bf7",
+     "commit": "9cc1d8b15f282ab2e2245be7be429666833ce398",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 50,
@@ -205,14 +205,14 @@
      "source": "workflow_scheduler.adapters.registry.resolve_adapter",
      "target": "workflow_scheduler.adapters.registry.available_adapters",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L50"
+     "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L50"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "name"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/813c642946dea3bd24c7577d7de2ce0cce1a7bf7/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L45"
+   "url": "https://github.com/Blummer92/agent-os/blob/9cc1d8b15f282ab2e2245be7be429666833ce398/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py#L45"
   }
  ]
 }
