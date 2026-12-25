@@ -280,7 +280,7 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
     if "[tool.mutmut]" in old:
         raise ValueError("refusing to replace existing mutation config")
     chosen_mirrors = [_mirror(p)[1] for p in chosen if _mirror(p)[0] in targets]
-    also_copy = sorted(item.name for item in scratch.iterdir() if item.name != "src")
+    also_copy = sorted(item.name for item in scratch.iterdir() if item.name != "src") + ["qa_mutation_import_guard.py"]
     project.write_text(old + "\n[tool.mutmut]\n" +
         'source_paths = ["src/"]\n' +
         "only_mutate = " + json.dumps(chosen_mirrors) + "\n" +
@@ -318,7 +318,7 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
         "def pytest_sessionstart(session):",
         1,
     )
-    (scratch / "src/qa_mutation_import_guard.py").write_text(guard)
+    (scratch / "qa_mutation_import_guard.py").write_text(guard)
     selection = {"pr": pr, "lane": lane, "head": head, "base": base,
                  "candidates": candidates, "selected_sources": chosen,
                  "structural_only": structural, "targets": targets, "tests": tests}
