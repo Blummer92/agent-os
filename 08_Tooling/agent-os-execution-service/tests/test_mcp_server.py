@@ -93,9 +93,9 @@ def test_mcp_server_exposes_only_bounded_agent_os_tools() -> None:
     source = inspect.getsource(mcp_server)
     # Two equivalent SDK registration forms are used. The explicit form keeps
     # the undecorated function body visible to mutmut instrumentation.
-    decorators = re.findall(r"@mcp\\.tool\\(\\)\\s*\\ndef (\\w+)", source)
+    decorators = re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)", source)
     explicit = re.findall(
-        r"(?m)^([A-Za-z_]\\w*)\\s*=\\s*mcp\\.tool\\(\\)\\(\\1\\)\\s*$", source
+        r"(?m)^([A-Za-z_]\w*)\s*=\s*mcp\.tool\(\)\(\1\)\s*$", source
     )
     declared = set(decorators) | set(explicit)
     assert declared == EXPECTED_TOOLS, (
