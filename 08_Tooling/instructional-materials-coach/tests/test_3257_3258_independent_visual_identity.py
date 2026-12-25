@@ -42,6 +42,13 @@ def test_required_slides_visual_proves_image_type_and_exact_container(tmp_path, 
                 "image": actual_image,
                 "text": "unrelated shape",
             })
+            # Provide explicit valid origin disclosure for the image-control
+            # case so this test isolates the required image type and slide,
+            # rather than being refused earlier for missing provenance.
+            slide["elements"].append({
+                "objectId": "synthetic-disclosure",
+                "text": "AI-generated image",
+            })
     slides.add("slides-1", deck, revision="r1")
     receipts_dir = tmp_path / "receipts"
     _store_receipt(
@@ -60,7 +67,9 @@ def test_required_slides_visual_proves_image_type_and_exact_container(tmp_path, 
     report = _run(
         slides=slides,
         receipts_dir=receipts_dir,
-        expectations=_expectations(visuals=(_visual(),)),
+        expectations=_expectations(
+            visuals=(_visual(provenance={"origin_kind": "ai-generated"}),)
+        ),
     )
     if case == "image-control":
         assert report.state == QA_STATE_VERIFIED

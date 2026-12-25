@@ -195,7 +195,7 @@ def _record(role_id: str, slot_id: str, asset_id: str,
         receipt={
             "asset_id": asset_id, "drive_file_id": "drive-1", "role_id": role_id,
             "artifact_type": "docs", "artifact_id": "doc-1",
-            "artifact_revision_id": "r0", "marker": None, "container_id": None,
+            "artifact_revision_id": "r0", "marker": None, "container_id": "body",
             "inserted_element_id": f"img-{slot_id}", "state": "verified",
         },
         content_identity=dict(IDENTITY),

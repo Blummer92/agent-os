@@ -17,6 +17,7 @@ mutation occurs in this suite.
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 import json
 from pathlib import Path
 from typing import Any, Mapping
@@ -42,6 +43,7 @@ from instructional_materials_coach.placement_receipts import (
     reconcile_placement_batch,
 )
 from instructional_materials_coach.placement_transport import PlacementTransportError
+from instructional_materials_coach.image_provenance import ImageProvenance
 
 
 # Reuse the #3257 suite's service fakes (injected, offline).
@@ -56,12 +58,22 @@ KEY = "k" * 64
 
 def _docs_env(n: int):
     """Build an offline docs world with n genuine marker paragraphs."""
+    # These are positive batch-integrity fixtures, not missing-provenance
+    # cases: carry explicit synthetic AI origin and visible point-of-use
+    # captions. Negative missing-provenance behavior is tested separately.
     bindings = tuple(
-        _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}")
+        replace(
+            _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}"),
+            image_provenance=ImageProvenance("ai-generated"),
+        )
         for i in range(n)
     )
     docs = _fakes.FakeDocsService()
-    docs.add_document("doc-1", [f"{{{{visual:figure-{i}}}}}" for i in range(n)])
+    docs.add_document(
+        "doc-1",
+        [piece for i in range(n)
+         for piece in (f"{{{{visual:figure-{i}}}}}", "AI-generated image")],
+    )
     drive = _fakes.FakeDriveService(
         {f"file-{i}": _fakes._drive_metadata(f"file-{i}") for i in range(n)}
     )
@@ -71,7 +83,10 @@ def _docs_env(n: int):
 
 def _slides_env(n: int):
     bindings = tuple(
-        _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}")
+        replace(
+            _fakes._binding(f"figure-{i}", asset_id=f"asset-{i}", drive_file_id=f"file-{i}"),
+            image_provenance=ImageProvenance("ai-generated"),
+        )
         for i in range(n)
     )
     slides = _fakes.FakeSlidesService()
@@ -81,8 +96,11 @@ def _slides_env(n: int):
             {
                 "objectId": "slide-1",
                 "elements": [
-                    {"objectId": f"marker-{i}", "text": f"{{{{visual:figure-{i}}}}}"}
-                    for i in range(n)
+                    element for i in range(n)
+                    for element in (
+                        {"objectId": f"marker-{i}", "text": f"{{{{visual:figure-{i}}}}}"},
+                        {"objectId": f"disclosure-{i}", "text": "AI-generated image"},
+                    )
                 ],
             }
         ],
