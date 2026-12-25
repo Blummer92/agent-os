@@ -140,7 +140,15 @@ Satisfying routes (#3446): the pre-step is satisfied either by the registered
 MCP admission tool where it is attached, or, where that tool is unattached,
 by an existing Actions-ingress admission receipt for the same PR, head, and
 body, verified immediately before mutation through
-`verify_ready_admission_receipt` against a fresh canonical PR readback. The
+`verify_agent_os_ready_admission_receipt_tool` (MCP host surface for
+`verify_ready_admission_receipt`) against a fresh canonical PR readback,
+supplying the independently reacquired snapshot (state, draft, merged,
+head, title, body, requested changes, blocking threads, focused/aggregate
+statuses, validation head) as `fresh_snapshot`: the gate recomputes the
+expected receipt from that evidence and accepts only an exact match, so a
+self-minted receipt or drifted evidence fails closed.
+After a provisional Ready, the rollback judgment is
+`evaluate_agent_os_provisional_ready_reconciliation_tool`. The
 ingress route creates no second evaluator: the Actions consumer calls the
 same single canonical evaluator `evaluate_ready_for_review_admission`, and
 the exact head SHA and PR body revision binding, the closing-reference
