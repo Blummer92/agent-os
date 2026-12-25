@@ -1,16 +1,13 @@
 """The shipped unit templates: off, separated by credential, and calling commands that exist."""
 from __future__ import annotations
 
-import ast
 import configparser
-import inspect
 from pathlib import Path
 import re
 
 import pytest
 
 from agent_os_execution_service.ckr6_production import autonomous_cli as cli
-from agent_os_execution_service.ckr6_production.continuation import AssignmentConnection, ResultPublication
 
 UNITS = Path(__file__).resolve().parents[1] / "docs" / "ckr6-autonomy-units"
 COMMANDS = {"agent-os-ckr6-reconcile": "reconcile", "agent-os-ckr6-publish-result": "publish-result",
@@ -67,20 +64,46 @@ def test_each_timer_starts_only_its_own_service(path):
     assert unit["Timer"]["OnUnitInactiveSec"]  # measured from the end, so runs never overlap
 
 
+def test_every_service_has_resource_limits_and_the_worker_keeps_its_full_time():
+    from agent_os_execution_service.ckr6_production.installed_assignment import WORKER_TIMEOUT_SECONDS
+
+    for name in COMMANDS:
+        service = _unit(UNITS / f"{name}.service")[0]["Service"]
+        assert re.fullmatch(r"[1-9][0-9]*G", service["MemoryMax"])
+        assert service["TasksMax"].isdecimal() and re.fullmatch(r"[1-9][0-9]*%", service["CPUQuota"])
+    unit, _ = _unit(UNITS / "agent-os-ckr6-reconcile.service")
+    assert int(unit["Service"]["TimeoutStartSec"]) >= 2 * WORKER_TIMEOUT_SECONDS
+    # With systemd's default, a worker killed for memory would take reconcile with it.
+    assert unit["Service"]["OOMPolicy"] == "continue"
+
+
 def test_the_documented_binding_matches_the_code_it_calls():
+    from agent_os_execution_service.ckr6_production import installed_assignment
+
     (source,) = [block for block in re.findall(
         r"```python\n(.*?)```", (UNITS / "README.md").read_text(encoding="utf-8"), re.S)
-        if "def load_autonomous_continuation" in block]
+        if "load_autonomous_continuation" in block]
     module = {}
     exec(compile(source, "README binding", "exec"), module)
-    assert callable(module["load_autonomous_continuation"])
-    calls = {ast.unparse(node.func): {k.arg for k in node.keywords}
-             for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)}
+    for name in ("load_autonomous_continuation", "load_result_publication"):
+        assert module[name] is getattr(installed_assignment, name)
 
-    def required(function):
-        return {p.name for p in inspect.signature(function).parameters.values()
-                if p.kind is p.KEYWORD_ONLY and p.default is p.empty}
 
-    assert required(AssignmentConnection.__init__) <= calls["AssignmentConnection"]
-    assert calls["connection(learning).install"] == required(AssignmentConnection.install)
-    assert calls["ResultPublication"] < set(ResultPublication.__dataclass_fields__)
+def test_the_documented_layout_and_steps_match_the_code(capsys):
+    from agent_os_execution_service import coding_worker_sandbox as sandbox
+    from agent_os_execution_service.ckr6_production import installed_assignment
+
+    text = (UNITS / "README.md").read_text(encoding="utf-8")
+    assert str(installed_assignment.ROOT / "workspaces") == sandbox.WORKSPACES
+    assert installed_assignment.WORKER_LAUNCHER in text
+    assert (UNITS / f"{installed_assignment.RECONCILE_UNIT}.timer").is_file()
+    for command in ("host-preflight", "scheduler-bootstrap", "prepare-assignment", "publication-record",
+                    "recover-claim"):
+        assert command in text
+        with pytest.raises(SystemExit) as done:
+            cli.main([command, "--help"], env={})
+        assert done.value.code == 0
+    # The pinned QA workflow starts by dispatch only.
+    workflow = Path(__file__).resolve().parents[3] / ".github/workflows/agent-os-independent-qa.yml"
+    assert "\n  workflow_dispatch:" in workflow.read_text(encoding="utf-8")
+    assert "starts only by `workflow_dispatch`" in text and "pull_request_target" not in text

@@ -138,7 +138,8 @@ class AssignmentConnection:
 
         An uncertain update is settled by reading the branch. Repeating the
         command is safe: GitHub moves the branch only from the claim head, and
-        only while the grant ref is unchanged.
+        only while the grant ref is unchanged. One publication uses the grant
+        up: a branch that was reset to the claim head needs a new request.
         """
         from scripts.agent_os_github_git_objects.models import AtomicCommitStatus
         from scripts.agent_os_github_git_objects.transport import GitObjectTransportError
@@ -149,13 +150,19 @@ class AssignmentConnection:
         def live_head() -> str:
             return read_transport.read_pull(self._claim["pr_number"])["head"]["sha"]
 
+        def published(state: str) -> str:
+            self._receipts.record_published(self._request)
+            return state
+
         if require_completed_coding_task(self._repository, self._claim) is None:
             raise PublicationBlocked("ckr6-publish-claim-not-settled")
         head = live_head()
         if head != self._claim["head_sha"]:
             if self._published(git_transport, head):
-                return "result-already-published"
+                return published("result-already-published")
             raise PublicationBlocked("ckr6-publish-head-moved")
+        if self._receipts.was_published(self._request):
+            raise PublicationBlocked("ckr6-publish-grant-already-used")
         result = self._receipts.read(self._request)
         if result is None:
             raise PublicationBlocked("ckr6-publish-output-unrecorded")
@@ -180,10 +187,10 @@ class AssignmentConnection:
         except GitObjectTransportError:
             outcome = None
         if outcome is not None and outcome.status is AtomicCommitStatus.REF_UPDATED:
-            return "result-published"
+            return published("result-published")
         head = live_head()
         if head != self._claim["head_sha"] and self._published(git_transport, head):
-            return "result-published"
+            return published("result-published")
         return "result-publication-unconfirmed"
 
 

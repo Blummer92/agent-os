@@ -78,7 +78,7 @@ def find(value):
     for item in value if isinstance(value, list) else ():
         hit = find(item)
         if hit: return hit
-prompt = sys.argv[2]
+prompt = sys.stdin.read()
 packet = next(hit for i, ch in enumerate(prompt) if ch == "{{"
               for hit in [find(json.JSONDecoder().raw_decode(prompt[i:])[0])] if hit)
 r = CodingWorkerRequest.from_dict(packet)

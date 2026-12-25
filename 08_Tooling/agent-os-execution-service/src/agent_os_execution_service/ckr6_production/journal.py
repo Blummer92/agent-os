@@ -251,6 +251,23 @@ class FileTaskRequestJournal:
             raise JournalUnavailable("journal-entry-corrupt")
         return saved["payload"]
 
+    def record_worker_publication_once(self, request_id: str) -> None:
+        """Remember that this request's output reached its branch. It grants nothing."""
+        slot = self._publication_slot(request_id)
+        self._stage_once(slot, {"version": _VERSION, "key": slot, "state": "published"},
+                         "worker-publication-conflict")
+
+    def worker_output_was_published(self, request_id: str) -> bool:
+        slot = self._publication_slot(request_id)
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+        if saved not in (None, {"version": _VERSION, "key": slot, "state": "published"}):
+            raise JournalUnavailable("journal-entry-corrupt")
+        return saved is not None
+
+    def _publication_slot(self, request_id: str) -> str:
+        return "publication-" + self._worker_slot(request_id).removeprefix("worker-")
+
     # ------------------------------------------- executed CI repair attempts
     def _ci_repair_slot(self, attempt_id: str) -> str:
         if type(attempt_id) is not str or _CI_ATTEMPT.fullmatch(attempt_id) is None:
