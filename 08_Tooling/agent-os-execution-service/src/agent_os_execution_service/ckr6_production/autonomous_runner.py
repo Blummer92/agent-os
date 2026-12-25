@@ -204,18 +204,24 @@ def run_once(
         return CycleOutcome("verified-current-head", claim.head_sha, claim.attempt)
     except (DirectCkr6Blocked, AggregateBlocked, DispatchBlocked) as exc:
         reason = str(exc)
-        # Local producer errors do not independently prove termination.
-        retry = reason in _RETRYABLE and claim.stage == "publish"
+        # Only the recognized local read/evaluation failure may release the
+        # produce-stage intent. Unknown outcomes, including crashes, cannot.
+        safe_local = (claim.stage == "produce" and
+                      reason == "ckr6-direct-evaluation-unavailable")
+        retry = (reason in _RETRYABLE and claim.stage == "publish") or safe_local
         return _fail(dispatcher, claim, now, reason, retry,
-                     discard=retry and claim.stage == "publish" and reason in _REPRODUCE)
+                     discard=retry and claim.stage == "publish" and reason in _REPRODUCE,
+                     safe_local=safe_local)
     except Exception:
         return _fail(dispatcher, claim, now, "ckr6-autonomous-unexpected-error", False)
 
 
 def _fail(dispatcher: DurableHeadDispatcher, claim: Any, now: int, reason: str,
-          retry: bool, discard: bool = False) -> CycleOutcome:
+          retry: bool, discard: bool = False,
+          safe_local: bool = False) -> CycleOutcome:
     try:
-        dispatcher.failed(claim, now=now, retryable=retry, discard_receipt=discard)
+        dispatcher.failed(claim, now=now, retryable=retry, discard_receipt=discard,
+                          safe_local_producer_failure=safe_local)
     except DispatchBlocked as exc:
         # A newer generation or head owns this row (lease reclaimed or head
         # superseded). The stale worker stops; it must never overwrite it.

@@ -548,18 +548,24 @@ class DurableHeadDispatcher:
             con.execute("COMMIT")
 
     def failed(self, claim: HeadClaim, *, now: int, retryable: bool,
-               discard_receipt: bool = False):
+               discard_receipt: bool = False,
+               safe_local_producer_failure: bool = False):
         """Bounded backoff; revoked or ambiguous grants must never retry open.
 
         ``discard_receipt`` returns a publish-stage head to production when its
         producer run conclusively failed, so a NEW trusted run re-evaluates it.
+        Only a specifically classified local read/evaluation failure may
+        release a produce-stage reservation. Unknown outcomes stay blocked.
         """
         self._now(now)
-        if type(retryable) is not bool or type(discard_receipt) is not bool or (
-                discard_receipt and (not retryable or claim.stage != "publish")):
+        if (type(retryable) is not bool or type(discard_receipt) is not bool
+                or type(safe_local_producer_failure) is not bool
+                or (discard_receipt and (not retryable or claim.stage != "publish"))
+                or (safe_local_producer_failure and
+                    (not retryable or claim.stage != "produce" or discard_receipt))):
             raise DispatchBlocked("ckr6-dispatch-policy-invalid")
-        if not retryable or claim.stage == "produce":
-            # A local producer error is not proof of a failed provider run.
+        if not retryable or (claim.stage == "produce" and not safe_local_producer_failure):
+            # An unknown producer outcome must not release its dispatch intent.
             status = "blocked"
         elif claim.stage == "publish" and not discard_receipt:
             status = "produced"
@@ -574,6 +580,7 @@ class DurableHeadDispatcher:
                    receipt=CASE WHEN ? THEN NULL ELSE receipt END WHERE seq=?""",
                 (status,
                  now + min(3600, 30 * 2 ** min(claim.attempt, 7))
-                     if retryable and claim.stage == "publish" else now,
-                 int(claim.stage == "produce"), int(discard_receipt), claim.seq))
+                     if retryable and (claim.stage == "publish" or safe_local_producer_failure) else now,
+                 int(claim.stage == "produce" and not safe_local_producer_failure),
+                 int(discard_receipt), claim.seq))
             con.execute("COMMIT")

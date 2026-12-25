@@ -1549,25 +1549,54 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
                                write_artifact=lambda _: None)
 
 
-def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+def test_known_local_producer_failure_retries_on_new_reservation(world, monkeypatch):
     from agent_os_execution_service.ckr6_production import autonomous_runner as runner
 
     registered(world)
     assert world.host.reconcile()[0].state == "producer-dispatched"
-    def failed(**kwargs):
+    original = runner.produce_direct_head
+
+    def fail_locally(**kwargs):
         raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-unavailable")
-    monkeypatch.setattr(runner, "produce_direct_head", failed)
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_locally)
     out = world.producer.produce(PR, run_id=world.gh.new_run(),
                                  write_artifact=lambda _: None)
-    assert (out.state, out.reason) == ("blocked", "ckr6-direct-evaluation-unavailable")
+    assert (out.state, out.reason) == ("retry-pending", "ckr6-direct-evaluation-unavailable")
     with world.host._dispatcher._connect() as con:
-        status, intent, claims = con.execute(
+        status, reservation, claims = con.execute(
             "SELECT status,dispatched_until,producer_claim_dispatch FROM head_attempts"
         ).fetchone()
-    assert status == "blocked" and intent > 0 and claims == 1
+    assert status == "pending" and reservation == 0 and claims == 1
+    # Consume the first synthetic dispatch. A fresh reservation is required.
+    world.gh.dispatches.clear()
     world.tick(3600)
-    reconciled = world.host.reconcile()[0]
-    assert (reconciled.state, reconciled.reason) == ("blocked", "ckr6-dispatch-head-blocked")
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    monkeypatch.setattr(runner, "produce_direct_head", original)
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+
+
+def test_unknown_producer_failure_keeps_dispatch_intent_blocked(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+
+    def fail_ambiguously(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-producer-run-ambiguous")
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_ambiguously)
+    out = world.producer.produce(PR, run_id=world.gh.new_run(),
+                                 write_artifact=lambda _: None)
+    assert out.state == "blocked"
+    with world.host._dispatcher._connect() as con:
+        status, reservation = con.execute(
+            "SELECT status,dispatched_until FROM head_attempts"
+        ).fetchone()
+    assert status == "blocked" and reservation > 0
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "blocked"
     assert len(world.gh.dispatches) == 1
 
 

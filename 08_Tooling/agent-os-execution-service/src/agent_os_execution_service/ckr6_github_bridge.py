@@ -997,6 +997,9 @@ def _execute_with_read_route(
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "canonical_github_refs": raw["canonical_github_refs"],
+        # Preserve the exact canonical context consumed by the trusted MCP
+        # boundary; an ID-only receipt is not sufficient for handoff.
+        "handoff_projection": raw["handoff_projection"],
         "mutation_admissible": raw["mutation_admissible"],
         "blocking_attempt_id": raw["blocking_attempt_id"],
         # R07: carry the exact failed attempt through the bounded result

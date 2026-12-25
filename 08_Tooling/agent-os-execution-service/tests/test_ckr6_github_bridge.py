@@ -333,6 +333,12 @@ def test_2851_failed_repair_diagnostics_survive_bounded_result_postback(
         "selected_lesson_ids": [],
         "selected_lessons": [],
         "canonical_github_refs": ["#2851"],
+        "handoff_projection": {
+            "known_facts": ["coding-knowledge-sufficiency:" + status],
+            "prior_decisions": [],
+            "allowed_inspect_first": [],
+            "stop_conditions": [],
+        },
         "mutation_admissible": admissible,
         "blocking_attempt_id": None if admissible else "attempt-2851",
     }
