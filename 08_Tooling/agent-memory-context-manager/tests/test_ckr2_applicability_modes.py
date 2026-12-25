@@ -239,3 +239,89 @@ def test_any_of_cannot_hide_a_contradicted_later_matching_case():
     result = evaluate_applicability(req, item)
     assert not result.matched
     assert result.contradicted == (1,)
+
+
+
+# LL-101-shaped replay: these are synthetic, reviewed mechanisms rather than
+# a claim that a live Notion row has been migrated to the explicit mode.
+_PYTEST_ID_CASES = (
+    "When pytest IDs differ between processes because randomized fixture values change generated IDs",
+    "When comparing exact JUnit IDs and outcomes across fresh processes for process-generated inputs",
+)
+
+
+def _pytest_id_candidate(mode):
+    return replace(
+        ll102_candidate(),
+        knowledge_id="LL-9101",
+        name="Keep pytest parameter IDs stable across processes",
+        ecosystem="python",
+        capability_kind="quality-assurance",
+        keywords=(),
+        applicability_cases=_PYTEST_ID_CASES,
+        applicability_mode=mode,
+        use_when=(
+            "Use stable parameter identifiers for deterministic cross-process test evidence.",
+            "Keep the independent process comparisons and existing test assertions.",
+        ),
+    )
+
+
+@pytest.mark.parametrize("hint", [
+    "pytest IDs differ because randomized fixture values generate different IDs",
+    "compare exact JUnit IDs and outcomes across fresh processes with process-generated inputs",
+])
+def test_opted_in_alternatives_admit_independently_evidenced_pytest_id_mechanisms(hint):
+    req = replace(
+        LL102_REQUEST,
+        task_reference="Investigate unstable cross-process pytest parameter IDs",
+        ecosystem_hints=("python",),
+        language_hints=("python",),
+        library_hints=(),
+        capability_keywords=(hint,),
+        target_path_hints=(),
+        known_knowledge_refs=(),
+    )
+    any_of = _pytest_id_candidate("any-of")
+    all_of = _pytest_id_candidate(None)
+    assert evaluate_applicability(req, any_of).matched is True
+    assert select_coding_knowledge(req, (any_of,)).knowledge_refs == ("LL-9101",)
+    assert evaluate_applicability(req, all_of).matched is False
+    assert select_coding_knowledge(req, (all_of,)).knowledge_refs == ()
+
+
+@pytest.mark.parametrize("hints", [
+    (),
+    ("quality-assurance",),
+    ("review unrelated CI jobs and test duration",),
+    ("pytest IDs do not differ because randomized fixture values are absent",),
+])
+def test_opted_in_pytest_id_alternatives_reject_absent_or_negated_observations(hints):
+    req = replace(
+        LL102_REQUEST,
+        task_reference="pytest IDs differ due to randomized fixture values",
+        ecosystem_hints=("python",),
+        language_hints=("python",),
+        library_hints=(),
+        capability_keywords=hints,
+        target_path_hints=(),
+        known_knowledge_refs=(),
+    )
+    # The task prose, known identity, and generic capability cannot assert
+    # an observed applicability condition; the actual capability hint must.
+    candidate = _pytest_id_candidate("any-of")
+    assert evaluate_applicability(req, candidate).matched is False
+    assert select_coding_knowledge(req, (candidate,)).knowledge_refs == ()
+
+
+def test_pytest_id_opt_in_preserves_candidate_owned_provenance():
+    req = replace(
+        LL102_REQUEST,
+        ecosystem_hints=("python",),
+        capability_keywords=("pytest IDs differ because randomized fixture values change IDs",),
+        known_knowledge_refs=(),
+    )
+    missing_refs = replace(_pytest_id_candidate("any-of"), canonical_github_refs=())
+    result = select_coding_knowledge(req, (missing_refs,))
+    assert result.reason_codes == ("canonical-reference-missing",)
+    assert result.knowledge_refs == ("LL-9101",)
