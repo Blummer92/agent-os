@@ -318,6 +318,20 @@ def prepare(scope: str, scratch: Path, evidence: Path, base: str, head: str) -> 
         '        if missing:\n'
         '            raise pytest.UsageError("Missing mutation instrumentation: " + module_name + " missing=" + ",".join(missing))',
     )
+    # Route all mutation-worker imports into the generated source mirror
+    # before any test-conftest path hooks or editable packages can shadow it.
+    guard = guard.replace(
+        "def pytest_sessionstart(session):",
+        "def pytest_load_initial_conftests(early_config, parser, args):\n"
+        "    import sys\n"
+        "    mutated = (Path(os.environ['SCRATCH']) / 'mutants' / 'src').resolve()\n"
+        "    if not mutated.is_dir():\n"
+        "        raise pytest.UsageError('Mutation source tree missing')\n"
+        "    sys.path[:] = [str(mutated)] + [p for p in sys.path if Path(p).resolve() != mutated]\n"
+        "\n"
+        "def pytest_sessionstart(session):",
+        1,
+    )
     (scratch / "src/qa_mutation_import_guard.py").write_text(guard,
                                                                 encoding="utf-8")
     selection = {"scope": scope, "pr": config["pr"], "base": base, "head": head,
