@@ -275,12 +275,27 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
         raise ValueError("refusing to replace existing mutation config")
     chosen_mirrors = [_mirror(p)[1] for p in chosen if _mirror(p)[0] in targets]
     also_copy = sorted(item.name for item in scratch.iterdir() if item.name != "src")
+    # The public-export git-blob identity test deliberately hashes unmutated
+    # checked-in component bytes. It runs and must pass in BOTH canonical
+    # and isolated clean baselines; mutmut rewrites the files it hashes during
+    # instrumentation, so rerunning this non-behavioral checksum against the
+    # mutant tree is a false failure unrelated to a mutant.
+    # Exclude exactly that structural checksum in the mutation subprocess.
+    # Every changed production function remains in the mutation scope.
+    mutation_only_exclusions = (
+        ["test_component_modules_and_exports_are_unchanged"] if pr == 3648 else []
+    )
+    mutation_pytest_args = ["-q", "-p", "qa_mutation_import_guard"]
+    if mutation_only_exclusions:
+        mutation_pytest_args += ["-k", " and ".join(
+            "not " + name for name in mutation_only_exclusions
+        )]
     project.write_text(old + "\n[tool.mutmut]\n" +
         'source_paths = ["src/"]\n' +
         "only_mutate = " + json.dumps(chosen_mirrors) + "\n" +
         "also_copy = " + json.dumps(also_copy) + "\n" +
         "pytest_add_cli_args_test_selection = " + json.dumps(tests) + "\n" +
-        'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n' +
+        "pytest_add_cli_args = " + json.dumps(mutation_pytest_args) + "\n" +
         'mutants_dir = "mutants"\n' +
         'process_isolation = "forkserver"\n' +
         'forkserver_warmup = "none"\n' +
@@ -301,7 +316,8 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
     (scratch / "src/qa_mutation_import_guard.py").write_text(guard)
     selection = {"pr": pr, "lane": lane, "head": head, "base": base,
                  "candidates": candidates, "selected_sources": chosen,
-                 "structural_only": structural, "targets": targets, "tests": tests}
+                 "structural_only": structural, "targets": targets, "tests": tests,
+                 "mutation_only_test_exclusions": mutation_only_exclusions}
     (evidence / "selection.json").write_text(json.dumps(selection, indent=2, sort_keys=True))
     (evidence / "targets.txt").write_text("\n".join(_target_patterns(targets)) + "\n")
     (evidence / "tests.txt").write_text("\n".join(tests) + "\n")
