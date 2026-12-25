@@ -44,6 +44,11 @@ from typing import Any, Mapping
 
 from .placement_receipts import (
     PlacementStoreIntegrityError,
+    BATCH_PROOF_CONTRACT,
+    batch_proof_fingerprint,
+    batch_proofs_fingerprint,
+    load_batch_proofs,
+    receipt_set_fingerprint,
     assert_no_unresolved_placement_attempts,
     load_placement_evidence,
     load_placement_records,
@@ -390,6 +395,8 @@ class ArtifactQAReport:
     findings: tuple[QAFinding, ...] = ()
     expectations_hash: str = ""
     recovered: bool = False
+    receipt_set_fingerprint: str = ""
+    batch_proof_fingerprint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -401,6 +408,8 @@ class ArtifactQAReport:
             "state": self.state,
             "expectations_hash": self.expectations_hash,
             "recovered": self.recovered,
+            "receipt_set_fingerprint": self.receipt_set_fingerprint,
+            "batch_proof_fingerprint": self.batch_proof_fingerprint,
             "findings": [
                 {"code": f.code, "severity": f.severity, "state": f.state,
                  "message": f.message, "detail": dict(f.detail)}
@@ -962,6 +971,178 @@ def preflight_template_caption_anchors(
     return failures
 
 
+def _verify_single_batch_proof(
+    *,
+    proof: Mapping[str, Any],
+    artifact_type: str,
+    artifact_id: str,
+    observation: ArtifactObservation,
+    placement_records: tuple[dict[str, Any], ...],
+) -> tuple[str, dict[tuple[str, str], Mapping[str, Any]], list[QAFinding]]:
+    """Verify one reconciled batch proof against the current observation.
+
+    Returns (status, members, findings) where status is "verified",
+    "invalid" (tampered/corrupt/conflicting), or "stale" (the artifact
+    moved after reconciliation). Members maps (role_id, slot_id) to the
+    proof's member entries. A missing or conflicting proof is never
+    verification: callers route those to manual review.
+    """
+    claimed: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for member in proof.get("ordered_members") or ():
+        if isinstance(member, Mapping):
+            claimed[(str(member.get("role_id")), str(member.get("slot_id")))] = member
+    stored_fingerprint = proof.get("proof_fingerprint")
+    if (
+        not isinstance(stored_fingerprint, str)
+        or not stored_fingerprint
+        or stored_fingerprint != batch_proof_fingerprint(proof)
+    ):
+        return (
+            "invalid",
+            claimed,
+            [
+                _fail(
+                    "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+                    f"Batch placement proof for {artifact_type} {artifact_id} "
+                    "failed fingerprint verification; the proof was tampered "
+                    "with or corrupted. Manual review required; the batch is "
+                    "not verified.",
+                    artifact_type=artifact_type,
+                    artifact_id=artifact_id,
+                )
+            ],
+        )
+    if str(proof.get("final_revision_id")) != observation.revision_id:
+        return (
+            "stale",
+            claimed,
+            [
+                _fail(
+                    "qa-artifact-stale", QA_STATE_ARTIFACT_STALE,
+                    f"Artifact {artifact_id} revision {observation.revision_id} "
+                    "no longer matches the reconciled batch proof revision "
+                    f"{proof.get('final_revision_id')}; the artifact mutated "
+                    "after reconciliation and the batch must be re-verified. "
+                    "Manual review required.",
+                    proof_final_revision_id=str(proof.get("final_revision_id")),
+                    current_revision_id=observation.revision_id,
+                )
+            ],
+        )
+    members: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for key, member in claimed.items():
+        match: dict[str, Any] | None = None
+        for record in placement_records:
+            if (
+                record.get("state") == "verified"
+                and str(record.get("role_id")) == key[0]
+                and str(record.get("slot_id")) == key[1]
+                and record.get("artifact_type") == artifact_type
+                and str(record.get("artifact_id")) == artifact_id
+                and _canonical_json(record.get("content_identity"))
+                == _canonical_json(member.get("content_identity"))
+            ):
+                match = record
+                break
+        if match is None:
+            return (
+                "invalid",
+                claimed,
+                [
+                    _fail(
+                        "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+                        f"Batch proof member role={key[0]} slot={key[1]} has no "
+                        "matching stored verified receipt; the proof's member "
+                        "set conflicts with the receipt store. Manual review "
+                        "required.",
+                        role_id=key[0], slot_id=key[1],
+                    )
+                ],
+            )
+        for field in ("asset_id", "inserted_element_id", "post_insertion_revision_id"):
+            if str(match.get(field)) != str(member.get(field)):
+                return (
+                    "invalid",
+                    claimed,
+                    [
+                        _fail(
+                            "qa-batch-proof-invalid", QA_STATE_ARTIFACT_CONFLICT,
+                            f"Batch proof member role={key[0]} slot={key[1]} "
+                            f"diverges from its stored receipt on {field}; "
+                            "conflicting evidence. Manual review required.",
+                            role_id=key[0], slot_id=key[1], field=field,
+                        )
+                    ],
+                )
+        element_id = str(member.get("inserted_element_id") or "")
+        if element_id not in observation.image_element_ids:
+            return (
+                "stale",
+                claimed,
+                [
+                    _fail(
+                        "qa-visual-element-mismatch", QA_STATE_VISUAL_MISMATCH,
+                        f"Batch proof member role={key[0]} slot={key[1]} names "
+                        f"inserted element {element_id}, but the persisted "
+                        f"{artifact_type} artifact contains no such element; "
+                        "the persisted visual cannot be observed.",
+                        role_id=key[0], slot_id=key[1],
+                        inserted_element_id=element_id,
+                    )
+                ],
+            )
+        members[key] = member
+    return ("verified", members, [])
+
+
+def _resolve_batch_proof(
+    batch_proofs: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None,
+    *,
+    artifact_type: str,
+    artifact_id: str,
+    observation: ArtifactObservation,
+    placement_records: tuple[dict[str, Any], ...],
+) -> tuple[str, dict[tuple[str, str], Mapping[str, Any]], list[QAFinding]]:
+    """Select and verify the batch proof for one artifact.
+
+    Status "absent" keeps the pre-repair per-receipt revision semantics;
+    "conflict"/"invalid"/"stale" each carry their own fail-closed finding;
+    "verified" carries the revalidated member map terminal QA may consume.
+    """
+    candidates = [
+        proof for proof in batch_proofs or ()
+        if isinstance(proof, dict)
+        and proof.get("proof_contract") == BATCH_PROOF_CONTRACT
+        and proof.get("artifact_type") == artifact_type
+        and str(proof.get("artifact_id")) == artifact_id
+    ]
+    if not candidates:
+        return ("absent", {}, [])
+    if len(candidates) > 1:
+        return (
+            "conflict",
+            {},
+            [
+                _fail(
+                    "qa-batch-proof-conflict", QA_STATE_ARTIFACT_CONFLICT,
+                    f"{len(candidates)} batch placement proofs claim "
+                    f"{artifact_type} {artifact_id}; conflicting evidence. "
+                    "Manual review required; the batch is not verified.",
+                    artifact_type=artifact_type,
+                    artifact_id=artifact_id,
+                    proof_count=len(candidates),
+                )
+            ],
+        )
+    return _verify_single_batch_proof(
+        proof=candidates[0],
+        artifact_type=artifact_type,
+        artifact_id=artifact_id,
+        observation=observation,
+        placement_records=placement_records,
+    )
+
+
 def _evaluate_visuals(
     *,
     artifact_type: str,
@@ -969,6 +1150,7 @@ def _evaluate_visuals(
     observation: ArtifactObservation,
     visual_expectations: tuple[VisualExpectation, ...],
     placement_records: tuple[dict[str, Any], ...],
+    batch_proofs: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = (),
 ) -> list[QAFinding]:
     findings: list[QAFinding] = []
     verified_roles: list[str] = []
@@ -978,6 +1160,20 @@ def _evaluate_visuals(
     # (container, block index) -> role_id. One caption occurrence
     # satisfies exactly one image.
     caption_consumed: dict[tuple[tuple[str, ...], int], str] = {}
+
+    # #3258: a verified reconciled batch proof re-binds the ordered complete
+    # receipt set to the observed final revision, so members it revalidates
+    # are not rejected as stale for their original per-insertion revisions.
+    # Missing proofs keep the pre-repair per-receipt semantics; conflicting
+    # or invalid proofs fail closed with their own finding, never verify.
+    proof_status, proof_members, proof_findings = _resolve_batch_proof(
+        batch_proofs,
+        artifact_type=artifact_type,
+        artifact_id=artifact_id,
+        observation=observation,
+        placement_records=placement_records,
+    )
+    findings.extend(proof_findings)
 
     for visual in visual_expectations:
         records_here = [
@@ -1014,6 +1210,13 @@ def _evaluate_visuals(
             continue
         if visual.required:
             required_roles_here.append(visual.role_id)
+        proof_key = (visual.role_id, str(visual.slot_id))
+        if proof_status in ("stale", "invalid", "conflict") and (
+            proof_status == "conflict" or proof_key in proof_members
+        ):
+            # The batch proof already failed this visual with its own
+            # fail-closed finding; do not re-verify or double-report it.
+            continue
         if len(records_here) > 1:
             findings.append(
                 _fail(
@@ -1056,18 +1259,24 @@ def _evaluate_visuals(
             )
             continue
         post_revision = record.get("post_insertion_revision_id")
-        if not _revision_chain_is_current(record, placement_records, observation.revision_id):
-            # Later image insertions may legitimately advance the artifact
-            # revision. Accept only the uniquely recorded, verified
-            # same-artifact placement chain; reject all other drift.
+        # #3258: a member revalidated by a verified batch proof is bound to
+        # the proof's observed final revision, not to its original
+        # per-insertion revision. Without such a proof the pre-repair rule
+        # stands: any post-placement mutation invalidates the receipt.
+        # The original per-insertion revisions are never rewritten.
+        proof_covers = proof_status == "verified" and proof_key in proof_members
+        if post_revision and str(post_revision) != observation.revision_id and not proof_covers:
+            # The artifact mutated after the verified placement: the receipt
+            # no longer describes the current artifact state. Never reuse
+            # stale placement evidence for terminal admission.
             findings.append(
                 _fail(
                     "qa-artifact-stale", QA_STATE_ARTIFACT_STALE,
-                    f"Artifact {artifact_id} revision {observation.revision_id} "
-                    f"cannot be reached from placement revision {post_revision} "
-                    f"for role {visual.role_id} through a unique verified "
-                    "placement chain; external or unaccounted mutation "
-                    "requires re-verification.",
+                    f"Artifact {artifact_id} revision {observation.revision_id} no "
+                    f"longer matches the post-placement revision {post_revision} "
+                    f"on the verified receipt for role {visual.role_id}; the "
+                    "artifact mutated after placement and the visual must be "
+                    "re-verified.",
                     role_id=visual.role_id,
                     post_insertion_revision_id=str(post_revision),
                     current_revision_id=observation.revision_id,
@@ -1275,9 +1484,18 @@ def evaluate_artifact_qa(
     observation: ArtifactObservation,
     placement_records: tuple[dict[str, Any], ...],
     idempotency_key: str,
+    batch_proofs: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = (),
 ) -> ArtifactQAReport:
     """Evaluate one persisted artifact against its governed expectations."""
     findings: list[QAFinding] = []
+
+    # #3258: only this build's proofs are consumable here.
+    proofs_for_build = tuple(
+        proof for proof in batch_proofs or ()
+        if isinstance(proof, dict) and str(proof.get("idempotency_key") or "") == idempotency_key
+    )
+    receipt_fp = receipt_set_fingerprint(placement_records)
+    proof_fp = batch_proofs_fingerprint(proofs_for_build)
 
     def _report(state: str, extra: list[QAFinding] | None = None) -> ArtifactQAReport:
         all_findings = findings + list(extra or ())
@@ -1293,6 +1511,8 @@ def evaluate_artifact_qa(
             state=worst,
             findings=tuple(all_findings),
             expectations_hash=expectations.expectations_hash() if expectations else "",
+            receipt_set_fingerprint=receipt_fp,
+            batch_proof_fingerprint=proof_fp,
         )
 
     if observation.artifact_id != artifact_id:
@@ -1363,6 +1583,7 @@ def evaluate_artifact_qa(
             observation=observation,
             visual_expectations=expectations.visuals,
             placement_records=placement_records,
+            batch_proofs=proofs_for_build,
         )
     )
     return _report(QA_STATE_VERIFIED)
@@ -1432,6 +1653,8 @@ def _try_recover_verified(
     artifact_id: str,
     observation: ArtifactObservation,
     placement_evidence_hash: str | None,
+    receipt_set_fingerprint_value: str = "",
+    batch_proof_fingerprint_value: str = "",
 ) -> ArtifactQAReport | None:
     """Recover a prior verified QA result when identity assumptions still hold.
 
@@ -1459,6 +1682,10 @@ def _try_recover_verified(
     # None means the placement evidence is unavailable/invalid; never recover.
     if placement_evidence_hash is None or stored.get("placement_evidence_hash") != placement_evidence_hash:
         return None
+    if stored_artifact.get("receipt_set_fingerprint", "") != receipt_set_fingerprint_value:
+        return None
+    if stored_artifact.get("batch_proof_fingerprint", "") != batch_proof_fingerprint_value:
+        return None
     findings = tuple(
         QAFinding(
             code=str(item.get("code", "")),
@@ -1479,6 +1706,8 @@ def _try_recover_verified(
         findings=findings,
         expectations_hash=expectations.expectations_hash(),
         recovered=True,
+        receipt_set_fingerprint=receipt_set_fingerprint_value,
+        batch_proof_fingerprint=batch_proof_fingerprint_value,
     )
 
 
@@ -1492,6 +1721,7 @@ def _qa_one_artifact(
     placement_evidence_hash: str | None,
     pending_attempt_issue: str | None,
     qa_evidence_dir: str | Path | None,
+    batch_proofs: tuple[dict[str, Any], ...] | list[dict[str, Any]] | None = (),
 ) -> ArtifactQAReport:
     """Observe, evaluate (or recover), and persist QA for one artifact."""
     # Attempt evidence is separate from verified receipt JSON. A pending
@@ -1568,6 +1798,7 @@ def _qa_one_artifact(
             expectations_hash=expectations.expectations_hash(),
         )
     if qa_evidence_dir is not None:
+        proofs_for_build = tuple(p for p in batch_proofs or () if isinstance(p, dict) and str(p.get("idempotency_key") or "") == expectations.idempotency_key)
         recovered = _try_recover_verified(
             qa_evidence_dir=qa_evidence_dir,
             expectations=expectations,
@@ -1575,6 +1806,8 @@ def _qa_one_artifact(
             artifact_id=artifact_id,
             observation=observation,
             placement_evidence_hash=placement_evidence_hash,
+            receipt_set_fingerprint_value=receipt_set_fingerprint(placement_records),
+            batch_proof_fingerprint_value=batch_proofs_fingerprint(proofs_for_build),
         )
         if recovered is not None:
             return recovered
@@ -1585,6 +1818,7 @@ def _qa_one_artifact(
         observation=observation,
         placement_records=placement_records,
         idempotency_key=expectations.idempotency_key,
+        batch_proofs=batch_proofs,
     )
 
 
@@ -1633,6 +1867,7 @@ def run_terminal_qa(
         return report
 
     placement_records: tuple[dict[str, Any], ...] = ()
+    batch_proofs: tuple[dict[str, Any], ...] = ()
     placement_evidence_hash: str | None = "no-visual-expectations"
     if expectations.visuals:
         placement_evidence_hash = None
@@ -1642,6 +1877,7 @@ def run_terminal_qa(
             placement_records, placement_evidence_hash = load_placement_evidence(
                 receipts_dir, expectations.idempotency_key,
             )
+            batch_proofs = load_batch_proofs(receipts_dir, expectations.idempotency_key)
 
     pending_attempt_issue: str | None = None
     if receipts_dir is not None:
@@ -1661,6 +1897,7 @@ def run_terminal_qa(
         placement_evidence_hash=placement_evidence_hash,
         pending_attempt_issue=pending_attempt_issue,
         qa_evidence_dir=qa_evidence_dir,
+        batch_proofs=batch_proofs,
     )
     worksheet_report = _qa_one_artifact(
         artifact_type="docs",
@@ -1671,6 +1908,7 @@ def run_terminal_qa(
         placement_evidence_hash=placement_evidence_hash,
         pending_attempt_issue=pending_attempt_issue,
         qa_evidence_dir=qa_evidence_dir,
+        batch_proofs=batch_proofs,
     )
     overall = QA_STATE_VERIFIED
     for candidate in (slides_report.state, worksheet_report.state):
