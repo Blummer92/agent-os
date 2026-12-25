@@ -222,3 +222,36 @@ class DescriptiveMetadataIsNotActivationTests(unittest.TestCase):
         evidence = normalize_lesson_row(row)
         self.assertFalse(evidence.surface_before_work)
         self.assertEqual(evidence.canonical_github_refs, ('https://github.com/Blummer92/agent-os/issues/3305',))
+
+
+class CatalogAdmissionCollisionTests(unittest.TestCase):
+    """A checked-in reviewed create must not duplicate another reviewed create."""
+
+    def test_second_create_with_same_title_is_refused_before_writer(self):
+        base = dict(lesson_for(REQUEST_ID))
+        duplicate = dict(base)
+        duplicate["Lesson Learned"] = base["Lesson Learned"].upper()
+        with patch("scripts.agent_os_notion_lessons_write.catalog.LESSONS",
+                   {**LESSONS, "second-canonical-title": entry(duplicate)}):
+            with self.assertRaisesRegex(ValueError, "reviewed-create-title-duplicate"):
+                lesson_for("second-canonical-title")
+            with self.assertRaises(WriteBlocked):
+                admit(event("/agent-os notion-write second-canonical-title"), **CONTEXT)
+
+    def test_distinct_reviewed_create_still_admits(self):
+        base = dict(lesson_for(REQUEST_ID))
+        base["Lesson Learned"] = "Distinct reviewed regression lesson"
+        with patch("scripts.agent_os_notion_lessons_write.catalog.LESSONS",
+                   {**LESSONS, "distinct-create": entry(base)}):
+            self.assertEqual(lesson_for("distinct-create")["Lesson Learned"],
+                             "Distinct reviewed regression lesson")
+            admitted = admit(event("/agent-os notion-write distinct-create"), **CONTEXT)
+            self.assertEqual(admitted.request_id, "distinct-create")
+
+    def test_reviewed_update_does_not_count_as_second_create(self):
+        base = dict(lesson_for(REQUEST_ID))
+        update = entry({"Lesson Learned": base["Lesson Learned"]}, "LL-93")
+        with patch("scripts.agent_os_notion_lessons_write.catalog.LESSONS",
+                   {**LESSONS, "revision-of-known-lesson": update}):
+            self.assertEqual(target_for("revision-of-known-lesson"), "LL-93")
+            self.assertIsNone(target_for(REQUEST_ID))
