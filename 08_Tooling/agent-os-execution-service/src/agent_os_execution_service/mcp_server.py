@@ -1174,7 +1174,6 @@ def _ready_snapshot(item: object) -> PullRequestReadySnapshot:
     return PullRequestReadySnapshot(**item)
 
 
-@mcp.tool()
 def verify_agent_os_ready_admission_receipt_tool(
     repository: str,
     pr_number: int,
@@ -1277,7 +1276,10 @@ def verify_agent_os_ready_admission_receipt_tool(
     }
 
 
-@mcp.tool()
+# The equivalent explicit decorator application keeps the callable and registration
+# identical while allowing mutmut to instrument its undecorated definition.
+verify_agent_os_ready_admission_receipt_tool = mcp.tool()(verify_agent_os_ready_admission_receipt_tool)
+
 def evaluate_agent_os_provisional_ready_reconciliation_tool(
     repository: str,
     pr_number: int,
@@ -1352,6 +1354,9 @@ def evaluate_agent_os_provisional_ready_reconciliation_tool(
         "side_effects_performed": False,
     }
 
+
+# Register the tool after its undecorated function body for real mutant coverage.
+evaluate_agent_os_provisional_ready_reconciliation_tool = mcp.tool()(evaluate_agent_os_provisional_ready_reconciliation_tool)
 
 def _completion_readback(reader, repository, issue_number, canonical_body, claims):
     from .host_github_read_transport import HostGitHubReadTransport
