@@ -41,7 +41,11 @@ def require_protected_scheduler_store(repository: object) -> None:
 
     if type(repository) is not SQLiteRepository:
         raise CodingDispatchBlocked("ckr6-scheduler-store-invalid")
-    raw = repository.db_path
+    require_protected_store_file(repository.db_path)
+
+
+def require_protected_store_file(raw: object) -> None:
+    """The file half of the check above, for a reader that must not open a repository."""
     if type(raw) is not str or not raw.startswith("/"):
         raise CodingDispatchBlocked("ckr6-scheduler-store-not-persistent")
     path = Path(raw)
@@ -140,6 +144,25 @@ def _guided_invoke(
         authorize_dispatch(bound)
         return launch[1]()
     return invoke
+
+
+def _prepared_launcher(
+    guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any],
+    request: CodingWorkerRequest, carriage: GuidanceCarriage,
+) -> Callable[[CodingWorkerRequest, GuidanceCarriage], Any]:
+    """Build the one launch before the claim, so a launch that cannot be built costs no claim.
+
+    ``_guided_invoke`` still requires the current guidance to equal ``carriage`` and checks this same launch
+    under the claim. The refusal names the byte counts and never the lesson text.
+    """
+    try:
+        launch = guided_launcher(request, carriage)
+    except ValueError as exc:
+        raise CodingDispatchBlocked(
+            f"ckr6-guidance-launch-refused: {exc} "
+            f"(lessons {len(carriage.guidance)}, lesson context {len(carriage.context.encode('utf-8'))} bytes)"
+        ) from None
+    return lambda _bound, _current: launch
 
 
 def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any],
@@ -304,7 +327,7 @@ def _run_claimed_stage(
         if carriage.guidance and not callable(guided_launcher):
             raise CodingDispatchBlocked("ckr6-guided-provider-required")
         invoke = (_guided_invoke(
-            carriage_now, carriage, guided_launcher,
+            carriage_now, carriage, _prepared_launcher(guided_launcher, worker_request, carriage),
             lambda bound, current: _record_guided_launch(
                 repository, scheduler_claim, bound, current,
             ),
@@ -906,8 +929,9 @@ def run_verified_ci_repair_stage(
         ) is not True:
             raise CodingDispatchBlocked("ckr6-scheduler-dispatch-authorization-refused")
 
+    _require_bound_task(repository, scheduler_claim, worker_request)
     invoke = _guided_invoke(
-        reread_carriage, carriage, launcher,
+        reread_carriage, carriage, _prepared_launcher(launcher, worker_request, carriage),
         lambda bound, current: _record_guided_launch(
             repository, scheduler_claim, bound, current,
         ),

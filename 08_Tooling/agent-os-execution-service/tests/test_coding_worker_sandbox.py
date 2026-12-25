@@ -310,3 +310,22 @@ def test_an_old_kernel_or_misplaced_checkout_is_refused_at_startup(installed, mo
     monkeypatch.setattr(sandbox, "landlock_abi", lambda: 3)
     with pytest.raises(sandbox.SandboxUnavailable, match="kernel-unsupported"):
         installed.check()
+
+
+@needs_landlock
+def test_a_large_prompt_reaches_the_confined_worker_unchanged(host):
+    """The launcher executes the worker in place, so its standard input is the runner's pipe."""
+    import hashlib
+
+    from workflow_scheduler.execution.posix_process_adapter import MAX_STDIN_BYTES, run_bounded_posix_process
+
+    host.worker.write_text(f"#!{sys.executable}\nimport hashlib, sys\n"
+                           "print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())\n")
+    code = ("import sys; from agent_os_execution_service.coding_worker_sandbox import main; "
+            f"sys.exit(main([], executable={str(host.worker)!r}, workspaces={str(host.workspaces)!r}, "
+            f"scratch={str(host.scratch)!r}))")
+    data = os.urandom(MAX_STDIN_BYTES)
+    done = run_bounded_posix_process([sys.executable, "-c", code], cwd=str(host.checkout),
+                                     env={}, stdin_bytes=data, timeout_seconds=60)
+    assert (done.return_code, done.stdin_delivered) == (0, True), done.stderr_text
+    assert done.stdout_text.strip() == hashlib.sha256(data).hexdigest()

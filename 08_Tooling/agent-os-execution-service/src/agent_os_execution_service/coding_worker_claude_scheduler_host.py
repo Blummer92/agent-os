@@ -107,7 +107,7 @@ class ProtectedClaudeCodingWorkerHost:
     @staticmethod
     def _check_native_limits(native: object) -> None:
         from .coding_worker_handoff_budget import measure_native_argv
-        measure_native_argv(native.argv)
+        measure_native_argv(native.argv, native.prompt)
 
     def _build_invocation(self, *, advisory_context: str | None = None,
                           implementation_packet: Mapping[str, object] | None = None):
@@ -154,22 +154,24 @@ class ProtectedClaudeCodingWorkerHost:
                 "result_summary": failure.result_summary,
             }
             # The canonical launch already carries verified CKR6 context,
-            # approved paths and no-write rules. Avoid duplicating them:
-            # this bounded argv path enforces a strict 4096-byte argument
-            # ceiling and refuses oversized prompts before any process I/O.
+            # approved paths and no-write rules. Avoid duplicating them.
             packet["repair_instruction"] = (
                 "Apply CKR6 guidance; diagnose CI, repair scoped files and "
                 "report evidence. No Git, shell, tests or external writes."
             )
+        # The same check runs again under the claim. Here a stray file costs nothing.
+        baseline = self._workspace_reader(request)
+        if not self._readback_identity(baseline) or baseline.changed_paths:
+            raise ValueError("coding-worker-checkout-not-clean")
         native = self._build_invocation(
             advisory_context=carriage.context,
             implementation_packet=packet,
         ).native_invocation
         from .coding_worker_handoff_budget import verify_guided_native_handoff
         verify_guided_native_handoff(
-            native.argv, verified_advisory_context=carriage.context,
+            native.argv, native.prompt, verified_advisory_context=carriage.context,
         )
-        return native.argv[2], lambda: self._invoke_native(request, native)
+        return native.prompt, lambda: self._invoke_native(request, native)
 
     def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
         """Install already-canonical host reads into either existing Scheduler route.
@@ -221,6 +223,7 @@ class ProtectedClaudeCodingWorkerHost:
                 env=self._environment,
                 timeout_seconds=self._timeout_seconds,
                 max_output_bytes=65_536,
+                stdin_bytes=native.prompt.encode("utf-8"),
             )
         except Exception:
             # An error after attempted spawn can conceal live side effects.
@@ -240,6 +243,10 @@ class ProtectedClaudeCodingWorkerHost:
             or outcome.stderr_truncated
         ):
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-termination-unconfirmed")
+        # Success from a worker that was not offered its whole prompt is not an
+        # answer to this request, yet it may have edited files.
+        if outcome.return_code == 0 and outcome.stdin_delivered is not True:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-native-prompt-undelivered")
         try:
             result = normalize_claude_coding_worker_result(
                 request=request,

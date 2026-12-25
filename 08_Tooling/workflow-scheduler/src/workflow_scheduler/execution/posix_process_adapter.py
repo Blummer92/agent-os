@@ -61,6 +61,9 @@ POSIX_SUPPORTED = os.name == "posix"
 MAX_ARGV_ITEMS = 64
 MAX_ARGUMENT_BYTES = 4096
 MAX_COMMAND_BYTES = 65_536
+# A document for the child belongs on its standard input, not in argv: argv is
+# readable by every local user and its bounds protect command construction.
+MAX_STDIN_BYTES = 262_144
 MAX_OUTPUT_BYTES = 65_536
 MAX_REASON_LENGTH = 512
 
@@ -444,6 +447,10 @@ class PosixProcessExecutionResult:
     guarantees_not_claimed: tuple[str, ...] | None = None
     survivor_scan_performed: bool = False
     survivor_count: int = 0
+    # None when the caller supplied no input. True only when every byte entered
+    # the pipe and it was closed: the child was offered the complete input, which
+    # is not proof that it read it.
+    stdin_delivered: bool | None = None
 
 
 MAX_CGROUP_PATH_LENGTH = 1024
@@ -626,6 +633,43 @@ def _signal_group(pgid: int, sig: signal.Signals) -> str | None:
     return sig.name
 
 
+def _validate_stdin(value: object) -> bytes | None:
+    if value is None:
+        return None
+    if type(value) is not bytes or not value:
+        raise PosixProcessAdapterError("stdin_bytes must be non-empty bytes or None")
+    if len(value) > MAX_STDIN_BYTES:
+        raise PosixProcessAdapterError("stdin_bytes exceeds the bounded byte length")
+    return value
+
+
+class _StdinFeed:
+    """Feeds one bounded input to the child from the same loop that drains it.
+
+    The write end is non-blocking, so a child that does not read can delay
+    neither the output drain nor the timeout.
+    """
+
+    __slots__ = ("_stream", "_remaining", "delivered")
+
+    def __init__(self, stream: object, data: bytes) -> None:
+        self._stream = stream
+        self._remaining = memoryview(data)
+        self.delivered = False
+
+    def write_some(self) -> bool:
+        """Write what fits now. False once this input needs no more attention."""
+        try:
+            written = os.write(self._stream.fileno(), self._remaining[:READ_CHUNK_BYTES])  # type: ignore[attr-defined]
+        except BlockingIOError:
+            return True
+        except OSError:
+            return False  # the child closed its input or exited before reading it all
+        self._remaining = self._remaining[written:]
+        self.delivered = not self._remaining
+        return not self.delivered
+
+
 def _drain_until(
     process: "subprocess.Popen[bytes]",
     selector: selectors.BaseSelector,
@@ -635,7 +679,7 @@ def _drain_until(
     poll_interval: float,
     failed_streams: set,
 ) -> tuple[bool, bool, bool]:
-    """Drain ready pipes until both close, the deadline passes, or cancellation.
+    """Serve ready pipes until all close, the deadline passes, or cancellation.
 
     Returns ``(timeout_observed, cancellation_requested, exited_and_drained)``.
     """
@@ -658,6 +702,12 @@ def _drain_until(
             continue
         for key, _ in selector.select(timeout=min(poll_interval, remaining)):
             stream = key.fileobj
+            if type(key.data) is _StdinFeed:
+                if not key.data.write_some():
+                    selector.unregister(stream)
+                    open_streams.discard(stream)
+                    stream.close()  # type: ignore[union-attr]  # the child now reads EOF
+                continue
             buf: _BoundedBuffer = key.data
             try:
                 chunk = stream.read1(READ_CHUNK_BYTES)  # type: ignore[union-attr]
@@ -684,6 +734,7 @@ def run_bounded_posix_process(
     cancelled: CancellationCheck | None = None,
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
     rlimits: Mapping[object, tuple[int, int]] | None = None,
+    stdin_bytes: bytes | None = None,
 ) -> PosixProcessExecutionResult:
     """Run exactly one bounded POSIX process attempt and return its evidence.
 
@@ -697,6 +748,11 @@ def run_bounded_posix_process(
     ``/proc`` survivor scan proves zero live processes remain in the
     invocation pgid and raises ``PosixProcessSurvivorError`` fail-closed
     otherwise. Optional ``rlimits`` are lowered in the child before exec.
+    Optional ``stdin_bytes`` are offered to the child on its standard input,
+    bounded by ``MAX_STDIN_BYTES`` and refused before spawn when larger;
+    without them the child reads an empty input, as before. An input cut short
+    by a timeout or cancellation is never ended while the child lives, so the
+    child cannot mistake a partial input for a complete one.
     Every result carries the venue attestation (``containment_venue`` of
     ``"process-group"`` with explicit claimed/not-claimed guarantees).
     """
@@ -713,11 +769,12 @@ def run_bounded_posix_process(
     if type(max_output_bytes) is not int or max_output_bytes <= 0:
         raise PosixProcessAdapterError("max_output_bytes must be a positive integer")
     validated_rlimits = _validate_rlimits(rlimits)
+    validated_stdin = _validate_stdin(stdin_bytes)
 
     try:
         process = subprocess.Popen(  # noqa: S603 - argv validated above
             list(validated_argv),
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if validated_stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
@@ -749,11 +806,16 @@ def run_bounded_posix_process(
     assert process.stdout is not None and process.stderr is not None
     open_streams = {process.stdout, process.stderr}
     failed_streams: set = set()
+    feed = None if validated_stdin is None else _StdinFeed(process.stdin, validated_stdin)
     try:
         with selectors.DefaultSelector() as selector:
             for stream, buffer in ((process.stdout, stdout_buf), (process.stderr, stderr_buf)):
                 os.set_blocking(stream.fileno(), False)
                 selector.register(stream, selectors.EVENT_READ, buffer)
+            if feed is not None:
+                os.set_blocking(process.stdin.fileno(), False)  # type: ignore[union-attr]
+                selector.register(process.stdin, selectors.EVENT_WRITE, feed)
+                open_streams.add(process.stdin)
 
             def drain(seconds: float, check: CancellationCheck | None = None):
                 return _drain_until(
@@ -766,6 +828,10 @@ def run_bounded_posix_process(
             escalation_dispatched = False
             survivor_scan_performed = False
             if not exit_and_drain and (timeout_observed or cancellation_requested):
+                if process.stdin in open_streams:
+                    # Stop feeding, but leave the pipe open: see the docstring.
+                    selector.unregister(process.stdin)
+                    open_streams.discard(process.stdin)
                 signal_dispatched = _signal_group(pgid, signal.SIGTERM)
                 _, _, exit_and_drain = drain(grace_period_seconds)
                 if not exit_and_drain:
@@ -784,6 +850,8 @@ def run_bounded_posix_process(
     finally:
         process.stdout.close()
         process.stderr.close()
+        if process.stdin is not None:
+            process.stdin.close()
 
     try:
         return_code = process.wait(timeout=max(grace_period_seconds, 0.1))
@@ -836,6 +904,7 @@ def run_bounded_posix_process(
         guarantees_not_claimed=GUARANTEES_NOT_CLAIMED,
         survivor_scan_performed=survivor_scan_performed,
         survivor_count=0,
+        stdin_delivered=None if feed is None else feed.delivered,
     )
 
 

@@ -6,6 +6,7 @@ import pytest
 from workflow_scheduler.execution.claude_code_executor_adapter import (
     ALLOWED_TOOLS,
     DISALLOWED_TOOLS,
+    MAX_PROMPT_BYTES,
     ClaudeCodeAdapterError,
     ClaudeCodeTerminalStatus,
     build_claude_code_invocation,
@@ -53,7 +54,10 @@ def test_invocation_is_deterministic_and_non_authorizing():
 def test_exact_argv_is_non_shell_and_bounded():
     invocation = make()
     assert invocation.argv[0] == "/home/user/.local/bin/claude"
-    assert invocation.argv[1] == "-p"
+    assert invocation.argv[1:3] == ("-p", "--output-format"), "the prompt is never an argument"
+    assert PACKET["objective"] in invocation.prompt
+    assert all(PACKET["objective"] not in item for item in invocation.argv)
+    assert PACKET["objective"] not in repr(invocation)
     assert "--output-format" in invocation.argv
     assert "json" in invocation.argv
     assert "--permission-mode" in invocation.argv
@@ -97,7 +101,7 @@ def test_invalid_provider_evidence_fails_closed(override):
 
 def test_prompt_is_bounded():
     with pytest.raises(ClaudeCodeAdapterError):
-        make(implementation_packet={"objective": "x" * 40_000})
+        make(implementation_packet={"objective": "x" * MAX_PROMPT_BYTES})
 
 
 def result(**overrides):

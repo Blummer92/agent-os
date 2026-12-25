@@ -77,8 +77,9 @@ def build(outcome=None, request=None, expected=None, max_turns=None):
 
 def test_guidance_reaches_the_coding_worker_launch_prompt():
     built = build()
-    argv = built.invocation.native_invocation.argv
-    prompt = argv[2]
+    native = built.invocation.native_invocation
+    prompt = native.prompt
+    assert all(GUIDANCE_TEXT not in argument for argument in native.argv)
     assert GUIDANCE_TEXT in prompt
     assert "LL-1" in prompt
     assert "advisory" in prompt.lower()
@@ -431,8 +432,8 @@ def test_evidence_and_delivery_binding_exact_dicts():
                       "04f25d00a72dca5c0f49c2cc30886479b260e37c5c5e926f949ea20e968bef2e",
         "base_sha": "b" * 40,
         "invocation_id": "claude-code-invocation:"
-                         "f0d960bbd2506926585384c265ea1e6e67949f650e667180aa5b978314c38506",
-        # Digest of argv[2] (the launch prompt), not any other argv slot.
+                         "be5a0f04f286cba5c4ba59ad1ef600d78cbd7b4308954df6a6e5512a615cc832",
+        # Digest of the launch prompt, not of any argument.
         "launch_prompt_sha256":
             "5f2414e4d37dbe09c72e6ced2dc7049eb03ab452e0e95bd32a5fcb39feede2db",
     }

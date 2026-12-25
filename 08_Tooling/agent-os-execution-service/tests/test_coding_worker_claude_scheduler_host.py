@@ -60,6 +60,7 @@ def _process_result(**changes):
         stdout_text='{"result":"{}","is_error":false}', stdout_truncated=False,
         stderr_text="", stderr_truncated=False,
         termination_confirmed=True, possible_partial_effects=False,
+        stdin_delivered=True,
     )
     data.update(changes)
     return PosixProcessExecutionResult(**data)
@@ -95,6 +96,7 @@ def test_native_launch_only_after_clean_host_preflight(monkeypatch):
     assert calls == ["workspace", "write"]
     assert len(observed) == 1
     assert observed[0][0] == host.invocation.native_invocation.argv
+    assert observed[0][1]["stdin_bytes"] == host.invocation.native_invocation.prompt.encode()
     assert observed[0][1]["cwd"] == "/workspace/agent-os"
     assert host._verify(host.request, actual) is True
 
@@ -172,14 +174,14 @@ def test_host_rejects_bad_timeout_and_missing_ports():
 
 
 def test_oversized_claude_prompt_rejected_before_worker_claim():
-    from workflow_scheduler.execution.posix_process_adapter import MAX_ARGUMENT_BYTES
+    from workflow_scheduler.execution.posix_process_adapter import MAX_STDIN_BYTES
 
-    with pytest.raises(ValueError, match="bounded POSIX argv limits"):
+    with pytest.raises(ValueError, match=r"bounded byte length: \d+ bytes, limit 262144"):
         ProtectedClaudeCodingWorkerHost(
             request=worker_request(),
             workflow_id="workflow-4267",
             expected_owner="system",
-            implementation_packet={"objective": "x" * MAX_ARGUMENT_BYTES},
+            implementation_packet={"objective": "x" * MAX_STDIN_BYTES},
             packet_source_fingerprint="1" * 64,
             source_identity_fingerprint="2" * 64,
             executable_path="/usr/local/bin/claude",
@@ -321,7 +323,7 @@ def test_guided_claude_launcher_composes_exact_prompt_without_running_provider(m
     assert invocations == []
     assert run() == verified_result(host.request, files_changed=())
     assert len(invocations) == 1
-    assert invocations[0].argv[2] == prompt
+    assert invocations[0].prompt == prompt
 
 
 def test_guided_claude_launcher_rejects_unbound_request_or_guidance():
