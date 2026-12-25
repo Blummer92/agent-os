@@ -113,7 +113,7 @@ def _provider_contract(request: CodingWorkerRequest) -> tuple[str, dict[str, obj
         working_directory="/workspace/agent-os",
         max_turns=8,
     )
-    prompt = invocation.native_invocation.argv[2]
+    prompt = invocation.native_invocation.prompt
     packet = json.loads(prompt.split("implementation_packet=", 1)[1])
     return prompt, packet["provider_response_contract"]
 
@@ -172,9 +172,8 @@ def test_provider_contract_states_safe_defaults_for_every_field_kind() -> None:
 
 
 def test_prompt_stays_inside_the_bounded_posix_argv_argument_limit() -> None:
-    # The scheduler host refuses any argv argument over 4096 bytes; the result
-    # contract rides in the prompt argument with the packet and advisory
-    # lessons, so its size is a launch-blocking budget, not free prose.
+    # The prompt is standard input now, but the result contract still takes
+    # its bytes from the packet and the advisory lessons: keep it small.
     prompt, _contract = _provider_contract(_request())
     assert len(prompt.encode("utf-8")) <= 4096
 

@@ -40,7 +40,7 @@ def _launch(context, **overrides):
         packet_source_fingerprint=FP, source_identity_fingerprint=FP,
         executable_path="/usr/local/bin/claude", observed_version="2.1.233", authenticated=True,
         working_directory="/work", advisory_context=context, **overrides)
-    return invocation.native_invocation.argv[2]
+    return invocation.native_invocation.prompt
 
 
 # ------------------------------------------------------------------ selection from a verified result

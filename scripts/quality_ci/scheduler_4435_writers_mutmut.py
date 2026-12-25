@@ -19,7 +19,10 @@ CAMPAIGN = {
         "targets": {MODULE: [
             "SQLiteRepository.record_coding_worker_guidance_launch",
             "SQLiteRepository.authorize_coding_worker_provider_dispatch",
+            "SQLiteRepository._claim_of_terminated_holder",
+            "SQLiteRepository._audit_claim_blocked",
             "SQLiteRepository.recover_stranded_coding_worker_claim",
+            "SQLiteRepository.quarantine_unreceipted_coding_worker_claim",
             "SQLiteRepository.coding_worker_provider_dispatch_authorized",
             "SQLiteRepository.read_unconfirmed_coding_worker_claim",
             "SQLiteRepository.has_unconfirmed_execution_claim",
@@ -31,6 +34,7 @@ CAMPAIGN = {
         "tests": [
             SERVICE + "/tests/test_scheduler_qa4435_residual_repairs.py",
             SERVICE + "/tests/test_scheduler_4435_writer_survivors.py",
+            SERVICE + "/tests/test_scheduler_claim_quarantine.py",
             SERVICE + "/tests/test_scheduler_muse_qa_residuals.py",
             SERVICE + "/tests/test_scheduler_writer_mutation_inputs.py",
             SERVICE + "/tests/test_scheduler_prelaunch_abort.py",

@@ -3,7 +3,9 @@
 This module does not launch a provider, inspect credentials, access the network,
 create a worktree, run validation, retry execution, or mutate GitHub. It binds
 already-supplied provider evidence and an existing provider-neutral Implementation
-Packet to a deterministic non-shell argv tuple for the canonical runtime.
+Packet to a deterministic non-shell argv tuple, and to the prompt the canonical
+runtime must supply on standard input. The prompt is never an argument: argument
+bounds protect command construction, and other local users can read argv.
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from typing import Literal, Mapping
 
 CLAUDE_CODE_ADAPTER_SCHEMA_VERSION = "1.0"
 MINIMUM_CLAUDE_CODE_VERSION = (2, 1, 233)
-MAX_PROMPT_BYTES = 32_768
+# The model gateway's own prompt bound; the runtime accepts this much input.
+MAX_PROMPT_BYTES = 262_144
 MAX_JSON_OUTPUT_BYTES = 65_536
 MAX_RESULT_TEXT_BYTES = 16_384
 MAX_TURNS = 32
@@ -72,8 +75,10 @@ def _sha256(prefix: bytes, payload: bytes) -> str:
 def _bounded_text(value: object, name: str, *, maximum: int) -> str:
     if type(value) is not str or not value or "\x00" in value:
         raise ClaudeCodeAdapterError(f"{name} must be non-empty NUL-free text")
-    if len(value.encode("utf-8")) > maximum:
-        raise ClaudeCodeAdapterError(f"{name} exceeds the bounded byte length")
+    size = len(value.encode("utf-8"))
+    if size > maximum:
+        raise ClaudeCodeAdapterError(
+            f"{name} exceeds the bounded byte length: {size} bytes, limit {maximum}")
     return value
 
 
@@ -141,6 +146,7 @@ class ClaudeCodeInvocation:
     source_identity_fingerprint: str
     max_turns: int
     argv: tuple[str, ...]
+    prompt: str = field(repr=False)
     invocation_id: str
     provider_execution_authorized: Literal[False] = field(default=False, init=False)
     validation_authorized: Literal[False] = field(default=False, init=False)
@@ -209,7 +215,6 @@ def build_claude_code_invocation(
     argv = (
         executable,
         "-p",
-        prompt,
         "--output-format",
         "json",
         "--permission-mode",
@@ -233,9 +238,10 @@ def build_claude_code_invocation(
         "source_identity_fingerprint": source_fp,
         "max_turns": max_turns,
         "argv": argv,
+        "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
     }
     digest = _sha256(
-        b"agent-os-claude-code-invocation:v1\0",
+        b"agent-os-claude-code-invocation:v2\0",
         _canonical_json(identity_payload).encode("utf-8"),
     )
     return ClaudeCodeInvocation(
@@ -247,6 +253,7 @@ def build_claude_code_invocation(
         source_identity_fingerprint=source_fp,
         max_turns=max_turns,
         argv=argv,
+        prompt=prompt,
         invocation_id=f"claude-code-invocation:{digest}",
     )
 

@@ -230,9 +230,11 @@ document nor a green local mutation gate authorizes those operations.
      records with an explicit `verdict` and the
      `agent-os/engineering-independent-qa-v1` check run from a dedicated QA
      App (its own #4267 PR), plus QA key custody;
-   - `/opt` bindings exporting `load_autonomous_continuation` and
-     `load_result_publication` (`ckr6-autonomy-units/README.md`), plus the
-     publication grant issuer and a separate publish token;
+   - `/opt` bindings importing `load_autonomous_continuation` and
+     `load_result_publication` from `installed_assignment`
+     (`ckr6-autonomy-units/README.md`), a separate publish token, and owner
+     acceptance of the `ckr6-result-publication` operation. For each result the
+     owner posts the `publication-record` text and creates the grant ref;
    - a persistent Scheduler store and witness;
    - the credential split;
    - landing #4299.
