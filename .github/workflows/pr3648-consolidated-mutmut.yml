@@ -1,0 +1,139 @@
+# Exact-head, independent positive and negative mutation qualification.
+# Never run 1000s of mutants on the owner's Ubuntu VM.
+name: PR3648 consolidated positive and negative mutmut
+on:
+  push:
+    branches: [ws-d/3389-provenance]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr3648-mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    name: PR3648 / ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        lane: [positive, negative]
+    env:
+      PR_NUMBER: '3648'
+      BASE_SHA: d01448aa35e87f0098c50967e0a6602c99cca468
+      EXPECTED_HEAD: ${{ github.sha }}
+      LANE: ${{ matrix.lane }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm head and pinned base
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git cat-file -e "$BASE_SHA^{commit}"
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutmut and canonical dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e .
+          if [ "$PR_NUMBER" = "3648" ]; then
+            python -m pip install -e 08_Tooling/instructional-materials-coach
+          else
+            python -m pip install -e 08_Tooling/agent-os-execution-service
+          fi
+          python -m py_compile scripts/quality_ci/pr_consolidation_mutmut.py
+          if [ "$PR_NUMBER" = "4126" ]; then
+            python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          fi
+          mutmut --version
+      - name: Prepare isolated source and immutable scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRATCH="$RUNNER_TEMP/pr$PR_NUMBER-$LANE"
+          EVIDENCE="$RUNNER_TEMP/pr$PR_NUMBER-$LANE-evidence"
+          echo "SCRATCH=$SCRATCH" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir -p "$SCRATCH" "$EVIDENCE"
+          printf '%s\n' "$EXPECTED_HEAD" > "$EVIDENCE/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$SCRATCH"
+          if [ "$PR_NUMBER" = "3648" ]; then
+            cp -a "$SCRATCH/08_Tooling/instructional-materials-coach/src/instructional_materials_coach" "$SCRATCH/src/"
+          else
+            cp -a "$SCRATCH/08_Tooling/agent-os-execution-service/src/agent_os_execution_service" "$SCRATCH/src/"
+            mkdir -p "$SCRATCH/src/scripts"
+            for dir in agent_os_mission_reliability agent_os_candidate_packet agent_os_execution_checkpoint agent_os_issue_acceptance agent_os_remote_validation; do
+              cp -a "$SCRATCH/scripts/$dir" "$SCRATCH/src/scripts/"
+            done
+          fi
+          python scripts/quality_ci/pr_consolidation_mutmut.py prepare \
+            --pr "$PR_NUMBER" --lane "$LANE" --scratch "$SCRATCH" \
+            --evidence "$EVIDENCE" --base "$BASE_SHA" --head "$EXPECTED_HEAD"
+      - name: Verify canonical and isolated clean baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          test "${#tests[@]}" -gt 0
+          python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/canonical.xml" > "$EVIDENCE/canonical.log" 2>&1 || {
+            tail -n 100 "$EVIDENCE/canonical.log"; exit 1;
+          }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python -m pytest -q -rs "${tests[@]}" --junitxml="$EVIDENCE/isolated.xml" > "$EVIDENCE/isolated.log" 2>&1
+          ) || { tail -n 100 "$EVIDENCE/isolated.log"; exit 1; }
+          python scripts/quality_ci/pr_consolidation_mutmut.py verify-baselines --evidence "$EVIDENCE"
+      - name: Mutate every selected changed function
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          export SCRATCH
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 95m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
+              tail -n 80 "$EVIDENCE/mutation.log"; exit 1;
+            }
+      - name: Account for kills survivors timeouts and infrastructure issues
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "${SCRATCH:-}/mutants" || {
+            echo "No mutation run completed or instrumented; this is not a pass."
+            exit 1
+          }
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/pr_consolidation_mutmut.py" report --evidence "$EVIDENCE"
+      - name: Upload complete mutation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr3648-${{ matrix.lane }}-${{ env.EXPECTED_HEAD }}
+          path: ${{ runner.temp }}/pr3648-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
