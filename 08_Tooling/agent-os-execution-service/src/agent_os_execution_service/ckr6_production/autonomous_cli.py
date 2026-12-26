@@ -461,6 +461,7 @@ def independent_qa_reader(service: Ckr6AutonomyService,
 def _qa_sweep(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
     """Attest each active head's newest successful pinned run. One failure never hides another."""
     workflow_id, job_name = _qa_identity(env)
+    _qa_dispatch_actors(env)  # Refuse here, not only once a run needs attesting.
     _qa_key(env)
     store = _qa_store(env)
     transport = _read_transport(env)

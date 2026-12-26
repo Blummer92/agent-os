@@ -1558,6 +1558,18 @@ def test_a_missing_or_malformed_qa_dispatch_actor_setting_is_a_configuration_err
         cli._qa_dispatch_actors(env)
 
 
+def test_qa_sweep_refuses_missing_dispatch_actors_before_reading_any_head(monkeypatch):
+    """Otherwise a misconfigured host reports a clean sweep until the first QA run exists."""
+    monkeypatch.setattr(cli, "_qa_identity", lambda env: (1, "job"))
+    monkeypatch.setattr(cli, "_qa_key", lambda env: b"k" * 32)
+    monkeypatch.setattr(cli, "_qa_store", lambda env: None)
+    monkeypatch.setattr(cli, "_read_transport", lambda env: None)
+    service = SimpleNamespace(active_pull_requests=lambda: [])
+    with pytest.raises(cli.ConfigError, match="^agent_os_qa_dispatch_actors-invalid$"):
+        cli._qa_sweep({}, service)
+    assert cli._qa_sweep({"AGENT_OS_QA_DISPATCH_ACTORS": "Blummer92"}, service) == 0
+
+
 def test_both_qa_paths_pin_the_configured_dispatch_actors(monkeypatch):
     from agent_os_execution_service.ckr6_production import qa_dispatch_provenance
 

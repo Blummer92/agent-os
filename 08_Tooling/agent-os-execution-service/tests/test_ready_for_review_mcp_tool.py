@@ -83,7 +83,8 @@ def test_3279_gap_no_mcp_tool_covers_ready_transition() -> None:
 def test_3279_tool_registered_on_mcp_surface() -> None:
     source = inspect.getsource(mcp_server)
     assert re.search(
-        r"@mcp\.tool\(\)\s*\ndef admit_agent_os_ready_for_review_tool\(", source
+        r"^admit_agent_os_ready_for_review_tool = mcp\.tool\(\)\(admit_agent_os_ready_for_review_tool\)$",
+        source, re.M,
     ), "#3279: admit_agent_os_ready_for_review_tool is not a registered MCP tool"
 
 
