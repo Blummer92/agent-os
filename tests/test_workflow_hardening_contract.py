@@ -76,6 +76,10 @@ def test_exact_head_full_suite_comparison_preserved_and_pinned():
     suite_commands = "\n".join(step.get("run", "") for step in suite_steps)
     assert "Verify comparison fail-closed behavior on exact candidate" in [
         step.get("name") for step in suite_steps]
+    # The isolated-worker witness needs os.unshare, which Python 3.11 lacks.
+    assert [step["with"]["python-version"] for step in suite_steps
+            if "setup-python" in str(step.get("uses", ""))] == ["3.12.16"]
+    assert 'hasattr(os, "unshare")' in suite_commands
     assert "test_agent_os_ckr6_compare_junit.py" in suite_commands
     assert "test_agent_os_ckr6_shard_merge.py" in suite_commands
     assert "agent_os_ckr6_shard_files.py" in suite_commands
