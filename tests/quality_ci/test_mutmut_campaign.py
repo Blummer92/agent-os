@@ -970,6 +970,32 @@ def _lane_targets(campaign):
     return targets
 
 
+def test_pr4478_signed_receipt_mutation_scope_is_complete():
+    """CI positive/negative lanes exhaustively partition actual new functions."""
+    root = Path(__file__).resolve().parents[2]
+    module = c.PACKAGE + ".ckr6_signed_receipt_transport"
+    targets = _lane_targets("ckr6-pr4478")
+    assert set(targets) == {module}
+    funcs = targets[module]
+    actual = _ast_functions(
+        root / c.SERVICE / "src/agent_os_execution_service/ckr6_signed_receipt_transport.py"
+    )
+    assert len(funcs) == len(set(funcs))
+    assert set(funcs) == set(actual), (
+        sorted(set(actual) - set(funcs)), sorted(set(funcs) - set(actual))
+    )
+    cohort = c.CAMPAIGNS["ckr6-pr4478"]
+    assert set(cohort) == {"positive", "negative"}
+    assert set(cohort["positive"]["targets"][module]).isdisjoint(
+        cohort["negative"]["targets"][module]
+    )
+    for lane in cohort.values():
+        assert lane["tests"] == [
+            c.SERVICE + "/tests/test_ckr6_signed_receipt_transport.py"
+        ]
+        assert c.patterns(lane)
+
+
 def test_pr4467_mutation_scope_is_complete():
     """F6: every function in scope is targeted or explicitly excluded.
 
