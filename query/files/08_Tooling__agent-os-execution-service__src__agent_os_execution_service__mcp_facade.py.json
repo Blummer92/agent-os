@@ -1,9 +1,9 @@
 {
- "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+ "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py",
  "symbols": [
   {
    "fields": [],
@@ -11,7 +11,7 @@
    "id": "agent_os_execution_service.mcp_facade.activate_agent_os_failed_repair",
    "incoming": [
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 967,
@@ -19,10 +19,10 @@
      "source": "agent_os_execution_service.ckr6_github_bridge._execute_with_read_route",
      "target": "agent_os_execution_service.mcp_facade.activate_agent_os_failed_repair",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L967"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L967"
     },
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 465,
@@ -30,7 +30,7 @@
      "source": "agent_os_execution_service.mcp_server.activate_agent_os_failed_repair_tool",
      "target": "agent_os_execution_service.mcp_facade.activate_agent_os_failed_repair",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L465"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L465"
     }
    ],
    "incoming_not_shown": 0,
@@ -39,7 +39,7 @@
    "line": 121,
    "outgoing": [
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -47,7 +47,7 @@
      "source": "agent_os_execution_service.mcp_facade.activate_agent_os_failed_repair",
      "target": "agent_os_execution_service.issue_start_lesson_preflight.selected_lesson_provenance",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L129"
     }
    ],
    "outgoing_not_shown": 0,
@@ -70,7 +70,7 @@
     "target_path_hints",
     "task_reference"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L121"
+   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L121"
   },
   {
    "fields": [],
@@ -78,7 +78,7 @@
    "id": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
    "incoming": [
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -86,7 +86,7 @@
      "source": "agent_os_execution_service.mcp_server.admit_agent_os_failed_repair_tool",
      "target": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_server.py#L471"
     }
    ],
    "incoming_not_shown": 0,
@@ -95,7 +95,7 @@
    "line": 144,
    "outgoing": [
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 145,
@@ -103,17 +103,17 @@
      "source": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
      "target": "agent_os_execution_service.failed_repair_admission.evaluate_failed_repair_admission",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L145"
     },
     {
-     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.mcp_facade.admit_agent_os_failed_repair",
      "target": "workflow_scheduler.execution.recovery_progress.RecoverySemanticEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L144"
     }
    ],
    "outgoing_not_shown": 0,
@@ -133,7 +133,7 @@
     "validation_head",
     "zero_job"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L144"
+   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/mcp_facade.py#L144"
   }
  ]
 }
