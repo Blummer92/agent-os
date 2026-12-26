@@ -806,13 +806,14 @@ def execute_envelope(
     envelope: Ckr6Envelope,
     *,
     retrieval_required: bool,
-    diagnostics_sink: list[dict[str, object]] | None = None,
-    match_evidence_sink: dict[str, dict] | None = None,
-    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
-    structural_findings: tuple = (),
-    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
+    **route_options: Any,
 ) -> dict[str, object]:
-    if approved_criterion_groups and envelope.operation != "issue-start":
+    """Resolve the governed read route, then execute with it.
+
+    ``route_options`` are the optional sinks and inputs that
+    ``_execute_with_read_route`` declares; an unknown name is a TypeError.
+    """
+    if route_options.get("approved_criterion_groups") and envelope.operation != "issue-start":
         raise ValueError("approved criterion groups require issue-start")
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
@@ -827,11 +828,7 @@ def execute_envelope(
     required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
     route = resolve_lesson_read_route() if required else None
     return _execute_with_read_route(
-        envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
-        match_evidence_sink=match_evidence_sink,
-        structural_findings=structural_findings,
-        **({"approved_criterion_groups": approved_criterion_groups} if approved_criterion_groups else {}),
-        **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
+        envelope, retrieval_required=required, route=route, **route_options,
     )
 
 

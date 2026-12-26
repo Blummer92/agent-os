@@ -1096,11 +1096,17 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
 # any ...") scopes like negation, because the condition has not
 # happened yet.
 _HINT_NEGATION_WORDS = frozenset({
-    "absent", "absence", "cannot", "exclude", "excluded", "exempt", "forbidden",
-    "lack", "lacking", "lacks", "missing", "neither", "never", "no", "none",
-    "nonfailed", "not", "nothing", "optional", "skip", "skipped", "unable",
-    "unfailed", "unnecessary", "unneeded", "unrequired", "waived", "without", "zero",
+    "absent", "absence", "cannot", "exempt", "lack", "lacking", "lacks",
+    "missing", "neither", "never", "no", "none", "nonfailed", "not",
+    "nothing", "optional", "unable", "unfailed", "unnecessary", "unneeded",
+    "unrequired", "waived", "without", "zero",
 })
+# Scope directives ("Exclude X", "Forbidden: X") negate only as a leading
+# instruction. The same words inside a symptom ("returns 403 forbidden",
+# "pytest skip markers") are ordinary evidence. Directives never apply to
+# exclusion evidence: a lesson that excludes "skipped suites" must still veto.
+_HINT_SCOPE_DIRECTIVES = frozenset({"exclude", "skip"})
+_HINT_SCOPE_LABEL = re.compile(r"[\W_]*(?:excluded|forbidden|skipped)\s*:")
 _HINT_OUT_OF_SCOPE = re.compile(r"\bout[\s-]+of[\s-]+scope\b")
 _HINT_SUCCESS_WORDS = frozenset({"passed", "succeeded", "succeeds", "successful"})
 _HINT_REPAIR_OUTCOME = re.compile(r"\b(?:repair attempts?|fail(?:ed|ure|ing|s)?)\b")
@@ -1220,7 +1226,11 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
 
     def _subclause_negated(subclause: str) -> bool:
         words = _CONTEXT_TOKEN.findall(subclause)
-        markers = _negation_marker_count(words) + len(_HINT_OUT_OF_SCOPE.findall(subclause))
+        markers = _negation_marker_count(words)
+        if not exclusion:
+            if words and words[0] in _HINT_SCOPE_DIRECTIVES:
+                return True
+            markers += len(_HINT_OUT_OF_SCOPE.findall(subclause))
         # Success contradicts evidence of a failed attempt in the same
         # subclause. A successful result in other contexts is evidence.
         if _HINT_REPAIR_OUTCOME.search(subclause) and _HINT_SUCCESS_WORDS.intersection(words):
@@ -1232,6 +1242,8 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
 
     tokens: set[str] = set()
     for clause in _HINT_CLAUSE_SPLIT.split(normalized):
+        if not exclusion and _HINT_SCOPE_LABEL.match(clause):
+            continue
         subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
         if any(_subclause_negated(subclause) for subclause in subclauses):
             continue  # negated segment: asserts the opposite, evidences nothing

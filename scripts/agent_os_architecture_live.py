@@ -517,12 +517,17 @@ def generate_likec4(model: dict) -> str:
     # One huge wildcard landscape hid links in a very wide layout and mixed
     # static source with design candidates. All modeled edges remain intact;
     # presentation is partitioned into bounded, explicit source-only views.
-    lines.extend(["}", "views {"])
+    # A bounded view cannot draw an edge that leaves it, so one complete
+    # source view keeps every edge visible.
+    lines.extend(["}", "views {", "  view source_all {",
+                  '    title "CKR6 source definitions, complete"'])
+    lines.extend(f'    include {keys[n["id"]]}' for n in keep)
+    lines.append("  }")
     for index, offset in enumerate(range(0, max(1, len(keep)), MAX_VISIBLE_PER_VIEW)):
         subset = keep[offset:offset + MAX_VISIBLE_PER_VIEW]
         name = "index" if index == 0 else f"source_{index + 1:02d}"
         lines.extend([f"  view {name} {{",
-                      f'    title {_dsl_string("CKR6 source definitions " + str(index + 1))}',
+                      f'    title {_dsl_string(f"CKR6 source definitions {index + 1} (partial, see complete view)")}',
                       "    autoLayout TopBottom 90 90"])
         lines.extend(f'    include {keys[n["id"]]}' for n in subset)
         lines.append("  }")

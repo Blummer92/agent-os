@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -109,6 +110,10 @@ class ArchitectureTest(unittest.TestCase):
         self.assertNotIn("include *", index)
         self.assertLessEqual(index.count("    include n_"), arch.MAX_VISIBLE_PER_VIEW)
         self.assertIn("autoLayout TopBottom", index)
+        self.assertIn("(partial, see complete view)", index)
+        elements = set(re.findall(r"^  (n_[0-9a-f]{16}) = ", dsl, re.M))
+        complete = dsl.split("  view source_all {", 1)[1].split("  }", 1)[0]
+        self.assertEqual(set(re.findall(r"include (n_[0-9a-f]{16})", complete)), elements)
         # A code label is shortened only in the view; the exact source
         # identifier remains linked and in the element's description.
         self.assertIn("Pinned source", dsl)

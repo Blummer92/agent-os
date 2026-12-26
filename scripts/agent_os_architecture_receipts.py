@@ -151,20 +151,23 @@ def collect(*, transport: Any, reader: Any, rt: Mapping[str, Any] | None = None,
                            "receipts": list(carried or [])}
     try:
         rt = rt or _runtime()
-        response = transport.list_workflow_runs(WORKFLOW_FILE, {
-            "event": "issue_comment", "branch": "main", "status": "completed",
-            "created": ">=" + _stamp(now - WINDOW), "per_page": str(MAX_RUNS)})
-        runs = response.get("workflow_runs") if isinstance(response, Mapping) else None
-        if type(runs) is not list:
-            raise Unproven("runs-unavailable")
+        runs = []
+        # Most completed runs are comments the workflow skipped. Ask for each
+        # provable conclusion so skipped runs cannot fill the bounded page.
+        for conclusion in ("success", "failure"):
+            response = transport.list_workflow_runs(WORKFLOW_FILE, {
+                "event": "issue_comment", "branch": "main", "status": conclusion,
+                "created": ">=" + _stamp(now - WINDOW), "per_page": str(MAX_RUNS)})
+            page = response.get("workflow_runs") if isinstance(response, Mapping) else None
+            if type(page) is not list:
+                raise Unproven("runs-unavailable")
+            runs.extend(page[:MAX_RUNS])
     except Exception as exc:  # noqa: BLE001 - collection never blocks the snapshot
         out.update(status="unavailable",
                    reason=str(exc) if isinstance(exc, Unproven) else "runs-unavailable")
         return out
     known = {r.get("result_comment_id") for r in out["receipts"] if isinstance(r, Mapping)}
-    for run in runs[:MAX_RUNS]:
-        if isinstance(run, Mapping) and run.get("conclusion") not in ("success", "failure"):
-            continue
+    for run in runs:
         try:
             receipt = receipt_for_run(run, transport=transport, reader=reader, rt=rt, now=now)
         except Unproven as exc:

@@ -95,7 +95,14 @@ class World:
         self.calls.append(('runs', workflow, dict(params)))
         if self.runs_down:
             raise OSError('down')
-        return {'total_count': 1, 'workflow_runs': [self.run]}
+        return self.filtered(params, [self.run])
+
+    @staticmethod
+    def filtered(params, runs):
+        """GitHub's ``status`` filter accepts a run status or a conclusion."""
+        wanted = params.get('status')
+        rows = [r for r in runs if wanted in (None, r['status'], r['conclusion'])]
+        return {'total_count': len(rows), 'workflow_runs': rows[:int(params.get('per_page', 30))]}
 
     def list_run_jobs(self, run_id, *, attempt):
         assert (run_id, attempt) == (str(self.run['id']), self.run['run_attempt'])
@@ -156,7 +163,7 @@ class ReceiptCollectorTest(unittest.TestCase):
             def list_workflow_runs(self, workflow, params):
                 self.calls.append(('runs', workflow, dict(params)))
                 other = dict(self.run, id=RUN_ID + 1)
-                return {'total_count': 2, 'workflow_runs': [other, self.run]}
+                return self.filtered(params, [other, self.run])
 
             def list_run_jobs(self, run_id, *, attempt):
                 assert run_id in (str(RUN_ID), str(RUN_ID + 1)) and attempt == 1
@@ -190,7 +197,16 @@ class ReceiptCollectorTest(unittest.TestCase):
             "run_attempt": 1, "status": "completed", "conclusion": "failure",
         })
         self.assertEqual(len(self.collect(world)["receipts"]), 1)
-        self.assertEqual(world.calls[0][2]["status"], "completed")
+        self.assertEqual([call[2]["status"] for call in world.calls[:2]], ["success", "failure"])
+
+    def test_skipped_comment_runs_cannot_crowd_out_a_provable_run(self):
+        """Live shape: 42 of the newest 50 completed runs were skipped comments."""
+        world = World()
+        skipped = [dict(world.run, id=RUN_ID + n, conclusion="skipped")
+                   for n in range(1, receipts.MAX_RUNS + 1)]
+        world.list_workflow_runs = lambda workflow, params: world.filtered(params, [*skipped, world.run])
+        out = self.collect(world)
+        self.assertEqual((len(out["receipts"]), out["refused"]), (1, {}))
 
     def test_untrusted_edited_or_out_of_scope_requests_are_refused(self):
         cases = {'request-untrusted': [World(author_id=1), World(edited=True)],

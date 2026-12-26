@@ -31,7 +31,7 @@ def test_boundary_split_never_turns_exclusion_into_positive_evidence(padding):
 
 
 def test_real_word_boundary_cannot_detach_exclusion_scope():
-    criterion = "x " * 251 + "Exclude snapshot quarantine retention"
+    criterion = "x " * 250 + "x. Exclude snapshot quarantine retention"
     pieces = tuple(textwrap.wrap(criterion, bridge.MAX_TEXT))
     assert pieces[0].endswith("Exclude")
     assert pieces[1].startswith("snapshot quarantine retention")
@@ -106,9 +106,9 @@ def test_split_that_changes_only_positive_projection_refuses():
 def test_split_that_changes_only_exclusion_projection_refuses():
     # validation/evidence are generic positive tokens but still distinct
     # exclusion tokens. The positive projection alone cannot detect this.
-    criterion = "x " * 251 + "Exclude validation evidence"
+    criterion = "x " * 251 + "No validation evidence"
     parts = tuple(textwrap.wrap(criterion, bridge.MAX_TEXT))
-    assert len(parts) == 2 and parts[0].endswith("Exclude")
+    assert len(parts) == 2 and parts[0].endswith("No")
     assert parts[1] == "validation evidence"
     assert _hint_tokens(criterion) == frozenset().union(
         *(_hint_tokens(part) for part in parts)

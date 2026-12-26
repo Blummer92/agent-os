@@ -73,12 +73,9 @@ class Transport:
         }
 
     def list_workflow_runs(self, workflow, params):
-        lower = (datetime.fromisoformat(
-            self.query_request_at.replace("Z", "+00:00")
-        ) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
         expected = {
             "event": "issue_comment", "branch": "main",
-            "created": f"{lower}..{self.query_selector_at}",
+            "created": f"{self.query_request_at}..{self.query_selector_at}",
             "per_page": "100", "page": "1",
         }
         assert workflow == "agent-os-ckr6.yml"
@@ -865,3 +862,213 @@ def test_boolean_producer_job_attempt_cannot_equal_integer_one(monkeypatch):
     with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
         verify(transport, record)
 
+
+def _verify_with(monkeypatch, transport_type=None, *, population=None, **changes):
+    """Run the real verifier with one changed input; return (outcome, transport)."""
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = (transport_type or Transport)(result, record)
+    reader = Reader([record] if population is None else population(record))
+    kwargs = dict(thread=PR, kind="pr", request_id=700, request_created=REQUEST_AT,
+                  request_body=REQUEST_BODY, selector_created=SELECTOR_AT)
+    kwargs.update(changes)
+    try:
+        return verify_producer(transport, reader, **kwargs), transport
+    except ProducerUnproven as exc:
+        return str(exc), transport
+
+
+@pytest.mark.parametrize("change", [
+    {"thread": 0}, {"thread": True}, {"thread": str(PR)}, {"kind": "commit"},
+    {"request_id": 0}, {"request_id": True}, {"request_id": "700"}, {"request_body": b"{}"},
+])
+def test_each_malformed_request_field_refuses_before_any_read(monkeypatch, change):
+    def unread(record):
+        raise AssertionError("malformed request must not read comments")
+
+    class Unread:
+        read_issue_comments = staticmethod(lambda *args: unread(None))
+
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-request-invalid$"):
+        verify_producer(_NoProvenanceReads(), Unread(), **{
+            **dict(thread=PR, kind="pr", request_id=700, request_created=REQUEST_AT,
+                   request_body=REQUEST_BODY, selector_created=SELECTOR_AT), **change})
+
+
+def test_issue_threads_and_thread_number_one_reach_the_comment_read(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    seen = []
+
+    class Empty:
+        def read_issue_comments(self, repository, number):
+            seen.append(number)
+            return []
+
+    for kind in ("issue", "pr"):
+        with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-result-unavailable$"):
+            verify_producer(_NoProvenanceReads(), Empty(), thread=1, kind=kind, request_id=700,
+                            request_created=REQUEST_AT, request_body=REQUEST_BODY,
+                            selector_created=SELECTOR_AT)
+    assert seen == [1, 1]
+
+
+def test_naive_now_is_refused(monkeypatch):
+    outcome, _ = _verify_with(monkeypatch, now=datetime(2026, 12, 9, 17, 3))
+    assert outcome == "ckr6-producer-time-invalid"
+
+
+def test_comment_population_bound_is_exact_and_lazy(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "MAX_PRODUCER_COMMENTS", 3)
+    noise = {"body": "unrelated"}
+    outcome, _ = _verify_with(monkeypatch, population=lambda record: [record, noise, noise])
+    assert outcome == 900
+    consumed = []
+
+    def endless(record):
+        yield record
+        while True:
+            consumed.append(1)
+            assert len(consumed) <= 3, "the reader population must be bounded"
+            yield noise
+
+    outcome, _ = _verify_with(monkeypatch, population=endless)
+    assert (outcome, len(consumed)) == ("ckr6-producer-comments-incomplete", 3)
+
+
+@pytest.mark.parametrize("error", [TypeError, ValueError, RuntimeError, OSError])
+def test_unreadable_comments_have_a_stable_refusal(monkeypatch, error):
+    def broken(record):
+        raise error("private detail")
+        yield record
+
+    assert _verify_with(monkeypatch, population=broken)[0] == "ckr6-producer-comments-unavailable"
+
+
+def _paged(pages, *, with_valid_run=True):
+    """Transport serving fixed (total, rows) pages; other rows are foreign runs."""
+    class Paged(Transport):
+        def list_workflow_runs(self, workflow, params):
+            self.pages = [*getattr(self, "pages", []), params["page"]]
+            total, size = pages[int(params["page"]) - 1]
+            start = int(params["page"]) * 1000
+            rows = [{"id": start + n, "run_attempt": 1} for n in range(size)]
+            if with_valid_run and params["page"] == str(len(pages)) and rows:
+                rows[-1] = self.run
+            return {"total_count": total, "workflow_runs": rows}
+    return Paged
+
+
+@pytest.mark.parametrize(("pages", "outcome"), [
+    ([(1, 1)], 900),
+    ([(100, 100)], 900),
+    ([(150, 100), (150, 50)], 900),
+    ([(200, 100), (200, 100)], 900),
+    ([(201, 100)], "ckr6-producer-runs-incomplete"),
+    ([(101, 101)], "ckr6-producer-runs-incomplete"),
+    ([(-1, 0)], "ckr6-producer-runs-incomplete"),
+    ([(2, 1)], "ckr6-producer-runs-incomplete"),
+    ([(150, 100), (151, 51)], "ckr6-producer-runs-incomplete"),
+    ([(150, 100), (150, 49)], "ckr6-producer-runs-incomplete"),
+    ([(150, 100), (150, 100)], "ckr6-producer-runs-incomplete"),
+    ([(0, 0)], "ckr6-producer-unproven"),
+])
+def test_run_population_must_be_complete_and_bounded(monkeypatch, pages, outcome):
+    actual, transport = _verify_with(monkeypatch, _paged(pages))
+    assert actual == outcome
+    assert transport.pages == [str(n + 1) for n in range(len(pages))]
+
+
+@pytest.mark.parametrize("identity", [
+    {"id": [401]}, {"id": "401"}, {"run_attempt": None}, {"run_attempt": [1]},
+])
+def test_malformed_run_identities_are_ignored_not_counted_as_duplicates(monkeypatch, identity):
+    class Malformed(Transport):
+        def list_workflow_runs(self, workflow, params):
+            bad = {"id": 401, "run_attempt": 1, **identity}
+            return {"total_count": 3, "workflow_runs": [bad, dict(bad), self.run]}
+
+    assert _verify_with(monkeypatch, Malformed)[0] == 900
+
+
+def _hostile_first(**behaviour):
+    """An otherwise canonical run 401 precedes the valid run 400."""
+    class HostileFirst(Transport):
+        def list_workflow_runs(self, workflow, params):
+            bad = dict(self.run, id=401, **behaviour.get("run", {}))
+            return {"total_count": 2, "workflow_runs": [bad, self.run]}
+
+        def list_run_jobs(self, run_id, *, attempt):
+            return super().list_run_jobs("400", attempt=attempt)
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            if run_id == "400":
+                return super().download_run_artifact(run_id, name=name, member=member, max_bytes=max_bytes)
+            if member == "producer-attestation.json":
+                return behaviour.get("proof", b"{}")
+            return behaviour.get("result", b"{}")
+    return HostileFirst
+
+
+@pytest.mark.parametrize("behaviour", [
+    {"run": {"created_at": "yesterday"}},
+    {"proof": b" " * 4097},
+    {"proof": "{}"},
+    {"result": b" " * 65537},
+    {"result": "{}"},
+])
+def test_malformed_first_run_evidence_never_hides_the_valid_run(monkeypatch, behaviour):
+    assert _verify_with(monkeypatch, _hostile_first(**behaviour))[0] == 900
+
+
+@pytest.mark.parametrize(("member", "size", "accepted"), [
+    ("proof", 4096, True), ("proof", 4097, False),
+    ("result", 65536, True), ("result", 65537, False),
+])
+def test_artifact_size_bounds_are_exact(monkeypatch, member, size, accepted):
+    class Padded(Transport):
+        def __init__(self, result, record):
+            super().__init__(result, record)
+            if member == "result":
+                self.result_bytes = self.result_bytes.ljust(size)
+                self.proof["result_sha256"] = hashlib.sha256(self.result_bytes).hexdigest()
+
+        def download_run_artifact(self, run_id, **kwargs):
+            data = super().download_run_artifact(run_id, **kwargs)
+            is_proof = kwargs["member"] == "producer-attestation.json"
+            return data.ljust(size) if member == "proof" and is_proof else data
+
+    outcome, _ = _verify_with(monkeypatch, Padded)
+    assert outcome == (900 if accepted else "ckr6-producer-unproven")
+
+
+def test_non_bytes_result_artifact_is_refused(monkeypatch):
+    class TextResult(Transport):
+        def download_run_artifact(self, run_id, **kwargs):
+            data = super().download_run_artifact(run_id, **kwargs)
+            return data.decode() if kwargs["member"] == "result.json" else data
+
+    assert _verify_with(monkeypatch, TextResult)[0] == "ckr6-producer-unproven"
+
+
+def test_second_matching_run_stops_further_evidence_reads(monkeypatch):
+    class ThreeProducers(Transport):
+        reads = ()
+
+        def list_workflow_runs(self, workflow, params):
+            return {"total_count": 3,
+                    "workflow_runs": [dict(self.run, id=n) for n in (400, 401, 402)]}
+
+        def list_run_jobs(self, run_id, *, attempt):
+            self.reads += (run_id,)
+            return super().list_run_jobs("400", attempt=attempt)
+
+        def download_run_artifact(self, run_id, *, name, member, max_bytes):
+            if member == "producer-attestation.json":
+                return json.dumps(dict(self.proof, run_id=int(run_id))).encode()
+            return self.result_bytes
+
+    outcome, transport = _verify_with(monkeypatch, ThreeProducers)
+    assert (outcome, transport.reads) == ("ckr6-producer-unproven", ("400", "401"))

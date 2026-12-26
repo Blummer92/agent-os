@@ -23,3 +23,17 @@ The earlier remediation was reviewed against GitHub main at `858c64b1be73594c9f5
 | RC-045–047 | Test isolation and assertion defects. Repaired. | Execution-service `conftest.py`, result consumption and host preflight tests. Ambient Notion binding is cleared, failed-repair execution proves the stub ran, and the checkout fixture is independent of ambient umask. | Run the full package suite on the authorized runtime before merge. |
 
 **Open implementation work.** RC-019 and RC-050 remain open. The RC-023/024 retry and RC-037 ruleset items remain pending the verification or owner action described above. #4478 already forwards the private receipt at the checked head for RC-018. Its delivery and publication-order claims are pending that PR’s own verification. RC-001 retains the existing threshold pending a labeled relevance oracle. The remaining register rows retain their archived classifications.
+
+## Independent QA corrections, December 26, 2026
+
+An independent review of this branch reproduced these defects in the first remediation and corrected them here.
+
+| Finding | What was wrong | Correction |
+| --- | --- | --- |
+| RC-004–006 | The words exclude, excluded, forbidden, skip and skipped also removed tokens from exclusion evidence. A lesson that excludes "skipped integration suites" could then match a skipped-suite task. Symptoms such as "returns 403 forbidden" stopped matching. | These words now act only as a leading instruction and never on exclusion evidence. Phrasing such as "excluding X" or "ignore X" is still read as a mention of X, as on `main`. |
+| RC-016 | The receipt collector asked for 50 completed runs. Most completed runs are skipped comments: 42 of the newest 50 when checked. Provable runs were dropped. | The collector asks for successful and failed runs separately. |
+| RC-016 | The verifier listed runs from 24 hours before the request, although such runs can never match. The busiest live window held 194 of the 200 allowed runs. | The listing starts at the request time. |
+| RC-043 | `ckr6-receipt-provenance` left 55 survivors on the positive lane at `5cdf8336f0452e6b12fed3aa67d06f8cc9c16377`. | Unreachable branches were removed and behavioural tests added. The pull request's own campaign run is the evidence for the result. |
+| Views | Bounded LikeC4 views hide every edge that crosses a view. | A complete source view was added and the bounded views are labelled partial. |
+
+RC-016 still refuses a run whose failed jobs were re-run, because the producer job then belongs to an earlier attempt. That is fail-closed.

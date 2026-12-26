@@ -21,6 +21,11 @@ PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_
 PR_HISTORY_PHASE3_MODULE = "agent_memory_context_manager.pr_history_phase3"
 PR_HISTORY_PHASE3_ADAPTER = "workflow_scheduler.adapters.github_readonly_adapter"
 PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
+PRODUCTION_SELECTOR_TESTS = (
+    PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
+    PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+    PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+)
 PR_HISTORY_SCHEDULER = "08_Tooling/workflow-scheduler"
 LANES = {
     "positive": {
@@ -697,9 +702,7 @@ CAMPAIGNS = {
                 ],
             },
             "tests": [
-                PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
-                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
-                PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+                *PRODUCTION_SELECTOR_TESTS,
             ],
             "intent": "independently satisfied lesson conditions and bounded canonical retrieval",
         },
@@ -717,9 +720,7 @@ CAMPAIGNS = {
                 ],
             },
             "tests": [
-                PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
-                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
-                PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+                *PRODUCTION_SELECTOR_TESTS,
                 SERVICE + "/tests/test_issue_start_lesson_preflight.py",
             ],
             "intent": "excluded, incomplete or noncurrent evidence cannot clear issue-start admission",

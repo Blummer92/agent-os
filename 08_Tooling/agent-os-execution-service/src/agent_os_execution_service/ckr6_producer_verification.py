@@ -11,7 +11,7 @@ import datetime as datetime_types
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
-from itertools import islice
+from itertools import count, islice
 from typing import Any, Mapping
 
 from .ckr6_github_bridge import (
@@ -113,9 +113,8 @@ def verify_producer(
     if now is None:
         now = datetime.now(timezone.utc)
     if (not isinstance(now, datetime_types.datetime)
-            or now.tzinfo is None or now.utcoffset() is None):
+            or now.utcoffset() is None):
         raise ProducerUnproven("ckr6-producer-time-invalid")
-    now = now.astimezone(timezone.utc)
     if not (request_at <= selected_at <= now
             and selected_at - request_at <= MAX_AGE
             and now - selected_at <= MAX_AGE):
@@ -125,10 +124,7 @@ def verify_producer(
         population = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
         # Select and count against the SAME finite snapshot. One-shot reader
         # iterators must not make duplicate comment detection disappear.
-        if type(population) in (list, tuple):
-            comments = tuple(population)
-        else:
-            comments = tuple(islice(iter(population), MAX_PRODUCER_COMMENTS + 1))
+        comments = tuple(islice(population, MAX_PRODUCER_COMMENTS + 1))
         if len(comments) > MAX_PRODUCER_COMMENTS:
             raise ProducerUnproven("ckr6-producer-comments-incomplete")
     except ProducerUnproven:
@@ -179,12 +175,16 @@ def verify_producer(
         return proven_result_comment_id
 
     request_hash = hashlib.sha256(request_body.encode()).hexdigest()
-    lower = (request_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # A producer run cannot predate its request (rechecked per run below), so
+    # earlier runs would only consume the bounded, fail-closed listing.
+    lower = request_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     upper = selected_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     runs: list[Mapping[str, Any]] = []
     total: int | None = None
     seen_executions: set[tuple[int, int]] = set()
-    for page in range(1, 4):
+    # Every accepted full page adds rows towards the bounded total, so the
+    # loop ends at that total or refuses on the first inconsistent page.
+    for page in count(1):
         response = transport.list_workflow_runs("agent-os-ckr6.yml", {
             "event": "issue_comment", "branch": "main",
             "created": f"{lower}..{upper}", "per_page": "100",
@@ -193,27 +193,25 @@ def verify_producer(
         if type(response) is not dict or type(response.get("workflow_runs")) is not list:
             raise ProducerUnproven("ckr6-producer-runs-unavailable")
         batch = response["workflow_runs"]
-        count = response.get("total_count")
-        if (type(count) is not int or not 0 <= count <= MAX_PRODUCER_RUNS
-                or (total is not None and count != total)
-                or len(batch) > 100 or len(runs) + len(batch) > count
+        reported = response.get("total_count")
+        if (type(reported) is not int or not 0 <= reported <= MAX_PRODUCER_RUNS
+                or (total is not None and reported != total)
+                or len(batch) > 100 or len(runs) + len(batch) > reported
                 or any(not isinstance(item, Mapping) for item in batch)):
             raise ProducerUnproven("ckr6-producer-runs-incomplete")
-        total = count
+        total = reported
         for item in batch:
             identity = (item.get("id"), item.get("run_attempt"))
-            if (type(identity[0]) is int and type(identity[1]) is int
-                    and identity in seen_executions):
+            if any(type(part) is not int for part in identity):
+                continue  # Not a canonical execution; refused below.
+            if identity in seen_executions:
                 raise ProducerUnproven("ckr6-producer-runs-incomplete")
-            if type(identity[0]) is int and type(identity[1]) is int:
-                seen_executions.add(identity)
+            seen_executions.add(identity)
         runs.extend(batch)
-        if len(batch) < 100:
-            if len(runs) != count:
-                raise ProducerUnproven("ckr6-producer-runs-incomplete")
+        if len(runs) == total:
             break
-    else:
-        raise ProducerUnproven("ckr6-producer-runs-incomplete")
+        if len(batch) < 100:
+            raise ProducerUnproven("ckr6-producer-runs-incomplete")
 
     # Ambiguity is about distinct producer executions, not comment IDs.
     matching: set[tuple[int, int, int]] = set()

@@ -283,3 +283,43 @@ def test_approved_criteria_must_match_the_request_hints():
     with pytest.raises(ValueError, match="approved criterion groups"):
         _evaluation(("pagination cursors",), ("Review pagination cursors",),
                     approved_criterion_groups=(("quarantine retention",),))
+
+
+@pytest.mark.parametrize("excluded_topic", [
+    "skipped integration suites in documentation builds",
+    "excluded vendored directories",
+    "forbidden cross-origin redirects",
+    "out of scope vendored directories",
+])
+def test_scope_words_never_disarm_a_lesson_exclusion(excluded_topic):
+    """A veto must fire on the lesson's own words, including scope words."""
+    positive = "provider retry budget exhausted"
+    cases = (f"Applies when a {positive}.", f"Does not apply to {excluded_topic}.")
+    assert _matched(positive, cases)
+    result = _evaluation((positive, excluded_topic), cases)
+    assert not result.matched
+    assert result.exclusions_fired == (1,)
+
+
+@pytest.mark.parametrize("symptom", [
+    "GitHub artifact download returns 403 forbidden",
+    "GitHub artifact download returns 403, forbidden",
+    "pytest skip markers hide regression coverage",
+    "coverage exclude globs drop production modules",
+    "skipped integration suites hide regression coverage",
+])
+def test_scope_words_inside_a_symptom_remain_positive_evidence(symptom):
+    assert _matched(symptom, (f"Applies when {symptom}.",))
+
+
+@pytest.mark.parametrize("hint", [
+    "Exclude snapshot quarantine retention",
+    "- skip snapshot quarantine retention",
+    "* Forbidden: snapshot quarantine retention",
+    "Repair pagination, skip snapshot quarantine retention",
+    "Excluded: snapshot quarantine retention",
+    "Skipped : snapshot quarantine retention",
+    "Repair pagination; forbidden: snapshot quarantine retention",
+])
+def test_leading_scope_directives_still_withhold_positive_evidence(hint):
+    assert not _matched(hint, ("Review snapshot quarantine retention",))
