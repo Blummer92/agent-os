@@ -17,6 +17,7 @@ DOMAIN_RULES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
         "acceptance",
         frozenset(
             {
+                "canonical",
                 "legacy_preflight",
                 "linked_issue",
                 "merged_docs",

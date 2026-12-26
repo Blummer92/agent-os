@@ -497,6 +497,7 @@ def test_absent_approval_stays_blocked_despite_valid_evidence():
             "contract.required-tests-changed",
         ),
     ],
+    ids=["handoff","graph","planning","repository-state","issueplan","snapshot","scanner","contract","allowlist","forbidden","required-tests"],
 )
 def test_changed_governed_binding_is_stale(field, value, reason):
     approved, proposal, issueplan, repository = _approved()

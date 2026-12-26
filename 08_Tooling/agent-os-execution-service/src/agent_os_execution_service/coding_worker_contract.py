@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Literal
+from .canonical import canonical_json as _canonical_json
 
 CODING_WORKER_SCHEMA_VERSION = "1.0"
 MAX_IDENTIFIER_LENGTH = 256
@@ -131,10 +132,6 @@ def _path_tuple(name: str, value: object) -> tuple[str, ...]:
             raise ValueError(f"{name} contains an unsafe repository path")
         checked.append(item)
     return tuple(checked)
-
-
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _digest(domain: str, payload: object) -> str:

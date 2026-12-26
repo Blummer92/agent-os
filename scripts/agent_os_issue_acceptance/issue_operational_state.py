@@ -24,6 +24,7 @@ from .state_identity_validation import (
 )
 from .lifecycle_mutation_guard import AdmissionStatus, LifecycleMutationAdmissionResult
 from .merge_authorization import MergeAuthorizationApplicabilityResult
+from .canonical import canonical_json as _canonical_json, strict_keys as _strict_keys, exact_text as _exact_text
 
 ISSUE_OPERATIONAL_STATE_SCHEMA_NAME = "agent-os-issue-operational-state"
 ISSUE_OPERATIONAL_STATE_SCHEMA_VERSION = "1.0"
@@ -197,14 +198,6 @@ _AUTHORITY_REASON_PREFIX = {
 }
 
 
-def _exact_text(value: object, name: str, maximum: int = 4096) -> str:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a built-in string")
-    if not value or len(value.encode("utf-8")) > maximum or _CONTROL_RE.search(value):
-        raise ValueError(f"{name} is outside bounds")
-    return value
-
-
 def _repository(value: object) -> str:
     return _state_repository(value, _exact_text, _REPOSITORY_RE)
 
@@ -253,24 +246,11 @@ def _canonical_strings(
     return tuple(sorted(checked))
 
 
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def _state_id(payload: object) -> str:
     material = b"agent-os-issue-operational-state:v1\0" + _canonical_json(payload).encode(
         "utf-8"
     )
     return f"issue-operational-state:{hashlib.sha256(material).hexdigest()}"
-
-
-def _strict_keys(payload: dict[str, Any], expected: frozenset[str], name: str) -> None:
-    unknown = set(payload) - expected
-    missing = expected - set(payload)
-    if unknown:
-        raise ValueError(f"{name} contains unknown fields: {sorted(unknown)}")
-    if missing:
-        raise ValueError(f"{name} is missing fields: {sorted(missing)}")
 
 
 @dataclass(frozen=True, slots=True)

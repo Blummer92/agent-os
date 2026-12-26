@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `agent-os-ckr6-reconcile` | `reconcile` | Producer dispatch, CKR6 commit status, Scheduler claim, one worker launch, private learning journal | `GITHUB_TOKEN` (read, Actions dispatch), `AGENT_OS_CKR6_STATUS_TOKEN`, status-writer identity, `AGENT_OS_QA_*` (to check signed records), `AGENT_OS_CKR6_CONFIG` and `NOTION_TOKEN` for the lesson lookup, and the worker's own `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` |
 | `agent-os-ckr6-publish-result` | `publish-result` | One commit on the approved PR branch | `GITHUB_TOKEN` (read), `AGENT_OS_CKR6_PUBLISH_TOKEN` (contents write), `AGENT_OS_CKR6_CONFIG` and `NOTION_TOKEN` (it builds the same connection, so it needs an enabled configuration too) |
-| `agent-os-ckr6-qa-sweep` | `qa-sweep` | The private store of signed QA records | `GITHUB_TOKEN` (read), `AGENT_OS_QA_SIGNING_KEY_FILE`, `AGENT_OS_QA_WORKFLOW_ID`, `AGENT_OS_QA_JOB_NAME` |
+| `agent-os-ckr6-qa-sweep` | `qa-sweep` | The private store of signed QA records | `GITHUB_TOKEN` (read), `AGENT_OS_QA_SIGNING_KEY_FILE`, `AGENT_OS_QA_WORKFLOW_ID`, `AGENT_OS_QA_JOB_NAME`, `AGENT_OS_QA_DISPATCH_ACTORS` |
 | `agent-os-learning-publisher.timer` | Runs the [publisher service](../../../../docs/4269-protected-learning-notion-connection.md#supervisor-reference-default-off-not-deployed) | At most one dormant Notion page per reservation | Publisher-owned; a different user |
 
 All three services also need `AGENT_OS_CKR6_STATE_DIR`, `AGENT_OS_CKR6_WITNESS_FILE`, `AGENT_OS_CKR6_APPROVAL_KEY_FILE`, `AGENT_OS_CKR6_RECEIPT_KEY_FILE`, `AGENT_OS_CKR6_STATUS_WRITER` and `AGENT_OS_CKR6_STATUS_WRITER_ID`. Leave `AGENT_OS_CKR6_CONTINUATION` unset for the last two.
@@ -99,7 +99,7 @@ If `reconcile` keeps reporting that it cannot settle that receipt (the PR head m
 
 ## Still needed from outside this repository
 
-- **Permission for the independent QA workflow to run.** `.github/workflows/agent-os-independent-qa.yml` is the workflow to pin: put its numeric ID in `AGENT_OS_QA_WORKFLOW_ID` and `Independent QA` in `AGENT_OS_QA_JOB_NAME`. It starts only by `workflow_dispatch` on the PR's own branch, and its definition there must be identical to `main`.
+- **Permission for the independent QA workflow to run.** `.github/workflows/agent-os-independent-qa.yml` is the workflow to pin: put its numeric ID in `AGENT_OS_QA_WORKFLOW_ID` and `Independent QA` in `AGENT_OS_QA_JOB_NAME`. Set `AGENT_OS_QA_DISPATCH_ACTORS` to the comma-separated owner or dedicated dispatcher bot logins allowed to start and re-run dispatch. Other actors cannot be attested or read back. It starts only by `workflow_dispatch` on the PR's own branch, and its definition there must be identical to `main`.
 - **An owner decision to accept the operations** `ckr6-pr-task-approval` and `ckr6-result-publication` as grants for this lane.
 
 ## Limits to know first

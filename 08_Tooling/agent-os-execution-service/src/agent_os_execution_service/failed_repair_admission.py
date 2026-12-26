@@ -34,6 +34,25 @@ _ALLOWED_REQUIRED_CHECK_STATE = {"current", "drifted", "unavailable", "unknown"}
 
 _DIAGNOSTIC_BLOCKER_KIND = "BLOCKED_DIAGNOSTIC_SURFACE"
 
+# Ordered (trigger reasons, next action) tail table; first match wins.
+_REASON_NEXT_ACTIONS = (
+    (("retry-specific-lessons-not-consumed", "retry-outcome-bound-to-different-attempt"), "reenter-ckr6-for-exact-failed-attempt"),
+    (("required-check-configuration-drift",), "reconcile-required-check-configuration-before-code-repair"),
+    (("branch-freshness-blocking-or-unresolved", "mergeability-conflict-signal"), "route-branch-state-through-existing-refresh-conflict-owner"),
+    (("review-state-blocking-or-unresolved",), "resolve-or-reacquire-review-state"),
+    (("recovery-stalled-repeated-equivalent-transition",), "route-stalled-recovery-to-canonical-owner-for-human-decision"),
+    (("recovery-equivalent-no-semantic-progress",), "record-equivalent-recovery-transition-before-retry"),
+)
+
+def _next_action_for_reasons(reasons: list[str]) -> str:
+    """Select the first approved diagnostic next action, without new authority."""
+    return next(
+        (action for triggers, action in _REASON_NEXT_ACTIONS
+         if any(trigger in reasons for trigger in triggers)),
+        "reacquire-independent-diagnostics",
+    )
+
+
 _STALE_HEAD_DISPOSITIONS = frozenset(
     {
         ValidationHeadDisposition.STALE_HEAD,
@@ -329,23 +348,8 @@ def evaluate_failed_repair_admission(
         elif next_diagnostic_surface is not None:
             next_action = "diagnose-via-authorized-alternate-surface"
             bounded_continuation_admitted = True
-        elif (
-            "retry-specific-lessons-not-consumed" in reasons
-            or "retry-outcome-bound-to-different-attempt" in reasons
-        ):
-            next_action = "reenter-ckr6-for-exact-failed-attempt"
-        elif "required-check-configuration-drift" in reasons:
-            next_action = "reconcile-required-check-configuration-before-code-repair"
-        elif "branch-freshness-blocking-or-unresolved" in reasons or "mergeability-conflict-signal" in reasons:
-            next_action = "route-branch-state-through-existing-refresh-conflict-owner"
-        elif "review-state-blocking-or-unresolved" in reasons:
-            next_action = "resolve-or-reacquire-review-state"
-        elif "recovery-stalled-repeated-equivalent-transition" in reasons:
-            next_action = "route-stalled-recovery-to-canonical-owner-for-human-decision"
-        elif "recovery-equivalent-no-semantic-progress" in reasons:
-            next_action = "record-equivalent-recovery-transition-before-retry"
         else:
-            next_action = "reacquire-independent-diagnostics"
+            next_action = _next_action_for_reasons(reasons)
         mutation_admissible = False
     else:
         next_action = "continue-authorized-repair-mutation"

@@ -185,6 +185,35 @@ class IssueCommentIngressResult:
     def to_dict(self) -> dict[str, object]:
         return {"schema_version":self.schema_version,"status":self.status,"reason":self.reason,"repository":self.repository,"issue_number":self.issue_number,"comment_id":self.comment_id,"actor":self.actor,"handoff_id_or_none":self.handoff_id_or_none,"logical_trigger_id_or_none":self.logical_trigger_id_or_none,"run_attempt":self.run_attempt,"dev_validation_branch_or_none":self.dev_validation_branch_or_none,"dev_validation_sha_or_none":self.dev_validation_sha_or_none,"dev_validation_id_or_none":self.dev_validation_id_or_none,"ppux_projection_branch_or_none":self.ppux_projection_branch_or_none,"ppux_projection_sha_or_none":self.ppux_projection_sha_or_none,"ppux_projection_input_ref_or_none":self.ppux_projection_input_ref_or_none,"source_capsule_id_or_none":self.source_capsule_id_or_none,"first_run_candidate_sha_or_none":self.first_run_candidate_sha_or_none,"notion_read_request_id_or_none":self.notion_read_request_id_or_none,"diagnostic_id_or_none":self.diagnostic_id_or_none,"diagnostic_request_id_or_none":self.diagnostic_request_id_or_none,"ruleset_prestate_sha256_or_none":self.ruleset_prestate_sha256_or_none,"codespace_implementation_handoff_id_or_none":self.codespace_implementation_handoff_id_or_none,"codespace_implementation_sha_or_none":self.codespace_implementation_sha_or_none,"ready_admission_pr_number_or_none":self.ready_admission_pr_number_or_none,"ready_admission_head_sha_or_none":self.ready_admission_head_sha_or_none,"ready_admission_body_sha256_or_none":self.ready_admission_body_sha256_or_none,"merge_admission_pr_number_or_none":self.merge_admission_pr_number_or_none,"merge_admission_head_sha_or_none":self.merge_admission_head_sha_or_none,"merge_admission_body_sha256_or_none":self.merge_admission_body_sha256_or_none,"merge_admission_method_or_none":self.merge_admission_method_or_none,"draft_validation_pr_number_or_none":self.draft_validation_pr_number_or_none,"draft_validation_head_sha_or_none":self.draft_validation_head_sha_or_none,"ready_recovery_pr_number_or_none":self.ready_recovery_pr_number_or_none,"ready_recovery_head_sha_or_none":self.ready_recovery_head_sha_or_none,"ready_recovery_main_sha_or_none":self.ready_recovery_main_sha_or_none,"ready_recovery_workflow_sha_or_none":self.ready_recovery_workflow_sha_or_none,"ready_recovery_source_run_id_or_none":self.ready_recovery_source_run_id_or_none,"execution_authorized":False,"scheduler_invoked":False,"side_effects_performed":False}
 
+def ingress_result_from_file(path: Path) -> IssueCommentIngressResult:
+    """Read stored transport evidence written by the ingress workflow."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if type(payload) is not dict:
+        raise ValueError("transport evidence must be an object")
+    keys = (
+        "schema_version",
+        "status",
+        "reason",
+        "repository",
+        "issue_number",
+        "comment_id",
+        "actor",
+        "handoff_id_or_none",
+        "logical_trigger_id_or_none",
+        "run_attempt",
+        "dev_validation_branch_or_none",
+        "dev_validation_sha_or_none",
+        "dev_validation_id_or_none",
+        "source_capsule_id_or_none",
+        "first_run_candidate_sha_or_none",
+        "notion_read_request_id_or_none",
+        "diagnostic_id_or_none",
+        "diagnostic_request_id_or_none",
+        "ruleset_prestate_sha256_or_none",
+    )
+    return IssueCommentIngressResult(**{key: payload.get(key) for key in keys})
+
+
 def _logical_trigger_id(repository: str, issue_number: int, handoff_id: str) -> str:
     material = f"{repository}\0{issue_number}\0{handoff_id}".encode("ascii")
     return f"issue-comment-trigger:{hashlib.sha256(material).hexdigest()}"

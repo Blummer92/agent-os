@@ -57,6 +57,7 @@ from .parse_pr import (
     detect_github_effective_closing_references,
     parse_linked_issue_result,
 )
+from .canonical import canonical_json as _canonical_json, exact_text as _exact_text
 
 LIFECYCLE_STAGE_ACQUISITION_SCHEMA_NAME = "agent-os-lifecycle-stage-acquisition"
 LIFECYCLE_STAGE_ACQUISITION_SCHEMA_VERSION = "1.0"
@@ -110,14 +111,6 @@ LIFECYCLE_ACQUISITION_REASON_CODES = frozenset(
 )
 
 
-def _exact_text(value: object, name: str, maximum: int) -> str:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a built-in string")
-    if not value or len(value.encode("utf-8")) > maximum or _CONTROL_RE.search(value):
-        raise ValueError(f"{name} is outside bounds")
-    return value
-
-
 def _optional_text(value: object, name: str, maximum: int) -> str:
     if type(value) is not str:
         raise TypeError(f"{name} must be a built-in string")
@@ -138,10 +131,6 @@ def _timestamp(value: object, name: str) -> str:
     if not _TIMESTAMP_RE.fullmatch(text):
         raise ValueError(f"{name} must use YYYY-MM-DDTHH:MM:SSZ")
     return text
-
-
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _result_id(payload: object) -> str:

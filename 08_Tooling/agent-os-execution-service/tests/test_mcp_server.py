@@ -75,6 +75,8 @@ EXPECTED_TOOLS = frozenset(
         "admit_agent_os_failed_repair_tool",
         "consume_agent_os_ckr6_result_tool",
         "admit_agent_os_ready_for_review_tool",
+        "verify_agent_os_ready_admission_receipt_tool",
+        "evaluate_agent_os_provisional_ready_reconciliation_tool",
         "classify_agent_os_mission_completion_tool",
         "classify_agent_os_issue_batch_completion_tool",
         "classify_agent_os_investigation_completion_tool",

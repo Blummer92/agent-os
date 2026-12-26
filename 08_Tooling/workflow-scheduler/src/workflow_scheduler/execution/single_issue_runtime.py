@@ -64,6 +64,7 @@ from workflow_scheduler.execution.single_issue_pilot import (
     WorkspaceRequest,
     run_single_issue_pilot,
 )
+from ..canonical import canonical_bytes as _canonical_bytes, semantic_digest as _semantic_digest
 
 RUNTIME_ENTRYPOINT_SCHEMA_NAME = "agent-os-wsc5b1-runtime-entrypoint"
 RUNTIME_ENTRYPOINT_SCHEMA_VERSION = "1.0"
@@ -78,22 +79,6 @@ class RuntimeEntrypointError(TypeError):
     Raised before ``run_single_issue_pilot`` -- and therefore before any
     adapter method -- is ever invoked.
     """
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
-
-
-def _semantic_digest(domain: str, payload: object) -> str:
-    return hashlib.sha256(
-        f"{domain}:v1".encode("utf-8") + b"\0" + _canonical_bytes(payload)
-    ).hexdigest()
 
 
 def _bounded_text(value: object, name: str) -> str:

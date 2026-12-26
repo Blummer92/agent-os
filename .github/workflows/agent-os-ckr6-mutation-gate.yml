@@ -379,7 +379,6 @@ jobs:
               08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_trusted_host.py|\
               08_Tooling/agent-os-execution-service/tests/test_ckr6_production_*|\
-              08_Tooling/agent-os-execution-service/tests/test_task_qa_acceptance.py|\
               docs/4269-protected-learning-notion-connection.md)
                 learning=true ;;
             esac

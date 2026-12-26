@@ -22,6 +22,7 @@ from .issue_operational_state import (
     OperationalOutcome,
 )
 from .validation_failure_classifier import ValidationFailureClassificationResult
+from .canonical import canonical_json as _canonical_json
 
 CODING_COMMAND_CENTER_HANDOFF_SCHEMA_NAME = "agent-os-coding-command-center-handoff"
 CODING_COMMAND_CENTER_HANDOFF_SCHEMA_VERSION = "1.0"
@@ -263,10 +264,6 @@ def _state_next_action(state: IssueOperationalState) -> str:
     if state.outcome is OperationalOutcome.NEEDS_DECISION:
         return "obtain the required human decision before continuing"
     return "continue with the canonical action for the current lifecycle stage"
-
-
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _required_text(value: object, name: str) -> str:

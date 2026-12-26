@@ -133,9 +133,12 @@ def _directories() -> None:
 
 
 def _identities(env: Mapping[str, str]) -> None:
-    from .autonomous_cli import _qa_identity, _status_writer_id
+    from .autonomous_cli import _qa_identity, _qa_dispatch_actors, _status_writer_id
 
     _qa_identity(env)
+    # A ready host must have the same authenticated QA dispatch actors
+    # that qa-attest later enforces, or its preflight result is misleading.
+    _qa_dispatch_actors(env)
     _status_writer_id(env)
     _require(bool(env.get("AGENT_OS_CKR6_STATUS_WRITER", "").strip()), "agent_os_ckr6_status_writer-missing")
 

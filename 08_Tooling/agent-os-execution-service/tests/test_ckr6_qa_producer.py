@@ -42,6 +42,7 @@ def world(verdict="pass"):
         "head": SHA,
         "run": {"id": RUN, "workflow_id": WORKFLOW, "run_attempt": ATTEMPT, "head_sha": SHA,
                 "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO},
+                "actor": {"login": "Blummer92"}, "triggering_actor": {"login": "Blummer92"},
                 "status": "completed", "conclusion": "success"},
         "job": {"id": JOB, "run_id": RUN, "head_sha": SHA, "name": JOB_NAME,
                 "status": "completed", "conclusion": "success"},
@@ -260,7 +261,7 @@ def _env(tmp_path, *, qa_key=b"Q" * 32, workflow="123", job=JOB_NAME):
     state.mkdir(mode=0o700, exist_ok=True)
     env = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_STATE_DIR": str(state),
            "AGENT_OS_QA_WORKFLOW_ID": workflow, "AGENT_OS_QA_JOB_NAME": job,
-           "GITHUB_TOKEN": "read"}
+           "AGENT_OS_QA_DISPATCH_ACTORS": QA_DISPATCHER, "GITHUB_TOKEN": "read"}
     for name, value in (("AGENT_OS_CKR6_APPROVAL_KEY_FILE", b"A" * 32),
                         ("AGENT_OS_CKR6_RECEIPT_KEY_FILE", b"R" * 32),
                         ("AGENT_OS_QA_SIGNING_KEY_FILE", qa_key)):
@@ -296,6 +297,8 @@ MAIN_SHA = "b" * 40
 QA_WORKFLOW_PATH = ".github/workflows/agent-os-independent-qa.yml"
 QA_WORKFLOW_SOURCE = b"name: Agent OS Independent QA\non:\n  workflow_dispatch:\n"
 PR_BRANCH = "approved-pr"
+QA_DISPATCHER = "Blummer92"
+BASE_SHA = "c" * 40
 
 
 class _Transport:
@@ -324,7 +327,11 @@ class _Transport:
         return {"number": PR, "state": "open", "body": f"Part of #{ISSUE}",
                 "head": {"sha": self.state["head"], "ref": PR_BRANCH,
                          "repo": {"full_name": REPO}},
-                "base": {"ref": "main"}}
+                "base": {"ref": "main", "sha": BASE_SHA, "repo": {"full_name": REPO}}}
+
+    def read_base_comparison(self, base_sha, head_sha):
+        assert (base_sha, head_sha) == (BASE_SHA, MAIN_SHA)
+        return {"status": "ahead"}
 
     def read_branch_head(self, branch):
         assert branch == "main"

@@ -202,28 +202,29 @@ def validation_exit_code(result: IssueDraftValidationResult) -> int:
     )
 
 
+# Ordered (required substring or None, terms, code); first match wins.
+_DRAFT_REASON_TERMS = (
+    (None, ("required field is missing", "required checkbox", "title is required"), DraftReasonCode.MISSING_REQUIRED_EVIDENCE),
+    (None, ("must be a string", "must be a mapping", "unknown top-level"), DraftReasonCode.MALFORMED_STRUCTURED_INPUT),
+    (None, ("multiple input fields map", "duplicate canonical field"), DraftReasonCode.DUPLICATE_CANONICAL_FIELD),
+    (None, ("repository label is unavailable",), DraftReasonCode.UNAVAILABLE_LABEL),
+    ("owner", ("multiple", "exactly one", "conflict"), DraftReasonCode.CONFLICTING_OWNER),
+    ("external-write", ("request", "unsafe"), DraftReasonCode.UNSAFE_EXTERNAL_WRITE),
+    (None, ("unsupported control", "malformed attributes or validations"), DraftReasonCode.ISSUE_FORM_SCHEMA_DRIFT),
+)
+
+
 def _draft_reason_codes(draft: IssueDraftResult, source: IssueDraftInput) -> tuple[DraftReasonCode, ...]:
     codes: set[DraftReasonCode] = set()
     if source.input_issues:
         codes.add(DraftReasonCode.MALFORMED_STRUCTURED_INPUT)
     for reason in draft.manual_review_reasons:
         text = reason.casefold()
-        if any(term in text for term in ("required field is missing", "required checkbox", "title is required")):
-            codes.add(DraftReasonCode.MISSING_REQUIRED_EVIDENCE)
-        elif any(term in text for term in ("must be a string", "must be a mapping", "unknown top-level")):
-            codes.add(DraftReasonCode.MALFORMED_STRUCTURED_INPUT)
-        elif "multiple input fields map" in text or "duplicate canonical field" in text:
-            codes.add(DraftReasonCode.DUPLICATE_CANONICAL_FIELD)
-        elif "repository label is unavailable" in text:
-            codes.add(DraftReasonCode.UNAVAILABLE_LABEL)
-        elif "owner" in text and any(term in text for term in ("multiple", "exactly one", "conflict")):
-            codes.add(DraftReasonCode.CONFLICTING_OWNER)
-        elif "external-write" in text and any(term in text for term in ("request", "unsafe")):
-            codes.add(DraftReasonCode.UNSAFE_EXTERNAL_WRITE)
-        elif "unsupported control" in text or "malformed attributes or validations" in text:
-            codes.add(DraftReasonCode.ISSUE_FORM_SCHEMA_DRIFT)
-        else:
-            codes.add(DraftReasonCode.UNKNOWN_OR_UNSUPPORTED_VALUE)
+        codes.add(next(
+            (code for required, terms, code in _DRAFT_REASON_TERMS
+             if (required is None or required in text)
+             and any(term in text for term in terms)),
+            DraftReasonCode.UNKNOWN_OR_UNSUPPORTED_VALUE))
     if draft.report.overall_status == Status.FAIL:
         codes.add(DraftReasonCode.MALFORMED_STRUCTURED_INPUT)
     return tuple(code for code in _REASON_ORDER if code in codes)

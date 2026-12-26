@@ -1512,6 +1512,38 @@ class WorkflowSchedulerCLI:
         )
 
 
+def _dispatch_cli_command(cli: WorkflowSchedulerCLI, args: argparse.Namespace) -> dict[str, object]:
+    """Exact CLI command-to-handler dispatch; no independent authorization.
+
+    Kept separate from argparse and I/O so every command mapping can be
+    mutation-tested without mutating unrelated legacy parser setup.
+    """
+    dispatch = {
+        "create": lambda: cli.create_workflow(args.yaml_path),
+        "list": lambda: cli.list_workflows(),
+        "status": lambda: cli.get_workflow_status(args.workflow_id),
+        "run": lambda: cli.run_workflow(args.workflow_id),
+        "approve": lambda: cli.approve(args.task_id, args.approver),
+        "reject": lambda: cli.reject(args.task_id, args.approver, args.reason),
+        "pause-task": lambda: cli.pause_task(args.task_id),
+        "resume-task": lambda: cli.resume_task(args.task_id),
+        "cancel-task": lambda: cli.cancel_task(args.task_id, args.reason),
+        "pause-workflow": lambda: cli.pause_workflow(args.workflow_id),
+        "resume-workflow": lambda: cli.resume_workflow(args.workflow_id),
+        "recover-continuations": lambda: cli.recover_pending_continuations(args.workflow_id),
+        "cancel-workflow": lambda: cli.cancel_workflow(args.workflow_id, args.reason),
+        "audit": lambda: cli.show_audit_log(
+            workflow_id=getattr(args, "workflow_id", None),
+            task_id=getattr(args, "task_id", None),
+        ),
+    }
+    handler = dispatch.get(args.command)
+    return handler() if handler is not None else {
+        "status": "fail", "error": f"Unknown command: {args.command}",
+    }
+
+
+
 def main() -> None:
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(description="Workflow Scheduler CLI")
@@ -1625,39 +1657,7 @@ def main() -> None:
             max_workers=getattr(args, "max_workers", 1),
         )
 
-        if args.command == "create":
-            result = cli.create_workflow(args.yaml_path)
-        elif args.command == "list":
-            result = cli.list_workflows()
-        elif args.command == "status":
-            result = cli.get_workflow_status(args.workflow_id)
-        elif args.command == "run":
-            result = cli.run_workflow(args.workflow_id)
-        elif args.command == "approve":
-            result = cli.approve(args.task_id, args.approver)
-        elif args.command == "reject":
-            result = cli.reject(args.task_id, args.approver, args.reason)
-        elif args.command == "pause-task":
-            result = cli.pause_task(args.task_id)
-        elif args.command == "resume-task":
-            result = cli.resume_task(args.task_id)
-        elif args.command == "cancel-task":
-            result = cli.cancel_task(args.task_id, args.reason)
-        elif args.command == "pause-workflow":
-            result = cli.pause_workflow(args.workflow_id)
-        elif args.command == "resume-workflow":
-            result = cli.resume_workflow(args.workflow_id)
-        elif args.command == "recover-continuations":
-            result = cli.recover_pending_continuations(args.workflow_id)
-        elif args.command == "cancel-workflow":
-            result = cli.cancel_workflow(args.workflow_id, args.reason)
-        elif args.command == "audit":
-            result = cli.show_audit_log(
-                workflow_id=getattr(args, "workflow_id", None),
-                task_id=getattr(args, "task_id", None),
-            )
-        else:
-            result = {"status": "fail", "error": f"Unknown command: {args.command}"}
+        result = _dispatch_cli_command(cli, args)
 
         print(json.dumps(result, indent=2, default=str))
         sys.exit(0 if result.get("status") == "pass" else 1)

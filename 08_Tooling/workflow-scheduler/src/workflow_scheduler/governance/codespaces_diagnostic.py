@@ -29,7 +29,10 @@ from .dev_validation_codespaces import (
     resolve_current_codespace,
     surface_id,
 )
-from .github_issue_comment_ingress import IssueCommentIngressResult
+from .github_issue_comment_ingress import (
+    IssueCommentIngressResult,
+    ingress_result_from_file as _ingress_from_file,
+)
 
 DIAGNOSTIC_ID = "ppux-canva-cdp-readonly"
 ADOBE_DIAGNOSTIC_ID = "ppux-adobe-minimum-probe"
@@ -670,34 +673,6 @@ def run_codespaces_diagnostic(
     ):
         return _failure(request, "codespaces-environment-health-evidence-invalid", codespace_name)
     return payload
-
-
-def _ingress_from_file(path: Path) -> IssueCommentIngressResult:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if type(payload) is not dict:
-        raise ValueError("transport evidence must be an object")
-    keys = (
-        "schema_version",
-        "status",
-        "reason",
-        "repository",
-        "issue_number",
-        "comment_id",
-        "actor",
-        "handoff_id_or_none",
-        "logical_trigger_id_or_none",
-        "run_attempt",
-        "dev_validation_branch_or_none",
-        "dev_validation_sha_or_none",
-        "dev_validation_id_or_none",
-        "source_capsule_id_or_none",
-        "first_run_candidate_sha_or_none",
-        "notion_read_request_id_or_none",
-        "diagnostic_id_or_none",
-        "diagnostic_request_id_or_none",
-        "ruleset_prestate_sha256_or_none",
-    )
-    return IssueCommentIngressResult(**{key: payload.get(key) for key in keys})
 
 
 def main(argv: list[str] | None = None) -> int:

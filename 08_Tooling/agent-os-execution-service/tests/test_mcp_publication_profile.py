@@ -18,9 +18,9 @@ from agent_os_execution_service.mcp_server import (
 )
 
 
-def _nine_tool_fixture_server() -> MCPServer:
+def _profile_fixture_server() -> MCPServer:
     """Fixture server carrying both profiles' tools plus one excluded tool."""
-    server = MCPServer("nine-tool-fixture")
+    server = MCPServer("profile-fixture")
 
     @server.tool()
     def admit_agent_os_issue_comment_mutation_tool() -> str:
@@ -33,6 +33,14 @@ def _nine_tool_fixture_server() -> MCPServer:
     @server.tool()
     def admit_agent_os_ready_for_review_tool() -> str:
         return "ready"
+
+    @server.tool()
+    def verify_agent_os_ready_admission_receipt_tool() -> str:
+        return "ready-verify"
+
+    @server.tool()
+    def evaluate_agent_os_provisional_ready_reconciliation_tool() -> str:
+        return "ready-reconcile"
 
     @server.tool()
     def admit_agent_os_issue_closure_tool() -> str:
@@ -79,6 +87,14 @@ def test_publication_removes_excluded_tools_from_sdk_catalog_and_dispatch() -> N
     @server.tool()
     def admit_agent_os_ready_for_review_tool() -> str:
         return "ready"
+
+    @server.tool()
+    def verify_agent_os_ready_admission_receipt_tool() -> str:
+        return "ready-verify"
+
+    @server.tool()
+    def evaluate_agent_os_provisional_ready_reconciliation_tool() -> str:
+        return "ready-reconcile"
 
     @server.tool()
     def admit_agent_os_issue_closure_tool() -> str:
@@ -133,7 +149,7 @@ def test_main_without_profile_starts_default_server(monkeypatch: pytest.MonkeyPa
 
 
 def test_opt_in_profile_exposes_exactly_the_four_ckr6_tools() -> None:
-    server = _nine_tool_fixture_server()
+    server = _profile_fixture_server()
     _apply_publication_profile(server, _CHATGPT_CKR6_OPT_IN_PROFILE)
     assert {tool.name for tool in asyncio.run(server.list_tools())} == _CHATGPT_CKR6_OPT_IN_TOOLS
     assert asyncio.run(server.call_tool("consume_agent_os_ckr6_result_tool", {}))
@@ -144,13 +160,15 @@ def test_opt_in_profile_exposes_exactly_the_four_ckr6_tools() -> None:
 
 
 def test_governance_profile_unchanged_through_generic_applier() -> None:
-    server = _nine_tool_fixture_server()
+    server = _profile_fixture_server()
     _apply_publication_profile(server, "chatgpt-governance")
     assert {tool.name for tool in asyncio.run(server.list_tools())} == _CHATGPT_PUBLICATION_TOOLS
     assert _CHATGPT_PUBLICATION_TOOLS == {
         "admit_agent_os_issue_comment_mutation_tool",
         "project_agent_os_lane_post_pr_issue_reconciliation_tool",
         "admit_agent_os_ready_for_review_tool",
+        "verify_agent_os_ready_admission_receipt_tool",
+        "evaluate_agent_os_provisional_ready_reconciliation_tool",
         "admit_agent_os_issue_closure_tool",
         "verify_agent_os_issue_closure_admission_tool",
     }
@@ -160,12 +178,12 @@ def test_governance_profile_unchanged_through_generic_applier() -> None:
 
 def test_profiles_are_disjoint() -> None:
     assert _CHATGPT_PUBLICATION_TOOLS.isdisjoint(_CHATGPT_CKR6_OPT_IN_TOOLS)
-    assert len(_CHATGPT_PUBLICATION_TOOLS) == 5
+    assert len(_CHATGPT_PUBLICATION_TOOLS) == 7  # SC-11 owner decision 2026-12-22: 5 -> 7
     assert len(_CHATGPT_CKR6_OPT_IN_TOOLS) == 4
 
 
 def test_main_applies_opt_in_profile(monkeypatch: pytest.MonkeyPatch) -> None:
-    server = _nine_tool_fixture_server()
+    server = _profile_fixture_server()
     monkeypatch.setenv("AGENT_OS_MCP_TOOL_PROFILE", _CHATGPT_CKR6_OPT_IN_PROFILE)
     monkeypatch.setattr(mcp_server, "mcp", server)
     started: dict = {}
