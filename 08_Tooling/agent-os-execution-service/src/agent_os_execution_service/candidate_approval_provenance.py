@@ -30,7 +30,7 @@ from scripts.agent_os_candidate_packet.proposal_stage import (
 )
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.store import (
-    CheckpointStoreIntegrityConflict, _atomic_write, _read_immutable_record,
+    CheckpointStoreIntegrityConflict, _append_bounded_record, _read_immutable_record,
 )
 from scripts.agent_os_issue_acceptance.approval_records import ApprovalKind
 
@@ -218,9 +218,13 @@ def deserialize_candidate_approval_provenance(payload: bytes | str) -> Candidate
 def append_candidate_approval_provenance(
     store_root: Path | str, value: CandidateApprovalProvenanceEvidence
 ) -> str:
-    _atomic_write(
+    _append_bounded_record(
         _directory(store_root), _filename(value.evidence_id), serialize_candidate_approval_provenance(value),
-        capacity=(MAX_CAPSULES, MAX_CAPSULE_STORE_BYTES),
+        max_record_bytes=MAX_BYTES,
+        max_records=MAX_CAPSULES,
+        max_store_bytes=MAX_CAPSULE_STORE_BYTES,
+        oversized_message="candidate provenance exceeds the size limit",
+        capacity_message="pre-publication evidence store is at capacity",
     )
     return value.evidence_id
 

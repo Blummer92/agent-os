@@ -26,7 +26,7 @@ jobs:
         lane: [positive, negative]
     env:
       PR_NUMBER: '4126'
-      BASE_SHA: a402eebb3be2cc1559c420d5411716d21b640e5c
+      BASE_SHA: 8e0321151503910c964739e8c9cb1764982aee61
       EXPECTED_HEAD: ${{ github.sha }}
       LANE: ${{ matrix.lane }}
     steps:

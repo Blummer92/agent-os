@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import replace
 
 import pytest
@@ -217,14 +219,14 @@ def test_pr_less_reconstruction_rejects_untyped_or_missing_bindings(field, value
 
 @pytest.mark.parametrize("field,value", [("tested_sha", "7" * 40), ("base_branch", "different")])
 def test_pr_less_serialize_rejects_independently_misbound_receipt_with_recomputed_digest(field, value):
-    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_payload, _semantic_digest
+    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_id, _bundle_payload
     from scripts.agent_os_remote_validation.selector import serialize_pre_pr_validation_plan
 
     bundle = _bundle(_plan())
     wrong = replace(bundle, **{field: value}, bundle_id="")
     body = _bundle_payload(replace(wrong, validation_plan=None))
     body["validation_plan"] = serialize_pre_pr_validation_plan(wrong.validation_plan)
-    bogus_id = "validation-evidence-bundle:" + _semantic_digest("agent-os-validation-evidence-bundle:v1", body)
+    bogus_id = _bundle_id(body)
     with pytest.raises(ValueError, match=field):
         serialize_validation_evidence_bundle(replace(wrong, bundle_id=bogus_id))
 
@@ -285,25 +287,23 @@ def test_pr_less_closed_payload_rejects_bad_nested_or_extra_field(change, expect
 
 
 def test_pr_less_build_digest_excludes_bundle_id():
-    from scripts.agent_os_remote_validation.evidence_bundle import _semantic_digest
-
     bundle = _bundle(_plan())
     payload = serialize_validation_evidence_bundle(bundle)
     bundle_id = payload.pop("bundle_id")
-    assert bundle_id == "validation-evidence-bundle:" + _semantic_digest(
-        "agent-os-validation-evidence-bundle:v1", payload
-    )
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    expected = hashlib.sha256(b"agent-os-validation-evidence-bundle:v1\0" + canonical).hexdigest()
+    assert bundle_id == "validation-evidence-bundle:" + expected
 
 
 def test_pr_less_cannot_serialize_wrong_result_with_fresh_bundle_digest():
-    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_payload, _semantic_digest
+    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_id, _bundle_payload
     from scripts.agent_os_remote_validation.selector import serialize_pre_pr_validation_plan
 
     bundle = _bundle(_plan())
     wrong = replace(bundle, command_results=(replace(bundle.command_results[0], command="different"),))
     body = _bundle_payload(replace(wrong, validation_plan=None))
     body["validation_plan"] = serialize_pre_pr_validation_plan(wrong.validation_plan)
-    digest = "validation-evidence-bundle:" + _semantic_digest("agent-os-validation-evidence-bundle:v1", body)
+    digest = _bundle_id(body)
     with pytest.raises(ValueError, match="command-mismatch"):
         serialize_validation_evidence_bundle(replace(wrong, bundle_id=digest))
 
@@ -313,14 +313,14 @@ def test_explicit_plan_has_same_subject_not_only_matching_reported_id(monkeypatc
 
     plan = _plan()
     bundle = _bundle(plan)
-    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_payload, _semantic_digest
+    from scripts.agent_os_remote_validation.evidence_bundle import _bundle_id, _bundle_payload
     from scripts.agent_os_remote_validation.selector import serialize_pre_pr_validation_plan
 
     other = replace(plan, subject=replace(plan.subject, expected_changed_paths=()))
     monkeypatch.setattr(module, "pre_pr_validation_plan_id", lambda _: bundle.plan_id)
     body = _bundle_payload(replace(bundle, validation_plan=None))
     body["validation_plan"] = serialize_pre_pr_validation_plan(other)
-    digest = "validation-evidence-bundle:" + _semantic_digest("agent-os-validation-evidence-bundle:v1", body)
+    digest = _bundle_id(body)
     with pytest.raises(ValueError, match="supplied validation_plan"):
         serialize_pre_pr_validation_evidence_bundle(replace(bundle, bundle_id=digest), other)
 

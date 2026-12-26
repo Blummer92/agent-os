@@ -14,145 +14,12 @@ from pathlib import Path
 import re
 import subprocess
 
-from collections import Counter
-import xml.etree.ElementTree as ET
-
-def _target_patterns(targets: dict[str, list[str]]) -> list[str]:
-    # Mutmut names top-level mutants "x_<fn>__mutmut_<n>" but method
-    # mutants "xǁ<Class>ǁ<method>__mutmut_<n>" (verified in hosted
-    # results artifacts, e.g. xǁAppliedEvidenceRecordǁas_dict).
-    return [
-        f"{module}.xǁ{name.replace('.', 'ǁ')}__mutmut_*"
-        if "." in name else f"{module}.x_{name}__mutmut_*"
-        for module, functions in targets.items()
-        for name in functions
-    ]
-
-
-
-
-def classify_results(lines: list[str], targets: list[str]) -> tuple[dict, list[str]]:
-    states = Counter()
-    matched = set()
-    findings = []
-    seen = set()
-    for line in lines:
-        mutant, sep, status = line.strip().partition(": ")
-        if not sep or "__mutmut_" not in mutant:
-            continue
-        if not any(fnmatchcase(mutant, pattern) for pattern in targets):
-            continue
-        if mutant in seen:
-            raise ValueError("Campaign incomplete: duplicate target result")
-        seen.add(mutant)
-        if status not in {"killed", "survived"}:
-            raise ValueError("Campaign incomplete: target results include an unverified state")
-        matched.add(mutant.rsplit("__mutmut_", 1)[0])
-        states[status] += 1
-        if status == "survived":
-            findings.append(mutant)
-    # Method patterns ("...xǁClassǁmethod__mutmut_*") need no special
-    # case: ǁ is not an fnmatch metacharacter, and stripping the
-    # "__mutmut_*" suffix yields exactly the matched mutant prefix.
-    missing = [p for p in targets if p.removesuffix("__mutmut_*") not in matched]
-    if missing:
-        raise ValueError(f"No mutants generated for configured targets: {missing}")
-    if not states["killed"]:
-        raise ValueError("Campaign has no real killed target mutant")
-    return dict(states), findings
-
-
-
-
-def inventory(path: Path) -> list[tuple[str, str, str]]:
-    root = ET.parse(path).getroot()
-    cases = []
-    for case in root.iter("testcase"):
-        status = ("skip" if case.find("skipped") is not None else
-                  "fail" if case.find("failure") is not None else
-                  "error" if case.find("error") is not None else "pass")
-        cases.append((case.get("classname") or "", case.get("name") or "", status))
-    return sorted(cases)
-
-
-
-
-def verify_baselines(directory: Path) -> int:
-    original = inventory(directory / "canonical.xml")
-    isolated = inventory(directory / "isolated.xml")
-    if not original or not any(status == "pass" for _, _, status in original):
-        raise ValueError("No executing canonical tests")
-    if original != isolated:
-        raise ValueError("Canonical and isolated test identities/results differ")
-    if any(status != "pass" for _, _, status in original):
-        raise ValueError("Baseline did not pass cleanly")
-    return len(original)
-
-
-
-
-IMPORT_GUARD = '''"""Verify that tests import instrumented mutations, not the installed project."""
-import importlib
-import json
-import os
-from pathlib import Path
-import pytest
-
-
-def _instrumented(module, fn):
-    if "." not in fn:
-        return hasattr(module, "x_" + fn + "__mutmut_orig")
-    # Method target "Class.method": mutmut names its mutants
-    # xǁClassǁmethod__mutmut_<n>, but the __mutmut_orig trampoline may
-    # live on the module under that full name or as an attribute of the
-    # class itself. Accept either home (and the class-local spellings)
-    # so the guard proves instrumentation without false-failing on
-    # where mutmut chose to park the original; an uninstrumented module
-    # has none of these names.
-    cls_name, method = fn.split(".", 1)
-    full = "xǁ" + cls_name + "ǁ" + method + "__mutmut_orig"
-    if hasattr(module, full):
-        return True
-    cls = getattr(module, cls_name, None)
-    return cls is not None and any(
-        hasattr(cls, name)
-        for name in (full, "xǁ" + method + "__mutmut_orig",
-                     "x_" + method + "__mutmut_orig")
-    )
-
-
-# Diagnostic targets are baked in by prepare(): the workflow passes only
-# the focused manifest via QA_MUTMUT_TARGETS_JSON, but diagnostic
-# modules must prove instrumentation too, or their survivors could be
-# an uninstrumented-import artifact instead of a coverage finding.
-DIAGNOSTIC_TARGETS = {}
-
-
-def pytest_sessionstart(session):
-    targets = json.loads(os.environ["QA_MUTMUT_TARGETS_JSON"])
-    for module_name, functions in DIAGNOSTIC_TARGETS.items():
-        targets[module_name] = sorted(
-            set(targets.get(module_name, [])) | set(functions))
-    for module_name, functions in targets.items():
-        module = importlib.import_module(module_name)
-        expected = Path(os.environ["SCRATCH"]) / "mutants" / (
-            "src/" + module_name.replace(".", "/") + ".py")
-        if Path(module.__file__).resolve() != expected.resolve():
-            raise pytest.UsageError(
-                "Uninstrumented mutation import: " + module_name
-                + " actual=" + str(Path(module.__file__).resolve())
-                + " expected=" + str(expected.resolve()))
-        missing = [fn for fn in functions if not _instrumented(module, fn)]
-        if missing:
-            raise pytest.UsageError(
-                "Missing mutation instrumentation: " + module_name
-                + " functions=" + ",".join(missing)
-                + " actual=" + str(Path(module.__file__).resolve())
-            )
-'''
-
-
-
+from mutmut_campaign import (
+    IMPORT_GUARD,
+    _target_patterns,
+    classify_results,
+    verify_baselines,
+)
 
 COACH = "08_Tooling/instructional-materials-coach"
 SVC = "08_Tooling/agent-os-execution-service"
@@ -269,7 +136,8 @@ def prepare(pr: int, lane: str, scratch: Path, evidence: Path, base: str, head: 
                      (scratch / SVC / "tests").glob("test_*.py")
                      if any(token in path.name for token in
                             ("candidate_approval_provenance", "pre_publication_evidence",
-                             "fresh_pre_validation")))
+                             "fresh_pre_validation", "host_ingress",
+                             "post_approval_custody")))
             + ROOT_TESTS[pr]
         )
     tests = list(dict.fromkeys(tests))

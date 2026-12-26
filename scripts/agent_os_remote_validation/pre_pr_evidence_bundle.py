@@ -19,6 +19,7 @@ from .evidence_bundle import (
     ValidationEvidenceBundle,
     _BUNDLE_SERIALIZED_KEYS,
     _BUNDLE_STATUSES,
+    _bundle_id,
     _bundle_payload,
     _canonical_bytes,
     _canonical_labels,
@@ -28,7 +29,6 @@ from .evidence_bundle import (
     _reconstruct_repository_identity,
     _validate_expected_projection,
     _run_identifier,
-    _semantic_digest,
     _status_for,
     _timestamp,
     _validate_projection,
@@ -111,10 +111,6 @@ def _check_size(payload: dict[str, object]) -> bytes:
     if len(encoded) > MAX_BUNDLE_SERIALIZED_BYTES:
         raise ValueError("validation evidence bundle exceeds canonical size limit")
     return encoded
-
-
-def _bundle_id(payload: dict[str, object]) -> str:
-    return "validation-evidence-bundle:" + _semantic_digest("agent-os-validation-evidence-bundle:v1", payload)
 
 
 def _validated_payload(bundle: ValidationEvidenceBundle, plan: PrePrValidationPlan) -> dict[str, object]:

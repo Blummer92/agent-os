@@ -135,6 +135,14 @@ def _authority_payload() -> dict[str, object]:
     return {name: False for name in _AUTHORITY_FIELDS}
 
 
+def _bind_capsule_id(capsule: object, computed: str) -> None:
+    """Seal a capsule with its content identity, or refuse a different claimed one."""
+    if capsule.capsule_id and capsule.capsule_id != computed:
+        raise ValueError("capsule_id does not match capsule content")
+    object.__setattr__(capsule, "capsule_id", computed)
+    _encode(capsule)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ApprovalCustodyEvidenceCapsule:
     """Minimal v1.2 pre-validation custody for one exact approved candidate lineage."""
@@ -161,11 +169,7 @@ class ApprovalCustodyEvidenceCapsule:
             raise ValueError("unsupported approval-custody evidence phase")
         _verify_candidate_and_approval(self.candidate_packet, self.approval_record)
 
-        computed = approval_custody_evidence_id(self)
-        if self.capsule_id and self.capsule_id != computed:
-            raise ValueError("capsule_id does not match capsule content")
-        object.__setattr__(self, "capsule_id", computed)
-        _encode(self)
+        _bind_capsule_id(self, approval_custody_evidence_id(self))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -261,11 +265,7 @@ class PrePublicationEvidenceCapsule:
         if any(bundle.get(name) != expected for name, expected in expectations.items()):
             raise ValueError("validation bundle does not bind to producer evidence")
 
-        computed = pre_publication_evidence_id(self)
-        if self.capsule_id and self.capsule_id != computed:
-            raise ValueError("capsule_id does not match capsule content")
-        object.__setattr__(self, "capsule_id", computed)
-        _encode(self)
+        _bind_capsule_id(self, pre_publication_evidence_id(self))
 
     @property
     def is_checkpoint_bound(self) -> bool:

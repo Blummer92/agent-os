@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -677,12 +676,6 @@ def _bundle_id(payload: dict[str, object]) -> str:
 
 def _command_result_id(payload: dict[str, object]) -> str:
     return domain_digest("agent-os-command-result", payload, prefix="command-result")
-
-
-def _semantic_digest(domain: str, payload: dict[str, object]) -> str:
-    return hashlib.sha256(
-        domain.encode("utf-8") + b"\0" + _canonical_bytes(payload)
-    ).hexdigest()
 
 
 def _timestamp(value: object) -> datetime | None:

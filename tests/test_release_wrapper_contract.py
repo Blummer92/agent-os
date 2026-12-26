@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from test_2149_release_lifecycle_admission import (
+from tests.test_2149_release_lifecycle_admission import (
     HEAD, _terminal, closure_packet, evidence, release_run as wrapper,
 )
 from scripts import agent_os_release_run_core as core
