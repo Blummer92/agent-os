@@ -572,3 +572,147 @@ def test_no_second_store_or_external_authority_surface():
             "publication_authorized=True",
         ):
             assert banned not in source
+
+
+def test_publication_load_rechecks_checkpoint_after_append(tmp_path, monkeypatch):
+    source = _capsule(monkeypatch)
+    checkpoint = _checkpoint(source)
+    bound = capsule_module.bind_source_capsule_to_checkpoint(source, checkpoint)
+    monkeypatch.setattr(store_module, "load_checkpoint_by_id", lambda *_: checkpoint)
+    saved = store_module.append_pre_publication_evidence(tmp_path, bound)
+    monkeypatch.setattr(store_module, "load_checkpoint_by_id",
+                        lambda *_: replace(checkpoint, tested_sha="8" * 40))
+    with pytest.raises(CheckpointStoreIntegrityConflict, match="does not bind"):
+        store_module.load_pre_publication_evidence(tmp_path, saved.capsule_id)
+    assert saved.path.is_file()
+
+
+def test_custody_append_rejects_approval_drift_before_writing(tmp_path, monkeypatch):
+    custody = _custody(monkeypatch)
+    object.__setattr__(custody, "approval_record", replace(custody.approval_record, approval_id="wrong"))
+    with pytest.raises(CheckpointStoreIntegrityConflict, match="approval"):
+        store_module.append_pre_publication_evidence(tmp_path, custody)
+    assert not (tmp_path / store_module.STORE_NAMESPACE).exists()
+
+
+@pytest.mark.parametrize("custody", [False, True])
+def test_version_dispatch_decodes_outer_json_once(monkeypatch, custody):
+    value = _custody(monkeypatch) if custody else _capsule(monkeypatch)
+    encode = (capsule_module.serialize_approval_custody_evidence if custody
+              else capsule_module.serialize_pre_publication_evidence)
+    raw = encode(value)
+    original = capsule_module.json.loads
+    seen = []
+
+    def count(p, *args, **kwargs):
+        if p == raw.decode("utf-8"):
+            seen.append(p)
+        return original(p, *args, **kwargs)
+
+    monkeypatch.setattr(capsule_module.json, "loads", count)
+    assert capsule_module.deserialize_pre_publication_evidence_record(raw) == value
+    assert seen == [raw.decode("utf-8")]
+
+
+@pytest.mark.parametrize("field,corruption", [
+    ("checkpoint_id", "agent-os.execution-checkpoint:" + "0" * 64),
+    ("repository", "different-owner/different-repository"),
+    ("issue_number", 987654),
+    ("invocation_id", "different-invocation"),
+    ("execution_id", "different-execution"),
+    ("branch", "different-branch"),
+    ("source_sha", "9" * 40),
+    ("tested_sha", "8" * 40),
+])
+def test_persisted_producer_evidence_refuses_each_durable_checkpoint_drift(
+    monkeypatch, tmp_path, field, corruption,
+):
+    source = _capsule(monkeypatch)
+    current = _checkpoint(source)
+    bound = capsule_module.bind_source_capsule_to_checkpoint(source, current)
+    broken = replace(current, **{field: corruption})
+    calls = []
+    def _read_checkpoint(root, issue_number, checkpoint_id):
+        calls.append((root, issue_number, checkpoint_id))
+        return broken
+    monkeypatch.setattr(store_module, "load_checkpoint_by_id", _read_checkpoint)
+
+    with pytest.raises(
+        CheckpointStoreIntegrityConflict, match="does not bind to producer evidence",
+    ):
+        store_module._verify_durable_checkpoint(tmp_path, bound)
+    assert calls == [(tmp_path, bound.candidate_packet.issue_number, bound.checkpoint_id)]
+
+
+@pytest.mark.parametrize("invalid_id", [
+    None, True, 42, "", "not-an-id", "capsule:", "capsule:" + "z" * 64,
+    "capsule:" + "a" * 63, "capsule:" + "a" * 65,
+])
+def test_producer_store_refuses_unbounded_or_malformed_filename_inputs(invalid_id):
+    with pytest.raises(ValueError, match="capsule_id is malformed"):
+        store_module._filename(invalid_id)
+
+
+def test_producer_store_read_checks_requested_identity_and_phase_before_use(
+    tmp_path, monkeypatch,
+):
+    from types import SimpleNamespace
+
+    source = _capsule(monkeypatch)
+    exact_id = source.capsule_id
+    observed_calls = []
+    monkeypatch.setattr(
+        store_module, "_read_immutable_record",
+        lambda directory, filename, limit: (
+            observed_calls.append((directory, filename, limit)) or b"payload"
+        ),
+    )
+    rebuilt = SimpleNamespace(capsule_id=exact_id, phase=store_module.SOURCE_PHASE)
+    monkeypatch.setattr(
+        store_module, "deserialize_pre_publication_evidence_record",
+        lambda payload: rebuilt,
+    )
+    assert store_module._load_record(tmp_path, exact_id, store_module.SOURCE_PHASE) is rebuilt
+    assert observed_calls == [(
+        tmp_path / store_module.STORE_NAMESPACE,
+        store_module._filename(exact_id),
+        store_module.MAX_CAPSULE_BYTES,
+    )]
+
+    rebuilt.capsule_id = "capsule:" + "b" * 64
+    with pytest.raises(CheckpointStoreIntegrityConflict, match="requested identity"):
+        store_module._load_record(tmp_path, exact_id, store_module.SOURCE_PHASE)
+    rebuilt.capsule_id = exact_id
+    with pytest.raises(CheckpointStoreIntegrityConflict, match="source-phase"):
+        store_module._load_record(tmp_path, exact_id, store_module.CHECKPOINT_BOUND_PHASE)
+
+
+def test_producer_store_distinguishes_missing_from_invalid_persisted_bytes(
+    tmp_path, monkeypatch,
+):
+    source = _capsule(monkeypatch)
+
+    def missing(*_args):
+        raise FileNotFoundError("no record")
+    monkeypatch.setattr(store_module, "_read_immutable_record", missing)
+    with pytest.raises(store_module.PrePublicationEvidenceNotFound) as caught:
+        store_module._load_record(
+            tmp_path, source.capsule_id, store_module.SOURCE_PHASE,
+        )
+    assert caught.value.args == (source.capsule_id,)
+
+    monkeypatch.setattr(
+        store_module, "_read_immutable_record", lambda *_args: b"broken-payload",
+    )
+    def malformed(_payload):
+        raise ValueError("malformed-canonical-record")
+    monkeypatch.setattr(
+        store_module, "deserialize_pre_publication_evidence_record", malformed,
+    )
+    with pytest.raises(
+        CheckpointStoreIntegrityConflict, match="malformed-canonical-record",
+    ):
+        store_module._load_record(
+            tmp_path, source.capsule_id, store_module.SOURCE_PHASE,
+        )
+

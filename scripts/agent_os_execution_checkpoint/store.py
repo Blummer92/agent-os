@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 import time
 from collections.abc import Iterator
@@ -152,6 +153,62 @@ def _sync_directory(directory: Path) -> None:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+def _open_directory_impl(directory: Path, *, create: bool = False):
+    """Generator implementation used by the fixed contextmanager adapter.
+
+    Keeping the security-critical directory traversal undecorated makes it
+    directly mutation-testable; the public context manager remains identical.
+    """
+    """Walk pinned descriptors; never look through a symlink component."""
+    path = directory.absolute()
+    try:
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open(path.anchor, flags)
+    except (OSError, AttributeError) as exc:
+        raise CheckpointStoreUnavailable("secure directory open unavailable") from exc
+    try:
+        for name in path.parts[1:]:
+            if name == "..":
+                raise CheckpointStoreUnavailable("refusing parent traversal in store path")
+            try:
+                child = os.open(name, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(name, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                child = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise CheckpointStoreUnavailable(f"unable to use store directory {directory}") from exc
+    finally:
+        os.close(fd)
+
+
+# A single standard-library adapter preserves yield/finally and descriptor
+# lifetime semantics without hiding the traversing implementation from mutmut.
+_open_directory = contextmanager(_open_directory_impl)
+
+
+def _read_at(fd: int, filename: str, max_bytes: int) -> bytes:
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(filename, flags, dir_fd=fd), "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise CheckpointStoreUnavailable("refusing non-regular store record")
+        return handle.read(max_bytes + 1)
+
+
+def _read_immutable_record(directory: Path, filename: str, max_bytes: int) -> bytes:
+    with _open_directory(directory) as fd:
+        return _read_at(fd, filename, max_bytes)
 
 
 def _atomic_write(
@@ -343,14 +400,12 @@ def _read_persisted_record_bytes(
     The caller owns canonical identity validation, deserialization, size
     limits and any store-specific integrity exception.
     """
-    _reject_symlink(directory)
     path = directory / filename
-    _reject_symlink(path)
     try:
-        return path.read_bytes()
+        return _read_immutable_record(directory, filename, MAX_SERIALIZED_BYTES)
     except FileNotFoundError as exc:
         raise not_found_type(record_id) from exc
-    except OSError as exc:
+    except (OSError, CheckpointStoreUnavailable) as exc:
         raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
 
 
@@ -576,8 +631,8 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
         filename_id = _checkpoint_id_from_filename(entry)
 
         try:
-            payload = entry.read_bytes()
-        except OSError as exc:
+            payload = _read_immutable_record(checkpoints_dir, entry.name, MAX_SERIALIZED_BYTES)
+        except (OSError, CheckpointStoreUnavailable) as exc:
             if filename_id is not None:
                 quarantined_ids.add(filename_id)
             quarantined.append(
@@ -781,8 +836,8 @@ def load_checkpoints(store_root: Path | str, issue_number: int) -> LoadResult:
 
 def _read_quarantine_target(entry: Path, issue_number: int) -> str | None:
     try:
-        record = json.loads(entry.read_bytes().decode("utf-8"))
-    except (OSError, ValueError, RecursionError):
+        record = json.loads(_read_immutable_record(entry.parent, entry.name, MAX_SERIALIZED_BYTES).decode("utf-8"))
+    except (OSError, ValueError, RecursionError, CheckpointStoreUnavailable):
         raise ValueError("unreadable") from None
 
     if type(record) is not dict or set(record) != {
