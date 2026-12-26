@@ -255,14 +255,17 @@ def activate_issue_start_lesson_preflight(
     if result.retrieval_diagnostics.get("incomplete_reason_code") is None:
         rejected.extend(item for item in skipped if item["lesson_id"] not in excluded_ids)
     rejected = rejected[:MAX_LESSON_RECORDS]
+    # Stage both presentation side channels; failures later in the
+    # projection must never leave half-written provenance in caller state.
+    card_updates: dict[str, tuple[tuple[str, ...], ...]] = {}
     if (card_match_sink is not None and result.selection is not None
             and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT):
         selected_ids = set(result.selected_lesson_ids)
-        card_match_sink.update(
-            (item.candidate.knowledge_id, item.matched_task_cases)
+        card_updates = {
+            item.candidate.knowledge_id: item.matched_task_cases
             for item in result.selection.selected
             if item.candidate.knowledge_id in selected_ids and item.matched_task_cases
-        )
+        }
     admissible = result.lesson_retrieval_status in _ADMISSIBLE
     # PR-1 (observational): HOW the lessons were chosen, never whether they are
     # relevant or verified. Only a value from the closed vocabulary is ever
@@ -282,13 +285,29 @@ def activate_issue_start_lesson_preflight(
         result, include_guidance_digest=include_guidance_digest,
         match_request=request if match_evidence_sink is not None else None,
     )
+    match_updates: dict[str, dict] = {}
     if match_evidence_sink is not None:
         for record in selected:
-            if "matched_cases" in record:
-                match_evidence_sink[record["lesson_id"]] = {
-                    field: record.pop(field) for field in ("matched_cases", "matched_terms")
+            cases_present = "matched_cases" in record
+            terms_present = "matched_terms" in record
+            if cases_present != terms_present:
+                raise ValueError("CKR6 matched cases and terms must be paired")
+            if cases_present:
+                cases, terms = record["matched_cases"], record["matched_terms"]
+                if (type(record.get("lesson_id")) is not str
+                        or type(cases) is not list or type(terms) is not list
+                        or not cases or not terms
+                        or any(type(case) is not dict for case in cases)
+                        or any(type(term) is not str for term in terms)):
+                    raise ValueError("CKR6 matched cases and terms are malformed")
+                match_updates[record["lesson_id"]] = {
+                    "matched_cases": cases, "matched_terms": terms,
                 }
-    return {
+        for record in selected:
+            if "matched_cases" in record:
+                del record["matched_cases"]
+                del record["matched_terms"]
+    response = {
         "repository": repository,
         "issue_number": issue_number,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
@@ -308,6 +327,12 @@ def activate_issue_start_lesson_preflight(
         "execution_authorized": False,
         "side_effects_performed": False,
     }
+    # Both result and all source traces are now fully constructed.
+    if match_evidence_sink is not None:
+        match_evidence_sink.update(match_updates)
+    if card_match_sink is not None:
+        card_match_sink.update(card_updates)
+    return response
 
 
 __all__ = ["activate_issue_start_lesson_preflight", "guidance_digest", "resolve_issue_start_materiality", "selected_lesson_provenance"]

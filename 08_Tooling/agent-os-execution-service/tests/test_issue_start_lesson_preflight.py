@@ -518,3 +518,58 @@ def test_issue_start_preflight_rejects_malformed_repository_before_read(reposito
             repository=repository, issue_number=2247,
             task_reference="issue:#2247", execute_read=unexpected_reader,
         )
+
+def test_matched_evidence_sinks_remain_unchanged_if_a_later_pair_is_missing(monkeypatch):
+    """Do not mutate either caller-owned sink before all records are validated."""
+    def malformed_provenance(*_args, **_kwargs):
+        return [
+            {
+                "lesson_id": "LL-63", "source_revision": "2026-09-09T20:09:14Z",
+                "selection_reason_codes": ["applicability-evidence-text-match"],
+                "matched_cases": [{"case_index": 0, "source_revision": "2026-09-09T20:09:14Z"}],
+                "matched_terms": ["cursor", "pagination"],
+            },
+            {
+                "lesson_id": "LL-64", "source_revision": "2026-09-09T20:09:14Z",
+                "selection_reason_codes": [], "matched_cases": [{"case_index": 0}],
+                # Matched terms deliberately missing: old code leaked the
+                # LL-63 record before raising KeyError for the second record.
+            },
+        ]
+
+    monkeypatch.setattr(preflight, "selected_lesson_provenance", malformed_provenance)
+    matches = {"keep": {"matched_cases": [], "matched_terms": []}}
+    cards = {"keep": (("safe",),)}
+    with pytest.raises(ValueError, match="matched cases and terms must be paired"):
+        activate_issue_start_lesson_preflight(
+            repository="Blummer92/agent-os", issue_number=2247,
+            task_reference="issue:#2247", capability_keywords=("automation", "repair", "lessons"),
+            execute_read=lambda _: {"results": [_lesson()], "has_more": False},
+            match_evidence_sink=matches, card_match_sink=cards,
+        )
+    assert matches == {"keep": {"matched_cases": [], "matched_terms": []}}
+    assert cards == {"keep": (("safe",),)}
+
+
+def test_valid_matched_evidence_moves_only_paired_trace_into_sink(monkeypatch):
+    def matched_provenance(*_args, **_kwargs):
+        return [{
+            "lesson_id": "LL-63", "source_revision": "2026-09-09T20:09:14Z",
+            "selection_reason_codes": ["applicability-evidence-text-match"],
+            "matched_cases": [{"case_index": 0, "source_revision": "2026-09-09T20:09:14Z"}],
+            "matched_terms": ["cursor", "pagination"],
+        }]
+
+    monkeypatch.setattr(preflight, "selected_lesson_provenance", matched_provenance)
+    matches = {}
+    result = activate_issue_start_lesson_preflight(
+        repository="Blummer92/agent-os", issue_number=2247,
+        task_reference="issue:#2247", capability_keywords=("automation", "repair", "lessons"),
+        execute_read=lambda _: {"results": [_lesson()], "has_more": False},
+        match_evidence_sink=matches,
+    )
+    assert matches["LL-63"]["matched_terms"] == ["cursor", "pagination"]
+    assert matches["LL-63"]["matched_cases"][0]["case_index"] == 0
+    assert "matched_cases" not in result["selected_lessons"][0]
+    assert "matched_terms" not in result["selected_lessons"][0]
+
