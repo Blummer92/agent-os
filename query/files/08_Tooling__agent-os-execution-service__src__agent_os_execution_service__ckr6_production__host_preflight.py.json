@@ -1,9 +1,9 @@
 {
- "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+ "commit": "8e0321151503910c964739e8c9cb1764982aee61",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py"
   },
   {
    "fields": [],
@@ -25,7 +25,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -33,10 +33,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "target": "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L130"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -44,7 +44,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "target": "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L46"
     }
    ],
    "incoming_not_shown": 0,
@@ -54,7 +54,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L40"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L40"
   },
   {
    "fields": [],
@@ -62,7 +62,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._require",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 104,
@@ -70,10 +70,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L104"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -81,10 +81,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L180"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -92,10 +92,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L131"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -103,10 +103,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L140"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 53,
@@ -114,10 +114,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L53"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L53"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -125,10 +125,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L65"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -136,10 +136,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L165"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -147,10 +147,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -158,10 +158,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L110"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 170,
@@ -169,10 +169,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._tokens",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L170"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -180,7 +180,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L144"
     }
    ],
    "incoming_not_shown": 0,
@@ -189,7 +189,7 @@
    "line": 44,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -197,7 +197,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "target": "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L46"
     }
    ],
    "outgoing_not_shown": 0,
@@ -205,7 +205,7 @@
     "condition",
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L44"
   },
   {
    "fields": [],
@@ -213,7 +213,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 194,
@@ -221,7 +221,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L194"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L194"
     }
    ],
    "incoming_not_shown": 0,
@@ -230,7 +230,7 @@
    "line": 49,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 92,
@@ -238,10 +238,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.git",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L92"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L92"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 74,
@@ -249,10 +249,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L74"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L74"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -260,10 +260,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.unreadable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L75"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 53,
@@ -271,14 +271,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L53"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L53"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "qualified_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L49"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L49"
   },
   {
    "fields": [],
@@ -286,7 +286,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 74,
@@ -294,7 +294,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L74"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L74"
     }
    ],
    "incoming_not_shown": 0,
@@ -303,7 +303,7 @@
    "line": 63,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 65,
@@ -311,14 +311,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.owned",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L65"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L65"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "path"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L63"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L63"
   },
   {
    "fields": [],
@@ -326,7 +326,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.unreadable",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 75,
@@ -334,7 +334,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.unreadable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L75"
     }
    ],
    "incoming_not_shown": 0,
@@ -346,7 +346,7 @@
    "parameters": [
     "error"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L69"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L69"
   },
   {
    "fields": [],
@@ -354,7 +354,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.git",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 92,
@@ -362,7 +362,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source.git",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L92"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L92"
     }
    ],
    "incoming_not_shown": 0,
@@ -374,7 +374,7 @@
    "parameters": [
     "args"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L85"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L85"
   },
   {
    "fields": [],
@@ -382,7 +382,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 195,
@@ -390,7 +390,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L195"
     }
    ],
    "incoming_not_shown": 0,
@@ -399,7 +399,7 @@
    "line": 96,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -407,10 +407,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -418,10 +418,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "target": "agent_os_execution_service.coding_worker_sandbox.landlock_abi",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L97"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -429,12 +429,12 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "target": "agent_os_execution_service.coding_worker_sandbox.require_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L98"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L96"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L96"
   },
   {
    "fields": [],
@@ -442,7 +442,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 196,
@@ -450,7 +450,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L196"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L196"
     }
    ],
    "incoming_not_shown": 0,
@@ -459,7 +459,7 @@
    "line": 101,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 104,
@@ -467,12 +467,12 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L104"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L104"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L101"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L101"
   },
   {
    "fields": [],
@@ -480,7 +480,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 197,
@@ -488,7 +488,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L197"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L197"
     }
    ],
    "incoming_not_shown": 0,
@@ -497,7 +497,7 @@
    "line": 107,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -505,10 +505,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L110"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 109,
@@ -516,10 +516,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "target": "agent_os_execution_service.ckr6_production.installed_assignment._scheduler_file",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L109"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 112,
@@ -527,10 +527,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "target": "agent_os_execution_service.ckr6_production.installed_assignment.read_assignment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L112"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -538,12 +538,12 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "target": "agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_store_file",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L111"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L107"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L107"
   },
   {
    "fields": [],
@@ -551,7 +551,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._directories",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 198,
@@ -559,7 +559,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L198"
     }
    ],
    "incoming_not_shown": 0,
@@ -568,7 +568,7 @@
    "line": 124,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -576,10 +576,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "target": "agent_os_execution_service.ckr6_production.host_preflight.CheckFailed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L130"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -587,10 +587,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L131"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 125,
@@ -598,12 +598,12 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "target": "agent_os_execution_service.ckr6_production.installed_assignment._output_journal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L125"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L125"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L124"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L124"
   },
   {
    "fields": [],
@@ -611,7 +611,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._identities",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -619,7 +619,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L202"
     }
    ],
    "incoming_not_shown": 0,
@@ -628,7 +628,7 @@
    "line": 135,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 138,
@@ -636,10 +636,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._qa_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L138"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L138"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 139,
@@ -647,10 +647,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._status_writer_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L139"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L139"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 140,
@@ -658,14 +658,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L140"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L140"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L135"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L135"
   },
   {
    "fields": [],
@@ -673,7 +673,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 204,
@@ -681,7 +681,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L204"
     }
    ],
    "incoming_not_shown": 0,
@@ -690,7 +690,7 @@
    "line": 143,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 144,
@@ -698,14 +698,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L144"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L143"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L143"
   },
   {
    "fields": [],
@@ -713,7 +713,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -721,7 +721,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L200"
     }
    ],
    "incoming_not_shown": 0,
@@ -730,7 +730,7 @@
    "line": 147,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 152,
@@ -738,10 +738,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._protected_store",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L152"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L152"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 155,
@@ -749,10 +749,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._qa_store",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L155"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L155"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -760,10 +760,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._state_dir",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L150"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -771,10 +771,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "target": "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L153"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -782,14 +782,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "target": "agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L153"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L147"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L147"
   },
   {
    "fields": [],
@@ -797,7 +797,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._keys",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -805,7 +805,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L201"
     }
    ],
    "incoming_not_shown": 0,
@@ -814,7 +814,7 @@
    "line": 158,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -822,10 +822,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L161"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 162,
@@ -833,10 +833,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "target": "agent_os_execution_service.ckr6_production.autonomous_cli._qa_key",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L162"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L162"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -844,14 +844,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L165"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L158"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L158"
   },
   {
    "fields": [],
@@ -859,7 +859,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._tokens",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 203,
@@ -867,7 +867,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L203"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L203"
     }
    ],
    "incoming_not_shown": 0,
@@ -876,7 +876,7 @@
    "line": 168,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 170,
@@ -884,14 +884,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._tokens",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L170"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L168"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L168"
   },
   {
    "fields": [],
@@ -899,7 +899,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 205,
@@ -907,7 +907,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L205"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L205"
     }
    ],
    "incoming_not_shown": 0,
@@ -916,7 +916,7 @@
    "line": 178,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 181,
@@ -924,10 +924,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "target": "agent_os_execution_service.ckr6_production.config.Ckr6Mode",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L181"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 179,
@@ -935,10 +935,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "target": "agent_os_execution_service.ckr6_production.config.load_config",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L179"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 180,
@@ -946,14 +946,14 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L180"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "env"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L178"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L178"
   },
   {
    "fields": [],
@@ -961,7 +961,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight._reason",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 213,
@@ -969,7 +969,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L213"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L213"
     }
    ],
    "incoming_not_shown": 0,
@@ -981,7 +981,7 @@
    "parameters": [
     "error"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L185"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L185"
   },
   {
    "fields": [],
@@ -989,7 +989,7 @@
    "id": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
    "incoming": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 870,
@@ -997,7 +997,7 @@
      "source": "agent_os_execution_service.ckr6_production.autonomous_cli.main",
      "target": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L870"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py#L870"
     }
    ],
    "incoming_not_shown": 0,
@@ -1006,7 +1006,7 @@
    "line": 191,
    "outgoing": [
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -1014,10 +1014,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_actions_protected_host.require_owner_installed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L199"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 196,
@@ -1025,10 +1025,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._cgroup",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L196"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L196"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 205,
@@ -1036,10 +1036,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._configuration",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L205"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L205"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 198,
@@ -1047,10 +1047,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._directories",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L198"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L198"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -1058,10 +1058,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._identities",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L202"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 194,
@@ -1069,10 +1069,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._installed_source",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L194"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L194"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -1080,10 +1080,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._keys",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L201"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -1091,10 +1091,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._protected_stores",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L200"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 213,
@@ -1102,10 +1102,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._reason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L213"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L213"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 195,
@@ -1113,10 +1113,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._sandbox",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L195"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 197,
@@ -1124,10 +1124,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._scheduler_store",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L197"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L197"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 203,
@@ -1135,10 +1135,10 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._tokens",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L203"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L203"
     },
     {
-     "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 204,
@@ -1146,7 +1146,7 @@
      "source": "agent_os_execution_service.ckr6_production.host_preflight.host_preflight",
      "target": "agent_os_execution_service.ckr6_production.host_preflight._worker_credential",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L204"
+     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L204"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1154,7 +1154,7 @@
     "env",
     "qualified_sha"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/858c64b1be73594c9f54e07150355af7bfbdd5c6/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L191"
+   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host_preflight.py#L191"
   }
  ]
 }

@@ -1,9 +1,9 @@
 {
- "commit": "858c64b1be73594c9f54e07150355af7bfbdd5c6",
+ "commit": "8e0321151503910c964739e8c9cb1764982aee61",
  "counts": {
-  "edges": 7683,
-  "nodes": 5078,
-  "source_files": 120
+  "edges": 7771,
+  "nodes": 5131,
+  "source_files": 121
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -382,6 +382,11 @@
    "symbols": 28
   },
   {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_signed_receipt_transport.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+   "symbols": 15
+  },
+  {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_startup_caller.py.json",
    "symbols": 9
@@ -661,9 +666,9 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 34,
+  "count": 40,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-25T06:22:48Z",
+  "latest_verified_at": "2026-12-26T00:46:19Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",

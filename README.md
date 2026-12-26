@@ -3,8 +3,8 @@
 Generated, read-only data. Do not edit by hand; the workflow
 `.github/workflows/agent-os-architecture-live.yml` replaces it.
 
-- Source commit: `858c64b1be73594c9f54e07150355af7bfbdd5c6` (refs/heads/main)
-- Generated: 2026-12-25T18:53:41Z
+- Source commit: `8e0321151503910c964739e8c9cb1764982aee61` (refs/heads/main)
+- Generated: 2026-12-26T00:48:31Z
 
 ## Retrieval contract
 
@@ -35,7 +35,7 @@ Generated, read-only data. Do not edit by hand; the workflow
 - `workflow-observed`: GitHub reported that a run or job executed or was skipped.
 - `runtime-verified`: an owner CKR6 request proven answered by the canonical producer run.
   Only in `query/runtime-receipts.json` and each path's `runtime_evidence`; never on a graph edge.
-  Receipts: connected (34).
+  Receipts: connected (40).
 
 A green check is never proof that Coder executed, received a lesson or contacted ModelGateway,
 and no receipt proves a stage it does not name.
