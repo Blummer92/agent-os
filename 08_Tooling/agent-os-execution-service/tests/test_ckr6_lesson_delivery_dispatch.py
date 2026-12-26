@@ -49,7 +49,7 @@ def launcher_factory(record, *, mutate=None, run_calls=None, result_kwargs=None)
                 run_calls.append(bound.request_id)
             kw = {"files_inspected": ("src/b.py",), "files_changed": ("src/b.py",)} if result_kwargs is None else result_kwargs
             return verified_result(bound, **kw)
-        return native.argv[2], run
+        return native.prompt, run
     return launcher
 
 
@@ -105,7 +105,7 @@ def test_sufficient_result_launches_only_with_exact_resolved_guidance_in_selecti
                         guided_launcher=launcher_factory(launches, run_calls=runs))
         assert outcome.status == "pass" and runs == [request.request_id] and len(launches) == 1
         guidance = resolve_guidance([SelectedLesson(*s) for s in selection], selected_reader(rows))
-        prompt = launches[0].argv[2]
+        prompt = launches[0].prompt
         from agent_os_execution_service.ckr_guidance_delivery import verify_launch_guidance
         import hashlib
         context = advisory_context(guidance)
@@ -324,7 +324,7 @@ def test_original_base_sha_stays_the_approved_base_not_the_head(world, monkeypat
     try:
         stage(world, repository, request, claim, guidance_reader=selected_reader(rows),
               guided_launcher=launcher_factory(launches))
-        assert request.base_sha != B and f'"base_sha":"{request.base_sha}"' in launches[0].argv[2]
+        assert request.base_sha != B and f'"base_sha":"{request.base_sha}"' in launches[0].prompt
     finally:
         repository.close()
 

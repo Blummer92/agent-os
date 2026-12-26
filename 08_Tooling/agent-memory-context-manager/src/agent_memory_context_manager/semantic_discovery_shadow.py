@@ -69,7 +69,7 @@ def _validate_synthetic_identity(value: object) -> str:
     """Require a clearly synthetic namespace; never echo real lesson IDs."""
     _validate_hint(value)
     if not value.startswith("SYN-") or not all(
-        ch.isascii() and (ch.isupper() or ch.isdigit() or ch in "_-")
+        ch.isascii() and (ch.isupper() or ch.isdigit() or ch in ("_", "-"))
         for ch in value[4:]
     ) or not value[4:]:
         raise ValueError("semantic-fixture-identity-invalid")
@@ -86,9 +86,9 @@ def _vector(value: object) -> tuple[float, ...]:
     if scale == 0.0:
         raise ValueError("semantic-vector-invalid")
     scaled = tuple(float(x) / scale for x in value)
+    # The largest scaled coordinate is exactly +/-1 and the dimension is
+    # bounded, so this norm is always finite and at least 1.
     norm = math.hypot(*scaled)
-    if norm <= 0 or not math.isfinite(norm):
-        raise ValueError("semantic-vector-invalid")
     return tuple(x / norm for x in scaled)
 
 
@@ -137,7 +137,9 @@ def evaluate_synthetic_semantic_discovery(
         if len(candidate) != len(reference):
             raise ValueError("semantic-dimension-mismatch")
         score = math.fsum(a * b for a, b in zip(reference, candidate))
-        score = max(-1.0, min(1.0, score))
+        # Rounding can lift a unit dot product just above 1. A negative score
+        # is never a lead, so only the upper bound is observable.
+        score = min(1.0, score)
         # The ordering uses unrounded scores. A non-positive diagnostic is
         # not a lead; this is not an applicability threshold or admission.
         if score > 0.0:

@@ -280,7 +280,8 @@ receipt-only recovery are reused. The earlier undefined gateway invocation was r
 canonical `_admitted_composition` and provider-delivery receipt; the
 repair-only runner reuses the existing Scheduler/Claude launcher and
 guidance carriage. The compact REPAIR response contract retains the exact
-result fields without weakening the 4096-byte POSIX argument limit. Focused positive/negative tests have been
+result fields. The prompt goes to Claude on bounded standard input, so the
+4096-byte POSIX argument limit is unchanged and no longer limits lessons. Focused positive/negative tests have been
 added to the existing Scheduler and CKR6 test suites.
 
 **Still required before Ready:** confirm current-head test execution,

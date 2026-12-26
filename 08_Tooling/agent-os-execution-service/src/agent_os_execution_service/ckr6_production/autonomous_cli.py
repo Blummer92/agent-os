@@ -38,6 +38,22 @@ Commands
   publish-result                    put the settled coding output on its PR branch
                                     under the owner's separate publication grant;
                                     never launches a worker
+  publication-record --request ID   print the record the OWNER must author to grant
+                                    publishing one settled result once, and on stderr the
+                                    grant ref they must create; grants nothing itself
+  host-preflight --qualified-sha SHA
+                                    read-only: one result per host requirement, exit 4
+                                    unless all pass; run with the reconcile unit's
+                                    settings, also while the kill switch is off
+  scheduler-bootstrap               create the Scheduler store once
+  prepare-assignment --proposal F --worker-request F --packet F
+                     --confirm TASK_APPROVAL_ID [--dry-run]
+                                    project one current owner approval into the
+                                    Scheduler and assignment.json; launches nothing
+  recover-claim --task ID --request ID --review REVIEW_ID [--result-unsettled]
+                                    end a claim whose reconcile process is gone;
+                                    needs the unit and timer stopped, never relaunches;
+                                    the flag ends one whose receipt reconcile cannot settle
 
 Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_AUTONOMY=enabled     kill switch; any other value exits 3
@@ -87,6 +103,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
 import sys
 from typing import Callable, Mapping
@@ -108,7 +125,7 @@ from .qa_producer import (
     ProtectedQARecordStore, attest_independent_qa, parse_assessment_artifact,
     qa_outcome_reader,
 )
-from .task_approval import ScopedTaskApproval
+from .task_approval import ScopedTaskApproval, approval_from_payload
 
 _EXIT_BLOCKED, _EXIT_DISABLED, _EXIT_CONFIG = 1, 3, 4
 
@@ -152,6 +169,14 @@ def _no_credential() -> str:
     raise GitHubTransportError("github-status-credential-not-provided")
 
 
+def _status_writer_id(env: Mapping[str, str]) -> int:
+    raw_id = env.get("AGENT_OS_CKR6_STATUS_WRITER_ID", "")
+    if (not raw_id or len(raw_id) > 20 or not raw_id.isascii()
+            or not raw_id.isdecimal() or raw_id[0] == "0"):
+        raise ConfigError("agent_os_ckr6_status_writer_id-invalid")
+    return int(raw_id)
+
+
 def build_service(env: Mapping[str, str], *, with_status_writer: bool,
                   verify_status_writer: bool = False) -> Ckr6AutonomyService:
     state = _state_dir(env)
@@ -170,13 +195,7 @@ def build_service(env: Mapping[str, str], *, with_status_writer: bool,
         key=approval_key, clock=clock)
     store = _protected_store(state, env, intake.original_is_active)
     writer = env.get("AGENT_OS_CKR6_STATUS_WRITER", "") or "status-writer-not-configured"
-    writer_id = None
-    if with_status_writer or verify_status_writer:
-        raw_id = env.get("AGENT_OS_CKR6_STATUS_WRITER_ID", "")
-        if (not raw_id or len(raw_id) > 20 or not raw_id.isascii()
-                or not raw_id.isdecimal() or raw_id[0] == "0"):
-            raise ConfigError("agent_os_ckr6_status_writer_id-invalid")
-        writer_id = int(raw_id)
+    writer_id = _status_writer_id(env) if with_status_writer or verify_status_writer else None
     service = Ckr6AutonomyService(
         transport=read, status_transport=status, store=store,
         dispatcher=DurableHeadDispatcher(state / "heads.db"), intake=intake,
@@ -201,6 +220,7 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise ConfigError("agent_os_ckr6_continuation-invalid")
     from ..ckr6_actions_protected_host import _load_protected_host
     from ..coding_worker_sandbox import SandboxUnavailable
+    from .installed_assignment import AssignmentRefused
 
     try:
         load = getattr(_load_protected_host(), "load_autonomous_continuation", None)
@@ -209,7 +229,7 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         load(service)
     except ConfigError:
         raise
-    except SandboxUnavailable as error:
+    except (SandboxUnavailable, AssignmentRefused) as error:
         raise ConfigError(str(error)) from None  # a fixed reason that names the mistake
     except Exception:
         raise ConfigError("agent_os_ckr6_continuation-unavailable") from None
@@ -688,6 +708,7 @@ def _qa_approve(env: Mapping[str, str], service: Ckr6AutonomyService, *,
 
 def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int:
     from ..ckr6_actions_protected_host import _load_protected_host
+    from .installed_assignment import AssignmentRefused
 
     token = env.get("AGENT_OS_CKR6_PUBLISH_TOKEN", "").strip()
     if not token:
@@ -701,6 +722,8 @@ def _publish_result(env: Mapping[str, str], service: Ckr6AutonomyService) -> int
         publication = load(service)
     except ConfigError:
         raise
+    except AssignmentRefused as error:
+        raise ConfigError(str(error)) from None
     except Exception:
         raise ConfigError("agent_os_ckr6_result_publish-unavailable") from None
     if type(publication) is not ResultPublication:
@@ -756,6 +779,23 @@ def _proposal(path: str) -> ScopedTaskApproval:
     return ScopedTaskApproval(**{**raw, "allowed_paths": tuple(raw["allowed_paths"])})
 
 
+def _json_file(path: str, name: str) -> object:
+    def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        value = dict(pairs)
+        if len(value) != len(pairs):
+            raise ValueError
+        return value
+
+    try:
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC), "rb") as source:
+            data = source.read(256 * 1024 + 1)
+        if len(data) > 256 * 1024:
+            raise ValueError
+        return json.loads(data, object_pairs_hook=unique)
+    except (OSError, ValueError, RecursionError):
+        raise ConfigError(f"{name}-invalid") from None
+
+
 def _emit(value: object) -> None:
     print(json.dumps(value, sort_keys=True, default=str))
 
@@ -802,6 +842,19 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     qa_approve.add_argument("--pr", type=int, required=True)
     qa_approve.add_argument("--dry-run", action="store_true")
     sub.add_parser("publish-result", help="Publish one settled coding output (separate process)")
+    publication = sub.add_parser("publication-record", help="Print an inert publication record")
+    publication.add_argument("--request", required=True)
+    preflight = sub.add_parser("host-preflight", help="Read-only host checks")
+    preflight.add_argument("--qualified-sha", required=True)
+    sub.add_parser("scheduler-bootstrap")
+    prepare = sub.add_parser("prepare-assignment", help="Provision one owner-approved task")
+    for name in ("--proposal", "--worker-request", "--packet", "--confirm"):
+        prepare.add_argument(name, required=True)
+    prepare.add_argument("--dry-run", action="store_true")
+    recover = sub.add_parser("recover-claim", help="End a claim whose process is gone")
+    for name in ("--task", "--request", "--review"):
+        recover.add_argument(name, required=True)
+    recover.add_argument("--result-unsettled", action="store_true")
     args = parser.parse_args(argv)
 
     try:
@@ -810,6 +863,14 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 _proposal(args.proposal), owner_login=args.owner,
                 execution_authorized=not args.revoke))
             return 0
+        if args.command == "host-preflight":
+            # Read-only, and most useful before the switch below is turned on.
+            from .host_preflight import host_preflight
+
+            results = host_preflight(env, qualified_sha=args.qualified_sha)
+            for result in results:
+                _emit(result)
+            return 0 if all(result["passed"] for result in results) else _EXIT_CONFIG
         if env.get("AGENT_OS_CKR6_AUTONOMY") != "enabled":
             _emit({"state": "disabled"})
             return _EXIT_DISABLED
@@ -825,15 +886,33 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             _qa_store(env).bootstrap()
             _emit({"state": "qa-store-bootstrapped"})
             return 0
+        if args.command == "scheduler-bootstrap":
+            from .installed_assignment import bootstrap_scheduler_store
+
+            bootstrap_scheduler_store()
+            _emit({"state": "scheduler-store-bootstrapped"})
+            return 0
+        if args.command == "recover-claim":
+            # No service and no GitHub: it only stops work, from local evidence.
+            from .installed_assignment import recover_claim
+
+            _emit(recover_claim(
+                task_id=args.task, request_id=args.request, review_id=args.review,
+                result_unsettled=args.result_unsettled))
+            return 0
+        if args.command in {"prepare-assignment", "publication-record"}:
+            # Neither continues an assignment, so neither loads the coding connection.
+            env = {**env, "AGENT_OS_CKR6_CONTINUATION": ""}
         if args.command == "publish-result" and env.get("AGENT_OS_CKR6_RESULT_PUBLISH") != "enabled":
             _emit({"state": "disabled"})
             return _EXIT_DISABLED
-        if args.command == "reconcile" and env.get("AGENT_OS_CKR6_PUBLISH_TOKEN"):
-            # This process launches the worker, so it may not hold the write credential.
+        if args.command in {"reconcile", "prepare-assignment"} and env.get("AGENT_OS_CKR6_PUBLISH_TOKEN"):
+            # What launches or provisions the worker may not hold the write credential.
             raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
         verify_only = args.command in {
             "verify-completed", "trusted-admission", "qa-attest", "qa-sweep",
-            "qa-publish-status", "qa-approve", "publish-result"}
+            "qa-publish-status", "qa-approve", "publish-result",
+            "prepare-assignment", "publication-record"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
             verify_status_writer=verify_only)
@@ -863,6 +942,21 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             return _qa_approve(env, service, pr=args.pr, dry_run=args.dry_run)
         if args.command == "publish-result":
             return _publish_result(env, service)
+        if args.command == "prepare-assignment":
+            from .installed_assignment import prepare_assignment
+
+            _emit(prepare_assignment(
+                service, proposal=approval_from_payload(_json_file(args.proposal, "proposal")),
+                worker_request=_json_file(args.worker_request, "worker-request"),
+                packet=_json_file(args.packet, "packet"), confirm=args.confirm, dry_run=args.dry_run))
+            return 0
+        if args.command == "publication-record":
+            from .installed_assignment import publication_record
+
+            record, ref = publication_record(service, args.request)
+            print(record)
+            print(json.dumps(ref, sort_keys=True), file=sys.stderr)
+            return 0
         if args.command == "verify-completed":
             proof = service.verify_completed(args.pr, args.head)
             _emit({"state": "protected-completion-verified", "head_sha": proof.head_sha,
@@ -913,6 +1007,13 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         reason = str(exc)
         known = reason.startswith(("ckr6-", "independent-qa-"))
         _emit({"state": "blocked", "reason": reason if known else "ckr6-autonomy-blocked"})
+        return _EXIT_BLOCKED
+    except (sqlite3.Error, OSError):
+        if args.command not in {
+                "scheduler-bootstrap", "prepare-assignment", "publication-record", "recover-claim"}:
+            raise
+        # Busy, damaged or full. Each write is one transaction or one rename, so a repeat is safe.
+        _emit({"state": "blocked", "reason": "ckr6-host-store-unavailable"})
         return _EXIT_BLOCKED
 
 

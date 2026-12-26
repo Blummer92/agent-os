@@ -1,0 +1,161 @@
+# PR4478-only, exact-head mutmut QA. No production/private secrets or worker invocation.
+# Two independent CI lanes; any survivor, timeout, skipped mutant or incomplete
+# evidence is retained and never presented as a successful qualification.
+name: PR4478 signed receipt positive and negative mutmut
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - .github/workflows/pr4478-positive-negative-mutmut.yml
+      - scripts/quality_ci/mutmut_campaign.py
+      - tests/quality_ci/test_mutmut_campaign.py
+      - 08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_signed_receipt_transport.py
+      - 08_Tooling/agent-os-execution-service/tests/test_ckr6_signed_receipt_transport.py
+permissions:
+  contents: read
+concurrency:
+  group: pr4478-mutmut-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.number == 4478 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4478 ${{ matrix.lane }} mutmut
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      LANE: ${{ matrix.lane }}
+      CAMPAIGN: ckr6-pr4478
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Check out exact PR head without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install canonical source graph and pinned mutmut
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Prepare isolated scratch checkout and verify both baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/pr4478-$LANE"
+          evidence="$RUNNER_TEMP/pr4478-$LANE-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" \
+            --scratch "$scratch" --evidence "$evidence"
+          mapfile -t tests < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${tests[@]}" \
+            > "$evidence/canonical.log" 2>&1 || {
+              tail -n 80 "$evidence/canonical.log"
+              exit 1
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" "${tests[@]}" \
+              > "$evidence/isolated.log" 2>&1
+          ) || {
+            tail -n 80 "$evidence/isolated.log"
+            exit 1
+          }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
+      - name: Execute actual mutmut on disposable CI source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=30s 38m \
+            mutmut run --max-children 2 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo "Mutation run failed or timed out: treat as infrastructure or incomplete evidence."
+              tail -n 80 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Preserve first-pass evidence even if mutations fail
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4478-${{ matrix.lane }}-checkpoint-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4478-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
+      - name: Classify generated mutants and report all failure states
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$EVIDENCE/source-sha.txt"
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          test -d "$SCRATCH/mutants" || {
+            echo "No mutants directory; cannot claim a mutation result."
+            exit 1
+          }
+          cd "$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
+            --evidence "$EVIDENCE"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          e = Path(os.environ["EVIDENCE"])
+          summary = json.loads((e / "summary.json").read_text())
+          stats = json.loads((e / "all-generated-stats.json").read_text())
+          print("PR4478_CI_MUTMUT", json.dumps({
+              "head": summary["head"], "lane": summary["lane"],
+              "target_states": summary["states"],
+              "generated_stats": {k: stats.get(k, 0) for k in (
+                  "total", "killed", "survived", "skipped",
+                  "no_tests", "timeout", "suspicious", "segfault"
+              )},
+          }, sort_keys=True))
+          PY
+      - name: Independently replay surviving mutations
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$EVIDENCE/summary.json" || {
+            echo "No complete summary; cannot replay or claim a pass."
+            exit 1
+          }
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay \
+            --scratch "$SCRATCH" --evidence "$EVIDENCE"
+      - name: Upload final exact-head evidence regardless of failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4478-${{ matrix.lane }}-final-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4478-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21

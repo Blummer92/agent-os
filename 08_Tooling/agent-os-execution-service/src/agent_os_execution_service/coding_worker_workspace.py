@@ -139,6 +139,12 @@ class WorkerOutputReceipts:
         recorded = None if saved is None else saved["files"]
         return {} if not recorded else {path: (mode, sha) for path, (mode, sha) in recorded.items()}
 
+    def record_published(self, request: CodingWorkerRequest) -> None:
+        self._journal.record_worker_publication_once(request.request_id)
+
+    def was_published(self, request: CodingWorkerRequest) -> bool:
+        return self._journal.worker_output_was_published(request.request_id)
+
     def read_recorded_bytes(self, request: CodingWorkerRequest,
                             result: CodingWorkerResult) -> dict[str, tuple[str, bytes]]:
         """Current bytes, only while they are still exactly what was recorded."""

@@ -21,6 +21,9 @@ SuccessExitStatus=3
 # A hard kill leaves an uncertain outcome. The next run reads before it acts.
 TimeoutStartSec=300
 KillMode=control-group
+MemoryMax=1G
+TasksMax=64
+CPUQuota=100%
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true

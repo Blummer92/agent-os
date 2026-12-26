@@ -101,7 +101,7 @@ The five gaps this page used to list, and what each one is now. Nothing is deplo
 | Scheduled `reconcile` | [Unit templates](../ckr6-autonomy-units/README.md), all off | Installing and enabling them |
 | Signed QA producer | `qa-sweep` finds the pinned run and calls the existing `attest_independent_qa` | The pinned QA workflow and the signing key |
 | Notion publisher supervisor | `publisher_service` loads the owner's four providers; timer template | The providers, the credentials and the second user |
-| Caller for the result publisher | `publish-result` calls `publish_verified_head_result`, which shares one body with `publish_scoped_result` | The grant issuer and the publish token |
+| Caller for the result publisher | `publish-result` calls `publish_verified_head_result`, which shares one body with `publish_scoped_result` | The owner's `publication-record` comment and grant ref, and the publish token |
 
 `publish_scoped_result` could not serve this route. It needs an owner comment per head, needs the worker's
 base to equal the PR head, and needs blobs that nothing uploaded. Completion also needed a commit SHA from
