@@ -39,6 +39,11 @@ AUTHORITY_PATHS = frozenset({
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
     "scripts/agent_os_frontend_checks.py",
+    # The required duplicate-code gate and the scanner evidence it trusts.
+    "scripts/advisory_evidence_guard.py",
+    "scripts/jscpd-advisory-profiles.json",
+    "scripts/jscpd_advisory.py",
+    "scripts/jscpd_duplicate_gate.py",
     # Four direct pip / editable-project inputs installed in both the plan
     # and aggregate jobs of agent-os-validation.yml.
     "requirements-dev.txt",
@@ -51,6 +56,7 @@ AUTHORITY_PATHS = frozenset({
 })
 AUTHORITY_PREFIXES = (
     "scripts/agent_os_ci_",
+    "scripts/jscpd-repair/",
     "scripts/agent_os_remote_validation/",
     # The required-check publisher contract the aggregate gate imports.
     "scripts/agent_os_required_check/",

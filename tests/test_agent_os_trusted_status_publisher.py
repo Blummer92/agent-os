@@ -249,6 +249,19 @@ def test_critical_validation_source_edit_never_passes():
 
 
 
+def test_duplicate_gate_implementation_requires_authority_review():
+    """The gate runs the pull request's own scripts, so editing them needs review."""
+    root = Path(__file__).resolve().parents[1]
+    for path in (
+        "scripts/jscpd_duplicate_gate.py", "scripts/jscpd_advisory.py",
+        "scripts/jscpd-advisory-profiles.json", "scripts/advisory_evidence_guard.py",
+        "scripts/agent_os_ci_source_inventory.py", "scripts/jscpd-repair/duplicate_gate.sh",
+        "scripts/jscpd-repair/scanner_build.sh", "scripts/jscpd-repair/v4-coordinate-repair.patch",
+    ):
+        assert (root / path).is_file(), path
+        assert pub.evaluate(source(), jobs(), {path})["state"] == "pending", path
+
+
 def test_hierarchical_ruff_configs_require_authority_review():
     for path in ("src/navigation_registry/ruff.toml", "src/example/.ruff.toml"):
         assert pub.touches_authority({path})

@@ -354,7 +354,8 @@ def test_existing_publisher_rejects_failed_or_missing_aggregate_job(validate_res
     ]
     env = {**os.environ, "AUTHORITATIVE": "true", "REUSED": "false",
            "VALIDATE_RESULT": validate_result, "AGGREGATE_OUTCOME": aggregate_outcome,
-           "PLAN_RESULT": "success", "FRONTEND_RESULT": "skipped", "FRONTEND_REQUIRED": "false"}
+           "PLAN_RESULT": "success", "FRONTEND_RESULT": "skipped", "FRONTEND_REQUIRED": "false",
+           "DUPLICATE_RESULT": "skipped", "DUPLICATE_REQUIRED": "false"}
     for cmd, expected in commands:
         run = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False, timeout=10)
         assert run.returncode == expected, run.stdout + run.stderr

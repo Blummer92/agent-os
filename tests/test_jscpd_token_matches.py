@@ -156,3 +156,19 @@ def test_token_proof_stops_at_cumulative_byte_budget(tmp_path, monkeypatch):
     clones, matches, invalid = classify(tmp_path, WRAPPED, UNWRAPPED)
     assert not clones and not matches
     assert [row["reason"] for row in invalid] == ["clone-span-length-mismatch"]
+
+
+def test_embedded_expression_counts_must_reconcile_and_need_strict_mode():
+    sha = "a" * 40
+    base = {
+        "schema": "agent-os-jscpd-advisory/1", "tool": "jscpd", "head_sha": sha, "status": "ok", "profile": "production",
+        "scan_status": "complete", "candidate_count": 0, "candidates": [], "truncated": False, "scanned_files": 2,
+        "raw_full": True, "mode": "strict", "native_candidate_count": 1, "duplicate_clone_count": 0,
+        "embedded_expression_match_count": 1,
+    }
+    assert guard.classify_payload("jscpd", base, sha)[0] == "ok"
+    for changes in (
+        {"mode": "mild"}, {"embedded_expression_match_count": 0}, {"embedded_expression_match_count": True},
+        {"native_candidate_count": 2}, {"duplicate_clone_count": -1}, {"verified_token_match_count": 1},
+    ):
+        assert guard.classify_payload("jscpd", {**base, **changes}, sha)[0] == "invalid-evidence", changes
