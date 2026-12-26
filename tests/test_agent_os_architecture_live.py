@@ -129,8 +129,10 @@ class ArchitectureTest(unittest.TestCase):
         index=dsl.split('  view index {',1)[1].split('  }',1)[0]
         copies=[line.split()[0] for line in dsl.splitlines() if line.startswith('  unref_')]
         self.assertTrue(copies)
-        self.assertEqual([f'    exclude {name}' for name in copies],
-                         [line for line in index.splitlines() if 'exclude' in line])
+        wildcard='    include *\n' in index
+        for name in copies:
+            self.assertEqual(f'    exclude {name}\n' in index,wildcard)
+            self.assertNotIn(f'include {name}',index)
 
     def test_callers_outside_the_focused_projection_are_recorded(self):
         value=json.loads(self.graph_path.read_text(encoding='utf-8'))
