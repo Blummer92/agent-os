@@ -145,6 +145,23 @@ class SnapshotTest(unittest.TestCase):
 
     # -- projections -----------------------------------------------------------------
 
+    def test_scoped_reachability_is_published_without_claiming_dead_code(self):
+        index = self.read('query/index.json')
+        self.assertEqual(index['reachability'], 'query/reachability.json')
+        report = self.read(index['reachability'])
+        self.assertEqual(report['commit'], self.head)
+        self.assertEqual(report['scope'], self.model['scope'])
+        self.assertEqual(report['status'], 'advisory-only-no-deletion-authority')
+        self.assertGreater(report['counts']['no_incoming_reference_candidates'], 0)
+        self.assertTrue(all(not c['safe_to_delete'] and not c['production_dead_code_verified']
+                            for c in report['candidates']))
+        likec4 = (self.bundle / 'architecture.c4').read_text(encoding='utf-8')
+        self.assertIn('view unreferenced_candidates', likec4)
+        self.assertIn('NO SCOPED INCOMING REFERENCE', likec4)
+        self.seal()
+        self.assertIn('query/reachability.json', self.read('manifest.json')['files'])
+        self.assertEqual(snap.verify(self.bundle)['source_commit'], self.head)
+
     def test_every_projected_relationship_is_sourced_and_permalinked_at_exact_head(self):
         shard = self.read(snap.shard_name(self.source))
         self.assertEqual(shard['commit'], self.head)

@@ -441,6 +441,9 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
                               "full_nodes": len(raw_nodes), "full_edges": len(raw_edges),
                               "selected_nodes": len(nodes), "selected_edges": len(edges)},
         "nodes": [nodes[n] for n in sorted(nodes)], "edges": edges,
+        # Static uses with targets in scope but callers outside its boundary.
+        "referenced_outside_scope": sorted(
+            {e["to"] for e in raw_edges if e["to"] in nodes and e["from"] not in nodes}),
         "watch_run_ids": sorted(set(watch_runs)),
         "scheduler_storage_decision": storage_profile,
         "scheduler_internals": internal_profile,
@@ -450,6 +453,27 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
 def _dsl_string(s: str) -> str:
     # DSL supports double-quoted text, but literal controls are not needed.
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ") + '"'
+
+
+def _connected_selection(ranked: list[dict], edges: list[dict], limit: int) -> list[dict]:
+    """Keep the best-ranked nodes, each with a modeled neighbour when it has one.
+
+    A plain cut at the limit drew real, called code as isolated boxes. No edge
+    is added: a node without a modeled neighbour is still shown alone.
+    """
+    rank = {n["id"]: i for i, n in enumerate(ranked)}
+    neighbours: dict[str, set[int]] = {}
+    for e in edges:
+        if e["from"] != e["to"] and e["from"] in rank and e["to"] in rank:
+            neighbours.setdefault(e["from"], set()).add(rank[e["to"]])
+            neighbours.setdefault(e["to"], set()).add(rank[e["from"]])
+    chosen: set[int] = set()
+    for i, n in enumerate(ranked):
+        linked = neighbours.get(n["id"], set())
+        needed = {i} if not linked or linked & chosen else {i, min(linked)}
+        if len(chosen | needed) <= limit:
+            chosen |= needed
+    return [ranked[i] for i in sorted(chosen)]
 
 
 def generate_likec4(model: dict) -> str:
@@ -470,7 +494,7 @@ def generate_likec4(model: dict) -> str:
             return (2, ident)
         return (3, ident)
 
-    keep = sorted(candidates, key=relevance)[:MAX_VIEW_NODES]
+    keep = _connected_selection(sorted(candidates, key=relevance), model["edges"], MAX_VIEW_NODES)
     keys = {n["id"]: "n_" + sha256(n["id"].encode()).hexdigest()[:16] for n in keep}
     lines = [
         "// GENERATED: source-defined static evidence only, NOT runtime tracing.",
@@ -514,6 +538,12 @@ def generate_likec4(model: dict) -> str:
         except ValueError:
             raise ValueError("internals-render-invalid") from None
         lines.extend(detail_elements)
+    # Drill-down candidates are advisory copies, never proof of dead code.
+    from scripts import agent_os_architecture_reachability as reachability
+    unreferenced_declarations, unreferenced_shown = reachability.render_likec4(
+        reachability.analyze(model)
+    )
+    lines.extend(unreferenced_declarations)
     # One huge wildcard landscape hid links in a very wide layout and mixed
     # static source with design candidates. All modeled edges remain intact;
     # presentation is partitioned into bounded, explicit source-only views.
@@ -535,6 +565,7 @@ def generate_likec4(model: dict) -> str:
         lines.extend(storage_choices.render_view(profile, shown))
     for view in detail_views:
         lines.extend(view)
+    lines.extend(reachability.render_view(unreferenced_shown))
     lines.extend(["}", ""])
     return "\n".join(lines)
 
