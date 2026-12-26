@@ -32,10 +32,8 @@ def ready(tmp_path, monkeypatch):
     (package / "__init__.py").write_text("")
 
     def git(*args):
-        # Background maintenance would delete its lock file under the walk below.
         return subprocess.run(["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                               "-c", "maintenance.auto=false",
-                               *args], check=True, capture_output=True, text=True).stdout.strip()
+                               "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args], check=True, capture_output=True, text=True).stdout.strip()
 
     git("init", "-q")
     (checkout / ".gitignore").write_text("__pycache__/\n")
@@ -45,6 +43,8 @@ def ready(tmp_path, monkeypatch):
         os.chmod(folder, 0o755)
         for name in files:
             os.chmod(os.path.join(folder, name), 0o644)
+    # Importing the fixture must not add a cache directory with ambient permissions.
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
     monkeypatch.delitem(sys.modules, "preflight_probe_package", raising=False)
     monkeypatch.syspath_prepend(str(checkout / "src"))
     monkeypatch.setattr(preflight, "CHECKOUT", checkout)
