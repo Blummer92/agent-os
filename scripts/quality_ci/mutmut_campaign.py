@@ -1009,6 +1009,36 @@ for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
     CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
 del _pr_number
 
+# CI-only read-only mutation QA for the two omitted CI failure registration
+# methods. This campaign is supplemental: the original ckr6-pr4374 positive
+# and negative selections remain unchanged and historically comparable.
+# Counts are always derived from the exact checked-out source, not the
+# 26+13 archived candidate inventory.
+CAMPAIGNS["ckr6-pr4374-ci-only"] = {
+    "positive": {
+        "verify_killed": True,
+        "targets": {PACKAGE + ".ckr6_production.ci_failure_source": [
+            "TrustedCIFailureSource.register",
+        ]},
+        "tests": [
+            SERVICE + "/tests/test_ckr6_ci_failure_source.py",
+            SERVICE + "/tests/test_ckr6_ci_attempt_binding_4374.py",
+        ],
+        "intent": "registration stores only current verified CI failure evidence and forbids attempt rebinding",
+    },
+    "negative": {
+        "verify_killed": True,
+        "targets": {PACKAGE + ".ckr6_production.ci_failure_source": [
+            "TrustedCIFailureSource.read_verified_failed_attempt",
+        ]},
+        "tests": [
+            SERVICE + "/tests/test_ckr6_ci_failure_source.py",
+            SERVICE + "/tests/test_ckr6_ci_attempt_binding_4374.py",
+        ],
+        "intent": "reading a registered attempt fails closed after stale or changed GitHub evidence",
+    },
+}
+
 # PR #4374 verified CI debugging re-entry. Registered here (not inline in its
 # workflow) so the campaign stays runnable after merge and shares the harness
 # tests. The two lanes have disjoint function targets.

@@ -118,7 +118,22 @@ def test_duplicate_registration_is_same_attempt_not_new_repair():
     transport = RunTransport()
     source = TrustedCIFailureSource(transport)
     first = source.register(meta(), PR, "9001")
-    assert source.register(meta(), PR, "9001") is first or source.register(meta(), PR, "9001") == first
+    assert first is not None
+    assert source.register(meta(), PR, "9001") == first
+
+
+def test_conflicting_registration_preserves_original_attempt():
+    source = TrustedCIFailureSource(RunTransport())
+    metadata = meta()
+    original = source.register(metadata, PR, "9001")
+    assert original is not None
+
+    conflicting = replace(metadata, task_reference="Repair a different scheduler issue")
+    with pytest.raises(ValueError, match=r"\Aci-attempt-rebinding-refused\Z"):
+        source.register(conflicting, PR, "9001")
+
+    assert source.read_verified_failed_attempt(original.attempt_id) == original
+    assert source.register(metadata, PR, "9001") == original
 
 
 def test_host_ci_wake_routes_lesson_check_before_detailed_debug(tmp_path, monkeypatch):
