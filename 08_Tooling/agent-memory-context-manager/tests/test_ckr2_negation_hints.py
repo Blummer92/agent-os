@@ -323,3 +323,8 @@ def test_scope_words_inside_a_symptom_remain_positive_evidence(symptom):
 ])
 def test_leading_scope_directives_still_withhold_positive_evidence(hint):
     assert not _matched(hint, ("Review snapshot quarantine retention",))
+
+
+def test_a_scope_label_withholds_only_its_own_clause():
+    assert _matched("Forbidden: provider writes; review snapshot quarantine retention",
+                    ("Review snapshot quarantine retention",))

@@ -993,6 +993,14 @@ def test_malformed_run_identities_are_ignored_not_counted_as_duplicates(monkeypa
     assert _verify_with(monkeypatch, Malformed)[0] == 900
 
 
+def test_a_malformed_run_does_not_end_duplicate_detection(monkeypatch):
+    class DuplicateAfterMalformed(Transport):
+        def list_workflow_runs(self, workflow, params):
+            return {"total_count": 3, "workflow_runs": [{"id": None}, self.run, self.run]}
+
+    assert _verify_with(monkeypatch, DuplicateAfterMalformed)[0] == "ckr6-producer-runs-incomplete"
+
+
 def _hostile_first(**behaviour):
     """An otherwise canonical run 401 precedes the valid run 400."""
     class HostileFirst(Transport):
@@ -1014,6 +1022,8 @@ def _hostile_first(**behaviour):
 
 @pytest.mark.parametrize("behaviour", [
     {"run": {"created_at": "yesterday"}},
+    {"run": {"created_at": "2026-12-09T16:59:59Z"}},
+    {"run": {"created_at": "2026-12-09T17:02:01Z"}},
     {"proof": b" " * 4097},
     {"proof": "{}"},
     {"result": b" " * 65537},
