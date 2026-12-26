@@ -322,6 +322,7 @@ PR4373_LANES = {
             _PR4373_CLI: ["_protected_completion", "_admission_writer"],
         },
         "tests": list(_PR4373_TESTS),
+        "verify_killed": True,
         "intent": "verified admission and exact-head status publication preserve the successful path",
     },
     "negative": {
@@ -335,6 +336,7 @@ PR4373_LANES = {
             ],
         },
         "tests": list(_PR4373_TESTS),
+        "verify_killed": True,
         "intent": "missing or stale authorization, malformed head and unsafe publication fail closed",
     },
 }
