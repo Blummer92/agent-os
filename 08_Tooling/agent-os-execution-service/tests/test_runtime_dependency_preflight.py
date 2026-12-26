@@ -66,10 +66,11 @@ def test_reports_all_direct_runtime_mismatches():
     issues = runtime_dependency_mismatches(project_file=PROJECT_FILE, version_getter=installed)
     for package in (
         "workflow-scheduler", "agent-memory-context-manager",
-        "instructional-workflow-contracts", "agent-os-navigation-registry", "mcp",
+        "instructional-workflow-contracts", "agent-os-navigation-registry",
+        "mcp", "cryptography",
     ):
         assert any(f": {package} " in issue for issue in issues)
-    assert len(issues) == 5
+    assert len(issues) == 6
 
 
 @pytest.mark.parametrize("runtime_installed", [False, True])
