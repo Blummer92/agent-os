@@ -531,25 +531,32 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         transport = json.loads(args.transport.read_bytes().decode())
-    except (OSError, ValueError):
-        transport = None
-    try:
-        from scripts.agent_os_github_issue_provider.auth import build_token_client
-
-        provider: ReadyAdmissionEvidenceProvider = PyGithubReadyAdmissionProvider(
-            build_token_client(dict(os.environ), user_agent="agent-os-ready-admission/1"))
-    except Exception:
-        provider = _UnavailableProvider()
-    receipt = consume_ready_admission_envelope(transport, repository=args.repository, provider=provider)
+    except (OSError, UnicodeError, ValueError):
+        # A transport that cannot be decoded is never an authorized request.
+        # Do not initialize a GitHub client or normalize it into a valid shape.
+        receipt = _receipt(
+            None, repository=args.repository, admitted=False,
+            reasons=("transport-malformed",),
+            next_action="resubmit-fixed-ready-admission-request",
+        )
+    else:
+        receipt = consume_ready_admission_envelope(
+            transport, repository=args.repository, provider=_EnvironmentReadyAdmissionProvider(),
+        )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes((json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n").encode())
     print(json.dumps(receipt, sort_keys=True))
     return 0
 
 
-class _UnavailableProvider:
+class _EnvironmentReadyAdmissionProvider:
+    """Lazily initialize only a read-only GitHub provider for a valid ingress."""
+
     def read_pull_request(self, repository: str, pr_number: int) -> PullRequestReadySnapshot:
-        raise RuntimeError("github client unavailable")
+        from scripts.agent_os_github_issue_provider.auth import build_token_client
+
+        client = build_token_client(dict(os.environ), user_agent="agent-os-ready-admission/1")
+        return PyGithubReadyAdmissionProvider(client).read_pull_request(repository, pr_number)
 
 
 if __name__ == "__main__":

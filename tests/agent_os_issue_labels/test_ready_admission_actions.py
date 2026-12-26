@@ -820,3 +820,76 @@ def test_non_draft_snapshots_use_canonical_lifecycle_contract(monkeypatch, snap)
     assert "pr-not-draft" in receipt["reason_codes"]
     assert receipt["transition_admissible"] is False
     assert_non_authorizing(receipt)
+
+
+# --- Remaining exact-head #4470 Ready boundary and lazy-client oracles. ---
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"issue_number": "3446"}, "transport-malformed"),
+    ({"comment_id": "9001"}, "transport-malformed"),
+    ({"logical_trigger_id_or_none": 0}, "transport-malformed"),
+    ({"ready_admission_body_sha256_or_none": "z" * 64}, "transport-malformed"),
+])
+def test_parse_trigger_rejects_truthy_wrong_types_with_exact_reason(changes, reason):
+    trigger, refusal = ra.parse_trigger(transport(**changes), repository=REPO)
+    assert trigger is None
+    assert refusal == reason
+
+
+def test_parse_trigger_accepts_pr_one_and_preserves_original_ingress_identity():
+    original = transport(ready_admission_pr_number_or_none=1)
+    trigger, refusal = ra.parse_trigger(original, repository=REPO)
+    assert refusal is None
+    assert trigger == ra.ReadyAdmissionTrigger(
+        repository=REPO, issue_number=3446, comment_id=9001,
+        logical_trigger_id=original["logical_trigger_id_or_none"],
+        pr_number=1, head_sha=HEAD, body_sha256=ra.body_revision(BODY),
+    )
+
+
+def test_main_malformed_transport_never_initializes_github(tmp_path, monkeypatch, capsys):
+    from scripts.agent_os_github_issue_provider import auth
+
+    calls = []
+    def forbidden(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("Invalid transport must not authenticate")
+
+    monkeypatch.setattr(auth, "build_token_client", forbidden)
+    source, output = tmp_path / "input.json", tmp_path / "result.json"
+    argv = ["--transport", str(source), "--repository", REPO,
+            "--output", str(output)]
+    for bad in (b"{", bytes([255]), b"null", b"[]", b'{"status":"blocked"}'):
+        source.write_bytes(bad)
+        assert ra.main(argv) == 0
+        receipt = json.loads(output.read_text(encoding="utf-8"))
+        assert receipt["reason_codes"] in (
+            ["transport-malformed"], ["transport-not-ready-admission"])
+        assert receipt["next_action"] == "resubmit-fixed-ready-admission-request"
+        assert receipt["transition_admissible"] is False
+        assert_non_authorizing(receipt)
+    assert calls == []
+    assert len(capsys.readouterr().out.splitlines()) == 5
+
+
+def test_main_accepted_transport_unavailable_client_keeps_exact_provenance(tmp_path, monkeypatch):
+    from scripts.agent_os_github_issue_provider import auth
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("synthetic read client unavailable")
+
+    monkeypatch.setattr(auth, "build_token_client", unavailable)
+    source, output = tmp_path / "input.json", tmp_path / "result.json"
+    source.write_text(json.dumps(transport()), encoding="utf-8")
+    assert ra.main(["--transport", str(source), "--repository", REPO,
+                    "--output", str(output)]) == 0
+    receipt = json.loads(output.read_text(encoding="utf-8"))
+    assert receipt["reason_codes"] == ["pr-evidence-unavailable"]
+    assert receipt["next_action"] == "retry-with-fresh-ready-admission-request"
+    assert receipt["pr_number"] == PR
+    assert receipt["logical_trigger_id"] == TRIGGER_ID
+    assert receipt["expected_head_sha"] == HEAD
+    assert receipt["expected_body_sha256"] == ra.body_revision(BODY)
+    assert receipt["transition_admissible"] is False
+    assert_non_authorizing(receipt)
