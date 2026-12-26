@@ -1,9 +1,9 @@
 {
- "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+ "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
   },
   {
    "fields": [],
@@ -25,7 +25,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 96,
@@ -33,10 +43,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L96"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -44,7 +54,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L129"
     }
    ],
    "incoming_not_shown": 0,
@@ -54,7 +64,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L53"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L53"
   },
   {
    "fields": [],
@@ -62,7 +72,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding.lease_request",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding.lease_request",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L53"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -70,7 +90,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding.lease_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L161"
     }
    ],
    "incoming_not_shown": 0,
@@ -79,7 +99,7 @@
    "line": 66,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 67,
@@ -87,12 +107,12 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding.lease_request",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L67"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L67"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L66"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L66"
   },
   {
    "fields": [],
@@ -100,7 +120,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -108,7 +138,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L133"
     }
    ],
    "incoming_not_shown": 0,
@@ -117,29 +147,29 @@
    "line": 80,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseReleaseObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L80"
   },
   {
    "fields": [],
@@ -147,7 +177,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -155,7 +195,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L150"
     }
    ],
    "incoming_not_shown": 0,
@@ -164,7 +204,7 @@
    "line": 95,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 96,
@@ -172,7 +212,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L96"
     }
    ],
    "outgoing_not_shown": 0,
@@ -180,7 +220,7 @@
     "binding",
     "invocation"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L95"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L95"
   },
   {
    "fields": [],
@@ -188,7 +228,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -196,7 +246,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
     }
    ],
    "incoming_not_shown": 0,
@@ -205,27 +255,27 @@
    "line": 109,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 113,
@@ -233,10 +283,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "target": "workflow_scheduler.execution.single_issue_pilot.pilot_holder_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L113"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 112,
@@ -244,7 +294,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "target": "workflow_scheduler.execution.single_issue_pilot.pilot_lease_identity",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L112"
     }
    ],
    "outgoing_not_shown": 0,
@@ -252,7 +302,7 @@
     "grant",
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L109"
   },
   {
    "fields": [],
@@ -260,7 +310,17 @@
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle._termination_proven",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._termination_proven",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -268,7 +328,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._termination_proven",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L175"
     }
    ],
    "incoming_not_shown": 0,
@@ -280,20 +340,31 @@
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L119"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L119"
   },
   {
    "fields": [],
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py",
    "id": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
-   "incoming": [],
+   "incoming": [
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py"
+    }
+   ],
    "incoming_not_shown": 0,
    "kind": "function",
    "label": "run_cloud_build_lease_lifecycle",
    "line": 127,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 129,
@@ -301,10 +372,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L129"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L129"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 161,
@@ -312,10 +383,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseBinding.lease_request",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L161"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L161"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -323,10 +394,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle.CloudBuildLeaseLifecycleResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L133"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 150,
@@ -334,10 +405,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._identity_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L150"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L150"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -345,10 +416,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._lease_grant_matches",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 175,
@@ -356,10 +427,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.cloud_build_lease_lifecycle._termination_proven",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L175"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L175"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 193,
@@ -367,10 +438,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 193,
@@ -378,10 +449,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.in_memory_lease_adapter.InMemoryLeaseAdapter.release",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -389,10 +460,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.single_issue_pilot.LeaseAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L132"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 162,
@@ -400,10 +471,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.single_issue_pilot.LeaseAdapter.acquire",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L162"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L162"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 193,
@@ -411,10 +482,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.single_issue_pilot.LeaseAdapter.release",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -422,10 +493,10 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L163"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 195,
@@ -433,7 +504,7 @@
      "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
      "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseReleaseObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L195"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L195"
     }
    ],
    "outgoing_not_shown": 0,
@@ -443,7 +514,7 @@
     "lease",
     "provider"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L127"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L127"
   }
  ]
 }

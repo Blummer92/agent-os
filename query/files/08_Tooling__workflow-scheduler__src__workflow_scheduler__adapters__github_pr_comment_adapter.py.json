@@ -1,9 +1,9 @@
 {
- "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+ "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py"
   },
   {
    "fields": [
@@ -27,7 +27,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -35,10 +45,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -46,10 +56,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -57,10 +67,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -68,10 +78,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -79,10 +89,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -90,10 +100,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -101,10 +111,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -112,7 +122,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
     }
    ],
    "incoming_not_shown": 0,
@@ -122,7 +132,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L26"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L26"
   },
   {
    "fields": [],
@@ -130,7 +140,7 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -138,10 +148,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -149,10 +159,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -160,10 +170,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -171,10 +181,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -182,10 +192,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -193,10 +203,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -204,10 +214,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -215,7 +225,17 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L26"
     }
    ],
    "incoming_not_shown": 0,
@@ -228,7 +248,7 @@
     "is_transient",
     "message"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L27"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L27"
   },
   {
    "fields": [],
@@ -236,7 +256,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter._transient_request_error",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter._transient_request_error",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -244,7 +274,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter._transient_request_error",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L158"
     }
    ],
    "incoming_not_shown": 0,
@@ -256,7 +286,7 @@
    "parameters": [
     "error"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L32"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L32"
   },
   {
    "fields": [
@@ -268,14 +298,24 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -284,29 +324,29 @@
    "line": 41,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
   },
   {
    "fields": [],
@@ -314,14 +354,24 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.__init__",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
     }
    ],
    "incoming_not_shown": 0,
@@ -335,30 +385,41 @@
     "timeout",
     "token"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L44"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L44"
   },
   {
    "fields": [],
    "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py",
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
-   "incoming": [],
+   "incoming": [
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    }
+   ],
    "incoming_not_shown": 0,
    "kind": "method",
    "label": "execute",
    "line": 60,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 63,
@@ -366,10 +427,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L63"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L63"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -377,10 +438,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 66,
@@ -388,24 +449,24 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L66"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L60"
   },
   {
    "fields": [],
@@ -413,7 +474,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 109,
@@ -421,10 +492,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L109"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 101,
@@ -432,10 +503,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L101"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L101"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -443,10 +514,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L88"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 63,
@@ -454,7 +525,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter.execute",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L63"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L63"
     }
    ],
    "incoming_not_shown": 0,
@@ -463,7 +534,7 @@
    "line": 80,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -471,10 +542,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 82,
@@ -482,7 +553,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L82"
     }
    ],
    "outgoing_not_shown": 0,
@@ -490,7 +561,7 @@
     "field",
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L80"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L80"
   },
   {
    "fields": [],
@@ -498,7 +569,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 162,
@@ -506,7 +587,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L162"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L162"
     }
    ],
    "incoming_not_shown": 0,
@@ -515,7 +596,7 @@
    "line": 87,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -523,10 +604,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L88"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -534,10 +615,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -545,14 +626,14 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L90"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L87"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L87"
   },
   {
    "fields": [],
@@ -560,7 +641,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -568,7 +659,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L163"
     }
    ],
    "incoming_not_shown": 0,
@@ -577,7 +668,7 @@
    "line": 100,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 101,
@@ -585,10 +676,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L101"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L101"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -596,10 +687,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 103,
@@ -607,14 +698,14 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L103"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L100"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L100"
   },
   {
    "fields": [],
@@ -622,7 +713,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -630,7 +731,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L164"
     }
    ],
    "incoming_not_shown": 0,
@@ -639,7 +740,7 @@
    "line": 108,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 109,
@@ -647,10 +748,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L109"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L109"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -658,10 +759,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -669,14 +770,14 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L111"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L108"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L108"
   },
   {
    "fields": [],
@@ -684,7 +785,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 149,
@@ -692,7 +803,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L149"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L149"
     }
    ],
    "incoming_not_shown": 0,
@@ -701,7 +812,7 @@
    "line": 114,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -709,10 +820,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 130,
@@ -720,12 +831,12 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L130"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L114"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L114"
   },
   {
    "fields": [],
@@ -733,7 +844,17 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -741,7 +862,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L165"
     }
    ],
    "incoming_not_shown": 0,
@@ -750,7 +871,7 @@
    "line": 132,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 149,
@@ -758,10 +879,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._client",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L149"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L149"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -769,10 +890,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 156,
@@ -780,10 +901,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L156"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -791,7 +912,7 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter._transient_request_error",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L158"
     }
    ],
    "outgoing_not_shown": 0,
@@ -800,7 +921,7 @@
     "pr_number",
     "repository_full_name"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L132"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L132"
   },
   {
    "fields": [],
@@ -808,14 +929,24 @@
    "id": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
    "incoming": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
+     "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+    },
+    {
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L41"
     }
    ],
    "incoming_not_shown": 0,
@@ -824,7 +955,7 @@
    "line": 161,
    "outgoing": [
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 165,
@@ -832,10 +963,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._post_comment",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L165"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L165"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -843,10 +974,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_body",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L164"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 163,
@@ -854,10 +985,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_pr_number",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L163"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L163"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 162,
@@ -865,10 +996,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._require_repository_full_name",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L162"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L162"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -876,10 +1007,10 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
     },
     {
-     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
+     "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 167,
@@ -887,14 +1018,14 @@
      "source": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapter._action_post_pr_comment",
      "target": "workflow_scheduler.adapters.github_pr_comment_adapter.GitHubPRCommentAdapterError.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
+     "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L167"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L161"
+   "url": "https://github.com/Blummer92/agent-os/blob/c98ac571c2fbca3246cca80e6159bbe34e77f2ba/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_pr_comment_adapter.py#L161"
   }
  ]
 }
