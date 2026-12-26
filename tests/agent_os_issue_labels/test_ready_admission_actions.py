@@ -893,3 +893,23 @@ def test_main_accepted_transport_unavailable_client_keeps_exact_provenance(tmp_p
     assert receipt["expected_body_sha256"] == ra.body_revision(BODY)
     assert receipt["transition_admissible"] is False
     assert_non_authorizing(receipt)
+
+
+def test_environment_provider_reads_exactly_the_requested_pull_request(monkeypatch):
+    """The lazy client must not drop or replace the repository or PR it was asked for."""
+    from scripts.agent_os_github_issue_provider import auth
+
+    client, expected, reads = object(), snapshot(), []
+
+    class Recorder:
+        def __init__(self, received):
+            assert received is client
+
+        def read_pull_request(self, repository, pr_number):
+            reads.append((repository, pr_number))
+            return expected
+
+    monkeypatch.setattr(auth, "build_token_client", lambda env, *, user_agent: client)
+    monkeypatch.setattr(ra, "PyGithubReadyAdmissionProvider", Recorder)
+    assert ra._EnvironmentReadyAdmissionProvider().read_pull_request(REPO, PR) is expected
+    assert reads == [(REPO, PR)]
