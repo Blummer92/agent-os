@@ -1,0 +1,143 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+   "id": "workflow_scheduler.governance.pre_pr_dev_validation_evidence",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "pre_pr_dev_validation_evidence",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+   "id": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 72,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.first_run_validation_observation._project_runner_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/first_run_validation_observation.py#L72"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 132,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.first_run_validation_observation.observed_command_from_codespaces_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/first_run_validation_observation.py#L132"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.pre_pr_dev_validation_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 40,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py#L40"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ObservedDevValidationCommand",
+   "line": 27,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py#L27"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py",
+   "id": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 787,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress.freeze_pre_validation_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L787"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.pre_pr_dev_validation_evidence",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "supplied_command_results_from_dev_validation",
+   "line": 38,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 55,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.profile_argv",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py#L55"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 40,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.supplied_command_results_from_dev_validation",
+     "target": "workflow_scheduler.governance.pre_pr_dev_validation_evidence.ObservedDevValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py#L40"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "observed",
+    "plan"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/pre_pr_dev_validation_evidence.py#L38"
+  }
+ ]
+}

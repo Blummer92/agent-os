@@ -1,0 +1,312 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "retirement_inventory",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory._run_json",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._run_json",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 103,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._run_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L103"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_run_json",
+   "line": 78,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "reason",
+    "run"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L78"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory._bounded_list",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._bounded_list",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 116,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._bounded_list",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L116"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_list",
+   "line": 88,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "reason",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L88"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory._name_from_url",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._name_from_url",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 122,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._name_from_url",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L122"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_name_from_url",
+   "line": 96,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L96"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L229"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_cloud_inventory",
+   "line": 102,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 116,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._bounded_list",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L116"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 122,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._name_from_url",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L122"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 103,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._run_json",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L103"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "run"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L102"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory._extract_host_payload",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._extract_host_payload",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._extract_host_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L242"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_extract_host_payload",
+   "line": 187,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "stdout"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L187"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py",
+   "id": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L109"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "collect_retirement_inventory",
+   "line": 207,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._cloud_inventory",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L229"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.retirement_inventory.collect_retirement_inventory",
+     "target": "workflow_scheduler.governance.retirement_inventory._extract_host_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L242"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "host_run",
+    "run"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/retirement_inventory.py#L207"
+  }
+ ]
+}

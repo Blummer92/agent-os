@@ -1,0 +1,264 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "id": "workflow_scheduler.governance.mobile_validation_commands",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "mobile_validation_commands",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "id": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.mobile_validation_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 194,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L194"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L147"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "MobileValidationCommand",
+   "line": 124,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.RunnerKind",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L124"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L124"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "id": "workflow_scheduler.governance.mobile_validation_commands._quote_posix",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.mobile_validation_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands._quote_posix",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 161,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.mobile_validation_commands._quote_posix",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L161"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_quote_posix",
+   "line": 136,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L136"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "id": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.mobile_validation_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 199,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L199"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "render_mobile_command",
+   "line": 145,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 157,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.canonical_profile_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L157"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 158,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.get_profile",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L158"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 159,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.dev_validation_profiles.profile_local_argv",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L159"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L147"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 161,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "target": "workflow_scheduler.governance.mobile_validation_commands._quote_posix",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L161"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "profile_id",
+    "shell"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L145"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py",
+   "id": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.governance.mobile_validation_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "render_all_mobile_commands",
+   "line": 192,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 194,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.MobileValidationCommand",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L194"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 199,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.governance.mobile_validation_commands.render_all_mobile_commands",
+     "target": "workflow_scheduler.governance.mobile_validation_commands.render_mobile_command",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L199"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "shell"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/mobile_validation_commands.py#L192"
+  }
+ ]
+}

@@ -1,0 +1,1613 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "github_readonly_adapter",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py"
+  },
+  {
+   "fields": [
+    "is_transient"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L178"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L111"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L120"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L139"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 73,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L73"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L90"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 79,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L79"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L63"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 38,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L38"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitHubReadOnlyAdapterError",
+   "line": 18,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L18"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L178"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L111"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L120"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L139"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 73,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L73"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L90"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 79,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L79"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L63"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L18"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 38,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L38"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 19,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "is_transient",
+    "message"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L19"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 99,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L99"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_default_http_get",
+   "line": 24,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 38,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L38"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 38,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L38"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path",
+    "timeout",
+    "token"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L24"
+  },
+  {
+   "fields": [
+    "_http_get",
+    "timeout",
+    "token"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitHubReadOnlyAdapter",
+   "line": 47,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L57"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 48,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "http_get",
+    "timeout",
+    "token"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L48"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 57,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L57"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 60,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L60"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L63"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 63,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L63"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.models.task.Task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L57"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "task"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L57"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 227,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L227"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L176"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 88,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L88"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 77,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L77"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 60,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L60"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require",
+   "line": 71,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 73,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L73"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 73,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L73"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "field",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L71"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 208,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L208"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L175"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 107,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L107"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 102,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L102"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L117"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L136"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require_repository_full_name",
+   "line": 76,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 77,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L77"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 79,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L79"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 79,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L79"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L76"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 108,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L108"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 118,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L118"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require_pr_number",
+   "line": 87,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 88,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L88"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L90"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 90,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L90"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L87"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L242"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L176"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 108,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L108"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 103,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L103"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 118,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L118"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L147"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_get",
+   "line": 93,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 99,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter._default_http_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L99"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L93"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_repo",
+   "line": 101,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 103,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L103"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 102,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_repo",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L102"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L101"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_pr_info",
+   "line": 106,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 108,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L108"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 108,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L108"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 107,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L107"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L111"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_pr_info",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L111"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L106"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_list_pr_changed_filenames",
+   "line": 116,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 118,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L118"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 118,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_pr_number",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L118"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L117"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L120"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_pr_changed_filenames",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L120"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L116"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_list_recent_prs",
+   "line": 135,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L147"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L136"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L139"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 139,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_list_recent_prs",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L139"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L135"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_commit",
+   "line": 174,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L176"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L176"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 175,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L175"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L178"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_get_commit",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L178"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L174"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L47"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_collect_pr_history",
+   "line": 195,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 235,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L235"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L242"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 227,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L227"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 208,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._require_repository_full_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L208"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L195"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 235,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L235"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "context",
+   "line": 217,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapter._action_collect_pr_history.context",
+     "target": "workflow_scheduler.adapters.github_readonly_adapter.GitHubReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L219"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "field",
+    "limit",
+    "validator",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/github_readonly_adapter.py#L217"
+  }
+ ]
+}

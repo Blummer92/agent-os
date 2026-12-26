@@ -1,0 +1,52 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py",
+   "id": "agent_os_execution_service.first_publication_host_observation._git_evidence",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_git_evidence",
+   "line": 554,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 556,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.first_publication_host_observation._git_evidence",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L556"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 562,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.first_publication_host_observation._git_evidence",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_workspace_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L562"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "authorization_id",
+    "command",
+    "command_plan_id",
+    "config",
+    "source"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/first_publication_host_observation.py#L554"
+  }
+ ]
+}

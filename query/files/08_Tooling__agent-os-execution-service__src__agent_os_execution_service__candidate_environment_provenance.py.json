@@ -1,0 +1,78 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+   "id": "agent_os_execution_service.candidate_environment_provenance._python_spec",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_python_spec",
+   "line": 67,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 75,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.candidate_environment_provenance._python_spec",
+     "target": "workflow_scheduler.execution.concrete_runtime_adapters._local_project_sha256",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L75"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 91,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.candidate_environment_provenance._python_spec",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L91"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "required_tests",
+    "root"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L67"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py",
+   "id": "agent_os_execution_service.candidate_environment_provenance._node_spec",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_node_spec",
+   "line": 96,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.candidate_environment_provenance._node_spec",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L117"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "required_tests",
+    "root"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L96"
+  }
+ ]
+}

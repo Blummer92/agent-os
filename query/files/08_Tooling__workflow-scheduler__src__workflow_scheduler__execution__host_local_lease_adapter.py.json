@@ -1,0 +1,1836 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "host_local_lease_adapter",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L134"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 85,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L85"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 145,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L145"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L151"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L244"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L334"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L444"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "HostLocalLeasePolicy",
+   "line": 37,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L37"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy.__post_init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L37"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 47,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L47"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.invocation_reconstruction.LeaseObservationReader.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L163"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 690,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.invocation_reconstruction.reconstruct_governed_invocation",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/invocation_reconstruction.py#L690"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 398,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.continuation._classify_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/continuation.py#L398"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.continuation._lease_fields",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/continuation.py#L429"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.continuation.plan_execution_continuation",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/continuation.py#L279"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L267"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "HostLocalLeaseObservation",
+   "line": 62,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L62"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 676,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L676"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 692,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L692"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "OrphanedLeaseRecoveryRequest",
+   "line": 74,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "target": "workflow_scheduler.execution.posix_process_adapter.ContainedTerminationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L74"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L74"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest.__post_init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L74"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 95,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 114,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest.__post_init__",
+     "target": "workflow_scheduler.execution.posix_process_adapter.ContainedTerminationEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L114"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L95"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L680"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 693,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L693"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "OrphanedLeaseRecoveryObservation",
+   "line": 123,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L123"
+  },
+  {
+   "fields": [
+    "_policy",
+    "_root"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.production_host_composition.ProductionAdmissionProviders",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L142"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteRuntimeAdapters",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L704"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L81"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "HostLocalLeaseAdapter",
+   "line": 135,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition._host_local_lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L133"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 81,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._lease_adapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L81"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 144,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L149"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 145,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L145"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "policy"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L144"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.__init__",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L149"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_prepare_root",
+   "line": 151,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._prepare_root",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L151"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L151"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 172,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L172"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L176"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_key",
+   "line": 163,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "lease_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L163"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 339,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L339"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 262,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L262"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 485,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L485"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 717,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L717"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 609,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L609"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_paths",
+   "line": 171,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 172,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L172"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "lease_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L171"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 349,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L349"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 484,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L484"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_terminal_path",
+   "line": 175,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._key",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L176"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "lease_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L175"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 360,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L360"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 496,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L496"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_decode_terminal",
+   "line": 180,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "data"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L180"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 361,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L361"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L266"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 496,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L496"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 728,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L728"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 620,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L620"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_read_bounded",
+   "line": 206,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L206"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L271"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 521,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L521"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 728,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L728"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L619"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_decode_active",
+   "line": 215,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "data"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L215"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 395,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L395"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L266"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 524,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L524"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 729,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L729"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 622,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L622"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_decode_generation",
+   "line": 234,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "data"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L234"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 431,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L431"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_write_generation",
+   "line": 244,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L244"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "generation",
+    "path"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L244"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.executor",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 379,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L379"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "inspect",
+   "line": 258,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L271"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L266"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 262,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L262"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L266"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L267"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 259,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L259"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 261,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_lease_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L261"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L258"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "acquire",
+   "line": 334,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 395,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L395"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 360,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L360"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 339,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L339"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 361,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L361"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 349,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L349"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 431,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._write_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L431"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 379,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L379"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L334"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 342,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L342"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 335,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L335"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 338,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_holder_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L338"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 337,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.acquire",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_lease_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L337"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L334"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "record_terminal_disposition",
+   "line": 444,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 521,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L521"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 524,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L524"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 496,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_terminal",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L496"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 485,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L485"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 496,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L496"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 484,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._terminal_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L484"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeasePolicy",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L444"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 445,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L445"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.record_terminal_disposition",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseTerminalRecord",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L446"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "disposition",
+    "grant"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L444"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 193,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.cloud_build_lease_lifecycle.run_cloud_build_lease_lifecycle",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/cloud_build_lease_lifecycle.py#L193"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "release",
+   "line": 592,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L619"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 622,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L622"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 609,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L609"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 620,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L620"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 593,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseGrant",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L593"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 601,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.release",
+     "target": "workflow_scheduler.execution.single_issue_pilot.PilotLeaseReleaseObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L601"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "grant"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L592"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._before_recovery_mutation",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._before_recovery_mutation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 745,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._before_recovery_mutation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L745"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_before_recovery_mutation",
+   "line": 666,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L666"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 712,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L712"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_rejected",
+   "line": 674,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L680"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 676,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L676"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "reason",
+    "request",
+    "retained_generation"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L674"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py",
+   "id": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L135"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "recover_orphaned_lease",
+   "line": 691,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 745,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._before_recovery_mutation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L745"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 728,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_active",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L728"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 729,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._decode_generation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L729"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 717,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._paths",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L717"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 728,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._read_bounded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L728"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 712,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter._rejected",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L712"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 693,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L693"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 692,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.host_local_lease_adapter.HostLocalLeaseAdapter.recover_orphaned_lease",
+     "target": "workflow_scheduler.execution.host_local_lease_adapter.OrphanedLeaseRecoveryRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L692"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L691"
+  }
+ ]
+}

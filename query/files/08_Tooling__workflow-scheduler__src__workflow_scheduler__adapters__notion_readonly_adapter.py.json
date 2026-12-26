@@ -1,0 +1,2742 @@
+{
+ "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "notion_readonly_adapter",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+  },
+  {
+   "fields": [
+    "is_transient",
+    "retry_after"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 237,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route.execute_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L237"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L446"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 493,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L493"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L474"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 420,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L420"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 519,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L519"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 362,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L362"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 311,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L311"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L252"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 288,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L288"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L295"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L229"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 58,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L58"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L149"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L160"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L180"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L133"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "NotionReadOnlyAdapterError",
+   "line": 44,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L44"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L446"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 493,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L493"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L474"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 420,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L420"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 519,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L519"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 362,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L362"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 311,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L311"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L252"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 288,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L288"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L295"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L229"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L44"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 58,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L58"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L149"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L160"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L180"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L133"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 47,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "is_transient",
+    "message",
+    "retry_after"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L47"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 441,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L441"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 534,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L534"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 68,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L68"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_int",
+   "line": 53,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 58,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L58"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 58,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L58"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "default",
+    "field",
+    "maximum",
+    "minimum",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L53"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 236,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route.execute_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L236"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 511,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L511"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "data_source_query_bounds",
+   "line": 66,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 68,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L68"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L66"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._retry_after_seconds",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._retry_after_seconds",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._retry_after_seconds",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L136"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_retry_after_seconds",
+   "line": 76,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "headers"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L76"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._sanitized_notion_token",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._sanitized_notion_token",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._sanitized_notion_token",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L117"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_sanitized_notion_token",
+   "line": 94,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L94"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L134"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_notion_http_error_detail",
+   "line": 98,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._sanitized_notion_token",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L117"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "target": "workflow_scheduler.adapters.notion_response.read_notion_json_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L111"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "exc"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L98"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 158,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L158"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L178"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_raise_for_http_error",
+   "line": 132,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L133"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L133"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 134,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._notion_http_error_detail",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L134"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 136,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._retry_after_seconds",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L136"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "api_name",
+    "exc"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L132"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L156"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L176"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_decode_json_response",
+   "line": 140,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L149"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 149,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L149"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 143,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_response.NotionResponseError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L143"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 142,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "target": "workflow_scheduler.adapters.notion_response.read_notion_json_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L142"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "response"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L140"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 216,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L216"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_default_http_get",
+   "line": 152,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L160"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 160,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L160"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 156,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L156"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 158,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L158"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "headers",
+    "timeout",
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L152"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 218,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L218"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_default_http_post_read",
+   "line": 169,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L180"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 180,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L180"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 176,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._decode_json_response",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L176"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._raise_for_http_error",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L178"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "headers",
+    "timeout",
+    "url"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L169"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter._plain_text",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._plain_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 482,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._plain_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L482"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_plain_text",
+   "line": 190,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "rich_text"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L190"
+  },
+  {
+   "fields": [
+    "_http_get",
+    "_http_post_query_data_source",
+    "notion_version",
+    "timeout",
+    "token"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L178"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.lesson_reader_composition._read_notion_output",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L117"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 263,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.build_lesson_read_executor",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L263"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 191,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L191"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.registry",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "NotionReadOnlyAdapter",
+   "line": 198,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 178,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.ckr6_production.factory.build_production_ckr6_service",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py#L178"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 191,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L191"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L263"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L269"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L223"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 201,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 216,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L216"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 218,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._default_http_post_read",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L218"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "http_get",
+    "http_post_query_data_source",
+    "notion_version",
+    "timeout",
+    "token"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L201"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 120,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.lesson_reader_composition._read_notion_output",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L120"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "execute",
+   "line": 223,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L223"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 226,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L226"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L229"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 229,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L229"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.models.task.Task",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L223"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "task"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L223"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 440,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L440"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 490,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L490"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L471"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 417,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L417"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 532,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L532"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 510,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L510"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 226,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.execute",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L226"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require",
+   "line": 250,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L252"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 252,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L252"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "field",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L250"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 265,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L265"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L282"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_headers",
+   "line": 257,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L257"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 450,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L450"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 491,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L491"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L472"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 418,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L418"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 538,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L538"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_get",
+   "line": 263,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L263"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 265,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L265"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L267"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "path"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L263"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 350,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L350"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_post_query_data_source",
+   "line": 269,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L269"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._headers",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L282"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 284,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L284"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "data_source_id",
+    "filter_properties"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L269"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 267,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L267"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 284,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L284"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require_object",
+   "line": 286,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 288,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L288"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 288,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_object",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L288"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "data"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L286"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 461,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L461"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 551,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L551"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 365,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L365"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_require_results",
+   "line": 293,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L295"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 295,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L295"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "data"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L293"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 526,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L526"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_filter_properties",
+   "line": 304,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 311,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L311"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 311,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L311"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L304"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._query_body",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._query_body",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 512,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._query_body",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L512"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_query_body",
+   "line": 316,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "page_size",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L316"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 523,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L523"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_collect_post_pages",
+   "line": 323,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 350,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._post_query_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L350"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 365,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L365"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 362,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L362"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 362,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L362"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "body",
+    "data_source_id",
+    "filter_properties",
+    "max_pages",
+    "max_results"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L323"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_page",
+   "line": 416,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 418,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L418"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 417,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L417"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 420,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L420"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 420,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L420"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L416"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_block_children",
+   "line": 439,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 450,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L450"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 440,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L440"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 461,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L461"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L446"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L446"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 441,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_block_children",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L441"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L439"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_database",
+   "line": 470,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L472"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L471"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L474"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L474"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 482,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_database",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._plain_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L482"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L470"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_data_source",
+   "line": 489,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 491,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L491"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 490,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L490"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 493,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L493"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 493,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L493"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L489"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_query_data_source",
+   "line": 509,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 523,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._collect_post_pages",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L523"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 526,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._filter_properties",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L526"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 512,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._query_body",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L512"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 510,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L510"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 519,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L519"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 519,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapterError.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L519"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 511,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_query_data_source",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.data_source_query_bounds",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L511"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L509"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py",
+   "id": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+   "incoming": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L198"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_action_get_page_property",
+   "line": 531,
+   "outgoing": [
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 538,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._get",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L538"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 532,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L532"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 551,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._require_results",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L551"
+    },
+    {
+     "commit": "526a7c30476a44ab051a4232fbd4d4c97840e544",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 534,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.notion_readonly_adapter.NotionReadOnlyAdapter._action_get_page_property",
+     "target": "workflow_scheduler.adapters.notion_readonly_adapter._bounded_int",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L534"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/526a7c30476a44ab051a4232fbd4d4c97840e544/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/notion_readonly_adapter.py#L531"
+  }
+ ]
+}
