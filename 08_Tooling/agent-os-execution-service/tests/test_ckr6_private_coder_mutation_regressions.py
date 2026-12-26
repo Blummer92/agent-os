@@ -463,7 +463,10 @@ def test_private_selector_forwards_exact_owner_request_and_producer_fields(monke
     assert producer[0]["now"] == now
     assert producer[0]["thread"] == THREAD
     assert producer[0]["kind"] == "issue"
-    assert producer[0]["expected_issue"] == THREAD
+    # The bound public issue thread is the verified target; there is no
+    # separate unchecked parent-issue input in the producer verifier.
+    assert producer[0]["thread"] == THREAD
+    assert "expected_issue" not in producer[0]
     assert producer[0]["expected_result"] == producer_result()
     assert evidence["producer_comment_id"] == 888
 
