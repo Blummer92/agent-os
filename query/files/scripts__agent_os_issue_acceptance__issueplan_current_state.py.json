@@ -1,24 +1,349 @@
 {
- "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+ "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
  "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py",
  "symbols": [
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
+   "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L202"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L474"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 565,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L565"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1321,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_pilot._revalidate_issueplan",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1321"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 329,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L329"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "IssuePlanCurrentStateOutcome",
+   "line": 99,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L99"
+  },
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
+   "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 426,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/approval_records.py#L426"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 247,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L247"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 455,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L455"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 335,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L335"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.planning_binding.build_planning_binding_evidence",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/planning_binding.py#L109"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L581"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 410,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L410"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 394,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L394"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 373,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L373"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 442,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._proposal_id",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L442"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 340,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L340"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 154,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L154"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "IssuePlanCurrentStateEvidence",
+   "line": 154,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L154"
+  },
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
+   "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 457,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L457"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 556,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L556"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 539,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L539"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 305,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._result",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L305"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "IssuePlanCurrentStateComparison",
+   "line": 202,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L202"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L202"
+  },
   {
    "fields": [],
    "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -27,7 +352,18 @@
    "line": 223,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 247,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L247"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 278,
@@ -35,10 +371,10 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L278"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L278"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 281,
@@ -46,7 +382,7 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L281"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L281"
     }
    ],
    "outgoing_not_shown": 0,
@@ -74,7 +410,7 @@
     "schema_version",
     "supplied_node_ids"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L223"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L223"
   },
   {
    "fields": [],
@@ -82,14 +418,25 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 462,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L462"
     }
    ],
    "incoming_not_shown": 0,
@@ -98,7 +445,18 @@
    "line": 334,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 335,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L335"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 339,
@@ -106,14 +464,109 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._digest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L339"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L339"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "evidence"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L334"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L334"
+  },
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/issueplan_current_state.py",
+   "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "scripts.agent_os_issue_acceptance",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1308,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_pilot._revalidate_issueplan",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1308"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 228,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L228"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "compare_issueplan_current_state",
+   "line": 454,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 457,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L457"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 455,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L455"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 474,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L474"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 462,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compute_issueplan_current_state_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L462"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "current",
+    "expected"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L454"
   },
   {
    "fields": [],
@@ -121,14 +574,25 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 706,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L706"
     }
    ],
    "incoming_not_shown": 0,
@@ -137,7 +601,18 @@
    "line": 538,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 539,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L539"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 546,
@@ -145,24 +620,24 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L546"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L546"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L538"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L538"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "comparison"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L538"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L538"
   },
   {
    "fields": [],
@@ -170,17 +645,17 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 546,
@@ -188,7 +663,18 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L546"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L546"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 828,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L828"
     }
    ],
    "incoming_not_shown": 0,
@@ -197,7 +683,29 @@
    "line": 554,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 556,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L556"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 565,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
+     "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L565"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 558,
@@ -205,10 +713,10 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._decode_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L558"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L558"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 559,
@@ -216,10 +724,10 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._require_exact_keys",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L559"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L559"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 575,
@@ -227,14 +735,14 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._require_string_array",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L575"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L575"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L554"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L554"
   },
   {
    "fields": [],
@@ -242,7 +750,7 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 278,
@@ -250,7 +758,7 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state.build_issueplan_current_state_evidence",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L278"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L278"
     }
    ],
    "incoming_not_shown": 0,
@@ -259,7 +767,7 @@
    "line": 662,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 672,
@@ -267,17 +775,17 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L672"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L672"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L662"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L662"
     }
    ],
    "outgoing_not_shown": 0,
@@ -286,7 +794,7 @@
     "overrides",
     "scan_result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L662"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L662"
   },
   {
    "fields": [],
@@ -294,7 +802,7 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 672,
@@ -302,7 +810,7 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L672"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L672"
     }
    ],
    "incoming_not_shown": 0,
@@ -311,7 +819,7 @@
    "line": 894,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 895,
@@ -319,17 +827,17 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._jsonable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L895"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L895"
     },
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L894"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L894"
     }
    ],
    "outgoing_not_shown": 0,
@@ -337,7 +845,7 @@
     "name",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L894"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L894"
   },
   {
    "fields": [],
@@ -345,7 +853,7 @@
    "id": "scripts.agent_os_issue_acceptance.issueplan_current_state._jsonable",
    "incoming": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 895,
@@ -353,7 +861,7 @@
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state._jsonable",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L895"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L895"
     }
    ],
    "incoming_not_shown": 0,
@@ -362,21 +870,21 @@
    "line": 902,
    "outgoing": [
     {
-     "commit": "8e0321151503910c964739e8c9cb1764982aee61",
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.issueplan_current_state._jsonable",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L902"
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L902"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8e0321151503910c964739e8c9cb1764982aee61/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L902"
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/issueplan_current_state.py#L902"
   }
  ]
 }

@@ -1,0 +1,2235 @@
+{
+ "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "quarantine_review",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 909,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L909"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 403,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L403"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 851,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L851"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L619"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L224"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 210,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L210"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 710,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L710"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 775,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L775"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 930,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L930"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 289,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L289"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.redact_text",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L242"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L266"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 514,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L514"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 676,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L676"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "QuarantineReviewError",
+   "line": 182,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L182"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 204,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L204"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 520,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L520"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 682,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L682"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_canonical_bytes",
+   "line": 192,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L192"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 827,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L827"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 949,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L949"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 582,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L582"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 506,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L506"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 668,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L668"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_semantic_digest",
+   "line": 202,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 204,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L204"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "domain",
+    "payload"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L202"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._bounded_text",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 916,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L916"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 628,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L628"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L219"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_text",
+   "line": 208,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 210,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L210"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L208"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 416,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L416"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 632,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L632"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_optional_text",
+   "line": 216,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 219,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L219"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L216"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L446"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 642,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L642"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_strings",
+   "line": 222,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 224,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L224"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "name",
+    "values"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L222"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.redact_text",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.redact_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "redact_text",
+   "line": 234,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 242,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.redact_text",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L242"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L234"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 917,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L917"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 630,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L630"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 644,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L644"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "reject_if_secret_like",
+   "line": 263,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 266,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L266"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L263"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 534,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L534"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "classify_quarantine_state",
+   "line": 280,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 289,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L289"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 288,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L288"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L280"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.requires_pause",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.requires_pause",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 410,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.requires_pause",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L410"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 535,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.requires_pause",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L535"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "requires_pause",
+   "line": 335,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "state"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L335"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 244,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_type",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L244"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L456"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 756,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L756"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 922,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L922"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 527,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L527"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L504"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 513,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L513"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.single_issue_runtime.SingleIssueRuntimeOutcome",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L423"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 511,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime.run_single_issue_runtime_entrypoint",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L511"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "QuarantineEvidencePacket",
+   "line": 353,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L353"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L353"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 401,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 403,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L403"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 416,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L416"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 446,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L446"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 410,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.requires_pause",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L410"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L401"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._packet_payload",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 507,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L507"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 518,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L518"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_packet_payload",
+   "line": 456,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L456"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "packet"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L456"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 256,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_id_fn",
+     "target": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L256"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 515,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L515"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "quarantine_evidence_packet_id",
+   "line": 504,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L504"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 507,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L507"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 506,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L506"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "packet"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L504"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 250,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_serializer",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L250"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 776,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L776"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "serialize_quarantine_evidence_packet",
+   "line": 511,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 513,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L513"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 514,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L514"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 520,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L520"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 518,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._packet_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L518"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 515,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L515"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "packet"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L511"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "agent_os_execution_service.execution_composition.compose_and_run_validation",
+     "target": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/execution_composition.py#L368"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 513,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime.run_single_issue_runtime_entrypoint",
+     "target": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L513"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_quarantine_evidence_packet",
+   "line": 525,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 527,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L527"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 582,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L582"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 534,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.classify_quarantine_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L534"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 535,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.requires_pause",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L535"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 526,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_quarantine_evidence_packet",
+     "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L526"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "paused",
+    "result"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L525"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L648"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 757,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L757"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 923,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L923"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L666"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 675,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L675"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ReviewEvent",
+   "line": 594,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L594"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L594"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 617,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 619,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L619"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 632,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_optional_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L632"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 628,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L628"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 637,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L637"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 630,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L630"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L617"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 637,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewEvent.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L637"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_bounded_verification_facts",
+   "line": 641,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 642,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_strings",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L642"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 644,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._bounded_verification_facts",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L644"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "values"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L641"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._event_payload",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 669,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L669"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L680"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_event_payload",
+   "line": 648,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L648"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L648"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.review_event_id",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 677,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L677"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "review_event_id",
+   "line": 666,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L666"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 669,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L669"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 668,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L668"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L666"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 781,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L781"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "serialize_review_event",
+   "line": 673,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 676,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L676"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 675,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L675"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 682,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._canonical_bytes",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L682"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 680,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._event_payload",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L680"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 677,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.review_event_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L677"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "event"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L673"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 802,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L802"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_next_resulting_state",
+   "line": 687,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 710,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L710"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "disposition",
+    "machine_verified",
+    "new_invocation_id",
+    "original_invocation_id",
+    "prior_state",
+    "stop_all_recovery_verification"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L687"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.append_review_event",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "append_review_event",
+   "line": 754,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 756,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L756"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 775,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L775"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 757,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L757"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 802,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._next_resulting_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L802"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 827,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L827"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 776,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L776"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 781,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.append_review_event",
+     "target": "workflow_scheduler.execution.quarantine_review.serialize_review_event",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L781"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "disposition",
+    "machine_verified",
+    "max_open_reviews",
+    "new_invocation_id",
+    "packet",
+    "prior_events",
+    "rationale",
+    "review_timestamp",
+    "reviewer_identity",
+    "stop_all_recovery_verification"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L754"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 861,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.evaluate_review_capacity",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L861"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ReviewCapacityObservation",
+   "line": 839,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L839"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L839"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 847,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 851,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L851"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L847"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.evaluate_review_capacity",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.evaluate_review_capacity",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "evaluate_review_capacity",
+   "line": 854,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 861,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.evaluate_review_capacity",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewCapacityObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L861"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "max_open_reviews",
+    "max_review_age",
+    "oldest_open_sequence_age",
+    "open_review_count",
+    "unresolved_stop_all_count"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L854"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 927,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L927"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "ManualRecoveryHandoffPacket",
+   "line": 887,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L887"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket",
+     "target": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L887"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 907,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 909,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L909"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 916,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review._bounded_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L916"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 917,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket.__post_init__",
+     "target": "workflow_scheduler.execution.quarantine_review.reject_if_secret_like",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L917"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L907"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py",
+   "id": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.quarantine_review",
+     "target": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "build_manual_recovery_handoff_packet",
+   "line": 920,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 927,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.ManualRecoveryHandoffPacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L927"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 922,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L922"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 930,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.QuarantineReviewError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L930"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 923,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review.ReviewEvent",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L923"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 949,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.quarantine_review.build_manual_recovery_handoff_packet",
+     "target": "workflow_scheduler.execution.quarantine_review._semantic_digest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L949"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "new_invocation_id",
+    "packet",
+    "rationale",
+    "recommended_by",
+    "resolving_event"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/quarantine_review.py#L920"
+  }
+ ]
+}

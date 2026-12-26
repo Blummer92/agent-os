@@ -1,0 +1,2257 @@
+{
+ "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "dependency_preparation",
+   "line": null,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.source_location",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.source_location",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 607,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.source_location",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L607"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "source_location",
+   "line": 53,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "approved_source_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L53"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 87,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L87"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 261,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L261"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 209,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L209"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_canonical_project_path",
+   "line": 67,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "raw"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L67"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 190,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L190"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_editable_project_path",
+   "line": 78,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 87,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L87"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "target"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L78"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._logical_requirement_lines",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._logical_requirement_lines",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 164,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._logical_requirement_lines",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L164"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_logical_requirement_lines",
+   "line": 102,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "text"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L102"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 238,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L238"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 162,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L162"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_declared_local_projects",
+   "line": 126,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L126"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._split_option",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._split_option",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._split_option",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L169"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_split_option",
+   "line": 135,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "line"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L135"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._looks_like_local_path",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._looks_like_local_path",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 208,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._looks_like_local_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L208"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_looks_like_local_path",
+   "line": 144,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L144"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 91,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.candidate_environment_provenance._python_spec",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L91"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 423,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._observed_source_form_reason_codes",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L423"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "validate_python_requirements_source_forms",
+   "line": 148,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 162,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L162"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 171,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L171"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 164,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._logical_requirement_lines",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L164"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 181,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L181"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._split_option",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L169"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "spec",
+    "text"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L148"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 171,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L171"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_editable_reasons",
+   "line": 185,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 190,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._editable_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._editable_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L190"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "declared",
+    "target"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L185"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 181,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_python_requirements_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L181"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_requirement_reasons",
+   "line": 198,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 209,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L209"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 208,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._requirement_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._looks_like_local_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L208"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "declared",
+    "line"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L198"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._npm_registry_host",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_registry_host",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 239,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_registry_host",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L239"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_npm_registry_host",
+   "line": 219,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L219"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 117,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.candidate_environment_provenance._node_spec",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/candidate_environment_provenance.py#L117"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 437,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters._observed_source_form_reason_codes",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L437"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "validate_npm_lock_source_forms",
+   "line": 225,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 238,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._declared_local_projects",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L238"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 250,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L250"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 254,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L254"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 239,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_registry_host",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L239"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "payload",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L225"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 280,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L280"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_npm_declared_local",
+   "line": 260,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 261,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+     "target": "workflow_scheduler.execution.dependency_preparation._canonical_project_path",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L261"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "declared",
+    "key",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L260"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 250,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L250"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_npm_entry_reasons",
+   "line": 270,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 280,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_declared_local",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L280"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 298,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L298"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "approved_host",
+    "declared",
+    "entry",
+    "key",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L270"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 298,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_entry_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L298"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 321,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L321"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_npm_remote_reasons",
+   "line": 301,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "approved_host",
+    "resolved"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L301"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 254,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.validate_npm_lock_source_forms",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L254"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_npm_legacy_reasons",
+   "line": 308,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 321,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._npm_legacy_reasons",
+     "target": "workflow_scheduler.execution.dependency_preparation._npm_remote_reasons",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L321"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "approved_host",
+    "node"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L308"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 937,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L937"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteDependencyObservationProvider.observe",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L472"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 451,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L451"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 394,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L394"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 721,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L721"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 735,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L735"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 657,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L657"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 498,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L498"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyPreparationObservation",
+   "line": 329,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L329"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L329"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 350,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L350"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 723,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L723"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 736,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L736"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 672,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L672"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L501"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyPreparationPlan",
+   "line": 365,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L365"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 856,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._RemoteAttemptReplay.run",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L856"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 664,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteDependencyCommandRunner.run",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L664"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 385,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L385"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 671,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L671"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyCommandObservation",
+   "line": 375,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L375"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 475,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_bootstrap.ProductionHostBootstrap.governed_resume_bindings",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L475"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 247,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L247"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteDependencyCommandRunner",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L532"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 723,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L723"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 891,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L891"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 843,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint_with_validation_evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L843"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 419,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L419"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L441"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 658,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L658"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyCommandRunner",
+   "line": 382,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L382"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L382"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 670,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L670"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "run",
+   "line": 383,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 385,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L385"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L383"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteDependencyObservationProvider",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L454"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 418,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L418"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyPreparationObservationProvider",
+   "line": 388,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L388"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 447,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L447"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L388"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "observe",
+   "line": 389,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 394,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L394"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "existing_ready_evidence",
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L389"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.ConcreteRuntimeAdapters",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L704"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 778,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L778"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 216,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime._DependencyRuntimeGate.__init__",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L216"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 451,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime.run_single_issue_runtime_entrypoint",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L451"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "DependencyPreparationAdapter",
+   "line": 398,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L398"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.prepare",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.prepare",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L398"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 278,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime._DependencyRuntimeGate.ensure_ready",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.prepare",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L278"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "prepare",
+   "line": 401,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L401"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.requires_recheck",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.requires_recheck",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L398"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 297,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.single_issue_runtime._DependencyRuntimeGate.note_executor_changes",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationAdapter.requires_recheck",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_runtime.py#L297"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "requires_recheck",
+   "line": 403,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "changed_paths"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L403"
+  },
+  {
+   "fields": [
+    "_attempts",
+    "_evaluated_at",
+    "_expires_at",
+    "_last_ready",
+    "_observations",
+    "_runner",
+    "_spec"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 795,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L795"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint_with_validation_evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L834"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "BoundDependencyPreparationAdapter",
+   "line": 406,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 795,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L795"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 414,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 419,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L419"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 418,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.__init__",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L418"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "evaluated_at",
+    "expires_at",
+    "observations",
+    "runner",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L414"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.attempts",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.attempts",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "attempts",
+   "line": 434,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L434"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.last_ready_evidence",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.last_ready_evidence",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "last_ready_evidence",
+   "line": 438,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L438"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "prepare",
+   "line": 441,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L441"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 451,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L451"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 447,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservationProvider.observe",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L447"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 457,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L457"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L441"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.requires_recheck",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter",
+     "target": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.requires_recheck",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L406"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "requires_recheck",
+   "line": 470,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.requires_recheck",
+     "target": "workflow_scheduler.execution.dependency_preparation.dependency_inputs_changed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L471"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "changed_paths"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L470"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.dependency_inputs_changed",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.dependency_inputs_changed",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 471,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.requires_recheck",
+     "target": "workflow_scheduler.execution.dependency_preparation.dependency_inputs_changed",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L471"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "dependency_inputs_changed",
+   "line": 474,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "changed_paths",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L474"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 663,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L663"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "plan_dependency_preparation",
+   "line": 496,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 498,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L498"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 501,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L501"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 507,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L507"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 607,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.source_location",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L607"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "evaluated_at",
+    "observation",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L496"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 967,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.host_ingress._replay_remote_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L967"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 457,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.BoundDependencyPreparationAdapter.prepare",
+     "target": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L457"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "execute_dependency_preparation",
+   "line": 655,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 671,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L671"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 658,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L658"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 670,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyCommandRunner.run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L670"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 657,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L657"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 672,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L672"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 668,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L668"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 663,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L663"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "evaluated_at",
+    "expires_at",
+    "observation",
+    "runner",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L655"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._blocked",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 507,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.plan_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L507"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_blocked",
+   "line": 719,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 721,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L721"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 723,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._blocked",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L723"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "observation",
+    "reasons",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L719"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py",
+   "id": "workflow_scheduler.execution.dependency_preparation._evidence",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 668,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation.execute_dependency_preparation",
+     "target": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L668"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_evidence",
+   "line": 733,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 735,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L735"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 736,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.dependency_preparation._evidence",
+     "target": "workflow_scheduler.execution.dependency_preparation.DependencyPreparationPlan",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L736"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "expires_at",
+    "observation",
+    "observed_at",
+    "plan",
+    "resolved",
+    "spec"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/dependency_preparation.py#L733"
+  }
+ ]
+}

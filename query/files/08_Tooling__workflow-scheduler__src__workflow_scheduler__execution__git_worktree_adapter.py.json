@@ -1,0 +1,3540 @@
+{
+ "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+ "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "module",
+   "label": "git_worktree_adapter",
+   "line": null,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.workspace_state_evidence.WorkspaceStateObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 416,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L416"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 548,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L548"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1099,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1099"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1207,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1207"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 510,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L510"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1387,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1387"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1148,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1148"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1260,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1260"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 631,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L631"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L111"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 302,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L302"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 318,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L318"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 327,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L327"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 274,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L274"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 228,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L228"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 640,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.build_workspace_state_observation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L640"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitWorktreeAdapterError",
+   "line": 64,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L64"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 541,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L541"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 592,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L592"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L515"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 616,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L616"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "WorkspacePreparationRequest",
+   "line": 69,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L69"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 617,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L617"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L271"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "WorkspacePreparationResult",
+   "line": 80,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L80"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L80"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__post_init__",
+   "line": 109,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 111,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L111"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 128,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L128"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 124,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L124"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L109"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitRunner.run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L169"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 488,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L488"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 181,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L181"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.workspace_state_evidence._observation_failure",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L594"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 621,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.build_workspace_state_observation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L621"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitObservation",
+   "line": 136,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L136"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitObservation.succeeded",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation.succeeded",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L136"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 595,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence._observation_failure",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation.succeeded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L595"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 637,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.build_workspace_state_observation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation.succeeded",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L637"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "succeeded",
+   "line": 148,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L148"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_bootstrap.ProductionHostBootstrap.governed_resume_bindings",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_bootstrap.py#L472"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 244,
+     "location": "reference-in-source",
+     "source": "agent_os_execution_service.production_host_composition.build_production_governed_resume_bindings",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/production_host_composition.py#L244"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 719,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L719"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 887,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L887"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 839,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint_with_validation_evidence",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L839"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 407,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L407"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 718,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.inspect_complete_workspace_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L718"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitRunner",
+   "line": 160,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L160"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitRunner.run",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner.run",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L160"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 741,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.inspect_complete_workspace_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner.run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L741"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "run",
+   "line": 161,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 169,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitRunner.run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L169"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "cwd",
+    "env",
+    "max_output_bytes",
+    "timeout_seconds"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L161"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 419,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L419"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "PosixGitRunner",
+   "line": 172,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L172"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L172"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "run",
+   "line": 173,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 181,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L181"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 182,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+     "target": "workflow_scheduler.execution.posix_process_adapter.run_bounded_posix_process",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L182"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner.run",
+     "target": "workflow_scheduler.execution.posix_process_adapter.run_bounded_posix_process.drain",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L173"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "argv",
+    "cwd",
+    "env",
+    "max_output_bytes",
+    "timeout_seconds"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L173"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._Record",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L505"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 934,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L934"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 319,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L319"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 342,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L342"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "_Record",
+   "line": 203,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L203"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L472"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1203"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1213,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1213"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 600,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L600"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1189,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1189"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.workspace_path",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L475"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "_Binding",
+   "line": 216,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L216"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L216"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._text",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 455,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L455"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 546,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L546"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1098,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1098"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1351"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 299,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L299"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_text",
+   "line": 226,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 228,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L228"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L226"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._reason",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 511,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L511"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1389,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1389"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1152,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1152"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1274,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1274"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 637,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L637"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 128,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L128"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L279"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_reason",
+   "line": 238,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L238"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 124,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult.__post_init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L124"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L282"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_safe_result_text",
+   "line": 243,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "maximum",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L243"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 624,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L624"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_preparation_result",
+   "line": 256,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 274,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L274"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 271,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L271"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 279,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L279"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 282,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._safe_result_text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L282"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "clean",
+    "exact_sha",
+    "locked",
+    "mode",
+    "outcome",
+    "path",
+    "reason",
+    "repository",
+    "requested_ref",
+    "resolved_ref",
+    "reused",
+    "side_effect_state",
+    "workspace_identity"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L256"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 413,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L413"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L540"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1094"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L505"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1379"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1115"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1256"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1351"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L615"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_absolute",
+   "line": 297,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 302,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L302"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 299,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L299"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "name",
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L297"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._branch_ref",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_ref",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1154,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_ref",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1154"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_branch_ref",
+   "line": 308,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "branch"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L308"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1299,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1299"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1370,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1370"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 857,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L857"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 664,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.build_workspace_state_observation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L664"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_branch_name",
+   "line": 312,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "ref"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L312"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 513,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L513"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 639,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.workspace_state_evidence.build_workspace_state_observation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/workspace_state_evidence.py#L639"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_parse_porcelain",
+   "line": 316,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 318,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L318"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 319,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L319"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 358,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L358"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "text"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L316"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 358,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L358"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "finish",
+   "line": 322,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 327,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L327"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 342,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain.finish",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L342"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L322"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter._cleanup_result",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._cleanup_result",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1388,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._cleanup_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1388"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_cleanup_result",
+   "line": 385,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 390,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter._cleanup_result",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceCleanup",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L390"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "filesystem_removed",
+    "metadata_removed",
+    "path_absent",
+    "reason"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L385"
+  },
+  {
+   "fields": [
+    "_binding",
+    "_create_attempted",
+    "_env",
+    "_git",
+    "_identity",
+    "_output",
+    "_parent",
+    "_root",
+    "_runner",
+    "_timeout"
+   ],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L92"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 740,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L740"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "class",
+   "label": "GitWorktreeAdapter",
+   "line": 400,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 740,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.build_concrete_runtime_adapters",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L740"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L540"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1094"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "__init__",
+   "line": 401,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 407,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L407"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 416,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L416"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 419,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.PosixGitRunner",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L419"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 472,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L472"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 413,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L413"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 455,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L455"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "environment",
+    "git_binary",
+    "max_output_bytes",
+    "repository_identity",
+    "repository_root",
+    "runner",
+    "timeout_seconds",
+    "workspace_parent"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L401"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.workspace_path",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.workspace_path",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "workspace_path",
+   "line": 475,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.workspace_path",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L475"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L475"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 506,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L506"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1414,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1414"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1120"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1300,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1300"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 642,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L642"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_run",
+   "line": 478,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 488,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitObservation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L488"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "args",
+    "cwd"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L478"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1386,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1386"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1147"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1259,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1259"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 712,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L712"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_records",
+   "line": 505,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 506,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L506"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 510,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L510"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L505"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L505"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 513,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._parse_porcelain",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L513"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 511,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L511"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L505"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 570,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L570"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_preparation_identity",
+   "line": 515,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L515"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L515"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_contract_fingerprint",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_contract_fingerprint",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 702,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_contract_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L702"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_preparation_contract_fingerprint",
+   "line": 524,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "exact_sha",
+    "mode",
+    "requested_ref",
+    "resolved_ref"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L524"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 630,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L630"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_bind_preparation",
+   "line": 540,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L540"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 570,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L570"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 548,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L548"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 541,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L541"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L540"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 546,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L546"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L540"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 845,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L845"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "staticmethod",
+   "label": "_preparation_binding",
+   "line": 591,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 592,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L592"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 600,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L600"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 602,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L602"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "exact_sha",
+    "identity",
+    "lock_reason",
+    "path",
+    "request",
+    "requested_ref",
+    "resolve_ref"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L591"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "prepare",
+   "line": 615,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 630,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_preparation",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L630"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 855,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L855"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 845,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L845"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 702,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._preparation_contract_fingerprint",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L702"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 712,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L712"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 642,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L642"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 631,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L631"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 616,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L616"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 617,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.WorkspacePreparationResult",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L617"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 934,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Record",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L934"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L615"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 857,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L857"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 624,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._preparation_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L624"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 637,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L637"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L615"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1119,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1119"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_bind_request",
+   "line": 1094,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.__init__",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1094"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1099,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1099"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1094"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1098,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1098"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1095,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1095"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1108,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "target": "workflow_scheduler.execution.single_issue_pilot.pilot_workspace_identity",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1108"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1094"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 98,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L98"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "create",
+   "line": 1115,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1119,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bind_request",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1119"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1147,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1147"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1120,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1120"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1148,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1148"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1189,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1189"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1115"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1154,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_ref",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1154"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1152,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1152"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1121,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceHandle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1121"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.create",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceRequest",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1115"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "request"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1115"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1380,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1380"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1257,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1257"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1363,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1363"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_bound",
+   "line": 1203,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1207,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1207"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1203"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1204,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceHandle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1204"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handle"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1203"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1327,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1327"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 855,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.prepare",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L855"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "_canonical_valid",
+   "line": 1212,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1213,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._Binding",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1213"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "binding",
+    "branch",
+    "clean",
+    "head"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1212"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 106,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L106"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.executor",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "inspect",
+   "line": 1256,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1257,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1257"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1327,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._canonical_valid",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1327"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1259,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1259"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1300,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1300"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1260,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1260"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1256"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1299,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1299"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1274,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1274"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceHandle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1256"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1261,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceInspection",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1261"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handle"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1256"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 115,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L115"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 100,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.create",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L100"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 109,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L109"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.run_concrete_runtime_entrypoint_with_validation_evidence",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L834"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "inspect_complete_state",
+   "line": 1351,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1363,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1363"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1351"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1370,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._branch_name",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1370"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._text",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1351"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1352,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceHandle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1352"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1364,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.inspect_complete_state",
+     "target": "workflow_scheduler.execution.workspace_state_evidence.inspect_complete_workspace_state",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1364"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handle",
+    "observation_kind"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1351"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py",
+   "id": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 118,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.concrete_runtime_adapters.WorkspaceStateCapturingAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/concrete_runtime_adapters.py#L118"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-declared-hierarchy",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "type": "declares-symbol",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L400"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "method",
+   "label": "cleanup",
+   "line": 1379,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1380,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._bound",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1380"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1386,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._records",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1386"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1414,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter._run",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1414"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1387,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapterError",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1387"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._absolute",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1379"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1388,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._cleanup_result",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1388"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 1389,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.git_worktree_adapter._reason",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1389"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceCleanup",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1379"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.execution.git_worktree_adapter.GitWorktreeAdapter.cleanup",
+     "target": "workflow_scheduler.execution.single_issue_pilot.WorkspaceHandle",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1379"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "handle"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/git_worktree_adapter.py#L1379"
+  }
+ ]
+}

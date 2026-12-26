@@ -1,0 +1,87 @@
+{
+ "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+ "file": "scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py",
+   "id": "scripts.agent_os_issue_acceptance.typed_subject_approval._canonical_subject_id",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 57,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.typed_subject_approval.validate_typed_subject_reference",
+     "target": "scripts.agent_os_issue_acceptance.typed_subject_approval._canonical_subject_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py#L57"
+    },
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "location": "source-symbol-definition",
+     "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
+     "target": "scripts.agent_os_issue_acceptance.typed_subject_approval._canonical_subject_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "_canonical_subject_id",
+   "line": 33,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "value"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py#L33"
+  },
+  {
+   "fields": [],
+   "file": "scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py",
+   "id": "scripts.agent_os_issue_acceptance.typed_subject_approval.validate_typed_subject_reference",
+   "incoming": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 133,
+     "location": "reference-in-source",
+     "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
+     "target": "scripts.agent_os_issue_acceptance.typed_subject_approval.validate_typed_subject_reference",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L133"
+    }
+   ],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "validate_typed_subject_reference",
+   "line": 41,
+   "outgoing": [
+    {
+     "commit": "6293c8a39f4ef0ed98f97da886833de697481df2",
+     "evidence": "pyan3-approximate",
+     "evidence_class": "source-defined",
+     "line": 57,
+     "location": "reference-in-source",
+     "source": "scripts.agent_os_issue_acceptance.typed_subject_approval.validate_typed_subject_reference",
+     "target": "scripts.agent_os_issue_acceptance.typed_subject_approval._canonical_subject_id",
+     "type": "static-use",
+     "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py#L57"
+    }
+   ],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "subject"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/6293c8a39f4ef0ed98f97da886833de697481df2/scripts/agent_os_issue_acceptance/typed_subject_approval/__init__.py#L41"
+  }
+ ]
+}
