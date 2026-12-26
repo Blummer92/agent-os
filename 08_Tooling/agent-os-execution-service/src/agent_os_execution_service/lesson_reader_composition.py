@@ -47,6 +47,9 @@ LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 _SELECTED_LESSON_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}-[1-9][0-9]{0,8}")
+# The adapter interpolates this identity into a Notion API URL path.
+# Only one bounded path segment is allowed, never a caller-selected route.
+_DATA_SOURCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _UTC_REVISION = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z"
 )
@@ -213,8 +216,11 @@ def resolve_lesson_read_route(
             reason_code="connector-surface-unavailable",
         )
 
+    # Validate before creating the transport or interpolating into the URL.
+    if _DATA_SOURCE_ID.fullmatch(resolved_data_source_id) is None:
+        raise ValueError("data_source_id must be a bounded path-safe identifier")
     notion = adapter if adapter is not None else NotionReadOnlyAdapter()
-    source_id = resolved_data_source_id.strip()
+    source_id = resolved_data_source_id
 
     def execute_read(query: Mapping[str, Any]) -> Mapping[str, Any]:
         if not isinstance(query, Mapping):

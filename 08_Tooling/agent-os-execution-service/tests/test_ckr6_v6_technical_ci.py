@@ -168,3 +168,21 @@ def test_ci_marker_tampering_is_rejected_without_affecting_machine_receipt():
         bridge.parse_ckr6_result_comment(body.replace(
             "/actions/runs/81234", "/actions/runs/81235",
         ))
+
+def test_technical_ci_rejects_boolean_job_attempt_identity():
+    p = FakeGithub()
+    p.run["run_attempt"] = 1
+    p.job["run_attempt"] = True
+    assert observe(p)["runs"] == []
+
+
+def test_technical_ci_rejects_boolean_pull_request_identity():
+    p = FakeGithub()
+    p.run["pull_requests"] = [{"number": True, "head": {"sha": HEAD}}]
+    assert evidence.observe_exact_head_technical_ci(p, REPO, 1, HEAD)["runs"] == []
+
+
+def test_technical_ci_rejects_boolean_readback_run_identity():
+    p = FakeGithub()
+    p.read_workflow_run = lambda _run_id: {**p.run, "id": True}
+    assert observe(p)["runs"] == []

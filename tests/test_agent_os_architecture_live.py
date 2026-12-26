@@ -92,6 +92,27 @@ class ArchitectureTest(unittest.TestCase):
         self.assertFalse(any(e.get('evidence')=='observed-runtime' for e in model['edges']))
         self.assertEqual(model['watch_run_ids'],[49609853163])
 
+    def test_class_method_and_module_containment_uses_declared_symbols(self):
+        model = self.build()
+        pairs = {(edge["from"], edge["to"]): edge for edge in model["edges"]}
+        module, klass = "pkg.ckr6_alpha", "pkg.ckr6_alpha.TrustedCoderHost"
+        method = klass + ".start_task"
+        self.assertEqual(pairs[(module, klass)]["type"], "declares-symbol")
+        self.assertEqual(pairs[(klass, method)]["evidence"], "pyan3-declared-hierarchy")
+        self.assertEqual(pairs[(klass, method)]["evidence_class"], arch.SOURCE_DEFINED)
+
+    def test_generated_views_are_tagged_and_bounded(self):
+        model = self.build()
+        dsl = arch.generate_likec4(model)
+        self.assertIn("    #source_defined", dsl)
+        index = dsl.split("  view index {", 1)[1].split("  }", 1)[0]
+        self.assertNotIn("include *", index)
+        self.assertLessEqual(index.count("    include n_"), arch.MAX_VISIBLE_PER_VIEW)
+        self.assertIn("autoLayout TopBottom", index)
+        # A code label is shortened only in the view; the exact source
+        # identifier remains linked and in the element's description.
+        self.assertIn("Pinned source", dsl)
+
     def test_real_workflow_declares_needs_guard_and_entrypoint(self):
         model=self.build()
         nodes={n['id']:n for n in model['nodes']}

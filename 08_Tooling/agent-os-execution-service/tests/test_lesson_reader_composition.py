@@ -1274,3 +1274,26 @@ def test_negative_catalogue_rejects_inconsistent_guidance_parser_contract(
 
     monkeypatch.setattr(activation, "_guidance_text", broken_guidance)
     assert _duplicate_review_summary(row) is None
+
+
+@pytest.mark.parametrize("invalid_source", [
+    "source/../private",
+    "../source",
+    "source/query",
+    "source?type=unexpected",
+    "source#fragment",
+    "source%2Fprivate",
+    " source",
+    "source ",
+    "source\nextra",
+    "a" * 129,
+])
+def test_read_route_rejects_invalid_source_path_before_transport(invalid_source):
+    with pytest.raises(ValueError, match="bounded path-safe identifier"):
+        resolve_lesson_read_route(data_source_id=invalid_source)
+
+
+def test_read_route_preserves_canonical_uuid_path_segment():
+    route = resolve_lesson_read_route(data_source_id="12345678-1234-1234-1234-123456789abc")
+    assert route.status.value == "configured-canonical-reader"
+    assert route.execute_read is not None
