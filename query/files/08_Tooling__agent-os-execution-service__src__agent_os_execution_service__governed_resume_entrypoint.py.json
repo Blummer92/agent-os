@@ -1,9 +1,9 @@
 {
- "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
+ "commit": "576d030bc97f285221f3917213f88bf1514820b3",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 445,
    "outgoing": [
     {
-     "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
+     "commit": "576d030bc97f285221f3917213f88bf1514820b3",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 457,
@@ -24,7 +24,7 @@
      "source": "agent_os_execution_service.governed_resume_entrypoint._validation_only_pilot_dispatch",
      "target": "workflow_scheduler.execution.single_issue_pilot.run_single_issue_pilot",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L457"
+     "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L457"
     }
    ],
    "outgoing_not_shown": 0,
@@ -36,7 +36,7 @@
     "validator",
     "workspace"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/b613420f2633fb1fb58088cd8baad9dc9f89a9b7/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L445"
+   "url": "https://github.com/Blummer92/agent-os/blob/576d030bc97f285221f3917213f88bf1514820b3/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_entrypoint.py#L445"
   }
  ]
 }

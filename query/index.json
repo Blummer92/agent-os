@@ -1,5 +1,5 @@
 {
- "commit": "b613420f2633fb1fb58088cd8baad9dc9f89a9b7",
+ "commit": "576d030bc97f285221f3917213f88bf1514820b3",
  "counts": {
   "edges": 13362,
   "nodes": 9062,
@@ -1211,9 +1211,9 @@
  ],
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 34,
+  "count": 40,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-25T06:22:48Z",
+  "latest_verified_at": "2026-12-26T00:46:19Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
