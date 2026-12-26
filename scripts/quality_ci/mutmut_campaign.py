@@ -397,6 +397,28 @@ CAMPAIGNS = {
     # test_pr4467_mutation_scope_is_complete). No diagnostic exemptions:
     # every selected survivor is a CI failure, and verify_killed audits
     # every claimed kill through independent pytest XML.
+    # PR #4478: every function in the new signed, owner-verified receipt
+    # transport is assigned to exactly one positive/negative CI-only lane.
+    # No private credentials, Notion reads or local VM mutation permitted.
+    "ckr6-pr4478": {
+        "positive": {
+            "targets": {PACKAGE + ".ckr6_signed_receipt_transport": [
+                "receipt_path", "signed_envelope",
+                "publish_receipt", "download_receipt", "install_receipt",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_signed_receipt_transport.py"],
+            "intent": "valid signed private receipt publication, authenticated download and secure installation",
+        },
+        "negative": {
+            "targets": {PACKAGE + ".ckr6_signed_receipt_transport": [
+                "_refuse", "_private_signer", "_public_verifier",
+                "_validated_receipt", "verify_envelope", "_checked_private_repo",
+                "verify_installed_receipt", "main",
+            ]},
+            "tests": [SERVICE + "/tests/test_ckr6_signed_receipt_transport.py"],
+            "intent": "invalid signing material, forged receipts, wrong private repository, bad signature and CLI failures must refuse",
+        },
+    },
     "ckr6-pr4467": {
         "positive": {
             "verify_killed": True,

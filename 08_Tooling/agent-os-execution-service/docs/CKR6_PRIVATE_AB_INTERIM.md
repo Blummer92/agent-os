@@ -142,12 +142,18 @@ No live client delivery or mutation success is claimed by adding tests alone.
 
 ## Private-record attestation pin (fail-closed deployment seam)
 
-No authenticated channel today binds the private record's repository ID,
-exact path, and immutable commit/blob to the CKR6 producer attestation
-(producer attestation v2 carries no private-record fields, and the
-publisher receipt is not persisted by the workflow). The reader therefore
-requires an **owner-installed pin** on the trusted host, provisioned by the
-owner through a trusted channel from the publisher receipt
+The CKR6 public producer attestation v2 does not contain the private
+record's repository ID, path, immutable commit or blob. The existing reader
+therefore requires an **owner-installed pin** on the trusted host. For the
+default-off signed-receipt deployment, the trusted Actions publisher now
+persists the existing text-free receipt locally, signs it with the
+owner-provisioned Ed25519 key and publishes **only the signed receipt** to
+the separately approved PRIVATE inbox. The owner-host installer checks
+the signature against a separately owner-installed public key before
+creating the existing mode-0600 reader pin. Without that key and authentic
+signature, no untrusted private repository content can become a pin.
+The original manual path remains supported, provisioned by the owner
+through a trusted channel from the publisher receipt
 (`publish_private_record` returns the text-free repository ID, owner ID,
 path, commit SHA, and blob SHA). Caller-supplied values, PR/comment data,
 and local JSON are never authority.
@@ -191,13 +197,76 @@ fetches the record pinned to `?ref=<commit_sha>`, and requires the returned
 and recomputed blob SHA to equal the pin; when the receipt form supplies
 `record_sha256`, the raw record bytes must hash to it as well.
 
-**Residual seam, stated honestly:** the GitHub Actions producer path runs
-on an ephemeral runner and still does not persist or transfer the receipt
-to the reader host. The receipt must never be uploaded as a public
-artifact or printed to public Actions logs. Until an owner-provisioned
-trusted transfer channel (or attestation-v3 binding) exists, F4 is closed
-only for trusted-host/manual publisher invocation plus reader host
-configuration — not for the unattended Actions-to-host path.
+**Residual seam, stated honestly:** The opt-in signed publisher persists
+a detached receipt only in the approved private inbox. The reader must
+separately install the authentic publisher's verification key and invoke
+the signed-receipt installer for the exact issue/request before any MCP
+retrieval. No unsigned private-repo record, public result comment,
+fallback pin, or published artifact is automatically trusted. Receipt
+installation does not itself prove that a model consumed the lesson.
+The default-off feature has not been live-qualified merely by merging.
+
+## Signed private receipt transfer for a local MCP / Ollama canary
+
+This is opt-in and does not create a second lesson selector or coding worker.
+
+1. Owner designates a dedicated PRIVATE inbox repository, separate from the
+   `test-ckr` qualification sandbox, and installs a narrowly scoped private
+   GitHub App installation for publisher contents writes and separate
+   read credentials on the trusted Ubuntu host. The source workflow requires
+   `AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED=enabled` and
+   `AGENT_OS_CKR6_PRIVATE_REPOSITORY=Blummer92/<approved-private-inbox>`.
+   It mints a **one-job short-lived** token from App client ID repository
+   variable `AGENT_OS_CKR6_INBOX_APP_CLIENT_ID` and App private-key secret
+   `AGENT_OS_CKR6_INBOX_APP_PRIVATE_KEY`, scoped to **only that private
+   inbox** and Contents:write. No long-lived cross-repository token is stored
+   in Actions. Do not paste tokens into logs or PRs.
+2. Owner generates a new Ed25519 key pair on the trusted host (e.g. Python
+   `cryptography`), installs the **private** 32-byte key as 64 lowercase
+   hex characters in Actions secret `AGENT_OS_CKR6_PRIVATE_RECEIPT_SIGNING_KEY`,
+   and installs the corresponding **public** key as host environment
+   `AGENT_OS_CKR6_PRIVATE_RECEIPT_VERIFY_KEY`. Keep the signing key off the
+   repository and out of shell history. The public verification key must
+   originate from that owner-controlled key generation, never from the
+   signed receipt or the request author.
+3. On a new owner-authored CKR6 request with a sufficient canonical result,
+   the trusted main-branch Actions workflow validates the signer **before**
+   calling `ckr6_private_github_handoff --receipt-file`. The existing
+   private guidance record is create-only. The subsequent
+   `ckr6_signed_receipt_transport publish --receipt-file` creates a distinct
+   Ed25519-signed, text-free receipt at
+   `ckr6/v1/receipts/issues/<issue>/requests/<request-comment>.json` in
+   the same PRIVATE repository. A missing signer, unsigned receipt,
+   failed publish or insufficient selection does not authorize delivery.
+4. On Ubuntu, configure `GITHUB_TOKEN` (public evidence read),
+   `AGENT_OS_CKR6_PRIVATE_REPOSITORY`,
+   `AGENT_OS_CKR6_PRIVATE_GITHUB_READ_TOKEN` (private contents read)
+   and the owner-installed public verification key. Install the one record
+   receipt from a trusted shell, using a unique destination in an owner-owned
+   non-group-writable directory:
+
+   ```sh
+   python -m agent_os_execution_service.ckr6_signed_receipt_transport install \
+     --thread <issue> --request-id <comment-id> \
+     --destination /absolute/trusted/path/ckr6-receipt.json
+   export AGENT_OS_CKR6_PRIVATE_ATTESTATION_FILE=/absolute/trusted/path/ckr6-receipt.json
+   ```
+
+   The installer authenticates the signed receipt, private repository
+   identity, full request identity, and immutable commit/blob pin before
+   creating a new mode-0600 file; existing files are never overwritten.
+   The existing MCP reader then independently rechecks canonical producer
+   evidence, private record provenance, digest and lesson revisions.
+5. Connect to the existing `ckr6-verified-guidance` MCP publication profile,
+   request that exact issue/request, and forward verified guidance to a
+   local Ollama coding model. A blocked MCP result must never reach Ollama.
+   Record only lesson identities/digests and local HTTP confirmation; do not
+   claim behavioral application or actual code mutation from this canary.
+
+The signed receipt transport uses `cryptography`'s Ed25519 verification;
+there is no key fallback and no private receipt in public workflow artifacts.
+Provisioning keys, approving a private repo, and installing a reader are
+owner-controlled deployment actions, not repository commits.
 
 ## Crash-safe delivery states
 
