@@ -36,7 +36,8 @@ def analyze(model: dict) -> dict:
         raise ValueError("reachability-duplicate-symbol")
 
     adjacency: dict[str, set[str]] = {}
-    referenced: set[str] = set()
+    # Callers outside the focused projection still count as references.
+    referenced: set[str] = set(model.get("referenced_outside_scope", ()))
     roots: set[str] = set()
     entrypoint_edges: list[dict] = []
     for edge in model["edges"]:
@@ -83,7 +84,7 @@ def analyze(model: dict) -> dict:
     ]
     return {
         "schema": SCHEMA,
-        "repository": model["repository"],
+        "repository": model.get("repository", "unknown"),
         "commit": model["head_sha"],
         "scope": model.get("scope", "unknown"),
         "evidence_class": "source-defined",
@@ -99,7 +100,7 @@ def analyze(model: dict) -> dict:
         "workflow_entrypoints": entrypoints,
         "candidates": candidates,
         "limitations": [
-            "No incoming edge means no edge in this bounded graph, not absence of production callers.",
+            "No incoming edge means no edge in the scanned source, not absence of production callers.",
             "Pyan3 static-use links are approximate and may be name matches rather than executable calls.",
             "Only workflow commands explicitly mapped to Python symbols are used as declared roots.",
             "CLI entrypoints, imports, dynamic dispatch, protocols, plugins, owner-installed bindings and external consumers may be outside scope.",

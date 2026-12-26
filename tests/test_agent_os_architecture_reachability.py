@@ -70,6 +70,15 @@ class TestReachability(unittest.TestCase):
         self.assertEqual(report["counts"]["workflow_declared_entrypoints"], 1)
         self.assertEqual(report["counts"]["no_incoming_reference_candidates"], 1)
 
+    def test_a_caller_outside_the_focused_scope_is_still_a_reference(self):
+        data = {**graph(), "referenced_outside_scope": ["pkg.unreferenced"]}
+        self.assertEqual(reachability.analyze(data)["candidates"], [])
+
+    def test_minimal_model_without_repository_identity_is_projected(self):
+        data = graph()
+        del data["repository"]
+        self.assertEqual(reachability.analyze(data)["repository"], "unknown")
+
     def test_cycle_terminates_and_is_not_mistaken_for_unreferenced(self):
         report = reachability.analyze(graph(extra_nodes=[node("pkg.cycle")], extra_edges=[
             edge("pkg.reached", "pkg.cycle", "static-use"),

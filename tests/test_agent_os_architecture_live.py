@@ -115,6 +115,30 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIn('https://api.github.com/repos/',rendered)
         self.assertIn('source-defined',rendered)
 
+    def test_bounded_view_keeps_a_neighbour_for_each_connected_node(self):
+        ranked=[{'id':name} for name in ('gateway','host','lonely','a','b','factory')]
+        edges=[{'from':'factory','to':'gateway'},{'from':'factory','to':'host'},{'from':'a','to':'missing'}]
+        def names(limit):
+            return [n['id'] for n in arch._connected_selection(ranked,edges,limit)]
+        self.assertEqual(names(4),['gateway','host','lonely','factory'])
+        self.assertEqual(names(1),['lonely'])
+        self.assertEqual(names(9),[n['id'] for n in ranked])
+
+    def test_index_view_excludes_drill_down_copies(self):
+        dsl=arch.generate_likec4(self.build())
+        index=dsl.split('  view index {',1)[1].split('  }',1)[0]
+        copies=[line.split()[0] for line in dsl.splitlines() if line.startswith('  unref_')]
+        self.assertTrue(copies)
+        self.assertEqual([f'    exclude {name}' for name in copies],
+                         [line for line in index.splitlines() if 'exclude' in line])
+
+    def test_callers_outside_the_focused_projection_are_recorded(self):
+        value=json.loads(self.graph_path.read_text(encoding='utf-8'))
+        model=self.build()
+        self.assertEqual(model['referenced_outside_scope'],
+                         sorted({e['to'] for e in value['edges'] if e['to'] in {n['id'] for n in model['nodes']}
+                                 and e['from'] not in {n['id'] for n in model['nodes']}}))
+
     def test_rejects_stale_or_truncated_evidence(self):
         for override in ({'head_sha':'0'*40},{'nodes_truncated':True},{'status':'scanner-error'},
                          {'edge_count':1_000}):
