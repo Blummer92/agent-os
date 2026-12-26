@@ -505,3 +505,16 @@ def test_selected_provenance_never_attests_an_unsupported_guidance_shape(source_
         "source_revision": row["last_edited_time"],
         "selection_reason_codes": list(selected.reason_codes),
     }]
+
+@pytest.mark.parametrize("repository", [
+    "../repo", "owner/..", "owner/repo?x=y", "owner/repo/extra", " owner/repo",
+])
+def test_issue_start_preflight_rejects_malformed_repository_before_read(repository):
+    def unexpected_reader(_query):
+        raise AssertionError("invalid repository must be rejected before reading lessons")
+
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        activate_issue_start_lesson_preflight(
+            repository=repository, issue_number=2247,
+            task_reference="issue:#2247", execute_read=unexpected_reader,
+        )

@@ -2125,3 +2125,17 @@ def test_4332_card_keeps_distinct_reviewed_explanations_in_order():
     assert ("**Why selected:** A task file path matched the lesson's documented area; "
             "The requested library matched this lesson.") in card
     assert "not-a-reviewed-reason" not in card
+
+@pytest.mark.parametrize("repository", [
+    "../repo", "owner/..", "owner/repo?x=y", "owner/repo/extra", "owner/repo ",
+])
+def test_ckr6_bridge_and_postback_share_canonical_repository_identity(repository):
+    from scripts.agent_os_execution_interface.repository_identity import is_repository_name
+    assert not is_repository_name(repository)
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        bridge.parse_envelope(payload(repository=repository))
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        bridge.postback_result_comment(
+            event={}, repository=repository, result=None,
+            api_url="https://api.github.com", token="offline",
+        )

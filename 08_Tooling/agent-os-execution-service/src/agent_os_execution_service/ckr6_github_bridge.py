@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, TypedDict, cast
 
+from scripts.agent_os_execution_interface.repository_identity import is_repository_name
+
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_preflight import RepairContext, plan_lesson_preflight
 from agent_memory_context_manager.lesson_activation_bridge import _AREA_ECOSYSTEM, _LEARNING_TYPE_CAPABILITY
@@ -174,8 +176,8 @@ def _repair_context(value: object) -> str:
 
 def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
+    if not is_repository_name(repository):
+        raise ValueError("repository must use bounded owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
@@ -2084,8 +2086,8 @@ def consume_ckr6_result_comment(
         expected_request_comment_id, "expected_request_comment_id"
     )
     expected_issue_number = _expected_id(expected_issue_number, "expected_issue_number")
-    if type(expected_repository) is not str or not expected_repository.strip():
-        raise ValueError("expected_repository must be non-empty exact text")
+    if not is_repository_name(expected_repository):
+        raise ValueError("expected_repository must use bounded owner/name syntax")
     if type(expected_operation) is not str or expected_operation not in OPERATIONS:
         raise ValueError("expected_operation must be a supported CKR6 operation")
     if expected_target_kind not in ("issue", "pr"):
@@ -2492,7 +2494,7 @@ def postback_result_comment(
     """
     if not isinstance(event, Mapping):
         raise TypeError("event must be a mapping")
-    if type(repository) is not str or "/" not in repository or not repository.strip():
+    if not is_repository_name(repository):
         raise ValueError("repository must use bounded owner/name syntax")
     issue = event.get("issue")
     comment = event.get("comment")

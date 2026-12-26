@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from scripts.agent_os_execution_interface.repository_identity import is_repository_name
+
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeRequest,
     StructuralFinding,
@@ -200,7 +202,7 @@ def activate_issue_start_lesson_preflight(
     never authorizes repository mutation, merge, issue closure, or any external
     effect. Current GitHub governance and authorization remain authoritative.
     """
-    if type(repository) is not str or "/" not in repository or not repository.strip():
+    if not is_repository_name(repository):
         raise ValueError("repository must use bounded owner/name syntax")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive built-in integer")
