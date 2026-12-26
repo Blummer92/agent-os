@@ -163,9 +163,6 @@ def _requested_lesson_skips(
 
 def resolve_issue_start_materiality(
     specialized_knowledge_required: bool | None,
-    *,
-    known_knowledge_refs: tuple[str, ...],
-    library_hints: tuple[str, ...],
 ) -> tuple[bool, str]:
     """Require independent assessment; missing hints are not negative proof.
 
@@ -211,7 +208,7 @@ def activate_issue_start_lesson_preflight(
         raise ValueError("task_reference must be non-empty exact text")
 
     issue_start_materiality, materiality_source = resolve_issue_start_materiality(
-        specialized_knowledge_required, known_knowledge_refs=known_knowledge_refs, library_hints=library_hints,
+        specialized_knowledge_required,
     )
 
     request = CodingKnowledgeRequest(

@@ -7,6 +7,7 @@ an immutable run artifact. No caller-controlled run ID grants authority.
 """
 from __future__ import annotations
 
+import datetime as datetime_types
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -66,7 +67,6 @@ def verify_producer(
     transport: Any, reader: Any, *,
     thread: int, kind: str, request_id: int, request_created: str,
     request_body: str, selector_created: str,
-    expected_issue: int,
     expected_result: Mapping[str, Any] | None = None,
     now: datetime | None = None,
     proven_result_comment_id: int | None = None,
@@ -102,6 +102,10 @@ def verify_producer(
     request_at = utc_time(request_created)
     if now is None:
         now = datetime.now(timezone.utc)
+    if (not isinstance(now, datetime_types.datetime)
+            or now.tzinfo is None or now.utcoffset() is None):
+        raise ProducerUnproven("ckr6-producer-time-invalid")
+    now = now.astimezone(timezone.utc)
     if not (request_at <= selected_at <= now
             and selected_at - request_at <= MAX_AGE
             and now - selected_at <= MAX_AGE):

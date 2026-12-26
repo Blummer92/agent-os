@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -118,7 +119,6 @@ def verify(transport, record, *, selector=SELECTOR_AT):
         transport, Reader([record]), thread=PR, kind="pr",
         request_id=700, request_created=REQUEST_AT,
         request_body=REQUEST_BODY, selector_created=selector,
-        expected_issue=2425,
     )
 
 
@@ -153,7 +153,7 @@ def test_producer_run_binding_is_exact_and_blocks_cross_run_replay(monkeypatch):
     transport = Transport(result, record)
     kwargs = dict(thread=PR, kind="pr", request_id=700,
                   request_created=REQUEST_AT, request_body=REQUEST_BODY,
-                  selector_created=SELECTOR_AT, expected_issue=2425)
+                  selector_created=SELECTOR_AT)
     assert verify_producer(
         transport, Reader([record]), **kwargs,
         expected_run_id=400, expected_run_attempt=1
@@ -205,8 +205,7 @@ def _verify_proven(record, proven, *, records=None, selector=SELECTOR_AT, **kwar
     return verify_producer(
         _NoProvenanceReads(), Reader(records if records is not None else [record]),
         thread=PR, kind="pr", request_id=700, request_created=REQUEST_AT,
-        request_body=REQUEST_BODY, selector_created=selector,
-        expected_issue=2425, proven_result_comment_id=proven, **kwargs)
+        request_body=REQUEST_BODY, selector_created=selector, proven_result_comment_id=proven, **kwargs)
 
 
 def test_proven_receipt_skips_only_immutable_provenance_reads(monkeypatch):
@@ -422,8 +421,7 @@ def _verify_at(monkeypatch, *, request_at=REQUEST_AT, selector=SELECTOR_AT,
     return verify_producer(
         transport, Reader([record]), thread=PR, kind="pr",
         request_id=700, request_created=request_at,
-        request_body=REQUEST_BODY, selector_created=selector,
-        expected_issue=2425, now=now)
+        request_body=REQUEST_BODY, selector_created=selector, now=now)
 
 
 def test_24h_request_to_selector_boundary(monkeypatch):
@@ -480,7 +478,7 @@ def test_run_scope_invalid_fields_fail_with_stable_reason(monkeypatch, scope, co
             Transport(result, record), Reader([record]),
             thread=PR, kind="pr", request_id=700,
             request_created=REQUEST_AT, request_body=REQUEST_BODY,
-            selector_created=SELECTOR_AT, expected_issue=2425, **scope
+            selector_created=SELECTOR_AT, **scope
         )
     assert str(exc.value) == code
 
@@ -497,7 +495,7 @@ def test_result_body_nonstring_is_ignored_before_parsing(monkeypatch):
         Transport(result, record), Reader([malformed, record]),
         thread=PR, kind="pr", request_id=700,
         request_created=REQUEST_AT, request_body=REQUEST_BODY,
-        selector_created=SELECTOR_AT, expected_issue=2425
+        selector_created=SELECTOR_AT
     ) == 900
 
 
@@ -535,8 +533,7 @@ def test_unscoped_two_distinct_valid_producer_runs_are_ambiguous(monkeypatch):
     assert verify_producer(
         transport, Reader([record]), thread=PR, kind="pr",
         request_id=700, request_created=REQUEST_AT,
-        request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
-        expected_issue=2425, expected_run_id=400, expected_run_attempt=1
+        request_body=REQUEST_BODY, selector_created=SELECTOR_AT, expected_run_id=400, expected_run_attempt=1
     ) == 900
 
 
@@ -568,8 +565,7 @@ def test_exact_run_id_one_is_a_valid_positive_scope(monkeypatch):
     assert verify_producer(
         transport, Reader([record]), thread=PR, kind="pr",
         request_id=700, request_created=REQUEST_AT,
-        request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
-        expected_issue=2425, expected_run_id=1, expected_run_attempt=1
+        request_body=REQUEST_BODY, selector_created=SELECTOR_AT, expected_run_id=1, expected_run_attempt=1
     ) == 900
 
 
@@ -596,7 +592,7 @@ def test_exact_selector_now_boundary_is_fresh(monkeypatch):
         Transport(result, record), Reader([record]),
         thread=PR, kind="pr", request_id=700,
         request_created=REQUEST_AT, request_body=REQUEST_BODY,
-        selector_created=SELECTOR_AT, expected_issue=2425, now=now
+        selector_created=SELECTOR_AT, now=now
     ) == 900
 
 
@@ -622,7 +618,6 @@ def test_operation_and_attempt_binding_are_forwarded_to_canonical_selector(monke
             transport, Reader([record]), thread=PR, kind="pr",
             request_id=700, request_created=REQUEST_AT,
             request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
-            expected_issue=2425,
             expected_operation="failed-repair", expected_attempt_id="attempt-boundary"
         )
     assert calls[-1]["expected_operation"] == "failed-repair"
@@ -696,7 +691,7 @@ def test_unrelated_invalid_result_record_does_not_hide_canonical_result(monkeypa
         Transport(result, record), Reader([malformed, record]),
         thread=PR, kind="pr", request_id=700,
         request_created=REQUEST_AT, request_body=REQUEST_BODY,
-        selector_created=SELECTOR_AT, expected_issue=2425,
+        selector_created=SELECTOR_AT,
     ) == 900
 
 
@@ -714,8 +709,7 @@ def test_request_selector_and_now_can_be_the_same_instant(monkeypatch):
     assert verify_producer(
         transport, Reader([equal_record]), thread=PR, kind="pr",
         request_id=700, request_created=same_time,
-        request_body=REQUEST_BODY, selector_created=same_time,
-        expected_issue=2425, now=instant,
+        request_body=REQUEST_BODY, selector_created=same_time, now=instant,
     ) == 900
 
 
@@ -738,7 +732,7 @@ def test_nonmapping_earlier_comment_does_not_shadow_verified_result(monkeypatch)
         Transport(result, record), Reader([None, record]),
         thread=PR, kind="pr", request_id=700,
         request_created=REQUEST_AT, request_body=REQUEST_BODY,
-        selector_created=SELECTOR_AT, expected_issue=2425
+        selector_created=SELECTOR_AT
     ) == 900
 
 
@@ -771,3 +765,26 @@ def test_unscoped_zero_run_id_never_admits_a_valid_looking_proof(monkeypatch):
     with pytest.raises(ProducerUnproven) as exc:
         verify(ZeroRun(result, record), record)
     assert str(exc.value) == "ckr6-producer-unproven"
+
+
+@pytest.mark.parametrize("invalid_now", [
+    datetime(2026, 12, 9, 17, 3),
+    "2026-12-09T17:03:00Z",
+    True,
+])
+def test_invalid_now_has_controlled_refusal_before_reading(invalid_now):
+    class NoComments:
+        def read_issue_comments(self, *args):
+            raise AssertionError("invalid clock must fail before comment access")
+
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-time-invalid$"):
+        verify_producer(
+            _NoProvenanceReads(), NoComments(), thread=PR, kind="pr",
+            request_id=700, request_created=REQUEST_AT,
+            request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
+            now=invalid_now,
+        )
+
+
+def test_producer_verifier_exposes_no_unverified_parent_issue_argument():
+    assert "expected_issue" not in inspect.signature(verify_producer).parameters

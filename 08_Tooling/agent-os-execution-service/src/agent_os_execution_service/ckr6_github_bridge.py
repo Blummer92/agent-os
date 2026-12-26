@@ -512,11 +512,7 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
         raise ValueError("failed-repair must use a repair or CI diagnosis context")
     request = _request(envelope)
     if envelope.operation == "issue-start":
-        material, _ = resolve_issue_start_materiality(
-            envelope.specialized_knowledge_required,
-            known_knowledge_refs=envelope.known_knowledge_refs,
-            library_hints=envelope.library_hints,
-        )
+        material, _ = resolve_issue_start_materiality(envelope.specialized_knowledge_required)
         request = replace(request, specialized_knowledge_required=material)
     plan = plan_lesson_preflight(request, repair_context=context)
     return {
