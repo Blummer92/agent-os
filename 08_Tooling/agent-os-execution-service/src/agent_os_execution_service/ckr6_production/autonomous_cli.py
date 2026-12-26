@@ -73,7 +73,7 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_ADMISSION_RECONCILE=enabled
                                     opt-in: publish exact-head admission
                                     automatically from the trusted reconcile
-                                    timer after verified-current-head results
+                                    timer, retried until the status is recorded
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
   AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
   AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
@@ -117,7 +117,9 @@ import sys
 from typing import Callable, Mapping
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_mutation_gate import GateRun
 from ..host_github_read_transport import HostGitHubReadTransport
+from .admission_status import CONTEXT, AdmissionStatusWriter, admission_status
 from .autonomous_dispatch import DurableHeadDispatcher
 from .autonomous_service import Ckr6AutonomyService, ReconcileInventoryIncomplete
 from .continuation import ResultPublication, git_objects
@@ -264,9 +266,7 @@ def _admission_writer(env: Mapping[str, str], *, head_sha: str):
     The verifier never holds this credential: the service used to evaluate
     the gate is built without a status writer.
     """
-    from .admission_status import AdmissionStatusWriter
-
-    token = env.get("AGENT_OS_CKR6_STATUS_TOKEN", "")
+    token = env.get("AGENT_OS_CKR6_STATUS_TOKEN")
     if type(token) is not str or not token.strip():
         raise ConfigError("agent_os_ckr6_status_token-missing")
     http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
@@ -277,29 +277,30 @@ def _admission_writer(env: Mapping[str, str], *, head_sha: str):
 
 def _publish_admission(service: Ckr6AutonomyService, env: Mapping[str, str], event: str) -> int:
     from ..ckr6_mutation_gate import decide as gate_decide
-    from .admission_status import CONTEXT
 
     run = gate_decide(["--event", event, "--repository", GITHUB_REPOSITORY],
                       env=env, protected_completion=_protected_completion(service))
-    verdict = run.decision.as_dict()
-    if run.pr_number is None or run.head_sha is None:
+    if run.pr_number is None:
         _emit({"state": "not-published", "reason": "ckr6-admission-event-invalid",
-               "decision": verdict})
+               "decision": run.decision.as_dict()})
         return _EXIT_BLOCKED
-    live = service.read_live_head(run.pr_number)
-    if live != run.head_sha:
-        _emit({"state": "not-published", "reason": "ckr6-admission-head-moved",
-               "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+    return _publish_verdict(service, env, run)
+
+
+def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: GateRun) -> int:
+    """Post one verdict on the exact head it judged, if that head is still live."""
+    binding = {"pr_number": run.pr_number, "head_sha": run.head_sha,
+               "decision": run.decision.as_dict()}
+    if service.read_live_head(run.pr_number) != run.head_sha:
+        _emit({"state": "not-published", "reason": "ckr6-admission-head-moved", **binding})
         return _EXIT_BLOCKED
     writer = _admission_writer(env, head_sha=run.head_sha)
     try:
         posted = writer.publish(run.decision)
     except GitHubTransportError as exc:
-        _emit({"state": "not-published", "reason": "ckr6-admission-" + exc.reason_code,
-               "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+        _emit({"state": "not-published", "reason": "ckr6-admission-" + exc.reason_code, **binding})
         return _EXIT_BLOCKED
-    _emit({"state": "published", "context": CONTEXT, "status_state": posted,
-           "pr_number": run.pr_number, "head_sha": run.head_sha, "decision": verdict})
+    _emit({"state": "published", "context": CONTEXT, "status_state": posted, **binding})
     return 0 if run.decision.admitted else _EXIT_BLOCKED
 
 
@@ -375,62 +376,48 @@ def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> 
 
 def _reconcile_admission(service: Ckr6AutonomyService, env: Mapping[str, str],
                          outcomes: tuple[object, ...]) -> int:
-    """Automatically post fresh exact-head admission on a verified reconcile.
+    """Keep the exact-head admission status current for every swept PR.
 
-    An operator-installed reconcile timer already owns the durable sweep.
-    This opt-in attaches the existing landing gate to its verified-current
-    head transition. It does not fabricate a workflow event: the event view
-    is derived from a fresh authenticated GitHub PR read. The gate still
-    reacquires its original authorization and protected completion. Only
-    the independent status writer holds the posting credential.
+    ``verified-current-head`` is reported once, so acting only on it would
+    lose a failed post forever. Every sweep therefore re-evaluates the live
+    head and posts when the verdict differs from the recorded status. That
+    also replaces an admission whose authorization was withdrawn. A head
+    that was never admitted and has no recorded status is still in progress
+    and stays silent.
+
+    The event view is a fresh authenticated GitHub PR read, never a PR
+    checkout, webhook payload or caller-supplied file. Only the independent
+    status writer holds the posting credential.
     """
-    mode = env.get("AGENT_OS_CKR6_ADMISSION_RECONCILE", "disabled")
-    if mode in ("", "disabled"):
+    mode = env.get("AGENT_OS_CKR6_ADMISSION_RECONCILE") or "disabled"
+    if mode == "disabled":
         return 0
     if mode != "enabled":
         raise ConfigError("agent_os_ckr6_admission_reconcile-invalid")
     from ..ckr6_mutation_gate import decide as gate_decide
-    from .admission_status import CONTEXT
 
     code = 0
     for outcome in outcomes:
-        if outcome.state != "verified-current-head" or outcome.head_sha is None:
-            continue
         pr = outcome.pr_number
-        head = outcome.head_sha
         try:
-            # Read from the trusted host transport, never a PR checkout,
-            # webhook payload or caller-supplied event file.
             pull = service._transport.read_pull(pr)
-            observed = pull.get("head") if isinstance(pull, Mapping) else None
-            if (not isinstance(pull, Mapping) or pull.get("number") != pr
-                    or pull.get("state") != "open"
-                    or not isinstance(observed, Mapping)
-                    or observed.get("sha") != head):
-                raise ValueError("ckr6-admission-head-moved")
-            run = gate_decide(
-                ["--repository", GITHUB_REPOSITORY], env=env,
-                protected_completion=_protected_completion(service),
-                event_payload={"pull_request": pull},
-            )
-            if (run.pr_number != pr or run.head_sha != head
-                    or service.read_live_head(pr) != head):
-                raise ValueError("ckr6-admission-head-moved")
-            posted = _admission_writer(env, head_sha=head).publish(run.decision)
-            _emit({"state": "published", "context": CONTEXT, "status_state": posted,
-                   "pr_number": pr, "head_sha": head,
-                   "decision": run.decision.as_dict()})
-            if not run.decision.admitted:
-                code = _EXIT_BLOCKED
-        except (ConfigError, GitHubTransportError, ValueError):
-            _emit({"state": "not-published", "reason": "ckr6-admission-unavailable",
-                   "pr_number": pr, "head_sha": head})
-            code = _EXIT_BLOCKED
+            if pull["state"] != "open":
+                continue
+            run = gate_decide(["--repository", GITHUB_REPOSITORY], env=env,
+                              protected_completion=_protected_completion(service),
+                              event_payload={"pull_request": pull})
+            if run.pr_number != pr:
+                raise ValueError
+            if (outcome.state, outcome.head_sha) != ("verified-current-head", run.head_sha):
+                recorded = service.read_admission_status(run.head_sha)
+                if recorded == admission_status(run.decision) or not (recorded or run.decision.admitted):
+                    continue
+            code = _publish_verdict(service, env, run) or code
         except Exception:
             # One target must not prevent independent assignments proceeding.
             # Never include private transport diagnostics in host logs.
             _emit({"state": "not-published", "reason": "ckr6-admission-unavailable",
-                   "pr_number": pr, "head_sha": head})
+                   "pr_number": pr})
             code = _EXIT_BLOCKED
     return code
 

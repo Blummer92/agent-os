@@ -305,6 +305,7 @@ def _pr4379_campaign(scope):
 # are partitioned across the two lanes. Existing tests are the only oracle;
 # survivors are reported, not treated as an automatic pass.
 _PR4373_TESTS = [
+    SERVICE + "/tests/test_ckr6_admission_publication.py",
     SERVICE + "/tests/test_ckr6_autonomous_e2e.py",
     SERVICE + "/tests/test_ckr6_mutation_gate.py",
     SERVICE + "/tests/test_ckr6_autonomous_cli.py",
@@ -326,8 +327,12 @@ PR4373_LANES = {
     "negative": {
         "targets": {
             _PR4373_STATUS: ["AdmissionStatusWriter.__init__"],
-            _PR4373_CLI: ["_publish_admission", "_reconcile_admission"],
-            _PR4373_SERVICE: ["Ckr6AutonomyService.read_live_head"],
+            _PR4373_CLI: ["_publish_admission", "_publish_verdict", "_reconcile_admission"],
+            _PR4373_SERVICE: [
+                "Ckr6AutonomyService.read_live_head",
+                "Ckr6AutonomyService.read_admission_status",
+                "Ckr6AutonomyService._newest_written_status",
+            ],
         },
         "tests": list(_PR4373_TESTS),
         "intent": "missing or stale authorization, malformed head and unsafe publication fail closed",

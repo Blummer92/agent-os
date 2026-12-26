@@ -951,12 +951,11 @@ def decide(
     parser.add_argument(
         "--issue-number",
         type=int,
-        default=None,
         help="Explicit request thread. The trusted workflow may use the PR "
         "thread only after verifying the exact-file Draft grant. Without an "
         "override, one authoritative linked issue is required.",
     )
-    parser.add_argument("--allowed-actor", required=False, default=DEFAULT_ALLOWED_ACTOR)
+    parser.add_argument("--allowed-actor", default=DEFAULT_ALLOWED_ACTOR)
     args = parser.parse_args(argv)
 
     try:
@@ -967,7 +966,7 @@ def decide(
         if not isinstance(pull_request, Mapping):
             raise ValueError("event carries no pull_request record")
         pr_number = pull_request.get("number")
-        if type(pr_number) is not int or isinstance(pr_number, bool) or pr_number < 1:
+        if type(pr_number) is not int or pr_number < 1:
             raise ValueError("event pull_request number must be a positive integer")
         head = pull_request.get("head")
         if not isinstance(head, Mapping):
