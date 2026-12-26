@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import asyncio
 import inspect
-import re
+import json
+import subprocess
+import sys
 
 import pytest
 
@@ -90,27 +91,36 @@ EXPECTED_TOOLS = frozenset(
 
 
 def test_mcp_server_exposes_only_bounded_agent_os_tools() -> None:
-    source = inspect.getsource(mcp_server)
-    # Two equivalent SDK registration forms are used. The explicit form keeps
-    # the undecorated function body visible to mutmut instrumentation.
-    decorators = re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)", source)
-    explicit = re.findall(
-        r"(?m)^([A-Za-z_]\w*)\s*=\s*mcp\.tool\(\)\(\1\)\s*$", source
+    # Profile tests can trim the process-wide registry. Recreate the checkout's
+    # import order in a fresh interpreter and reject any stale installed copy.
+    probe = """
+import asyncio
+import json
+from pathlib import Path
+import sys
+
+sys.path[:] = json.load(sys.stdin)
+from agent_os_execution_service import mcp_server
+if Path(mcp_server.__file__).resolve() != Path(sys.argv[1]).resolve():
+    raise RuntimeError("MCP probe loaded a different server module")
+print(json.dumps([tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe, mcp_server.__file__],
+        input=json.dumps(sys.path),
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+        timeout=30,
     )
-    declared = set(decorators) | set(explicit)
-    assert declared == EXPECTED_TOOLS, (
-        "MCP registration source drifted; "
-        f"added={sorted(declared - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - declared)}"
+    served = json.loads(result.stdout)
+    exposed = set(served)
+    assert exposed == EXPECTED_TOOLS, (
+        "MCP tool surface drifted; "
+        f"added={sorted(exposed - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - exposed)}"
     )
-    assert len(decorators) + len(explicit) == len(EXPECTED_TOOLS)
-    # Source matching alone cannot certify registered behavior; inspect the
-    # MCP instance that the server will actually publish.
-    registered = {tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())}
-    assert registered == EXPECTED_TOOLS, (
-        "MCP registered surface drifted; "
-        f"added={sorted(registered - EXPECTED_TOOLS)} "
-        f"removed={sorted(EXPECTED_TOOLS - registered)}"
-    )
+    assert len(served) == len(exposed)
+
 
 def test_mcp_server_contains_no_execution_or_store_primitives() -> None:
     source = inspect.getsource(mcp_server)
