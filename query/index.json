@@ -1,9 +1,9 @@
 {
- "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+ "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
  "counts": {
-  "edges": 16078,
-  "nodes": 9059,
-  "source_files": 230
+  "edges": 16180,
+  "nodes": 9112,
+  "source_files": 231
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -390,6 +390,11 @@
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_session_diagnostics.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_session_diagnostics.py.json",
    "symbols": 28
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_signed_receipt_transport.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+   "symbols": 15
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py",

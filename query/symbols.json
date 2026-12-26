@@ -1,5 +1,5 @@
 {
- "commit": "c98ac571c2fbca3246cca80e6159bbe34e77f2ba",
+ "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -2462,6 +2462,13 @@
    [
     "workflow_scheduler.governance.visual_asset_sheets_smoke.SheetsSmokeRequest",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__visual_asset_sheets_smoke.py.json",
+    "class"
+   ]
+  ],
+  "SignedReceiptRefused": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.SignedReceiptRefused",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "class"
    ]
   ],
@@ -5141,6 +5148,13 @@
    [
     "agent_os_execution_service.coding_worker_sandbox._checked",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_sandbox.py.json",
+    "function"
+   ]
+  ],
+  "_checked_private_repo": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport._checked_private_repo",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ]
   ],
@@ -8509,6 +8523,13 @@
     "function"
    ]
   ],
+  "_private_signer": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport._private_signer",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "_process_lock": [
    [
     "agent_os_execution_service.ckr6_production.journal._process_lock",
@@ -8674,6 +8695,13 @@
    [
     "workflow_scheduler.execution.frozen_test_validation_adapter._public_validation_reason",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__frozen_test_validation_adapter.py.json",
+    "function"
+   ]
+  ],
+  "_public_verifier": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport._public_verifier",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ]
   ],
@@ -9369,6 +9397,11 @@
    [
     "agent_os_execution_service.ckr6_private_coder_delivery._refuse",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport._refuse",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ]
   ],
@@ -11491,6 +11524,13 @@
     "function"
    ]
   ],
+  "_validated_receipt": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport._validated_receipt",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "_validated_row": [
    [
     "agent_os_execution_service.ckr6_production.protected_state._validated_row",
@@ -13337,6 +13377,13 @@
     "module"
    ]
   ],
+  "ckr6_signed_receipt_transport": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "module"
+   ]
+  ],
   "ckr6_startup_caller": [
    [
     "agent_os_execution_service.ckr6_startup_caller",
@@ -14244,6 +14291,13 @@
     "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.dispatch_workflow",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__github_transport.py.json",
     "method"
+   ]
+  ],
+  "download_receipt": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.download_receipt",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
    ]
   ],
   "download_run_artifact": [
@@ -15641,6 +15695,13 @@
     "method"
    ]
   ],
+  "install_receipt": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.install_receipt",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "installed": [
    [
     "agent_os_execution_service.ckr6_production.protected_state.ProtectedApprovalState.installed",
@@ -16363,6 +16424,11 @@
    [
     "agent_os_execution_service.ckr6_request_composer.main",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_request_composer.py.json",
+    "function"
+   ],
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.main",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ],
    [
@@ -17505,6 +17571,13 @@
     "function"
    ]
   ],
+  "publish_receipt": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.publish_receipt",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "publish_scoped_result": [
    [
     "agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result",
@@ -18144,6 +18217,13 @@
    [
     "workflow_scheduler.governance.draft_validation_dispatch.receipt_marker",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__draft_validation_dispatch.py.json",
+    "function"
+   ]
+  ],
+  "receipt_path": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.receipt_path",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ]
   ],
@@ -19839,6 +19919,13 @@
     "function"
    ]
   ],
+  "signed_envelope": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.signed_envelope",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "single_issue_pilot": [
    [
     "workflow_scheduler.execution.single_issue_pilot",
@@ -20756,6 +20843,13 @@
     "function"
    ]
   ],
+  "verify_envelope": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.verify_envelope",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
+    "function"
+   ]
+  ],
   "verify_guidance_delivery": [
    [
     "agent_os_execution_service.ckr_guidance_delivery.verify_guidance_delivery",
@@ -20767,6 +20861,13 @@
    [
     "agent_os_execution_service.coding_worker_handoff_budget.verify_guided_native_handoff",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_handoff_budget.py.json",
+    "function"
+   ]
+  ],
+  "verify_installed_receipt": [
+   [
+    "agent_os_execution_service.ckr6_signed_receipt_transport.verify_installed_receipt",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_signed_receipt_transport.py.json",
     "function"
    ]
   ],
