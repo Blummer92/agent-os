@@ -39,12 +39,9 @@ def _issue_start(*, execute_read, **kwargs):
 
 
 def test_false_and_missing_hints_cannot_cancel_issue_start_assessment():
-    assert resolve_issue_start_materiality(
-        False, known_knowledge_refs=(), library_hints=(),
-    ) == (True, "independent-assessment-required")
-    assert resolve_issue_start_materiality(
-        None, known_knowledge_refs=(), library_hints=(),
-    ) == (True, "independent-assessment-required")
+    assert resolve_issue_start_materiality(False) == (True, "independent-assessment-required")
+    assert resolve_issue_start_materiality(None) == (True, "independent-assessment-required")
+    assert resolve_issue_start_materiality(True) == (True, "caller-asserted-material")
 
 
 def test_false_cannot_hide_relevant_current_lesson_before_coding():

@@ -39,6 +39,9 @@ class GitHubApiSim:
         self.comments: list[dict[str, Any]] = []
         self.pending: list[tuple[datetime, dict[str, Any]]] = []
         self.next_id = 8_000_000_000
+        self.next_run_id = 10_000_000_000
+        self.producer_workflow_runs: list[dict[str, Any]] = []
+        self.producer_job_results: dict[int, list[dict[str, Any]]] = {}
         self.requests: list[tuple[str, str]] = []
         self.posts = 0
         self.fail_next: dict[str, int] = {}  # route-name -> HTTP status for the next call
@@ -95,7 +98,10 @@ class GitHubApiSim:
                                  uid=bridge.CKR6_PRODUCER_ACCOUNT_ID, app="github-actions", created=when)
 
                 result = bridge.parse_ckr6_result_comment(body)
-                run = result.pop("request_comment_id")
+                result.pop("request_comment_id")
+                # A GitHub request comment is NOT a workflow execution ID.
+                self.next_run_id += 1
+                run = self.next_run_id
                 raw = json.dumps(result).encode()
                 proof = build_attestation(
                     {"action": "created", "issue": {"number": req["_issue"]},
@@ -105,26 +111,67 @@ class GitHubApiSim:
                          "GITHUB_WORKFLOW_REF": f"{REPO}/{WORKFLOW_FILE}@refs/heads/main"},
                     posted_comment_id=posted["id"])
                 self.artifacts[run] = {"producer-attestation.json": json.dumps(proof).encode(), "result.json": raw}
+                self.producer_workflow_runs.append({
+                    "id": run, "run_attempt": 1, "repository": {"full_name": REPO},
+                    "actor": {"id": OWNER_ID}, "path": WORKFLOW_FILE,
+                    "event": "issue_comment", "head_branch": "main",
+                    "status": "completed", "conclusion": "success",
+                    "created_at": req["created_at"],
+                })
+                self.producer_job_results[run] = [{
+                    "name": "Execute finite CKR6 request", "run_attempt": 1,
+                    "status": "completed", "conclusion": "success",
+                }]
 
     def install_actions_reads(self, transport):
-        """Supply run-owned bytes at the Actions API seam. The production verifier still runs."""
+        """Use run-owned, page-filtered Actions metadata and bounded artifacts."""
         def runs(workflow, params):
             assert workflow == "agent-os-ckr6.yml"
-            rows = [{"id": run, "run_attempt": 1, "repository": {"full_name": REPO},
-                     "actor": {"id": OWNER_ID}, "path": WORKFLOW_FILE, "event": "issue_comment",
-                     "head_branch": "main", "status": "completed", "conclusion": "success",
-                     "created_at": json.loads(files["producer-attestation.json"])["request_created_at"]}
-                    for run, files in self.artifacts.items()]
-            return {"total_count": len(rows), "workflow_runs": rows}
+            interval = params.get("created")
+            if interval is not None:
+                lower, upper = (datetime.fromisoformat(value.replace("Z", "+00:00"))
+                                for value in interval.split("..", 1))
+
+            def inside_window(row):
+                if interval is None:
+                    return True
+                created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+                return lower <= created <= upper
+
+            rows = [dict(row) for row in self.producer_workflow_runs
+                    if (params.get("event") is None or row.get("event") == params["event"])
+                    and (params.get("branch") is None or row.get("head_branch") == params["branch"])
+                    and inside_window(row)]
+            rows.sort(key=lambda row: (row["created_at"], row["id"]), reverse=True)
+            count = len(rows)
+            page, size = int(params.get("page", 1)), int(params.get("per_page", 30))
+            if page < 1 or not 1 <= size <= 100:
+                raise ValueError("invalid workflow run pagination")
+            return {"total_count": count, "workflow_runs": rows[(page - 1) * size:page * size]}
 
         def artifact(run, *, name, member, max_bytes):
+            run_id = int(run)
+            item = next((r for r in self.producer_workflow_runs if r["id"] == run_id), None)
+            if item is None or member not in {"producer-attestation.json", "result.json"}:
+                raise OSError("producer artifact unavailable")
             kind = "proof" if member == "producer-attestation.json" else "result"
-            assert name == f"agent-os-ckr6-{kind}-{run}-1"
-            return self.artifacts[int(run)][member]
+            if name != f"agent-os-ckr6-{kind}-{run_id}-{item['run_attempt']}":
+                raise OSError("producer artifact identity mismatch")
+            data = self.artifacts.get(run_id, {}).get(member)
+            if type(data) is not bytes or type(max_bytes) is not int or max_bytes < 0 or len(data) > max_bytes:
+                raise OSError("producer artifact unavailable or oversized")
+            return data
+
+        def jobs(run, *, attempt=None):
+            run_id = int(run)
+            item = next((r for r in self.producer_workflow_runs if r["id"] == run_id), None)
+            if item is None or (attempt is not None and
+                                (type(attempt) is not int or attempt != item["run_attempt"])):
+                return []
+            return [dict(job) for job in self.producer_job_results.get(run_id, [])]
 
         transport.list_workflow_runs = runs
-        transport.list_run_jobs = lambda run: [{"name": "Execute finite CKR6 request",
-                                                 "run_attempt": 1, "conclusion": "success"}]
+        transport.list_run_jobs = jobs
         transport.download_run_artifact = artifact
 
     @staticmethod
@@ -166,14 +213,28 @@ class GitHubApiSim:
                 pull = self.pulls.get(int(rest[1]))
                 return self._json(200, pull) if pull is not None else self._json(404, {})
             if name == "read_actions":
-                rows = [
-                    run for run in self.workflow_runs
-                    if run["head_sha"] == query.get("head_sha", [None])[0]
-                    and run["event"] == query.get("event", [None])[0]
-                ]
                 page = int(query.get("page", ["1"])[0])
                 size = int(query.get("per_page", ["30"])[0])
-                return self._json(200, {"total_count": len(rows), "workflow_runs": rows[(page - 1) * size:page * size]})
+                if page < 1 or not 1 <= size <= 100:
+                    return self._json(422, {"message": "Invalid workflow pagination"})
+                window = query.get("created", [None])[0]
+                if window is not None:
+                    lower, upper = (datetime.fromisoformat(value.replace("Z", "+00:00"))
+                                    for value in window.split("..", 1))
+                rows = []
+                for run in self.workflow_runs:
+                    if any(query.get(field, [None])[0] not in (None, run.get(key))
+                           for field, key in (("head_sha", "head_sha"), ("event", "event"),
+                                              ("branch", "head_branch"))):
+                        continue
+                    if window is not None:
+                        created = run.get("created_at")
+                        if type(created) is not str or not (lower <= datetime.fromisoformat(
+                                created.replace("Z", "+00:00")) <= upper):
+                            continue
+                    rows.append(run)
+                return self._json(200, {"total_count": len(rows),
+                                        "workflow_runs": rows[(page - 1) * size:page * size]})
             if name == "read_issue":
                 self.flush()
                 issue = int(rest[1])

@@ -19,7 +19,7 @@ from .admission import _get
 from .auto_publish import _git, _main_sha, _read_manifest, _manifest, reviewed_entry_digest
 from .learning_connection import (
     _EVENT, consume_protected_novel_event,
-    load_protected_publication_config,
+    load_protected_publication_config, staged_no_publication_needed,
 )
 from .learning_journal_ipc import JournalReader, MAX_JOURNAL_KEYS, MAX_KEYS
 from .live import LessonsReadback, ProtectedNovelLessonsClient
@@ -266,6 +266,8 @@ def run_protected_publisher(*, policy_is_current, window=0,
                 stage = deepcopy(journal.read_staged_learning(key))
                 if type(stage) is not dict:
                     return False
+                if staged_no_publication_needed(stage):
+                    return True
                 outcome = stage.get("outcome")
                 proposal = outcome.get("lesson_proposal") if type(outcome) is dict else None
                 if (type(proposal) is not dict

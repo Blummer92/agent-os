@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, TypedDict, cast
 
+from scripts.agent_os_execution_interface.repository_identity import is_repository_name
+
 from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_preflight import RepairContext, plan_lesson_preflight
 from agent_memory_context_manager.lesson_activation_bridge import _AREA_ECOSYSTEM, _LEARNING_TYPE_CAPABILITY
@@ -174,8 +176,8 @@ def _repair_context(value: object) -> str:
 
 def _envelope_target(payload: Mapping[str, object]) -> tuple[str, int]:
     repository = _text(payload.get("repository"), "repository")
-    if repository.count("/") != 1:
-        raise ValueError("repository must use owner/name syntax")
+    if not is_repository_name(repository):
+        raise ValueError("repository must use bounded owner/name syntax")
     issue_number = payload.get("issue_number")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive integer")
@@ -512,11 +514,7 @@ def classify_envelope(envelope: Ckr6Envelope) -> dict[str, object]:
         raise ValueError("failed-repair must use a repair or CI diagnosis context")
     request = _request(envelope)
     if envelope.operation == "issue-start":
-        material, _ = resolve_issue_start_materiality(
-            envelope.specialized_knowledge_required,
-            known_knowledge_refs=envelope.known_knowledge_refs,
-            library_hints=envelope.library_hints,
-        )
+        material, _ = resolve_issue_start_materiality(envelope.specialized_knowledge_required)
         request = replace(request, specialized_knowledge_required=material)
     plan = plan_lesson_preflight(request, repair_context=context)
     return {
@@ -808,11 +806,15 @@ def execute_envelope(
     envelope: Ckr6Envelope,
     *,
     retrieval_required: bool,
-    diagnostics_sink: list[dict[str, object]] | None = None,
-    match_evidence_sink: dict[str, dict] | None = None,
-    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
-    structural_findings: tuple = (),
+    **route_options: Any,
 ) -> dict[str, object]:
+    """Resolve the governed read route, then execute with it.
+
+    ``route_options`` are the optional sinks and inputs that
+    ``_execute_with_read_route`` declares; an unknown name is a TypeError.
+    """
+    if route_options.get("approved_criterion_groups") and envelope.operation != "issue-start":
+        raise ValueError("approved criterion groups require issue-start")
     # Reject malformed direct callers before any provider route is resolved.
     # Previously the old zero-read route reached the downstream validator.
     if envelope.operation == "failed-repair":
@@ -826,10 +828,7 @@ def execute_envelope(
     required = retrieval_required or bool(classify_envelope(envelope)["retrieval_required"])
     route = resolve_lesson_read_route() if required else None
     return _execute_with_read_route(
-        envelope, retrieval_required=required, route=route, diagnostics_sink=diagnostics_sink,
-        match_evidence_sink=match_evidence_sink,
-        structural_findings=structural_findings,
-        **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
+        envelope, retrieval_required=required, route=route, **route_options,
     )
 
 
@@ -856,6 +855,7 @@ def _execute_with_read_route(
     match_evidence_sink: dict[str, dict] | None = None,
     card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
     structural_findings: tuple = (),
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
 ) -> dict[str, object]:
     """Execute after trusted composition; ingress still owns route resolution."""
     if retrieval_required and (route is None or route.execute_read is None):
@@ -922,6 +922,7 @@ def _execute_with_read_route(
         raw = activate_issue_start_lesson_preflight(
             **common, execute_read=reader, include_guidance_digest=True,
             **({"structural_findings": structural_findings} if structural_findings else {}),
+            **({"approved_criterion_groups": approved_criterion_groups} if approved_criterion_groups else {}),
             **({"match_evidence_sink": match_evidence_sink} if match_evidence_sink is not None else {}),
             **({"card_match_sink": card_match_sink} if card_match_sink is not None else {}),
         )
@@ -991,6 +992,9 @@ def _execute_with_read_route(
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "canonical_github_refs": raw["canonical_github_refs"],
+        # Preserve the exact canonical context consumed by the trusted MCP
+        # boundary; an ID-only receipt is not sufficient for handoff.
+        "handoff_projection": raw["handoff_projection"],
         "mutation_admissible": raw["mutation_admissible"],
         "blocking_attempt_id": raw["blocking_attempt_id"],
         # R07: carry the exact failed attempt through the bounded result
@@ -2079,8 +2083,8 @@ def consume_ckr6_result_comment(
         expected_request_comment_id, "expected_request_comment_id"
     )
     expected_issue_number = _expected_id(expected_issue_number, "expected_issue_number")
-    if type(expected_repository) is not str or not expected_repository.strip():
-        raise ValueError("expected_repository must be non-empty exact text")
+    if not is_repository_name(expected_repository):
+        raise ValueError("expected_repository must use bounded owner/name syntax")
     if type(expected_operation) is not str or expected_operation not in OPERATIONS:
         raise ValueError("expected_operation must be a supported CKR6 operation")
     if expected_target_kind not in ("issue", "pr"):
@@ -2487,7 +2491,7 @@ def postback_result_comment(
     """
     if not isinstance(event, Mapping):
         raise TypeError("event must be a mapping")
-    if type(repository) is not str or "/" not in repository or not repository.strip():
+    if not is_repository_name(repository):
         raise ValueError("repository must use bounded owner/name syntax")
     issue = event.get("issue")
     comment = event.get("comment")

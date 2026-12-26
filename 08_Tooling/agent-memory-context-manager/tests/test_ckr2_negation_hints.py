@@ -37,13 +37,14 @@ def _candidate(cases):
     )
 
 
-def _evaluation(hints, cases):
+def _evaluation(hints, cases, **request_options):
     if isinstance(hints, str):
         hints = (hints,)
     request = CodingKnowledgeRequest(
         task_reference="scheduler repair",
         capability_keywords=hints,
         specialized_knowledge_required=True,
+        **request_options,
     )
     return evaluate_applicability(request, _candidate(cases))
 
@@ -217,3 +218,113 @@ def test_long_genuine_hint_still_selects():
     # 13 tokens, 6 shared with the case: above the guard's fraction.
     hint = f"failed repair attempt ckr6 re-entry required {_padding(7)}"
     assert _matched(hint, (POSITIVE,)) is True
+
+
+def test_multi_case_specificity_uses_combined_coherent_evidence():
+    cases = (
+        "Review pagination cursors for catalog reads",
+        "Check snapshot quarantine retention",
+    )
+    hints = (
+        "Review pagination cursors",
+        "Check quarantine retention",
+        "Document dashboard typography, deployment intervals, notifications, workspace profiles",
+    )
+    assert _matched(hints, cases)
+    assert not _matched(hints, (cases[0],))
+    assert not _matched((hints[0], "quarantine", "retention", hints[2]), cases)
+
+
+@pytest.mark.parametrize("prefix", ["Exclude", "Skip", "Forbidden:", "Out of scope:"])
+def test_explicit_scope_exclusion_cannot_supply_positive_tokens(prefix):
+    case = "Review snapshot quarantine retention"
+    assert _matched("Review snapshot quarantine retention", (case,))
+    assert not _matched(f"{prefix} snapshot quarantine retention", (case,))
+
+
+def test_successful_outcome_can_supply_positive_evidence_for_nonfailure_case():
+    case = "Review snapshot quarantine retention"
+    assert _matched("Successful snapshot quarantine retention", (case,))
+
+
+def test_only_assertion_after_negated_clause_can_veto():
+    cases = (
+        "Review native host mission continuation",
+        "Do not apply to repository-side metadata",
+    )
+    matched = "Review native host mission continuation"
+    assert _matched((matched, "No repository-side metadata"), cases)
+    result = _evaluation((matched, "No live run, only repository-side metadata"), cases)
+    assert not result.matched
+    assert result.exclusions_fired == (1,)
+
+
+def test_approved_criteria_assess_each_coherent_scope_without_disabling_veto():
+    cases = ("Review pagination cursors", "Verify quarantine retention")
+    relevant = ("pagination cursors", "quarantine retention")
+    unrelated = (
+        "dashboard navigation keyboard shortcuts publication editorial typography deployment analytics telemetry schedule",
+        "notification templates onboarding profiles release calendars accessibility formatting notes",
+    )
+    groups = (relevant, unrelated)
+    hints = relevant + unrelated
+    assert not _evaluation(hints, cases).matched
+    assert _evaluation(hints, cases, approved_criterion_groups=groups).matched
+    assert not _evaluation(hints, cases, approved_criterion_groups=(hints,)).matched
+    assert not _evaluation(hints, cases, approved_criterion_groups=((relevant[0],), (relevant[1],), unrelated)).matched
+
+    exclusion = "Do not apply to dashboard navigation keyboard shortcuts"
+    result = _evaluation(hints, (*cases, exclusion), approved_criterion_groups=groups)
+    assert not result.matched
+    assert result.exclusions_fired == (2,)
+
+
+def test_approved_criteria_must_match_the_request_hints():
+    with pytest.raises(ValueError, match="approved criterion groups"):
+        _evaluation(("pagination cursors",), ("Review pagination cursors",),
+                    approved_criterion_groups=(("quarantine retention",),))
+
+
+@pytest.mark.parametrize("excluded_topic", [
+    "skipped integration suites in documentation builds",
+    "excluded vendored directories",
+    "forbidden cross-origin redirects",
+    "out of scope vendored directories",
+])
+def test_scope_words_never_disarm_a_lesson_exclusion(excluded_topic):
+    """A veto must fire on the lesson's own words, including scope words."""
+    positive = "provider retry budget exhausted"
+    cases = (f"Applies when a {positive}.", f"Does not apply to {excluded_topic}.")
+    assert _matched(positive, cases)
+    result = _evaluation((positive, excluded_topic), cases)
+    assert not result.matched
+    assert result.exclusions_fired == (1,)
+
+
+@pytest.mark.parametrize("symptom", [
+    "GitHub artifact download returns 403 forbidden",
+    "GitHub artifact download returns 403, forbidden",
+    "pytest skip markers hide regression coverage",
+    "coverage exclude globs drop production modules",
+    "skipped integration suites hide regression coverage",
+])
+def test_scope_words_inside_a_symptom_remain_positive_evidence(symptom):
+    assert _matched(symptom, (f"Applies when {symptom}.",))
+
+
+@pytest.mark.parametrize("hint", [
+    "Exclude snapshot quarantine retention",
+    "- skip snapshot quarantine retention",
+    "* Forbidden: snapshot quarantine retention",
+    "Repair pagination, skip snapshot quarantine retention",
+    "Excluded: snapshot quarantine retention",
+    "Skipped : snapshot quarantine retention",
+    "Repair pagination; forbidden: snapshot quarantine retention",
+])
+def test_leading_scope_directives_still_withhold_positive_evidence(hint):
+    assert not _matched(hint, ("Review snapshot quarantine retention",))
+
+
+def test_a_scope_label_withholds_only_its_own_clause():
+    assert _matched("Forbidden: provider writes; review snapshot quarantine retention",
+                    ("Review snapshot quarantine retention",))

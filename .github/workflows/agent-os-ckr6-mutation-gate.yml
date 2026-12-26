@@ -183,7 +183,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          # os.unshare needs 3.12; without it the isolated-worker witness fails.
+          python-version: '3.12.16'
           cache: pip
           cache-dependency-path: ${{ matrix.revision }}/requirements-dev.txt
       - name: Install independent runtime environment
@@ -191,7 +192,9 @@ jobs:
           REVISION: ${{ matrix.revision }}
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check pytest 'pytest-xdist>=3.8.0' packaging build
+          python -c 'import os; assert hasattr(os, "unshare"), "ckr6-isolation-os-unshare-unavailable"'
+          # Python 3.12 has no bundled setuptools; the wheel tests need this backend.
+          python -m pip install --disable-pip-version-check setuptools==80.9.0 pytest 'pytest-xdist>=3.8.0' packaging build
           python -m pip install --disable-pip-version-check \
             -e "$REVISION/08_Tooling/reusable-capability-registry" \
             -e "$REVISION/08_Tooling/agent-memory-context-manager" \
@@ -346,6 +349,7 @@ jobs:
           prewrite=false
           learning=false
           notion=false
+          changed_paths="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/agent-os-ckr6-mutation-gate.yml|\
@@ -385,10 +389,13 @@ jobs:
               tests/agent_os_notion_lessons_write/*)
                 notion=true ;;
             esac
-          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          done <<< "$changed_paths"
           echo "prewrite=$prewrite" >> "$GITHUB_OUTPUT"
           echo "learning=$learning" >> "$GITHUB_OUTPUT"
           echo "notion=$notion" >> "$GITHUB_OUTPUT"
+          if [[ "$prewrite" == false && "$learning" == false && "$notion" == false ]]; then
+            echo "Focused CKR6 QA is not applicable to the changed paths. No focused suites ran." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Set up Python
         if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

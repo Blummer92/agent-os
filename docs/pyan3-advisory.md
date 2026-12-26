@@ -5,7 +5,7 @@ This tool builds an **approximate static call graph** of the bounded scope to su
 ## Compatibility (verified 2026-10-21)
 
 - Pyan3 **2.9.0** (PyPI, released 2026-10-06, Technologicat/pyan) is pinned. It declares Python `>=3.10,<3.16`, covering the validation workflow's Python 3.11 and local 3.12.
-- Against the bounded scope below (140 files): every file parses, the analysis completes in about 9 seconds, and 696 of 714 source-evidenced intra-package direct calls (97.5%) resolve to graph edges. The remaining calls use patterns Pyan3 does not resolve (see Limitations).
+- Against the original pilot scope (140 files): every file parses, the analysis completes in about 9 seconds, and 696 of 714 source-evidenced intra-package direct calls (97.5%) resolve to graph edges. The remaining calls use patterns Pyan3 does not resolve (see Limitations).
 - The runner refuses to analyze with any other Pyan3 version: a version mismatch is reported as `scanner-error` so report provenance stays exact.
 
 ## Run locally
@@ -16,7 +16,7 @@ With Python 3.11+ and the pinned tool installed (`pip install "pyan3==2.9.0"`), 
 python -m scripts.pyan3_advisory --output tmp/pyan3-advisory
 ```
 
-The scan covers only `scripts/agent_os_issue_acceptance` and `08_Tooling/agent-os-execution-service/src`. Outputs are `pyan3-advisory.json` and `pyan3-advisory.md`, including the git head SHA, pinned version, scope, status, node/edge counts, unresolved-edge count and samples, import cycles, call cycles, test-only-referenced nodes, and the first 100 potentially disconnected candidates. The full normalized graph (defined modules, classes, functions, and methods with resolved edges) is in the output's `raw/pyan3-graph.json`, capped at 5,000 nodes / 10,000 edges with truncation flags. Findings and scanner errors do **not** change the command's exit status; inspect `status` to distinguish a completed scan from a failed one. A missing tool, a version mismatch, or an analysis exception is reported as `scanner-error`, never as a clean graph.
+The scan covers `scripts/agent_os_issue_acceptance`, `08_Tooling/agent-os-execution-service/src`, and `08_Tooling/workflow-scheduler/src`. Outputs are `pyan3-advisory.json` and `pyan3-advisory.md`, including the git head SHA, pinned version, scope, status, node/edge counts, unresolved-edge count and samples, import cycles, call cycles, test-only-referenced nodes, and the first 100 potentially disconnected candidates. The full normalized graph (defined modules, classes, functions, and methods with resolved edges) is in the output's `raw/pyan3-graph.json`, capped at 8,000 nodes / 16,000 edges with truncation flags. Findings and scanner errors do **not** change the command's exit status; inspect `status` to distinguish a completed scan from a failed one. A missing tool, a version mismatch, or an analysis exception is reported as `scanner-error`, never as a clean graph.
 
 ## Interpreting the graph
 

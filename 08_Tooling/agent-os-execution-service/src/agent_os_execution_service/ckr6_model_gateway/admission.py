@@ -57,7 +57,7 @@ class Ckr6Admitter:
             raise StopBoundary(reason)
 
     def _verify_request_record(self, record: object, comment_id: int, body: str,
-                               request: InvocationRequest) -> datetime:
+                               request: InvocationRequest, *, reused: bool) -> datetime:
         if not isinstance(record, Mapping) or record.get("id") != comment_id:
             raise StopBoundary("request-readback-mismatch:id")
         if record.get("body") != body:
@@ -78,7 +78,11 @@ class Ckr6Admitter:
         updated = record.get("updated_at")
         if updated is None or _utc(updated) != created:  # GitHub always reports it; absence hides edits
             raise StopBoundary("request-readback-mismatch:edited")
-        if abs((self._clock() - created).total_seconds()) > self._config.max_clock_skew_seconds:
+        age = (self._clock() - created).total_seconds()
+        skew = self._config.max_clock_skew_seconds
+        # A staged owner request already has a bounded lifetime measured from
+        # creation. The readback skew still limits future timestamps on both paths.
+        if age < -skew or (not reused and age > skew):
             raise StopBoundary("request-readback-mismatch:clock-skew")
         return created
 
@@ -156,7 +160,7 @@ class Ckr6Admitter:
             record = self._transport.get_issue_comment(request.repository, comment_id)  # independent GET
         except Exception:  # noqa: BLE001
             raise StopBoundary("request-readback-failed") from None
-        created = self._verify_request_record(record, comment_id, body, request)
+        created = self._verify_request_record(record, comment_id, body, request, reused=reuse)
         if reuse and (
             not _trusted_boundary_requests(
                 [record], repository=request.repository, thread_number=request.issue_number,

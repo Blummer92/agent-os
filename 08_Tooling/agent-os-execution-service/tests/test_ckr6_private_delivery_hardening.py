@@ -1549,8 +1549,9 @@ def _composition_fixture(*, record_text=None, proof_changes=None):
                 "created_at": "2026-12-22T12:00:30Z",
             }]}
 
-        def list_run_jobs(self, run_id):
-            return [{"name": "Execute finite CKR6 request",
+        def list_run_jobs(self, run_id, *, attempt):
+            assert (run_id, attempt) == ("400", 1)
+            return [{"name": "Execute finite CKR6 request", "status": "completed",
                      "run_attempt": 1, "conclusion": "success"}]
 
         def download_run_artifact(self, run_id, *, name, member, max_bytes):

@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/agent_os_architecture_*'
       - 'scripts/pyan3_advisory.py'

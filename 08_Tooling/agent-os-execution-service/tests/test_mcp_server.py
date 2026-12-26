@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import inspect
-import re
+import json
+import subprocess
+import sys
 
 import pytest
 
@@ -87,13 +89,35 @@ EXPECTED_TOOLS = frozenset(
 
 
 def test_mcp_server_exposes_only_bounded_agent_os_tools() -> None:
-    source = inspect.getsource(mcp_server)
-    exposed = set(re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)", source))
+    # Profile tests can trim the process-wide registry. Recreate the checkout's
+    # import order in a fresh interpreter and reject any stale installed copy.
+    probe = """
+import asyncio
+import json
+from pathlib import Path
+import sys
+
+sys.path[:] = json.load(sys.stdin)
+from agent_os_execution_service import mcp_server
+if Path(mcp_server.__file__).resolve() != Path(sys.argv[1]).resolve():
+    raise RuntimeError("MCP probe loaded a different server module")
+print(json.dumps([tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe, mcp_server.__file__],
+        input=json.dumps(sys.path),
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+        timeout=30,
+    )
+    served = json.loads(result.stdout)
+    exposed = set(served)
     assert exposed == EXPECTED_TOOLS, (
         "MCP tool surface drifted; "
         f"added={sorted(exposed - EXPECTED_TOOLS)} removed={sorted(EXPECTED_TOOLS - exposed)}"
     )
-    assert source.count("@mcp.tool()") == len(EXPECTED_TOOLS)
+    assert len(served) == len(exposed)
 
 
 def test_mcp_server_contains_no_execution_or_store_primitives() -> None:

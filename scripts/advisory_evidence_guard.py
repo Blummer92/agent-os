@@ -49,6 +49,13 @@ def escape_workflow_command_value(detail: str) -> str:
     return "".join(chunks)
 
 
+# Rows the jscpd producer lists apart from line clones: field -> (native mode, label).
+_SEPARATE_MATCHES = {
+    "verified_token_match_count": ("mild", "verified token-only"),
+    "embedded_expression_match_count": ("strict", "embedded-expression"),
+}
+
+
 def _candidates_consistent(kind: str, data: dict, count: int) -> bool:
     """Check the ``candidates`` payload against ``candidate_count``.
 
@@ -151,16 +158,18 @@ def classify_payload(kind: str, data: object, expected_sha: str) -> tuple[str, s
     population = data.get("scanned_files" if kind == "jscpd" else "parsed_files")
     if count == 0 and (type(population) is not int or population <= 0):
         return "invalid-evidence", "zero findings require a nonempty scanned scope"
-    if kind == "jscpd" and "verified_token_match_count" in data:
-        tokens = data["verified_token_match_count"]
+    extra = [field for field in _SEPARATE_MATCHES if kind == "jscpd" and field in data]
+    if extra:
+        mode, label = _SEPARATE_MATCHES[extra[0]]
+        matches = data[extra[0]]
         duplicates = data.get("duplicate_clone_count")
         native = data.get("native_candidate_count")
-        if (data.get("mode") != "mild"
-            or type(tokens) is not int or not 0 < tokens <= MAX_CANDIDATE_COUNT
+        if (len(extra) != 1 or data.get("mode") != mode
+            or type(matches) is not int or not 0 < matches <= MAX_CANDIDATE_COUNT
             or type(duplicates) is not int or duplicates < 0
-            or type(native) is not int or native != count + tokens + duplicates):
-            return "invalid-evidence", "token-only counts do not reconcile with the native report"
-        return "ok", f"{count} line candidate(s), {tokens} verified token-only match(es)"
+            or type(native) is not int or native != count + matches + duplicates):
+            return "invalid-evidence", f"{label} counts do not reconcile with the native report"
+        return "ok", f"{count} line candidate(s), {matches} {label} match(es)"
     return ("ok-zero-findings" if count == 0 else "ok"), f"{count} advisory candidate(s)"
 
 

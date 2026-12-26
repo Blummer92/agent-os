@@ -24,6 +24,11 @@ MAX_PAGES = 5
 WINDOW_HOURS = 36
 MAX_JSON = 2 * 1024 * 1024
 MAX_ZIP = 1 * 1024 * 1024
+# The provider job this audit observes does not handle dedicated routes.
+# Retain their operation support in the receipt reconciler for other callers.
+INGRESS_OPERATIONS = OPERATIONS - {
+    "ready-admit", "merge-admit", "validate-draft", "recover-ready", "codespace-start",
+}
 ISSUE_URL = re.compile(r"https://api\.github\.com/repos/Blummer92/agent-os/issues/([1-9][0-9]*)\Z")
 OP = re.compile(r"\A/agent-os ([a-z][a-z0-9-]{0,63})(?:\s|\Z)")
 
@@ -126,7 +131,7 @@ def observe(fetch_json: Callable[[str], object], download: Callable[[str], bytes
         if type(body) is not str or len(body.encode("utf-8")) > 1048576:
             continue
         operation = OP.match(body)
-        if operation is None or operation.group(1) not in OPERATIONS:
+        if operation is None or operation.group(1) not in INGRESS_OPERATIONS:
             continue
         # GitHub's present-day comment body is mutable. Do not silently treat
         # edited command text as immutable source evidence.

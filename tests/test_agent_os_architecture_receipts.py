@@ -87,22 +87,38 @@ class World:
                     'head_branch': 'main', 'status': 'completed', 'conclusion': 'success',
                     'created_at': '2026-12-17T17:00:10Z'}
         self.artifacts, self.runs_down, self.calls = artifacts, runs_down, []
+        self.jobs = [{'name': 'Execute finite CKR6 request', 'run_attempt': 1,
+                      'status': 'completed', 'conclusion': 'success'}]
 
     # transport
     def list_workflow_runs(self, workflow, params):
         self.calls.append(('runs', workflow, dict(params)))
         if self.runs_down:
             raise OSError('down')
-        return {'total_count': 1, 'workflow_runs': [self.run]}
+        return self.filtered(params, [self.run])
 
-    def list_run_jobs(self, run_id):
-        return [{'name': 'Execute finite CKR6 request', 'run_attempt': 1, 'conclusion': 'success'}]
+    @staticmethod
+    def filtered(params, runs):
+        """GitHub's ``status`` filter accepts a run status or a conclusion."""
+        wanted = params.get('status')
+        rows = [r for r in runs if wanted in (None, r['status'], r['conclusion'])]
+        return {'total_count': len(rows), 'workflow_runs': rows[:int(params.get('per_page', 30))]}
+
+    def list_run_jobs(self, run_id, *, attempt):
+        assert (run_id, attempt) == (str(self.run['id']), self.run['run_attempt'])
+        return self.jobs
 
     def download_run_artifact(self, run_id, *, name, member, max_bytes):
         if not self.artifacts:
             raise OSError('github-artifact-invalid')
+        assert run_id == str(self.run['id'])
+        assert (name, member, max_bytes) in {
+            (f"agent-os-ckr6-proof-{run_id}-{self.run['run_attempt']}",
+             "producer-attestation.json", 4096),
+            (f"agent-os-ckr6-result-{run_id}-{self.run['run_attempt']}",
+             "result.json", 65536),
+        }, (name, member, max_bytes)
         if member == 'producer-attestation.json':
-            assert name == f'agent-os-ckr6-proof-{RUN_ID}-1', name
             return json.dumps(self.proof).encode()
         return self.result_bytes
 
@@ -141,6 +157,57 @@ class ReceiptCollectorTest(unittest.TestCase):
         self.assertEqual((first[1], first[2]['branch'], first[2]['event'], first[2]['created']),
                          ('agent-os-ckr6.yml', 'main', 'issue_comment', '>=2026-12-16T18:00:00Z'))
 
+
+    def test_result_proof_from_run_a_cannot_certify_run_b(self):
+        class TwoRuns(World):
+            def list_workflow_runs(self, workflow, params):
+                self.calls.append(('runs', workflow, dict(params)))
+                other = dict(self.run, id=RUN_ID + 1)
+                return self.filtered(params, [other, self.run])
+
+            def list_run_jobs(self, run_id, *, attempt):
+                assert run_id in (str(RUN_ID), str(RUN_ID + 1)) and attempt == 1
+                return self.jobs
+
+            def download_run_artifact(self, run_id, *, name, member, max_bytes):
+                if run_id == str(RUN_ID + 1):
+                    if member == 'producer-attestation.json':
+                        invalid = dict(self.proof, run_id=RUN_ID + 1,
+                                       result_sha256='f' * 64)
+                        return json.dumps(invalid).encode()
+                    return self.result_bytes
+                return super().download_run_artifact(run_id, name=name,
+                                                     member=member, max_bytes=max_bytes)
+
+        world = TwoRuns()
+        out = self.collect(world)
+        self.assertEqual(out['status'], 'collected')
+        self.assertEqual(len(out['receipts']), 1)
+        self.assertEqual(out['receipts'][0]['producer_run_id'], RUN_ID)
+        self.assertNotIn(RUN_ID + 1, [
+            record['producer_run_id'] for record in out['receipts']
+        ])
+        self.assertEqual(sum(out['refused'].values()), 1)
+
+    def test_completed_run_with_failed_revalidation_still_uses_canonical_proof(self):
+        world = World()
+        world.run["conclusion"] = "failure"
+        world.jobs.append({
+            "name": "Revalidate exact-head CKR6 gate after trusted result postback",
+            "run_attempt": 1, "status": "completed", "conclusion": "failure",
+        })
+        self.assertEqual(len(self.collect(world)["receipts"]), 1)
+        self.assertEqual([call[2]["status"] for call in world.calls[:2]], ["success", "failure"])
+
+    def test_skipped_comment_runs_cannot_crowd_out_a_provable_run(self):
+        """Live shape: 42 of the newest 50 completed runs were skipped comments."""
+        world = World()
+        skipped = [dict(world.run, id=RUN_ID + n, conclusion="skipped")
+                   for n in range(1, receipts.MAX_RUNS + 1)]
+        world.list_workflow_runs = lambda workflow, params: world.filtered(params, [*skipped, world.run])
+        out = self.collect(world)
+        self.assertEqual((len(out["receipts"]), out["refused"]), (1, {}))
+
     def test_untrusted_edited_or_out_of_scope_requests_are_refused(self):
         cases = {'request-untrusted': [World(author_id=1), World(edited=True)],
                  'operation-not-receipted': [World(operation='failed-repair')],
@@ -161,6 +228,136 @@ class ReceiptCollectorTest(unittest.TestCase):
                 self.assertEqual(sum(out['refused'].values()), 1)
         out = self.collect(World(proof={'result_sha256': 'f' * 64}))
         self.assertEqual(out['refused'], {'ckr6-producer-unproven': 1})
+
+
+    def test_canonical_positive_run_id_one_is_not_silently_excluded(self):
+        world = World()
+        world.run['id'] = 1
+        world.proof['run_id'] = 1
+        result = self.collect(world)
+        self.assertEqual(result['refused'], {})
+        self.assertEqual(result['receipts'][0]['producer_run_id'], 1)
+
+    def test_positive_request_comment_id_one_is_valid(self):
+        # GitHub comment IDs begin at one; the canonical result must be newer.
+        world = World()
+        world.request['id'] = 1
+        world.request['html_url'] = (
+            f'https://github.com/{REPO}/pull/{THREAD}#issuecomment-1'
+        )
+        world.proof['request_comment_id'] = 1
+        world.result['body'] = serialize_ckr6_result_comment(
+            result_payload(), request_comment_id=1
+        )
+        world.read_comment = lambda comment_id: {
+            1: world.request, RESULT_ID: world.result,
+        }[comment_id]
+        out = self.collect(world)
+        self.assertEqual(out['refused'], {})
+        self.assertEqual(len(out['receipts']), 1)
+        self.assertEqual(out['receipts'][0]['request_comment_id'], 1)
+
+    def test_bad_run_identifiers_refuse_before_reading_artifacts(self):
+        for run_id, attempt in (
+            (None, 1), (False, 1), ("400", 1), (0, 1),
+            (RUN_ID, None), (RUN_ID, True), (RUN_ID, "1"), (RUN_ID, 0),
+        ):
+            with self.subTest(run_id=run_id, attempt=attempt):
+                world = World()
+                world.run.update(id=run_id, run_attempt=attempt)
+                result = self.collect(world)
+                self.assertEqual(result['receipts'], [])
+                self.assertEqual(result['refused'], {'run-identity-invalid': 1})
+
+    def test_attestation_syntactic_and_binding_refusals_are_exact(self):
+        for changed in (
+            {'schema': 'unknown'}, {'repository': 'other/repo'},
+            {'run_id': 401}, {'run_attempt': 2},
+            {'request_comment_id': 0}, {'posted_comment_id': 0},
+            {'thread_number': 0}, {'thread_number': True},
+            {'request_created_at': 'invalid'}, {'request_sha256': 'short'},
+            {'result_sha256': 'short'},
+        ):
+            with self.subTest(changed=changed):
+                out = self.collect(World(proof=changed))
+                self.assertEqual(out['receipts'], [])
+                self.assertEqual(out['refused'], {'attestation-invalid': 1})
+
+    def test_result_record_identity_and_time_require_independent_validity(self):
+        for change in ({'id': RESULT_ID + 1}, {'created_at': 'invalid'}):
+            with self.subTest(change=change):
+                world = World()
+                world.result.update(change)
+                out = self.collect(world)
+                self.assertEqual(out['receipts'], [])
+                self.assertEqual(out['refused'], {'result-unavailable': 1})
+
+    def test_canonical_receipt_verifier_is_bound_to_thread_and_exact_attempt(self):
+        world = World()
+        rt = dict(receipts._runtime())
+        verifier = rt['verify']
+        calls = []
+
+        def checking_verify(*args, **kwargs):
+            calls.append(dict(kwargs))
+            return verifier(*args, **kwargs)
+
+        rt['verify'] = checking_verify
+        out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(len(out['receipts']), 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]['thread'], THREAD)
+        self.assertNotIn('expected_issue', calls[0])
+        self.assertEqual(calls[0]['expected_run_id'], RUN_ID)
+        self.assertEqual(calls[0]['expected_run_attempt'], 1)
+        self.assertEqual(calls[0]['request_id'], REQUEST_ID)
+        self.assertEqual(calls[0]['thread'], THREAD)
+
+    def test_untrusted_exception_details_are_not_emitted_as_refusal_codes(self):
+        world = World()
+        rt = dict(receipts._runtime())
+
+        def reject(*args, **kwargs):
+            raise producer.ProducerUnproven('unexpected secret in refusal')
+
+        rt['verify'] = reject
+        out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(out['receipts'], [])
+        self.assertEqual(out['refused'], {'producer-unproven': 1})
+
+    def test_verifier_comment_mismatch_has_stable_refusal(self):
+        world = World()
+        rt = dict(receipts._runtime())
+        rt['verify'] = lambda *args, **kwargs: RESULT_ID + 1
+        out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(out['refused'], {'producer-comment-mismatch': 1})
+
+    def test_nonlist_selection_never_fabricates_lesson_count(self):
+        """Defense in depth if a parser or future result format returns no list."""
+        world = World()
+        rt = dict(receipts._runtime())
+        rt["verify"] = lambda *args, **kwargs: RESULT_ID
+
+        with mock.patch.object(
+            rt["bridge"], "parse_ckr6_result_comment",
+            return_value={"selected_lesson_ids": None, "notion_read_performed": False},
+        ):
+            out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(out["refused"], {})
+        self.assertEqual(len(out["receipts"]), 1)
+        self.assertEqual(out["receipts"][0]["selected_lesson_count"], 0)
+
+    def test_invalid_result_parser_has_stable_refusal(self):
+        world = World()
+        rt = dict(receipts._runtime())
+        rt['verify'] = lambda *args, **kwargs: RESULT_ID
+
+        with mock.patch.object(
+            rt['bridge'], 'parse_ckr6_result_comment',
+            side_effect=ValueError('invalid result'),
+        ):
+            out = receipts.collect(transport=world, reader=world, rt=rt, now=NOW)
+        self.assertEqual(out['refused'], {'result-invalid': 1})
 
     def test_expired_artifacts_and_outages_keep_carried_receipts(self):
         old = dict(self.collect(World())['receipts'][0], result_comment_id=1, verified_at='2026-12-15T00:00:00Z',
