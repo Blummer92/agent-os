@@ -17,6 +17,10 @@ Commands
   verify-completed --pr N --head SHA  verify protected completion without a status writer
   trusted-admission --event PATH    evaluate the landing check with protected completion;
                                     no status writes; run only from a pinned trusted install
+  publish-admission --event PATH    evaluate as trusted-admission, re-read the live PR
+                                    head, then post agent-os/ckr6-admission on that
+                                    exact SHA with the status-writer credential only;
+                                    posts nothing if the head moved
   produce --pr N --run-id ID --artifact PATH
                                     producer workflow step (GITHUB_RUN_ID); never
                                     receives the status-writer credential
@@ -66,6 +70,10 @@ Environment (trusted host / trusted runner only)
   AGENT_OS_CKR6_WEBHOOK_SECRET_FILE  independent 32-byte HMAC key file (0600);
                                     receive-webhook only, never a PR runner secret
   GITHUB_TOKEN                       read credential (+ actions:write to dispatch)
+  AGENT_OS_CKR6_ADMISSION_RECONCILE=enabled
+                                    opt-in: publish exact-head admission
+                                    automatically from the trusted reconcile
+                                    timer, retried until the status is recorded
   AGENT_OS_CKR6_STATUS_TOKEN         statuses:write credential (host only)
   AGENT_OS_CKR6_STATUS_WRITER        dedicated bot login (host only)
   AGENT_OS_CKR6_STATUS_WRITER_ID     immutable provider account ID (host only)
@@ -111,7 +119,9 @@ import sys
 from typing import Callable, Mapping
 
 from ..ckr6_github_bridge import GITHUB_REPOSITORY
+from ..ckr6_mutation_gate import GateRun
 from ..host_github_read_transport import HostGitHubReadTransport
+from .admission_status import CONTEXT, AdmissionStatusWriter, admission_status
 from .autonomous_dispatch import DurableHeadDispatcher
 from .autonomous_service import Ckr6AutonomyService, ReconcileInventoryIncomplete
 from .continuation import ResultPublication, git_objects
@@ -242,6 +252,60 @@ def _install_continuation(env: Mapping[str, str], service: Ckr6AutonomyService) 
         raise ConfigError("agent_os_ckr6_continuation-not-installed")
 
 
+def _protected_completion(service: Ckr6AutonomyService) -> Callable[[str, int, int, str], str]:
+    def completion(repository: str, pr: int, issue: int, head: str) -> str:
+        proof = service.verify_completed(pr, head)
+        if (proof.repository, proof.pr_number, proof.issue_number, proof.head_sha) != (
+                repository, pr, issue, head):
+            raise ValueError("ckr6-aggregate-binding-mismatch")
+        return proof.status
+    return completion
+
+
+def _admission_writer(env: Mapping[str, str], *, head_sha: str):
+    """Build the status writer only after verification and the live-head check.
+
+    The verifier never holds this credential: the service used to evaluate
+    the gate is built without a status writer.
+    """
+    token = env.get("AGENT_OS_CKR6_STATUS_TOKEN")
+    if type(token) is not str or not token.strip():
+        raise ConfigError("agent_os_ckr6_status_token-missing")
+    http = UrllibHttpClient(timeout=30, max_response_bytes=4 * 1024 * 1024)
+    transport = GitHubRestTransport(http, repository=GITHUB_REPOSITORY,
+                                    token_source=env_token_source({"GITHUB_TOKEN": token}))
+    return AdmissionStatusWriter(transport, head_sha=head_sha)
+
+
+def _publish_admission(service: Ckr6AutonomyService, env: Mapping[str, str], event: str) -> int:
+    from ..ckr6_mutation_gate import decide as gate_decide
+
+    run = gate_decide(["--event", event, "--repository", GITHUB_REPOSITORY],
+                      env=env, protected_completion=_protected_completion(service))
+    if run.pr_number is None:
+        _emit({"state": "not-published", "reason": "ckr6-admission-event-invalid",
+               "decision": run.decision.as_dict()})
+        return _EXIT_BLOCKED
+    return _publish_verdict(service, env, run)
+
+
+def _publish_verdict(service: Ckr6AutonomyService, env: Mapping[str, str], run: GateRun) -> int:
+    """Post one verdict on the exact head it judged, if that head is still live."""
+    binding = {"pr_number": run.pr_number, "head_sha": run.head_sha,
+               "decision": run.decision.as_dict()}
+    if service.read_live_head(run.pr_number) != run.head_sha:
+        _emit({"state": "not-published", "reason": "ckr6-admission-head-moved", **binding})
+        return _EXIT_BLOCKED
+    writer = _admission_writer(env, head_sha=run.head_sha)
+    try:
+        posted = writer.publish(run.decision)
+    except GitHubTransportError as exc:
+        _emit({"state": "not-published", "reason": "ckr6-admission-" + exc.reason_code, **binding})
+        return _EXIT_BLOCKED
+    _emit({"state": "published", "context": CONTEXT, "status_state": posted, **binding})
+    return 0 if run.decision.admitted else _EXIT_BLOCKED
+
+
 def _reconcile_owner_intake(service: Ckr6AutonomyService, env: Mapping[str, str]) -> tuple[dict[str, object], ...]:
     """Adopt only authenticated, protected-host proposals; never mint grants.
 
@@ -308,7 +372,56 @@ def _reconcile_command(service: Ckr6AutonomyService, env: Mapping[str, str]) -> 
     if incomplete is not None:
         _emit({"state": "inventory-incomplete", "reason": incomplete})
         return _EXIT_BLOCKED
-    return _EXIT_BLOCKED if any(o.state == "blocked" for o in outcomes) else 0
+    admission_code = _reconcile_admission(service, env, outcomes)
+    return _EXIT_BLOCKED if (admission_code or any(o.state == "blocked" for o in outcomes)) else 0
+
+
+def _reconcile_admission(service: Ckr6AutonomyService, env: Mapping[str, str],
+                         outcomes: tuple[object, ...]) -> int:
+    """Keep the exact-head admission status current for every swept PR.
+
+    ``verified-current-head`` is reported once, so acting only on it would
+    lose a failed post forever. Every sweep therefore re-evaluates the live
+    head and posts when the verdict differs from the recorded status. That
+    also replaces an admission whose authorization was withdrawn. A head
+    that was never admitted and has no recorded status is still in progress
+    and stays silent.
+
+    The event view is a fresh authenticated GitHub PR read, never a PR
+    checkout, webhook payload or caller-supplied file. Only the independent
+    status writer holds the posting credential.
+    """
+    mode = env.get("AGENT_OS_CKR6_ADMISSION_RECONCILE") or "disabled"
+    if mode == "disabled":
+        return 0
+    if mode != "enabled":
+        raise ConfigError("agent_os_ckr6_admission_reconcile-invalid")
+    from ..ckr6_mutation_gate import decide as gate_decide
+
+    code = 0
+    for outcome in outcomes:
+        pr = outcome.pr_number
+        try:
+            pull = service._transport.read_pull(pr)
+            if pull["state"] != "open":
+                continue
+            run = gate_decide(["--repository", GITHUB_REPOSITORY], env=env,
+                              protected_completion=_protected_completion(service),
+                              event_payload={"pull_request": pull})
+            if run.pr_number != pr:
+                raise ValueError
+            if (outcome.state, outcome.head_sha) != ("verified-current-head", run.head_sha):
+                recorded = service.read_admission_status(run.head_sha)
+                if recorded == admission_status(run.decision) or not (recorded or run.decision.admitted):
+                    continue
+            code = _publish_verdict(service, env, run) or code
+        except Exception:
+            # One target must not prevent independent assignments proceeding.
+            # Never include private transport diagnostics in host logs.
+            _emit({"state": "not-published", "reason": "ckr6-admission-unavailable",
+                   "pr_number": pr})
+            code = _EXIT_BLOCKED
+    return code
 
 
 def _qa_store(env: Mapping[str, str]) -> ProtectedQARecordStore:
@@ -834,6 +947,9 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     verify.add_argument("--head", required=True)
     admission = sub.add_parser("trusted-admission", help="Run CKR6 gate on the protected host only")
     admission.add_argument("--event", required=True)
+    publish = sub.add_parser("publish-admission",
+                             help="Post agent-os/ckr6-admission from the protected host only")
+    publish.add_argument("--event", required=True)
     produce = sub.add_parser("produce")
     produce.add_argument("--pr", type=int, required=True)
     produce.add_argument("--run-id", required=True)
@@ -925,8 +1041,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             # What launches or provisions the worker may not hold the write credential.
             raise ConfigError("agent_os_ckr6_publish_token-not-allowed")
         verify_only = args.command in {
-            "verify-completed", "trusted-admission", "qa-attest", "qa-sweep",
-            "qa-publish-status", "qa-approve", "publish-result",
+            "verify-completed", "trusted-admission", "publish-admission", "qa-attest",
+            "qa-sweep", "qa-publish-status", "qa-approve", "publish-result",
             "prepare-assignment", "publication-record"}
         service = build_service(
             env, with_status_writer=not verify_only and args.command != "produce",
@@ -936,15 +1052,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             # keyless PR workflow never builds this service or gets its keys.
             from ..ckr6_mutation_gate import main as gate_main
 
-            def protected_completion(repository: str, pr: int, issue: int, head: str) -> str:
-                proof = service.verify_completed(pr, head)
-                if (proof.repository, proof.pr_number, proof.issue_number, proof.head_sha) != (
-                        repository, pr, issue, head):
-                    raise ValueError("ckr6-aggregate-binding-mismatch")
-                return proof.status
-
             return gate_main(["--event", args.event, "--repository", GITHUB_REPOSITORY],
-                             env=env, protected_completion=protected_completion)
+                             env=env, protected_completion=_protected_completion(service))
+        if args.command == "publish-admission":
+            return _publish_admission(service, env, args.event)
         if args.command == "qa-attest":
             # Read-only service: the QA producer never holds the status-writer credential.
             return _qa_attest(env, service, pr=args.pr, head=args.head, run_id=args.run_id,

@@ -1,0 +1,352 @@
+"""Host admission status: exact output, exact-head binding and recovery after a lost post."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from agent_os_execution_service import ckr6_mutation_gate as gate
+from agent_os_execution_service.ckr6_production import autonomous_cli as cli
+from agent_os_execution_service.ckr6_production.admission_status import CONTEXT, AdmissionStatusWriter
+from agent_os_execution_service.ckr6_production.autonomous_service import Ckr6AutonomyService
+from agent_os_execution_service.ckr6_production.github_transport import GitHubTransportError
+from test_ckr6_autonomous_e2e import (  # noqa: F401
+    A, B, ISSUE, PR, REPO, WRITER, _admission_harness, _admission_rows, registered, world,
+)
+
+ADMIT = gate.GateDecision(True, gate.ADMITTED, operation="issue-start", status="sufficient")
+DENY = gate.GateDecision(False, "ckr6-gate-request-missing")
+ADMITTED_ROW = ("success", "ckr6 admitted: issue-start/sufficient")
+DENIED_ROW = ("failure", "ckr6 blocked: ckr6-gate-request-missing")
+ENABLED = {"AGENT_OS_CKR6_AUTONOMY": "enabled", "AGENT_OS_CKR6_ADMISSION_RECONCILE": "enabled",
+           "AGENT_OS_CKR6_STATUS_TOKEN": "status-token"}
+
+
+def _pull(**changes):
+    return {"number": PR, "state": "open", "body": f"Part of #{ISSUE}", "draft": True,
+            "head": {"sha": A, "ref": "branch", "repo": {"full_name": REPO}}, **changes}
+
+
+# ------------------------------------------------------------ one verdict
+class Host:
+    """The service reads one publication needs, with every argument recorded."""
+
+    def __init__(self, *, live=A, pulls=None, recorded=None):
+        self.live, self.recorded, self.reads, self.lookups = live, recorded, [], []
+        self.pulls = pulls or {}
+        self._transport = SimpleNamespace(read_pull=self.read_pull)
+
+    def read_pull(self, pr):
+        value = self.pulls.get(pr, _pull(number=pr))
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    def read_live_head(self, pr):
+        self.reads.append(pr)
+        return self.live
+
+    def read_admission_status(self, head):
+        self.lookups.append(head)
+        return self.recorded
+
+
+@pytest.fixture
+def posts(monkeypatch):
+    made = []
+
+    def writer(env, *, head_sha):
+        assert env["AGENT_OS_CKR6_STATUS_TOKEN"] == "status-token"
+
+        def publish(decision):
+            made.append((head_sha, decision))
+            return cli.admission_status(decision)[0]
+        return SimpleNamespace(publish=publish)
+
+    monkeypatch.setattr(cli, "_admission_writer", writer)
+    return made
+
+
+def _lines(capsys):
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+@pytest.mark.parametrize("decision,code,state", [(ADMIT, 0, "success"), (DENY, 1, "failure")])
+def test_a_published_verdict_reports_its_full_binding(posts, capsys, decision, code, state):
+    host = Host()
+    assert cli._publish_verdict(host, ENABLED, gate.GateRun(decision, PR, A)) == code
+    assert _lines(capsys) == [{"state": "published", "context": CONTEXT, "status_state": state,
+                               "pr_number": PR, "head_sha": A, "decision": decision.as_dict()}]
+    assert posts == [(A, decision)] and host.reads == [PR]
+
+
+def test_a_moved_head_is_reported_and_never_posted(posts, capsys):
+    assert cli._publish_verdict(Host(live=B), ENABLED, gate.GateRun(ADMIT, PR, A)) == 1
+    assert _lines(capsys) == [{"state": "not-published", "reason": "ckr6-admission-head-moved",
+                               "pr_number": PR, "head_sha": A, "decision": ADMIT.as_dict()}]
+    assert posts == []
+
+
+def test_a_rejected_post_reports_the_transport_reason(monkeypatch, capsys):
+    def publish(_decision):
+        raise GitHubTransportError("github-rate-limited")
+
+    monkeypatch.setattr(cli, "_admission_writer", lambda env, *, head_sha: SimpleNamespace(publish=publish))
+    assert cli._publish_verdict(Host(), ENABLED, gate.GateRun(ADMIT, PR, A)) == 1
+    assert _lines(capsys) == [{"state": "not-published", "reason": "ckr6-admission-github-rate-limited",
+                               "pr_number": PR, "head_sha": A, "decision": ADMIT.as_dict()}]
+
+
+def test_an_unreadable_event_reports_the_gate_decision(tmp_path, capsys):
+    event = tmp_path / "event.json"
+    event.write_text("{}")
+    assert cli._publish_admission(Host(), {}, str(event)) == 1
+    assert _lines(capsys) == [{
+        "state": "not-published", "reason": "ckr6-admission-event-invalid",
+        "decision": gate.GateDecision(False, gate.EVENT_INVALID,
+                                      detail="event carries no pull_request record").as_dict()}]
+
+
+def test_protected_completion_refuses_a_proof_for_another_target():
+    proof = SimpleNamespace(repository=REPO, pr_number=PR, issue_number=ISSUE, head_sha=A, status="sufficient")
+    completion = cli._protected_completion(SimpleNamespace(verify_completed=lambda pr, head: proof))
+    assert completion(REPO, PR, ISSUE, A) == "sufficient"
+    for other in ((REPO + "x", PR, ISSUE, A), (REPO, PR + 1, ISSUE, A), (REPO, PR, ISSUE + 1, A),
+                  (REPO, PR, ISSUE, B)):
+        with pytest.raises(ValueError, match="^ckr6-aggregate-binding-mismatch$"):
+            completion(*other)
+
+
+def test_the_writer_uses_only_the_status_credential_and_bounded_http(monkeypatch):
+    clients = []
+    monkeypatch.setattr(cli, "UrllibHttpClient", lambda **options: clients.append(options))
+    sources = []
+    monkeypatch.setattr(cli, "env_token_source", sources.append)
+    writer = cli._admission_writer({"AGENT_OS_CKR6_STATUS_TOKEN": "write", "GITHUB_TOKEN": "read"}, head_sha=A)
+    assert writer.head_sha == A
+    assert clients == [{"timeout": 30, "max_response_bytes": 4194304}]
+    assert sources == [{"GITHUB_TOKEN": "write"}]
+    for missing in ({}, {"AGENT_OS_CKR6_STATUS_TOKEN": " "}, {"AGENT_OS_CKR6_STATUS_TOKEN": 1}):
+        with pytest.raises(cli.ConfigError, match="^agent_os_ckr6_status_token-missing$"):
+            cli._admission_writer(missing, head_sha=A)
+
+
+def test_an_invalid_writer_head_has_a_stable_reason():
+    with pytest.raises(ValueError, match="^ckr6-admission-head-invalid$"):
+        AdmissionStatusWriter(None, head_sha="main")
+
+
+# --------------------------------------------------------------- the sweep
+@pytest.fixture
+def sweep(monkeypatch, posts):
+    """Run ``_reconcile_admission`` with one fixed verdict per evaluated PR."""
+    def run(host, outcomes, decision=ADMIT, env=ENABLED, run_pr=None):
+        def decide(argv, *, env, protected_completion, event_payload):
+            assert argv == ["--repository", REPO] and env is not None
+            pull = event_payload["pull_request"]
+            assert protected_completion(REPO, PR, ISSUE, A) == "sufficient"
+            return gate.GateRun(decision, run_pr or pull["number"], pull["head"]["sha"])
+
+        host.verify_completed = lambda pr, head: SimpleNamespace(
+            repository=REPO, pr_number=pr, issue_number=ISSUE, head_sha=head, status="sufficient")
+        monkeypatch.setattr(gate, "decide", decide)
+        return cli._reconcile_admission(host, env, tuple(
+            SimpleNamespace(pr_number=pr, state=state, head_sha=head) for pr, state, head in outcomes))
+    return run
+
+
+@pytest.mark.parametrize("state,head", [
+    ("idle", None), ("coding-continuation-reconciled", A), ("completion-pending", A),
+    ("verified-current-head", B),
+])
+def test_an_admitted_head_without_a_recorded_status_is_posted_on_any_later_sweep(sweep, posts, state, head):
+    host = Host()
+    assert sweep(host, [(PR, state, head)]) == 0
+    assert posts == [(A, ADMIT)] and host.lookups == [A]
+
+
+@pytest.mark.parametrize("decision,recorded", [
+    (ADMIT, ADMITTED_ROW), (DENY, DENIED_ROW), (DENY, None),
+])
+def test_a_recorded_or_unfinished_head_stays_silent(sweep, posts, capsys, decision, recorded):
+    assert sweep(Host(recorded=recorded), [(PR, "idle", None)], decision) == 0
+    assert posts == [] and capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("decision,recorded,code", [(DENY, ADMITTED_ROW, 1), (ADMIT, DENIED_ROW, 0)])
+def test_a_changed_verdict_replaces_the_recorded_status(sweep, posts, decision, recorded, code):
+    assert sweep(Host(recorded=recorded), [(PR, "withdrawn", A)], decision) == code
+    assert posts == [(A, decision)]
+
+
+def test_the_verified_transition_posts_without_reading_old_statuses(sweep, posts):
+    host = Host(recorded=ADMITTED_ROW)
+    assert sweep(host, [(PR, "verified-current-head", A)], DENY) == 1
+    assert posts == [(A, DENY)] and host.lookups == []
+
+
+def test_one_failing_target_never_stops_or_hides_the_others(sweep, posts, capsys):
+    host = Host(pulls={PR + 1: _pull(number=PR + 1, state="closed"),
+                       PR + 2: RuntimeError("private transport detail")})
+    outcomes = [(PR + 1, "idle", None), (PR + 2, "idle", None), (PR, "idle", None)]
+    assert sweep(host, outcomes) == 1
+    failed, published = _lines(capsys)
+    assert failed == {"state": "not-published", "reason": "ckr6-admission-unavailable", "pr_number": PR + 2}
+    assert published["pr_number"] == PR and posts == [(A, ADMIT)]
+
+
+def test_an_already_recorded_target_does_not_end_the_sweep(sweep, posts):
+    host = Host()
+    host.read_admission_status = lambda head: DENIED_ROW if not host.lookups.append(head) and len(
+        host.lookups) == 1 else ADMITTED_ROW
+    assert sweep(host, [(PR + 1, "idle", None), (PR, "idle", None)], DENY) == 1
+    assert posts == [(A, DENY)] and len(host.lookups) == 2
+
+
+def test_a_verdict_for_another_pull_request_is_never_posted(sweep, posts, capsys):
+    assert sweep(Host(), [(PR, "idle", None)], run_pr=PR + 1) == 1
+    assert _lines(capsys)[0]["reason"] == "ckr6-admission-unavailable" and posts == []
+
+
+@pytest.mark.parametrize("mode", [None, "", "disabled"])
+def test_the_sweep_is_off_unless_enabled(mode):
+    env = {} if mode is None else {"AGENT_OS_CKR6_ADMISSION_RECONCILE": mode}
+    assert cli._reconcile_admission(None, env, (SimpleNamespace(),)) == 0
+
+
+def test_an_unknown_mode_has_a_stable_reason():
+    with pytest.raises(cli.ConfigError, match="^agent_os_ckr6_admission_reconcile-invalid$"):
+        cli._reconcile_admission(None, {"AGENT_OS_CKR6_ADMISSION_RECONCILE": "yes"}, ())
+
+
+# ------------------------------------------- real service, fake GitHub only
+def _host_sweep(world, monkeypatch, tmp_path):
+    _admission_harness(world, monkeypatch, tmp_path)  # real writer path over FakeGitHub
+
+    def run():
+        world.tick()
+        return cli._reconcile_admission(world.host, ENABLED, world.host.reconcile())
+    return run
+
+
+def test_a_lost_post_is_retried_once_and_a_revocation_replaces_it(world, monkeypatch, tmp_path, capsys):
+    registered(world)
+    world.cycle()  # the one verified transition; its admission post was lost
+    run = _host_sweep(world, monkeypatch, tmp_path)
+    assert _admission_rows(world, A) == []
+
+    assert run() == 0
+    rows = _admission_rows(world, A)
+    assert [row["state"] for row in rows] == ["success"] and rows[0]["creator"]["login"] == WRITER
+    assert run() == 0
+    assert _admission_rows(world, A) == rows  # recorded, so never posted twice
+
+    world.authorize(world.proposal(), active=False)
+    run()
+    assert _admission_rows(world, A)[0]["state"] == "failure"
+    capsys.readouterr()
+
+
+def test_a_status_from_another_account_is_not_a_recorded_admission(world, monkeypatch, tmp_path):
+    registered(world)
+    world.cycle()
+    run = _host_sweep(world, monkeypatch, tmp_path)
+    assert run() == 0
+    recorded = world.host.read_admission_status(A)
+    assert recorded == ("success", "ckr6 admitted: issue-start/not-needed")
+    genuine = world.gh.statuses[A][0]
+    for changed in ({"creator": {**genuine["creator"], "id": genuine["creator"]["id"] + 1}}, {"id": 0}):
+        world.gh.statuses[A][0] = {**genuine, **changed}
+        assert world.host.read_admission_status(A) is None
+    for unreadable in (None, [1]):
+        monkeypatch.setattr(world.host._transport, "list_commit_statuses", lambda _head, r=unreadable: r)
+        assert world.host.read_admission_status(A) is None
+
+
+# ------------------------------------------------------------ live head read
+@pytest.mark.parametrize("pull", [
+    None, [], _pull(number=PR + 1), _pull(state="closed"), _pull(head=None), _pull(head="x"),
+    _pull(head={}), _pull(head={"sha": None}), _pull(head={"sha": 1}), _pull(head={"sha": A[:-1]}),
+    _pull(head={"sha": A.upper()}) if A.upper() != A else _pull(head={"sha": "A" * 40}),
+])
+def test_the_live_head_read_refuses_anything_but_one_open_exact_head(pull):
+    service = SimpleNamespace(_transport=SimpleNamespace(read_pull=lambda pr: pull))
+    with pytest.raises(ValueError, match="^ckr6-admission-live-head-unavailable$"):
+        Ckr6AutonomyService.read_live_head(service, PR)
+
+
+# ----------------------------------------------------------- gate evaluation
+def _decide(payload, *extra, **options):
+    return gate.decide(["--repository", REPO, *extra], env={}, event_payload=payload, **options)
+
+
+@pytest.mark.parametrize("payload,detail", [
+    ([], "event payload must be a mapping"),
+    ({}, "event carries no pull_request record"),
+    (_pull(number="1"), "event pull_request number must be a positive integer"),
+    (_pull(number=0), "event pull_request number must be a positive integer"),
+    (_pull(number=True), "event pull_request number must be a positive integer"),
+    (_pull(head=None), "event pull_request carries no head record"),
+    *[(_pull(head={**_pull()["head"], field: bad}), detail)
+      for field, detail in (("sha", "event pull_request head sha must be non-empty exact text"),
+                            ("ref", "event pull_request head ref must be non-empty exact text"))
+      for bad in (None, 7, " ")],
+    *[(_pull(head={**_pull()["head"], "repo": bad}),
+       "event pull_request head repo must be exact owner/name text")
+      for bad in (None, "text", {}, {"full_name": 7}, {"full_name": "no-owner"})],
+])
+def test_each_malformed_event_names_its_own_defect(payload, detail):
+    pull = payload if isinstance(payload, list) or not payload else {"pull_request": payload}
+    assert _decide(pull) == gate.GateRun(gate.GateDecision(False, gate.EVENT_INVALID, detail=detail))
+
+
+@pytest.mark.parametrize("body,code", [
+    ("no link", gate.ISSUE_LINK_MISSING), (f"Part of #{PR}", gate.ISSUE_LINK_AMBIGUOUS),
+])
+def test_an_unusable_issue_link_blocks_without_detail(body, code):
+    assert _decide({"pull_request": _pull(body=body)}) == gate.GateRun(gate.GateDecision(False, code, detail=""))
+
+
+def test_the_pull_request_thread_override_requires_an_unlinked_draft():
+    override = ("--issue-number", str(PR))
+    ready = _decide({"pull_request": _pull(draft=False, body=None)}, *override)
+    assert ready.decision == gate.GateDecision(
+        False, gate.EVENT_INVALID, detail="PR-thread override requires a Draft")
+    for number in (ISSUE, PR):
+        linked = _decide({"pull_request": _pull(body=f"Part of #{number}")}, *override)
+        assert linked.decision == gate.GateDecision(False, gate.ISSUE_LINK_AMBIGUOUS, detail="")
+
+
+def test_the_evaluated_pull_request_reaches_the_gate_unchanged(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(gate, "PaginatedIssueCommentReader",
+                        lambda *, token_provider: token_provider.get_installation_token())
+    monkeypatch.setattr(gate, "run_gate", lambda **kwargs: seen.update(kwargs) or DENY)
+    monkeypatch.setattr(gate, "apply_direct_evidence", lambda decision, **_kwargs: decision)
+    run = gate.decide(["--repository", REPO, "--allowed-actor", "someone"], env={"GITHUB_TOKEN": "read"},
+                      event_payload={"pull_request": _pull(number=1)})
+    assert run == gate.GateRun(DENY, 1, A)
+    assert seen == {"reader": "read", "repository": REPO, "issue_number": ISSUE, "pr_number": 1,
+                    "allowed_actor": "someone", "head_repository": REPO, "head_branch": "branch",
+                    "head_sha": A}
+
+
+def test_command_line_requires_event_and_repository_and_documents_them(monkeypatch, capsys):
+    monkeypatch.setenv("COLUMNS", "500")
+    with pytest.raises(SystemExit) as missing_event:
+        gate.decide(["--repository", REPO], env={})
+    assert missing_event.value.code == 2 and "required: --event" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as missing_repository:
+        gate.decide([], env={}, event_payload={})
+    assert missing_repository.value.code == 2 and "required: --repository" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as shown:
+        gate.decide(["--help"], env={})
+    assert shown.value.code == 0
+    text = " ".join(capsys.readouterr().out.split())
+    for expected in (
+        "Fail-closed CKR6 mutation-boundary gate (landing only). options:",
+        "--event EVENT Path to the GitHub event payload JSON --repository",
+        "Explicit request thread. The trusted workflow may use the PR thread only after "
+        "verifying the exact-file Draft grant. Without an override, one authoritative "
+        "linked issue is required. --allowed-actor",
+    ):
+        assert expected in text
