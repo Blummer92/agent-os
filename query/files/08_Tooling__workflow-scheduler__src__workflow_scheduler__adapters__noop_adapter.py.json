@@ -1,9 +1,9 @@
 {
- "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+ "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py"
   },
   {
    "fields": [
@@ -28,27 +28,27 @@
    "id": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
    "incoming": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.registry",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/registry.py"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 97,
@@ -56,7 +56,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.__init__",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L97"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L97"
     }
    ],
    "incoming_not_shown": 0,
@@ -65,19 +65,19 @@
    "line": 9,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
   },
   {
    "fields": [],
@@ -85,24 +85,24 @@
    "id": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.__init__",
    "incoming": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
     }
    ],
    "incoming_not_shown": 0,
@@ -114,7 +114,7 @@
    "parameters": [
     "log_output"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L15"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L15"
   },
   {
    "fields": [],
@@ -122,14 +122,14 @@
    "id": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
    "incoming": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
     }
    ],
    "incoming_not_shown": 0,
@@ -138,17 +138,17 @@
    "line": 19,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 24,
@@ -156,24 +156,24 @@
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
      "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L24"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.execute",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L19"
   },
   {
    "fields": [],
@@ -181,14 +181,14 @@
    "id": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.get_execution_log",
    "incoming": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.noop_adapter.NoopAdapter",
      "target": "workflow_scheduler.adapters.noop_adapter.NoopAdapter.get_execution_log",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L9"
     }
    ],
    "incoming_not_shown": 0,
@@ -198,7 +198,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L56"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/noop_adapter.py#L56"
   }
  ]
 }

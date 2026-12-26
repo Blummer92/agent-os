@@ -1,9 +1,9 @@
 {
- "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+ "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py",
  "symbols": [
   {
    "fields": [],
@@ -16,7 +16,7 @@
    "line": 199,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 202,
@@ -24,12 +24,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._pilot_result_type",
      "target": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L202"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L202"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L199"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L199"
   },
   {
    "fields": [],
@@ -42,7 +42,7 @@
    "line": 205,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 208,
@@ -50,12 +50,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._pilot_result_id_fn",
      "target": "workflow_scheduler.execution.single_issue_pilot.single_issue_pilot_result_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L208"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L208"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L205"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L205"
   },
   {
    "fields": [],
@@ -68,7 +68,7 @@
    "line": 211,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 214,
@@ -76,12 +76,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._pilot_result_serializer",
      "target": "workflow_scheduler.execution.single_issue_pilot.serialize_single_issue_pilot_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L214"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L214"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L211"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L211"
   },
   {
    "fields": [],
@@ -94,7 +94,7 @@
    "line": 217,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 220,
@@ -102,12 +102,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._workspace_lifecycle_evidence_type",
      "target": "workflow_scheduler.execution.workspace_state_evidence.WorkspaceLifecycleEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L220"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L220"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L217"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L217"
   },
   {
    "fields": [],
@@ -120,7 +120,7 @@
    "line": 223,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 226,
@@ -128,12 +128,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._workspace_state_observation_type",
      "target": "workflow_scheduler.execution.workspace_state_evidence.WorkspaceStateObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L226"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L226"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L223"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L223"
   },
   {
    "fields": [],
@@ -146,7 +146,7 @@
    "line": 229,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 232,
@@ -154,12 +154,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._changed_path_observation_type",
      "target": "workflow_scheduler.execution.workspace_state_evidence.ChangedPathObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L232"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L232"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L229"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L229"
   },
   {
    "fields": [],
@@ -172,7 +172,7 @@
    "line": 235,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 238,
@@ -180,12 +180,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._worktree_list_record_type",
      "target": "workflow_scheduler.execution.workspace_state_evidence.WorktreeListRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L238"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L235"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L235"
   },
   {
    "fields": [],
@@ -198,7 +198,7 @@
    "line": 241,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 244,
@@ -206,12 +206,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_type",
      "target": "workflow_scheduler.execution.quarantine_review.QuarantineEvidencePacket",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L244"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L244"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L241"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L241"
   },
   {
    "fields": [],
@@ -224,7 +224,7 @@
    "line": 247,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 250,
@@ -232,12 +232,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_serializer",
      "target": "workflow_scheduler.execution.quarantine_review.serialize_quarantine_evidence_packet",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L250"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L250"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L247"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L247"
   },
   {
    "fields": [],
@@ -250,7 +250,7 @@
    "line": 253,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 256,
@@ -258,12 +258,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._quarantine_packet_id_fn",
      "target": "workflow_scheduler.execution.quarantine_review.quarantine_evidence_packet_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L256"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L256"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L253"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L253"
   },
   {
    "fields": [],
@@ -276,7 +276,7 @@
    "line": 259,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 262,
@@ -284,12 +284,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._frozen_test_validation_result_type",
      "target": "workflow_scheduler.execution.frozen_test_validation_adapter.FrozenTestValidationResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L262"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L262"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L259"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L259"
   },
   {
    "fields": [],
@@ -302,7 +302,7 @@
    "line": 265,
    "outgoing": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 268,
@@ -310,12 +310,12 @@
      "source": "agent_os_execution_service.validation_lifecycle_evidence._command_run_observation_type",
      "target": "workflow_scheduler.execution.frozen_test_validation_adapter.CommandRunObservation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L268"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L268"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L265"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/validation_lifecycle_evidence.py#L265"
   }
  ]
 }

@@ -3,8 +3,8 @@
 Generated, read-only data. Do not edit by hand; the workflow
 `.github/workflows/agent-os-architecture-live.yml` replaces it.
 
-- Source commit: `594b25a735d0f1fd4e4cf84285b5f08e95799732` (refs/heads/main)
-- Generated: 2026-12-26T05:08:06Z
+- Source commit: `671a5e4e8b717a65103b7b90b70efad12288371b` (refs/heads/main)
+- Generated: 2026-12-26T05:38:28Z
 
 ## Retrieval contract
 
@@ -20,6 +20,8 @@ Generated, read-only data. Do not edit by hand; the workflow
    - Find a symbol: `query/symbols.json` (short name -> id and shard file).
    - Its callers, callees, parameters and fields: `query/files/<path with / as __>.json`.
    - Workflows, triggers, jobs, `needs` and `if` guards: `query/workflows.json`.
+   - Scoped incoming-reference candidates: `query/reachability.json`; this is not
+     proof of dead code, a deployment trace or permission to delete functions.
    - Traced paths (admission, issue to task, lesson delivery, CI to PR, publishing):
      `query/paths/*.json`. A hop marked `unknown` has no static path; never fill it in.
    - What GitHub reported running: `query/workflow-observations.json`.

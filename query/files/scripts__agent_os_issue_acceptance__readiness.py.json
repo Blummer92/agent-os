@@ -1,9 +1,9 @@
 {
- "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+ "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
  "file": "scripts/agent_os_issue_acceptance/readiness.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/scripts/agent_os_issue_acceptance/readiness.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_issue_acceptance/readiness.py",
  "symbols": [
   {
    "fields": [],
@@ -11,35 +11,35 @@
    "id": "scripts.agent_os_issue_acceptance.readiness.ReadinessOutcome",
    "incoming": [
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.readiness.ReadinessOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.batch_graph.IssueBatchNode",
      "target": "scripts.agent_os_issue_acceptance.readiness.ReadinessOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_issue_acceptance/batch_graph.py#L24"
     },
     {
-     "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+     "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
-     "line": 259,
+     "line": 251,
      "location": "reference-in-source",
      "source": "scripts.agent_os_issue_acceptance.scheduler_handoff.reconstruct_issue_batch_graph",
      "target": "scripts.agent_os_issue_acceptance.readiness.ReadinessOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L259"
+     "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_issue_acceptance/scheduler_handoff.py#L251"
     }
    ],
    "incoming_not_shown": 0,
@@ -49,7 +49,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/594b25a735d0f1fd4e4cf84285b5f08e95799732/scripts/agent_os_issue_acceptance/readiness.py#L17"
+   "url": "https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_issue_acceptance/readiness.py#L17"
   }
  ]
 }

@@ -1,5 +1,5 @@
 {
- "commit": "594b25a735d0f1fd4e4cf84285b5f08e95799732",
+ "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
  "note": "Short name -> [symbol id, shard file, kind]. Open the shard for relationships.",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
@@ -4221,6 +4221,13 @@
     "method"
    ]
   ],
+  "_actor": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_dispatch_provenance._actor",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_dispatch_provenance.py.json",
+    "function"
+   ]
+  ],
   "_adapter_error_detail": [
    [
     "workflow_scheduler.execution.single_issue_pilot._adapter_error_detail",
@@ -4859,38 +4866,6 @@
     "function"
    ]
   ],
-  "_canonical_bytes": [
-   [
-    "scripts.agent_os_issue_acceptance.scheduler_handoff._canonical_bytes",
-    "query/files/scripts__agent_os_issue_acceptance__scheduler_handoff.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.quarantine_review._canonical_bytes",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__quarantine_review.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.runtime_configuration._canonical_bytes",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__runtime_configuration.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.single_issue_pilot._canonical_bytes",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_pilot.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.single_issue_runtime._canonical_bytes",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_runtime.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.governance.gce_control_path._canonical_bytes",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__gce_control_path.py.json",
-    "function"
-   ]
-  ],
   "_canonical_cohorts": [
    [
     "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
@@ -4913,11 +4888,6 @@
    ]
   ],
   "_canonical_json": [
-   [
-    "agent_os_execution_service.coding_worker_contract._canonical_json",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__coding_worker_contract.py.json",
-    "function"
-   ],
    [
     "workflow_scheduler.execution.claude_code_executor_adapter._canonical_json",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__claude_code_executor_adapter.py.json",
@@ -5899,6 +5869,13 @@
     "method"
    ]
   ],
+  "_dispatch_cli_command": [
+   [
+    "workflow_scheduler.cli._dispatch_cli_command",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__cli.py.json",
+    "function"
+   ]
+  ],
   "_dispatch_executor": [
    [
     "workflow_scheduler.execution.single_issue_pilot._dispatch_executor",
@@ -6391,20 +6368,6 @@
     "function"
    ]
   ],
-  "_field_projection": [
-   [
-    "scripts.agent_os_issue_acceptance.issueplan_current_state._field_projection",
-    "query/files/scripts__agent_os_issue_acceptance__issueplan_current_state.py.json",
-    "function"
-   ]
-  ],
-  "_field_value": [
-   [
-    "scripts.agent_os_issue_acceptance.issueplan_current_state._field_value",
-    "query/files/scripts__agent_os_issue_acceptance__issueplan_current_state.py.json",
-    "function"
-   ]
-  ],
   "_file_sha256": [
    [
     "workflow_scheduler.execution.concrete_runtime_adapters._file_sha256",
@@ -6814,11 +6777,6 @@
   ],
   "_ingress_from_file": [
    [
-    "workflow_scheduler.governance.codespaces_diagnostic._ingress_from_file",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__codespaces_diagnostic.py.json",
-    "function"
-   ],
-   [
     "workflow_scheduler.governance.dev_validation_codespaces._ingress_from_file",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_codespaces.py.json",
     "function"
@@ -6826,11 +6784,6 @@
    [
     "workflow_scheduler.governance.dev_validation_gce._ingress_from_file",
     "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__dev_validation_gce.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.governance.discovery_codespaces._ingress_from_file",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__discovery_codespaces.py.json",
     "function"
    ],
    [
@@ -7201,13 +7154,6 @@
    [
     "agent_os_execution_service.ckr6_private_coder_delivery._json_response",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_coder_delivery.py.json",
-    "function"
-   ]
-  ],
-  "_jsonable": [
-   [
-    "scripts.agent_os_issue_acceptance.issueplan_current_state._jsonable",
-    "query/files/scripts__agent_os_issue_acceptance__issueplan_current_state.py.json",
     "function"
    ]
   ],
@@ -8796,6 +8742,13 @@
     "function"
    ]
   ],
+  "_qa_dispatch_actors": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_cli._qa_dispatch_actors",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
   "_qa_identity": [
    [
     "agent_os_execution_service.ckr6_production.autonomous_cli._qa_identity",
@@ -10082,6 +10035,13 @@
     "function"
    ]
   ],
+  "_resume_verified_coding": [
+   [
+    "agent_os_execution_service.ckr6_production.autonomous_service.Ckr6AutonomyService._resume_verified_coding",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_service.py.json",
+    "method"
+   ]
+  ],
   "_retry": [
    [
     "workflow_scheduler.execution.executor.Executor._retry",
@@ -10423,23 +10383,6 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_aggregate._selection_of",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_aggregate.py.json",
-    "function"
-   ]
-  ],
-  "_semantic_digest": [
-   [
-    "workflow_scheduler.execution.quarantine_review._semantic_digest",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__quarantine_review.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.single_issue_pilot._semantic_digest",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_pilot.py.json",
-    "function"
-   ],
-   [
-    "workflow_scheduler.execution.single_issue_runtime._semantic_digest",
-    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__execution__single_issue_runtime.py.json",
     "function"
    ]
   ],
@@ -13027,6 +12970,25 @@
     "function"
    ]
   ],
+  "canonical": [
+   [
+    "workflow_scheduler.canonical",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__canonical.py.json",
+    "module"
+   ]
+  ],
+  "canonical_bytes": [
+   [
+    "scripts.agent_os_issue_acceptance.canonical.canonical_bytes",
+    "query/files/scripts__agent_os_issue_acceptance__canonical.py.json",
+    "function"
+   ],
+   [
+    "workflow_scheduler.canonical.canonical_bytes",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__canonical.py.json",
+    "function"
+   ]
+  ],
   "canonical_changed_path": [
    [
     "workflow_scheduler.execution.workspace_state_evidence.canonical_changed_path",
@@ -13035,6 +12997,11 @@
    ]
   ],
   "canonical_json": [
+   [
+    "agent_os_execution_service.canonical.canonical_json",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__canonical.py.json",
+    "function"
+   ],
    [
     "agent_os_execution_service.ckr6_model_gateway.contract.canonical_json",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_model_gateway__contract.py.json",
@@ -15577,6 +15544,13 @@
    [
     "agent_os_execution_service.ckr6_production.autonomous_cli.independent_qa_reader",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__autonomous_cli.py.json",
+    "function"
+   ]
+  ],
+  "ingress_result_from_file": [
+   [
+    "workflow_scheduler.governance.github_issue_comment_ingress.ingress_result_from_file",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__governance__github_issue_comment_ingress.py.json",
     "function"
    ]
   ],
@@ -18171,13 +18145,6 @@
     "method"
    ]
   ],
-  "reasoning_profile": [
-   [
-    "agent_os_execution_service.reasoning_profile",
-    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__reasoning_profile.py.json",
-    "module"
-   ]
-  ],
   "rebase": [
    [
     "agent_os_execution_service.ckr6_fulfillment_ci._GitHubApi.rebase",
@@ -19695,6 +19662,13 @@
     "function"
    ]
   ],
+  "semantic_digest": [
+   [
+    "workflow_scheduler.canonical.semantic_digest",
+    "query/files/08_Tooling__workflow-scheduler__src__workflow_scheduler__canonical.py.json",
+    "function"
+   ]
+  ],
   "send": [
    [
     "agent_os_execution_service.ckr6_model_gateway.rpc.GatewayRpcServer.serve.send",
@@ -20562,6 +20536,13 @@
    [
     "agent_os_execution_service.ckr6_private_github_handoff.valid_credential",
     "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_private_github_handoff.py.json",
+    "function"
+   ]
+  ],
+  "valid_dispatch_actor": [
+   [
+    "agent_os_execution_service.ckr6_production.qa_dispatch_provenance.valid_dispatch_actor",
+    "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr6_production__qa_dispatch_provenance.py.json",
     "function"
    ]
   ],
