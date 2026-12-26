@@ -34,6 +34,53 @@ def transport(**overrides):
     return value
 
 
+
+def test_parse_trigger_preserves_exact_accepted_identity():
+    source = transport()
+    trigger, refusal = ra.parse_trigger(source, repository=REPO)
+    assert refusal is None
+    assert trigger == ra.ReadyAdmissionTrigger(
+        repository=REPO,
+        issue_number=3446,
+        comment_id=9001,
+        logical_trigger_id=source["logical_trigger_id_or_none"],
+        pr_number=PR,
+        head_sha=HEAD,
+        body_sha256=ra.body_revision(BODY),
+    )
+
+
+@pytest.mark.parametrize(
+    "changes, refusal",
+    [
+        ({"status": "rejected"}, "transport-not-ready-admission"),
+        ({"reason": "accepted-envelope"}, "transport-not-ready-admission"),
+        ({"repository": "Blummer92/other"}, "repository-mismatch"),
+        ({"ready_admission_pr_number_or_none": True}, "transport-malformed"),
+        ({"ready_admission_pr_number_or_none": 0}, "transport-malformed"),
+        ({"issue_number": True}, "transport-malformed"),
+        ({"issue_number": None}, "transport-malformed"),
+        ({"comment_id": True}, "transport-malformed"),
+        ({"comment_id": None}, "transport-malformed"),
+        ({"ready_admission_head_sha_or_none": "A" * 40}, "transport-malformed"),
+        ({"ready_admission_head_sha_or_none": "a" * 39}, "transport-malformed"),
+        ({"ready_admission_body_sha256_or_none": "Z" * 64}, "transport-malformed"),
+        ({"ready_admission_body_sha256_or_none": "a" * 63}, "transport-malformed"),
+        ({"logical_trigger_id_or_none": None}, "transport-malformed"),
+        ({"logical_trigger_id_or_none": ""}, "transport-malformed"),
+    ],
+)
+def test_parse_trigger_refuses_invalid_exact_fields_without_creating_identity(changes, refusal):
+    trigger, reason = ra.parse_trigger(transport(**changes), repository=REPO)
+    assert trigger is None
+    assert reason == refusal
+
+
+def test_parse_trigger_refuses_non_mapping_input():
+    for malformed in (None, (), [], "", 3):
+        assert ra.parse_trigger(malformed, repository=REPO) == (None, "transport-malformed")
+
+
 def snapshot(**overrides):
     value = ra.PullRequestReadySnapshot(
         repository=REPO, pr_number=PR, state="open", draft=True, merged=False, head_sha=HEAD,
