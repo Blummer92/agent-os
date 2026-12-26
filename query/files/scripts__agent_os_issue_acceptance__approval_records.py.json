@@ -1,9 +1,9 @@
 {
- "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+ "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
  "file": "scripts/agent_os_issue_acceptance/approval_records.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py",
  "symbols": [
   {
    "fields": [],
@@ -11,24 +11,24 @@
    "id": "scripts.agent_os_issue_acceptance.approval_records.ApprovalBinding",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L144"
     }
    ],
    "incoming_not_shown": 0,
@@ -37,19 +37,19 @@
    "line": 102,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.approval_records.ApprovalBinding",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L102"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L102"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L102"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L102"
   },
   {
    "fields": [],
@@ -57,7 +57,7 @@
    "id": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 270,
@@ -65,10 +65,10 @@
      "source": "agent_os_execution_service.governed_resume_restart_capsule.build_restart_capsule",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L270"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/governed_resume_restart_capsule.py#L270"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 432,
@@ -76,10 +76,10 @@
      "source": "agent_os_execution_service.pre_publication_evidence_capsule._pilot_evidence",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L432"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L432"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -87,20 +87,20 @@
      "source": "agent_os_execution_service.pre_publication_evidence_capsule._verify_candidate_and_approval",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/pre_publication_evidence_capsule.py#L88"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 424,
@@ -108,17 +108,17 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L424"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L424"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.execution.single_issue_pilot.SingleIssuePilotInput",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L581"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L581"
     }
    ],
    "incoming_not_shown": 0,
@@ -127,19 +127,19 @@
    "line": 144,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalBinding",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L144"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L144"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L144"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L144"
   },
   {
    "fields": [],
@@ -147,17 +147,17 @@
    "id": "scripts.agent_os_issue_acceptance.approval_records.ApprovalApplicabilityResult",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalApplicabilityResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 433,
@@ -165,10 +165,10 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalApplicabilityResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L433"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L433"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1368,
@@ -176,7 +176,7 @@
      "source": "workflow_scheduler.execution.single_issue_pilot._revalidate_approval",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalApplicabilityResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1368"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1368"
     }
    ],
    "incoming_not_shown": 0,
@@ -186,7 +186,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L250"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L250"
   },
   {
    "fields": [],
@@ -194,17 +194,17 @@
    "id": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance",
      "target": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/__init__.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1352,
@@ -212,7 +212,7 @@
      "source": "workflow_scheduler.execution.single_issue_pilot._revalidate_approval",
      "target": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1352"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/single_issue_pilot.py#L1352"
     }
    ],
    "incoming_not_shown": 0,
@@ -221,7 +221,7 @@
    "line": 423,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 433,
@@ -229,10 +229,10 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalApplicabilityResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L433"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L433"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 424,
@@ -240,10 +240,10 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.approval_records.ApprovalRecord",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L424"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L424"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 426,
@@ -251,10 +251,10 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L426"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L426"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 432,
@@ -262,7 +262,7 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records.evaluate_approval_applicability",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.PlanningBindingEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L432"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L432"
     }
    ],
    "outgoing_not_shown": 0,
@@ -275,7 +275,7 @@
     "invalidation_events",
     "planning_binding"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L423"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L423"
   },
   {
    "fields": [],
@@ -288,7 +288,7 @@
    "line": 1119,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1122,
@@ -296,14 +296,14 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records._cohorts",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1122"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1122"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1119"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1119"
   },
   {
    "fields": [],
@@ -316,21 +316,21 @@
    "line": 1515,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "scripts.agent_os_issue_acceptance.approval_records._cohort_transport_payload",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1515"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1515"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "cohort"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1515"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1515"
   },
   {
    "fields": [],
@@ -343,7 +343,7 @@
    "line": 1523,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1536,
@@ -351,14 +351,14 @@
      "source": "scripts.agent_os_issue_acceptance.approval_records._reconstruct_transport_cohort",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1536"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1536"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/scripts/agent_os_issue_acceptance/approval_records.py#L1523"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/scripts/agent_os_issue_acceptance/approval_records.py#L1523"
   }
  ]
 }

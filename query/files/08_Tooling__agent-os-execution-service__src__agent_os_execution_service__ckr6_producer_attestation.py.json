@@ -1,9 +1,9 @@
 {
- "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+ "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_producer_attestation",
      "target": "agent_os_execution_service.ckr6_producer_attestation.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
   },
   {
    "fields": [],
@@ -36,17 +36,17 @@
    "id": "agent_os_execution_service.ckr6_producer_attestation.build_attestation",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_producer_attestation",
      "target": "agent_os_execution_service.ckr6_producer_attestation.build_attestation",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 89,
@@ -54,7 +54,7 @@
      "source": "agent_os_execution_service.ckr6_producer_attestation.main",
      "target": "agent_os_execution_service.ckr6_producer_attestation.build_attestation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L89"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L89"
     }
    ],
    "incoming_not_shown": 0,
@@ -69,7 +69,7 @@
     "posted_comment_id",
     "result_bytes"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L22"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L22"
   },
   {
    "fields": [],
@@ -77,34 +77,34 @@
    "id": "agent_os_execution_service.ckr6_producer_attestation.main",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_producer_attestation",
      "target": "agent_os_execution_service.ckr6_producer_attestation.main",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "agent_os_execution_service.ckr6_producer_attestation",
      "target": "agent_os_execution_service.ckr6_producer_attestation.main",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "workflow-command",
      "evidence_class": "source-defined",
      "line": 240,
      "source": "job::.github/workflows/agent-os-ckr6.yml::execute",
      "target": "agent_os_execution_service.ckr6_producer_attestation.main",
      "type": "declares-entrypoint",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/.github/workflows/agent-os-ckr6.yml#L240"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/.github/workflows/agent-os-ckr6.yml#L240"
     }
    ],
    "incoming_not_shown": 0,
@@ -113,7 +113,7 @@
    "line": 75,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 89,
@@ -121,12 +121,12 @@
      "source": "agent_os_execution_service.ckr6_producer_attestation.main",
      "target": "agent_os_execution_service.ckr6_producer_attestation.build_attestation",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L89"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L89"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L75"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L75"
   }
  ]
 }

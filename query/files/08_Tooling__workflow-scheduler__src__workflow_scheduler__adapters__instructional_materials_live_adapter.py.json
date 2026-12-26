@@ -1,9 +1,9 @@
 {
- "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+ "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
   },
   {
    "fields": [],
@@ -25,17 +25,17 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter._blocked",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._blocked",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 116,
@@ -43,7 +43,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._blocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L116"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L116"
     }
    ],
    "incoming_not_shown": 0,
@@ -55,7 +55,7 @@
    "parameters": [
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L38"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L38"
   },
   {
    "fields": [],
@@ -63,17 +63,17 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter._failure",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._failure",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 112,
@@ -81,7 +81,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._failure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L112"
     }
    ],
    "incoming_not_shown": 0,
@@ -93,7 +93,7 @@
    "parameters": [
     "reason"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L42"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L42"
   },
   {
    "fields": [],
@@ -101,17 +101,17 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter._status_value",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._status_value",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -119,7 +119,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L148"
     }
    ],
    "incoming_not_shown": 0,
@@ -131,7 +131,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L46"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L46"
   },
   {
    "fields": [],
@@ -139,27 +139,27 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -167,17 +167,17 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L90"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
     }
    ],
    "incoming_not_shown": 0,
@@ -187,7 +187,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L51"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L51"
   },
   {
    "fields": [],
@@ -195,17 +195,17 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter._classroom_admission_verdict",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._classroom_admission_verdict",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 247,
@@ -213,7 +213,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._classroom_admission_verdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L247"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L247"
     }
    ],
    "incoming_not_shown": 0,
@@ -228,7 +228,7 @@
     "receipt",
     "record"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L55"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L55"
   },
   {
    "fields": [
@@ -245,14 +245,14 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -261,29 +261,29 @@
    "line": 75,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "target": "workflow_scheduler.adapters.base_adapter.TaskAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
   },
   {
    "fields": [],
@@ -291,24 +291,24 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
     }
    ],
    "incoming_not_shown": 0,
@@ -317,7 +317,7 @@
    "line": 80,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -325,10 +325,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L90"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 85,
@@ -336,7 +336,7 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L85"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L85"
     }
    ],
    "outgoing_not_shown": 0,
@@ -350,7 +350,7 @@
     "live_builder",
     "slides_service"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L80"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L80"
   },
   {
    "fields": [],
@@ -358,14 +358,14 @@
    "id": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
    "incoming": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L75"
     }
    ],
    "incoming_not_shown": 0,
@@ -374,17 +374,17 @@
    "line": 110,
    "outgoing": [
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "scripts.agent_os_issue_acceptance.typed_subject_approval._canonical_subject_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 133,
@@ -392,20 +392,20 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "scripts.agent_os_issue_acceptance.typed_subject_approval.validate_typed_subject_reference",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L133"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L133"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 116,
@@ -413,10 +413,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._blocked",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L116"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L116"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 247,
@@ -424,10 +424,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._classroom_admission_verdict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L247"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L247"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 112,
@@ -435,10 +435,10 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._failure",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L112"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L112"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 148,
@@ -446,20 +446,20 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._status_value",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L148"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L148"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.adapters.instructional_materials_live_adapter._utc_seconds",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
     },
     {
-     "commit": "5cdf8336f0452e6b12fed3aa67d06f8cc9c16377",
+     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 111,
@@ -467,14 +467,14 @@
      "source": "workflow_scheduler.adapters.instructional_materials_live_adapter.InstructionalMaterialsLiveAdapter.execute",
      "target": "workflow_scheduler.models.execution_request.ExecutionRequest",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L111"
+     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L111"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "request"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/5cdf8336f0452e6b12fed3aa67d06f8cc9c16377/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
+   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/instructional_materials_live_adapter.py#L110"
   }
  ]
 }
