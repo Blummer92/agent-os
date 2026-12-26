@@ -32,7 +32,9 @@ def ready(tmp_path, monkeypatch):
     (package / "__init__.py").write_text("")
 
     def git(*args):
+        # Background maintenance would delete its lock file under the walk below.
         return subprocess.run(["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                               "-c", "maintenance.auto=false",
                                *args], check=True, capture_output=True, text=True).stdout.strip()
 
     git("init", "-q")
