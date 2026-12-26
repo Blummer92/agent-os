@@ -57,6 +57,7 @@ Stable URLs (raw files; the GitHub contents API works the same with `?ref=archit
 | Where is symbol X, what kind is it? | `query/symbols.json` |
 | Who calls X, what does X call, its parameters and fields | `query/files/<path with / as __>.json` |
 | Which workflow starts a process, its triggers, jobs, `needs`, job and step `if` guards, `vars` it reads | `query/workflows.json` |
+| Which callable symbols have no incoming static references within this exact scoped graph (NOT verified dead code)? | `query/reachability.json` and LikeC4 view `unreferenced_candidates` |
 | CKR6 admission chain (begin-coding through protected host, Scheduler claim and publication) | `query/paths/ckr6-admission.json` |
 | GitHub issue to coding task | `query/paths/issue-to-coding-task.json` |
 | CKR6 lesson retrieval, guidance composition, ModelGateway delivery and verification | `query/paths/ckr6-lesson-retrieval-and-delivery.json` |
@@ -80,6 +81,14 @@ Every relationship row carries `source`, `target`, `type`, `evidence_class`, `ev
 - **runtime-verified**: CKR6 run receipts, only in `query/runtime-receipts.json` and each traced path's `runtime_evidence`, never on graph edges. See below.
 
 A green check never proves that Coder executed, received a lesson or contacted ModelGateway, and a receipt never proves a stage it does not name.
+
+### Scoped production-reference investigation
+
+The generated `query/reachability.json` is built from the same `graph.json` and published under the same exact-head snapshot seal. Its `workflow_entrypoints` are **source-declared** GitHub Actions Python module targets; reachability follows only Pyan3's approximate `static-use` edges. `candidates` have neither an incoming scoped `static-use` edge nor a declared workflow entrypoint; they are **NOT** verified unused functions. The summary preserves explicit scope and the two separate counts for declared roots and statically reachable symbols.
+
+The existing generated `architecture.c4` now includes the `unreferenced_candidates` view: a small, pinned-source selection from that report, labelled as investigation candidates, with **no invented calls** connecting isolated items. The full candidate inventory remains in JSON rather than filling the overview with hundreds of boxes. A missing arrow cannot justify deletion or linking a protected host/worker without separate authorization and verified production callers.
+
+To qualify a candidate for removal, inspect actual production references across the full repository, dynamic dispatch, CLI/plugin registrations, installed host bindings, external consumers, test-only contracts, and downstream dependencies; independently test the replacement on its real entrypoint. The graph is CKR6-focused plus one hop, not a repository-wide call graph. For example, `TrustedCoderHost.spawn_worker` is called by `ckr6_worker_process.py`, and `Ckr6AutonomyService.receive_webhook` is called by `autonomous_cli.py`; an omitted incoming graph edge does not erase those callers.
 
 ### Runtime receipts
 

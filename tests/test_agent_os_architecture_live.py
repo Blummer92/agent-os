@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -91,6 +92,59 @@ class ArchitectureTest(unittest.TestCase):
                             for e in model['edges']))
         self.assertFalse(any(e.get('evidence')=='observed-runtime' for e in model['edges']))
         self.assertEqual(model['watch_run_ids'],[49609853163])
+
+    def test_class_method_and_module_containment_uses_declared_symbols(self):
+        model = self.build()
+        pairs = {(edge["from"], edge["to"]): edge for edge in model["edges"]}
+        module, klass = "pkg.ckr6_alpha", "pkg.ckr6_alpha.TrustedCoderHost"
+        method = klass + ".start_task"
+        self.assertEqual(pairs[(module, klass)]["type"], "declares-symbol")
+        self.assertEqual(pairs[(klass, method)]["evidence"], "pyan3-declared-hierarchy")
+        self.assertEqual(pairs[(klass, method)]["evidence_class"], arch.SOURCE_DEFINED)
+
+    def test_generated_views_are_tagged_and_bounded(self):
+        model = self.build()
+        dsl = arch.generate_likec4(model)
+        self.assertIn("    #source_defined", dsl)
+        index = dsl.split("  view index {", 1)[1].split("  }", 1)[0]
+        self.assertNotIn("include *", index)
+        self.assertLessEqual(index.count("    include n_"), arch.MAX_VISIBLE_PER_VIEW)
+        self.assertIn("autoLayout TopBottom", index)
+        self.assertIn("(partial, see complete view)", index)
+        elements = set(re.findall(r"^  (n_[0-9a-f]{16}) = ", dsl, re.M))
+        complete = dsl.split("  view source_all {", 1)[1].split("  }", 1)[0]
+        self.assertEqual(set(re.findall(r"include (n_[0-9a-f]{16})", complete)), elements)
+        # A code label is shortened only in the view; the exact source
+        # identifier remains linked and in the element's description.
+        self.assertIn("Pinned source", dsl)
+
+    def test_bounded_view_keeps_a_neighbour_for_each_connected_node(self):
+        ranked=[{'id':name} for name in ('gateway','host','lonely','a','b','factory')]
+        edges=[{'from':'factory','to':'gateway'},{'from':'factory','to':'host'},{'from':'a','to':'missing'}]
+        def names(limit):
+            return [n['id'] for n in arch._connected_selection(ranked,edges,limit)]
+        self.assertEqual(names(4),['gateway','host','lonely','factory'])
+        self.assertEqual(names(1),['lonely'])
+        self.assertEqual(names(9),[n['id'] for n in ranked])
+
+    def test_index_view_excludes_drill_down_copies(self):
+        dsl = arch.generate_likec4(self.build())
+        index = dsl.split('  view index {', 1)[1].split('  }', 1)[0]
+        complete = dsl.split('  view source_all {', 1)[1].split('  }', 1)[0]
+        copies = [line.split()[0] for line in dsl.splitlines()
+                  if line.startswith('  unref_')]
+        self.assertTrue(copies)
+        self.assertNotIn('include *', index)
+        for name in copies:
+            self.assertNotIn(f'include {name}', index)
+            self.assertNotIn(f'include {name}', complete)
+
+    def test_callers_outside_the_focused_projection_are_recorded(self):
+        value=json.loads(self.graph_path.read_text(encoding='utf-8'))
+        model=self.build()
+        self.assertEqual(model['referenced_outside_scope'],
+                         sorted({e['to'] for e in value['edges'] if e['to'] in {n['id'] for n in model['nodes']}
+                                 and e['from'] not in {n['id'] for n in model['nodes']}}))
 
     def test_real_workflow_declares_needs_guard_and_entrypoint(self):
         model=self.build()

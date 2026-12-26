@@ -21,6 +21,11 @@ PR_HISTORY_ABLATION_MODULE = "agent_memory_context_manager.pr_history_synthetic_
 PR_HISTORY_PHASE3_MODULE = "agent_memory_context_manager.pr_history_phase3"
 PR_HISTORY_PHASE3_ADAPTER = "workflow_scheduler.adapters.github_readonly_adapter"
 PR_HISTORY_SERVICE = "08_Tooling/agent-memory-context-manager"
+PRODUCTION_SELECTOR_TESTS = (
+    PR_HISTORY_SERVICE + "/tests/test_ckr2_applicability_evidence.py",
+    PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+    PR_HISTORY_SERVICE + "/tests/test_lesson_retrieval_orchestrator.py",
+)
 PR_HISTORY_SCHEDULER = "08_Tooling/workflow-scheduler"
 LANES = {
     "positive": {
@@ -725,6 +730,92 @@ CAMPAIGNS = {
             "intent": "bad private-style hints, nonfinite vectors, duplicate fixtures and missing approval cannot become authoritative",
         },
     },
+    # Opt-in production selection. Existing semantic-shadow jobs retain their
+    # own inventory; this campaign is selected explicitly by the operator.
+    "ckr6-production-selector": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.coding_knowledge_selection": [
+                    "_evaluate_applicability_with_signals",
+                ],
+                "agent_memory_context_manager.lesson_retrieval_orchestrator": [
+                    "orchestrate_lesson_retrieval",
+                ],
+            },
+            "tests": [
+                *PRODUCTION_SELECTOR_TESTS,
+            ],
+            "intent": "independently satisfied lesson conditions and bounded canonical retrieval",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {
+                "agent_memory_context_manager.coding_knowledge_selection": [
+                    "_hint_tokens", "_match_candidate",
+                ],
+                "agent_memory_context_manager.lesson_retrieval_orchestrator": [
+                    "is_complete_assessment_not_needed",
+                ],
+                PACKAGE + ".issue_start_lesson_preflight": [
+                    "resolve_issue_start_materiality", "activate_issue_start_lesson_preflight",
+                ],
+            },
+            "tests": [
+                *PRODUCTION_SELECTOR_TESTS,
+                SERVICE + "/tests/test_issue_start_lesson_preflight.py",
+            ],
+            "intent": "excluded, incomplete or noncurrent evidence cannot clear issue-start admission",
+        },
+    },
+    # Independent Astra QA: bounded owner criterion semantics versus canonical
+    # producer run/attempt provenance. Narrow, separately reported CI lanes.
+    "ckr6-criterion-boundary": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".ckr6_production.autonomous_producer": [
+                "_criterion_hint_groups",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_criterion_boundary_mutation.py",
+            ],
+            "intent": "owner-approved long criteria preserve positive and veto scope, or fail closed",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"agent_memory_context_manager.coding_knowledge_selection": [
+                "_hint_tokens",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_criterion_boundary_mutation.py",
+                PR_HISTORY_SERVICE + "/tests/test_ckr2_negation_hints.py",
+            ],
+            "intent": "negation, quote, padding and clause segmentation cannot promote exclusions",
+        },
+    },
+    "ckr6-receipt-provenance": {
+        "positive": {
+            "verify_killed": True,
+            "targets": {PACKAGE + ".ckr6_producer_verification": [
+                "verify_producer",
+            ]},
+            "tests": [
+                SERVICE + "/tests/test_ckr6_producer_verification.py",
+                "tests/test_agent_os_architecture_receipts.py",
+            ],
+            "intent": "exact canonical run and attempt alone prove posted result provenance",
+        },
+        "negative": {
+            "verify_killed": True,
+            "targets": {"scripts.agent_os_architecture_receipts": [
+                "receipt_for_run",
+            ]},
+            "tests": [
+                "tests/test_agent_os_architecture_receipts.py",
+            ],
+            "intent": "cross-run proof borrowing, malformed attestation and unsafe runtime receipts fail closed",
+        },
+    },
     # PR #4461 Phase 4: every new production function is a gating mutant.
     "ckr6-phase4-handoff": {
         "positive": {
@@ -1109,7 +1200,10 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
             or module in {PR_HISTORY_MODULE, PR_HISTORY_ABLATION_MODULE,
                           PR_HISTORY_PHASE3_MODULE, PR_HISTORY_PHASE3_ADAPTER,
                           "agent_memory_context_manager.semantic_discovery_shadow",
-                          "agent_memory_context_manager.semantic_lesson_vectors"}
+                          "agent_memory_context_manager.semantic_lesson_vectors",
+                          "agent_memory_context_manager.coding_knowledge_selection",
+                          "agent_memory_context_manager.lesson_retrieval_orchestrator",
+                          "scripts.agent_os_architecture_receipts"}
         )
         and isinstance(functions, list) and functions
         and all(
@@ -1187,7 +1281,9 @@ def all_campaign_targets(config: dict) -> dict[str, list[str]]:
 
 
 def module_source(module: str) -> str:
-    return "src/" + module.replace(".", "/") + ".py"
+    """Map root scripts to their real source, not a shadow src/scripts copy."""
+    relative = module.replace(".", "/") + ".py"
+    return relative if module.startswith("scripts.") else "src/" + relative
 
 
 def _target_patterns(targets: dict[str, list[str]]) -> list[str]:
@@ -1344,8 +1440,10 @@ def pytest_sessionstart(session):
             set(targets.get(module_name, [])) | set(functions))
     for module_name, functions in targets.items():
         module = importlib.import_module(module_name)
-        expected = Path(os.environ["SCRATCH"]) / "mutants" / (
-            "src/" + module_name.replace(".", "/") + ".py")
+        source = module_name.replace(".", "/") + ".py"
+        if not module_name.startswith("scripts."):
+            source = "src/" + source
+        expected = Path(os.environ["SCRATCH"]) / "mutants" / source
         if Path(module.__file__).resolve() != expected.resolve():
             raise pytest.UsageError(
                 "Uninstrumented mutation import: " + module_name
@@ -1377,15 +1475,21 @@ def prepare(lane: str, scratch: Path, evidence: Path, *, campaign: str = "pilot"
     contents = project.read_text(encoding="utf-8")
     if "[tool.mutmut]" in contents:
         raise ValueError("Refusing to override existing mutmut config")
-    extras = sorted(item.name for item in scratch.iterdir() if item.name != "src")
+    root_script_target = any(name.startswith("scripts.") for name in mutated)
+    # Mutate the genuine root scripts package, never a src/scripts shadow.
+    source_roots = ["src/"] + (["scripts/"] if root_script_target else [])
+    copied_source_roots = {item.rstrip("/") for item in source_roots}
+    extras = sorted(
+        item.name for item in scratch.iterdir() if item.name not in copied_source_roots
+    )
     contents += "\n[tool.mutmut]\n"
-    contents += 'source_paths = ["src/"]\n'
+    contents += "source_paths = " + json.dumps(source_roots) + "\n"
     contents += "also_copy = " + json.dumps(extras) + "\n"
     contents += "only_mutate = " + json.dumps([module_source(m) for m in mutated]) + "\n"
     contents += "pytest_add_cli_args_test_selection = " + json.dumps(config["tests"]) + "\n"
     contents += 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]\n'
     contents += 'mutants_dir = "mutants"\n'
-    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow"}:
+    if campaign in {"pr-history-4454", "pr-history-4458", "pr-history-phase3", "semantic-phase5-shadow", "ckr6-receipt-provenance"}:
         # Synthetic-only CI diagnostics: print the actual pytest error if the
         # alternate package import guard or runner fails before mutations.
         contents += "debug = true\n"
@@ -1630,11 +1734,12 @@ def replay(directory: Path, scratch: Path) -> None:
     scratch = scratch.resolve()
     module_files = {name: scratch / module_source(name) for name in targets}
     service_files = {
-        name: scratch / (
-            PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
-            else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
-            else SERVICE
-        ) / "src" / Path(module_source(name)).relative_to("src")
+        name: (scratch / module_source(name) if name.startswith("scripts.") else
+               scratch / (
+                   PR_HISTORY_SERVICE if name.startswith("agent_memory_context_manager.")
+                   else PR_HISTORY_SCHEDULER if name.startswith("workflow_scheduler.")
+                   else SERVICE
+               ) / "src" / Path(module_source(name)).relative_to("src"))
         for name in targets
     }
     originals = {name: path.read_bytes() for name, path in module_files.items()}
@@ -1645,11 +1750,15 @@ def replay(directory: Path, scratch: Path) -> None:
     env["QA_MUTMUT_TARGETS_JSON"] = json.dumps(targets)
     env["PYTHONPATH"] = os.pathsep.join((str(scratch / "src"), str(scratch)))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["QA_REPLAY_ROOTS"] = os.pathsep.join((
+    replay_roots = [
         str(scratch / "src"), str(scratch / SERVICE / "src"),
         str(scratch / PR_HISTORY_SERVICE / "src"),
         str(scratch / PR_HISTORY_SCHEDULER / "src"),
-    ))
+    ]
+    if any(name.startswith("scripts.") for name in targets):
+        # Only this new campaign allows the root scripts source path.
+        replay_roots.insert(0, str(scratch))
+    env["QA_REPLAY_ROOTS"] = os.pathsep.join(replay_roots)
     command = ["python", "-B", "-m", "pytest", "-q", "-x",
                "-p", "qa_mutation_replay_guard", *replay_pytest_args, *tests]
     baseline = subprocess.run(command, cwd=scratch, env=env, capture_output=True,

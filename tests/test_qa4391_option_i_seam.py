@@ -116,16 +116,18 @@ def _production_reader(monkeypatch, tmp_path, *, qualified=None, head=SHA):
     )
 
     def fake_qualified(transport_arg, *, run_id, workflow_id, pr_number,
-                       expected_head, allow_merged_pr=False):
+                       expected_head, trusted_actors, allow_merged_pr=False):
         seen["qualified"].append({
             "transport": transport_arg, "run_id": run_id,
             "workflow_id": workflow_id, "pr_number": pr_number,
-            "expected_head": expected_head, "allow_merged_pr": allow_merged_pr})
+            "expected_head": expected_head, "trusted_actors": trusted_actors,
+            "allow_merged_pr": allow_merged_pr})
         if qualified is not None:
             return qualified(len(seen["qualified"]))
         return _qualified_run()
 
     monkeypatch.setattr(cli, "_qa_identity", lambda _: (WORKFLOW, JOB_NAME))
+    monkeypatch.setattr(cli, "_qa_dispatch_actors", lambda _: frozenset({"Blummer92"}))
     monkeypatch.setattr(cli, "_read_transport", lambda _: transport)
     monkeypatch.setattr(cli, "_qa_store", lambda _: store)
     monkeypatch.setattr(cli, "_qa_key", lambda _: KEY)

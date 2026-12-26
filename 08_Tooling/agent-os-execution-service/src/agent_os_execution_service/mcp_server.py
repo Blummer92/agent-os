@@ -6,6 +6,7 @@ import asyncio
 import os
 from dataclasses import asdict
 from datetime import datetime
+from functools import partial
 
 from mcp.server import MCPServer
 
@@ -40,7 +41,12 @@ from scripts.agent_os_issue_acceptance.closure_admission_actions import (
 from scripts.agent_os_issue_acceptance.lifecycle_mutation_authorization import (
     LifecycleOwnerDecision,
 )
+from scripts.agent_os_issue_labels.ready_admission_actions import (
+    PullRequestReadySnapshot,
+    verify_ready_admission_receipt,
+)
 from scripts.agent_os_issue_labels.ready_for_review_admission import (
+    evaluate_provisional_ready_reconciliation,
     evaluate_ready_for_review_admission,
 )
 from scripts.agent_os_github_target_guard import (
@@ -954,7 +960,7 @@ def _ready_review_closure_admissions(
     return tuple(admissions)
 
 
-def _refused_ready_review_projection(
+def _ready_review_projection_base(
     *,
     repository: str,
     pr_number: int,
@@ -966,7 +972,11 @@ def _refused_ready_review_projection(
     reason_codes: tuple[str, ...],
     next_action: str,
 ) -> dict[str, object]:
-    """Fail-closed Ready projection when pre-evaluation bindings refuse the transition."""
+    """Canonical Ready projection shape with fail-closed initial values.
+
+    Refusals return the base unchanged; canonical evaluator results update only
+    the admission fields. Authorization fields remain fixed false in both.
+    """
     return {
         "repository": repository,
         "pr_number": pr_number,
@@ -991,9 +1001,12 @@ def _refused_ready_review_projection(
     }
 
 
-@mcp.tool()
 def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
-    """Project Draft -> Ready admission before the Ready transition (#3279).
+    """Project non-authorizing Draft -> Ready admissibility from caller-supplied evidence (#3279).
+
+    This optional MCP tool does not independently read current GitHub PR evidence,
+    issue an Actions transport receipt, or authorize the host Ready mutation.
+    Its output is a projection, never proof of an applied transition.
 
     Binds the exact head SHA and the PR body revision: stale bindings are
     refused with named reason codes. GitHub-effective closing references in
@@ -1016,29 +1029,25 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     _github_target_entry_guard(
         repository=repository, pr_number=pr_number, operation="review-pull-request"
     )
+    project = partial(
+        _ready_review_projection_base,
+        repository=repository,
+        pr_number=pr_number,
+        expected_head_sha=expected_head_sha,
+        observed_head_sha=observed_head_sha,
+        validation_head_sha=validation_head_sha,
+        expected_body_revision=expected_body_revision,
+        observed_body_revision=observed_body_revision,
+    )
     if expected_body_revision is not None and observed_body_revision != expected_body_revision:
-        return _refused_ready_review_projection(
-            repository=repository,
-            pr_number=pr_number,
-            expected_head_sha=expected_head_sha,
-            observed_head_sha=observed_head_sha,
-            validation_head_sha=validation_head_sha,
-            expected_body_revision=expected_body_revision,
-            observed_body_revision=observed_body_revision,
+        return project(
             reason_codes=("stale-body-revision",),
             next_action="reacquire-pr-body-revision",
         )
     try:
         admissions = _ready_review_closure_admissions(closure_admissions)
     except (KeyError, TypeError, ValueError):
-        return _refused_ready_review_projection(
-            repository=repository,
-            pr_number=pr_number,
-            expected_head_sha=expected_head_sha,
-            observed_head_sha=observed_head_sha,
-            validation_head_sha=validation_head_sha,
-            expected_body_revision=expected_body_revision,
-            observed_body_revision=observed_body_revision,
+        return project(
             reason_codes=("closure-authorization-evidence-invalid",),
             next_action="supply-canonical-closure-authorization-evidence",
         )
@@ -1059,33 +1068,234 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
         pr_body=pr_body,
         closure_admissions=admissions,
     )
-    return {
-        "repository": result.repository,
-        "pr_number": result.pr_number,
-        "expected_head_sha": result.expected_head_sha,
-        "observed_head_sha": result.observed_head_sha,
-        "validation_head_sha": result.validation_head_sha,
-        "expected_body_revision": expected_body_revision,
-        "observed_body_revision": observed_body_revision,
+    response = project(
+        reason_codes=result.reason_codes,
+        next_action=result.next_action,
+    )
+    # Result authority flags are dataclass-fixed false. Reuse the same
+    # fail-closed wire shape for admitting and refusing projections.
+    response.update({
         "transition_admissible": result.transition_admissible,
         "provisional_ready": result.provisional_ready,
         "rollback_to_draft_required": result.rollback_to_draft_required,
-        "reason_codes": list(result.reason_codes),
-        "next_action": result.next_action,
         "authorized_closing_targets": [
             admission.target
             for admission in admissions
             if admission.authorization.repository.lower() == repository.lower()
         ],
-        "ready_for_review_authorized": result.ready_for_review_authorized,
-        "merge_authorized": result.merge_authorized,
-        "issue_closure_authorized": result.issue_closure_authorized,
-        "workflow_authorized": result.workflow_authorized,
-        "protected_setting_authorized": result.protected_setting_authorized,
-        "production_authorized": result.production_authorized,
-        "external_system_write_authorized": result.external_system_write_authorized,
+    })
+    return response
+
+
+# Register the tool after its undecorated function body for real mutant coverage.
+admit_agent_os_ready_for_review_tool = mcp.tool()(admit_agent_os_ready_for_review_tool)
+
+
+_READY_SNAPSHOT_FIELDS = frozenset({
+    "repository", "pr_number", "state", "draft", "merged", "head_sha",
+    "title", "body", "requested_changes", "blocking_unresolved",
+    "focused_status", "aggregate_status", "validation_head_sha",
+})
+
+
+def _ready_snapshot(item: object) -> PullRequestReadySnapshot:
+    """Reconstruct canonical Ready evidence from the host's fresh readback.
+
+    Exact field set and exact built-in types; anything else raises and the
+    verify tool fails closed. Semantic admission (statuses, lifecycle,
+    closing references) is judged by the canonical recompute, not here.
+    """
+    if type(item) is not dict or set(item) != _READY_SNAPSHOT_FIELDS:
+        raise ValueError("fresh_snapshot must carry exactly the Ready evidence fields")
+    for field in ("repository", "state", "head_sha", "title", "body",
+                  "focused_status", "aggregate_status", "validation_head_sha"):
+        if type(item[field]) is not str:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in string")
+    for field in ("draft", "merged", "requested_changes"):
+        if type(item[field]) is not bool:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in bool")
+    if type(item["pr_number"]) is not int or item["pr_number"] < 1:
+        raise ValueError("fresh_snapshot.pr_number must be a positive built-in integer")
+    if type(item["blocking_unresolved"]) is not int or item["blocking_unresolved"] < 0:
+        raise ValueError("fresh_snapshot.blocking_unresolved must be a non-negative built-in integer")
+    return PullRequestReadySnapshot(**item)
+
+
+def verify_agent_os_ready_admission_receipt_tool(
+    repository: str,
+    pr_number: int,
+    receipt: dict[str, object] | None,
+    expected_trigger_id: str,
+    current_head_sha: str,
+    current_body: str | None,
+    fresh_snapshot: dict[str, object],
+    consumed_receipt_ids: list[str] | None = None,
+) -> dict[str, object]:
+    """Verify a Ready-admission receipt by closure-style recompute (#3446).
+
+    The caller-bound host gate, the Ready analogue of
+    `verify_agent_os_issue_closure_admission_tool`: it delegates to the
+    canonical `verify_ready_admission_receipt`, which recomputes the
+    expected receipt from `fresh_snapshot` — the PR evidence the host
+    reacquired independently of the receipt (repository, PR, state,
+    draft, merged, head, title, body, requested changes, blocking
+    unresolved threads, focused/aggregate statuses, validation head) —
+    bound to `expected_trigger_id`, `current_head_sha`, and
+    `current_body`, and accepts only an exact match. The receipt id is an
+    unkeyed hash a caller can recompute, so self-consistency alone proves
+    nothing: a self-minted receipt whose statuses, reason codes, next
+    action, or provisional/rollback flags the canonical evaluator would
+    not emit from the fresh evidence fails closed
+    (`receipt-recompute-mismatch`), as do missing/malformed/duplicate/
+    identity/trigger-mismatched/stale/non-admitting receipts and fresh
+    evidence that no longer admits (`receipt-evidence-not-admitting`).
+    Residual: the gate binds receipt to evidence; it cannot authenticate
+    the evidence or trigger id themselves, so the host must reacquire both
+    independently and never copy them from the receipt, must pass every
+    previously consumed receipt id in `consumed_receipt_ids` (omitting it
+    disables the duplicate check), and must supply the receipt retrieved
+    from the Actions artifact/log surface (#3446 host contract). This
+    tool performs no GitHub write and grants no Ready, merge, closure,
+    workflow, protected-setting, production, or external-write authority.
+    Only after verified=True may the host perform the fixed dispatch
+    contract: its native GitHub Mark Ready operation, followed by
+    canonical readback of `draft=false`.
+    """
+    _github_target_entry_guard(
+        repository=repository, pr_number=pr_number, operation="review-pull-request"
+    )
+    if consumed_receipt_ids is not None and (
+        type(consumed_receipt_ids) is not list
+        or any(type(item) is not str for item in consumed_receipt_ids)
+    ):
+        verified, reason_codes = False, ("consumed-receipt-ids-invalid",)
+    else:
+        try:
+            snapshot = _ready_snapshot(fresh_snapshot)
+        except (TypeError, ValueError):
+            verified, reason_codes = False, ("receipt-evidence-invalid",)
+        else:
+            try:
+                verified, reason_codes = verify_ready_admission_receipt(
+                    receipt,
+                    repository=repository,
+                    pr_number=pr_number,
+                    expected_trigger_id=expected_trigger_id,
+                    current_head_sha=current_head_sha,
+                    current_body=current_body,
+                    fresh_snapshot=snapshot,
+                    consumed_receipt_ids=frozenset(consumed_receipt_ids or ()),
+                )
+            except (TypeError, ValueError, AttributeError, RecursionError):
+                verified, reason_codes = False, ("receipt-malformed",)
+    receipt_id = receipt.get("receipt_id") if isinstance(receipt, dict) else None
+    return {
+        "repository": repository,
+        "pr_number": pr_number,
+        "admitted": verified,
+        "verified": verified,
+        "may_mark_ready": verified,
+        "receipt_id": receipt_id if type(receipt_id) is str else None,
+        "reason_codes": list(reason_codes),
+        "next_action": (
+            "host-mark-ready-then-canonical-readback"
+            if verified
+            else "do-not-mark-ready-reevaluate"
+        ),
+        "host_dispatch_contract": (
+            {
+                "host_operation": "mark_pull_request_ready_for_review",
+                "readback": {"draft": False},
+            }
+            if verified
+            else None
+        ),
+        "ready_performed": False,
+        "ready_for_review_authorized": False,
+        "merge_authorized": False,
+        "issue_closure_authorized": False,
+        "workflow_authorized": False,
+        "protected_setting_authorized": False,
+        "production_authorized": False,
+        "external_system_write_authorized": False,
+        "github_writes_authorized": False,
+        "side_effects_performed": False,
     }
 
+
+# The equivalent explicit decorator application keeps the callable and registration
+# identical while allowing mutmut to instrument its undecorated definition.
+verify_agent_os_ready_admission_receipt_tool = mcp.tool()(verify_agent_os_ready_admission_receipt_tool)
+
+def evaluate_agent_os_provisional_ready_reconciliation_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, aggregate_status: str) -> dict[str, object]:
+    """Reconcile a provisional Ready against the aggregate outcome (#2852).
+
+    Thin wrapper over the canonical
+    `evaluate_provisional_ready_reconciliation`: exact-head aggregate
+    success converges (retain Ready); failure, pending, or head drift
+    requires converting the PR back to Draft. This tool performs no
+    GitHub write and grants no merge, closure, workflow,
+    protected-setting, production, or external-write authority; the host
+    performs any rollback itself and readbacks the result.
+    """
+    _github_target_entry_guard(
+        repository=repository, pr_number=pr_number, operation="review-pull-request"
+    )
+    try:
+        result = evaluate_provisional_ready_reconciliation(
+            repository=repository,
+            pr_number=pr_number,
+            pr_lifecycle_state=pr_lifecycle_state,
+            expected_head_sha=expected_head_sha,
+            observed_head_sha=observed_head_sha,
+            validation_head_sha=validation_head_sha,
+            aggregate_status=aggregate_status,
+        )
+    except ValueError:
+        return {
+            "repository": repository,
+            "pr_number": pr_number,
+            "expected_head_sha": expected_head_sha,
+            "observed_head_sha": observed_head_sha,
+            "validation_head_sha": validation_head_sha,
+            "aggregate_status": aggregate_status,
+            "ready_converged": False,
+            "rollback_to_draft_required": True,
+            "reason_codes": ["reconciliation-evidence-invalid"],
+            "next_action": "convert-pull-request-back-to-draft",
+            "ready_for_review_authorized": False,
+            "merge_authorized": False,
+            "issue_closure_authorized": False,
+            "workflow_authorized": False,
+            "protected_setting_authorized": False,
+            "production_authorized": False,
+            "external_system_write_authorized": False,
+            "side_effects_performed": False,
+        }
+    return {
+        "repository": result.repository,
+        "pr_number": result.pr_number,
+        "expected_head_sha": result.expected_head_sha,
+        "observed_head_sha": result.observed_head_sha,
+        "validation_head_sha": validation_head_sha,
+        "aggregate_status": result.aggregate_status,
+        "ready_converged": result.ready_converged,
+        "rollback_to_draft_required": result.rollback_to_draft_required,
+        "reason_codes": list(result.reason_codes),
+        "next_action": result.next_action,
+        "ready_for_review_authorized": False,
+        "merge_authorized": result.merge_authorized,
+        "issue_closure_authorized": result.issue_closure_authorized,
+        "workflow_authorized": False,
+        "protected_setting_authorized": False,
+        "production_authorized": False,
+        "external_system_write_authorized": False,
+        "side_effects_performed": False,
+    }
+
+
+# Register the tool after its undecorated function body for real mutant coverage.
+evaluate_agent_os_provisional_ready_reconciliation_tool = mcp.tool()(evaluate_agent_os_provisional_ready_reconciliation_tool)
 
 def _completion_readback(reader, repository, issue_number, canonical_body, claims):
     from .host_github_read_transport import HostGitHubReadTransport
@@ -1577,19 +1787,25 @@ def verify_agent_os_issue_closure_admission_tool(
 # tools/list and tools/call; UI-side tool toggles cannot enforce this boundary.
 # #3489: the two closure admission tools join the owner-approved published
 # surface; host attachment of the widened surface remains #3559 host work.
+# SC-11 (owner decision 2026-12-22): the two Ready host-gate tools join the
+# same published surface (5 -> 7) so the ChatGPT host can call the receipt
+# verification and provisional reconciliation gates without executing repo
+# code; both are read-only and grant no authority.
 _CHATGPT_PUBLICATION_PROFILE = "chatgpt-governance"
 _CHATGPT_PUBLICATION_TOOLS = frozenset(
     {
         "admit_agent_os_issue_comment_mutation_tool",
         "project_agent_os_lane_post_pr_issue_reconciliation_tool",
         "admit_agent_os_ready_for_review_tool",
+        "verify_agent_os_ready_admission_receipt_tool",
+        "evaluate_agent_os_provisional_ready_reconciliation_tool",
         "admit_agent_os_issue_closure_tool",
         "verify_agent_os_issue_closure_admission_tool",
     }
 )
 
 # #2425: one additional opt-in profile exposing exactly the CKR6 tools plus
-# the thin R07 consumption wrapper. The five-tool chatgpt-governance
+# the thin R07 consumption wrapper. The seven-tool chatgpt-governance
 # surface above is unchanged; the two profiles are disjoint and neither
 # widens the other.
 _CHATGPT_CKR6_OPT_IN_PROFILE = "chatgpt-ckr6-opt-in"
@@ -1630,7 +1846,7 @@ def _apply_publication_profile(server: MCPServer, profile: str) -> None:
 
 
 def _apply_chatgpt_publication_profile(server: MCPServer) -> None:
-    """Fail closed unless this server can expose exactly the approved five tools.
+    """Fail closed unless this server can expose exactly the approved seven tools.
 
     Use the supported MCP SDK list_tools/remove_tool API, before listening.
     Existing in-process contracts and the normal local registration are unchanged.

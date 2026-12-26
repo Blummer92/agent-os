@@ -1105,3 +1105,62 @@ def test_negative_incomplete_trusted_catalogue_overrides_caller_asserted_complet
     assert review["matched_lesson_id"] is None
     assert review["publication_authorized"] is False
     assert result["lesson_proposal"]["publication_authorized"] is False
+
+
+@pytest.mark.parametrize("result_shape", [
+    {"has_more": True, "next_cursor": "continuation"},
+    {"has_more": True, "next_cursor": None},
+    {"has_more": False, "next_cursor": "unexpected-continuation"},
+    {"has_more": "false", "next_cursor": None},
+])
+def test_refinement_refuses_partial_lesson_reads_before_enrichment(monkeypatch, result_shape):
+    def no_enrichment(*_args, **_kwargs):
+        raise AssertionError("partial lesson read must never reach CKR7")
+
+    monkeypatch.setattr(loop, "evaluate_lesson_enrichment", no_enrichment)
+    fetch = rf.fetch_from(rf.verified_chain())
+    read = lambda _query: {"results": [row()], **result_shape}
+    result = loop.propose_lesson_refinement(refinement(), read, fetch_comment=fetch)
+    assert (result["status"], result["reason_codes"], result["revision_proposal"]) == (
+        "manual-review", ["lesson-read-incomplete"], None,
+    )
+    assert result["notion_read_performed"] is True
+
+
+def test_refinement_refuses_six_rows_in_single_canonical_five_row_page(monkeypatch):
+    monkeypatch.setattr(
+        loop, "evaluate_lesson_enrichment",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("over-budget read must not reach CKR7")
+        ),
+    )
+    fetch = rf.fetch_from(rf.verified_chain())
+    read = lambda _query: {"results": [row()] + [row(number=n) for n in range(1, 6)],
+                           "has_more": False, "next_cursor": None}
+    result = loop.propose_lesson_refinement(refinement(), read, fetch_comment=fetch)
+    assert result["reason_codes"] == ["lesson-read-incomplete"]
+    assert result["revision_proposal"] is None
+
+
+@pytest.mark.parametrize("source", [
+    "A" * 513,
+    "A" * 512 + "B",
+])
+def test_refinement_what_happened_never_truncates_private_source(source):
+    lesson = row()
+    lesson["properties"]["What Happened"] = _rt(source)
+    assert loop._what_happened(lesson) is None
+
+
+def test_refinement_what_happened_refuses_malformed_segments_instead_of_omitting():
+    lesson = row()
+    lesson["properties"]["What Happened"] = {
+        "type": "rich_text", "rich_text": [{"plain_text": "Valid "}, {"bad": True}],
+    }
+    assert loop._what_happened(lesson) is None
+
+
+def test_refinement_what_happened_retains_exact_512_byte_legacy_bound():
+    lesson = row()
+    lesson["properties"]["What Happened"] = _rt("A" * 512)
+    assert loop._what_happened(lesson) == "A" * 512

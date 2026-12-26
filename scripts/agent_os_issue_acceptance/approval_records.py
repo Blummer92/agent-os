@@ -1037,34 +1037,24 @@ def _changed_bindings(
     )
 
 
+_BINDING_REASON_BY_FIELD = {
+    "handoff_digest": "handoff.changed", "graph_digest": "graph.changed",
+    "planning_result_digest": "graph.changed",
+    "allowed_files": "contract.allowlist-changed",
+    "required_tests": "contract.required-tests-changed",
+    "forbidden_paths": "contract.scope-changed",
+    "implementation_contract_fingerprint": "contract.scope-changed",
+    "repository": "source.revision-changed", "base_branch": "source.revision-changed",
+    "evaluated_repository_sha": "source.revision-changed",
+    "source_snapshot_fingerprint": "source.revision-changed",
+    "proposal_version": "version.unsupported",
+}
+
+
 def _binding_reasons(changed: Iterable[str]) -> tuple[str, ...]:
-    reasons: set[str] = set()
-    for name in changed:
-        if name == "handoff_digest":
-            reasons.add("handoff.changed")
-        elif name in {"graph_digest", "planning_result_digest"}:
-            reasons.add("graph.changed")
-        elif name == "allowed_files":
-            reasons.add("contract.allowlist-changed")
-        elif name == "required_tests":
-            reasons.add("contract.required-tests-changed")
-        elif name in {
-            "forbidden_paths",
-            "implementation_contract_fingerprint",
-        }:
-            reasons.add("contract.scope-changed")
-        elif name in {
-            "repository",
-            "base_branch",
-            "evaluated_repository_sha",
-            "source_snapshot_fingerprint",
-        }:
-            reasons.add("source.revision-changed")
-        elif name == "proposal_version":
-            reasons.add("version.unsupported")
-        else:
-            reasons.add("candidate.changed")
-    return tuple(sorted(reasons))
+    return tuple(sorted({
+        _BINDING_REASON_BY_FIELD.get(name, "candidate.changed") for name in changed
+    }))
 
 
 def _status_for_reasons(reasons: Iterable[str]) -> str:

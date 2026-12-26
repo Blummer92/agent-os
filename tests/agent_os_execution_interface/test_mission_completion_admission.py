@@ -347,7 +347,7 @@ def test_current_direct_observation_does_not_depend_on_partial_successor():
 
 @pytest.mark.parametrize("repository", ["/name", "owner/", "a/b/c", "ow ner/name", "a/b\tc"])
 def test_repository_must_be_an_exact_pair(repository):
-    with pytest.raises(ValueError, match="repository must be non-empty owner/name text"):
+    with pytest.raises(ValueError, match="repository must use bounded owner/name syntax"):
         admission(repository=repository)
 
 

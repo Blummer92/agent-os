@@ -40,6 +40,21 @@ _SHA40 = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$", re.ASCII)
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", re.ASCII)
 _STATUSES = frozenset({"success", "failure", "pending", "skipped", "missing"})
+_NON_AUTHORIZING_FLAGS = (
+    "ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
+    "workflow_authorized", "protected_setting_authorized",
+    "production_authorized", "external_system_write_authorized",
+    "side_effects_performed",
+)
+
+__all__ = (
+    "RECEIPT_SCHEMA_VERSION", "READY_ADMISSION_REASON", "FOCUSED_CHECK_NAME",
+    "AGGREGATE_CONTEXT", "AGGREGATE_JOB_NAME", "ReadyAdmissionTrigger",
+    "PullRequestReadySnapshot", "ReadyAdmissionEvidenceProvider",
+    "PyGithubReadyAdmissionProvider", "body_revision", "parse_trigger",
+    "consume_ready_admission_envelope", "evaluate_ready_admission",
+    "verify_ready_admission_receipt", "resolve_validation_evidence", "main",
+)
 
 
 def body_revision(body: str | None) -> str:
@@ -81,7 +96,7 @@ class ReadyAdmissionEvidenceProvider(Protocol):
     def read_pull_request(self, repository: str, pr_number: int) -> PullRequestReadySnapshot: ...
 
 
-def parse_trigger(transport: object, *, repository: str) -> tuple[ReadyAdmissionTrigger | None, str | None]:
+def parse_trigger(transport: object, *, repository: str) -> tuple[ReadyAdmissionTrigger, None] | tuple[None, str]:
     """Re-validate the ingress record; return (trigger, refusal_reason)."""
     if type(transport) is not dict:
         return None, "transport-malformed"
@@ -132,29 +147,39 @@ def _receipt(trigger: ReadyAdmissionTrigger | None, *, repository: str, admitted
     return {
         **core,
         "receipt_id": f"ready-admission-receipt:{receipt_id}",
-        "ready_for_review_authorized": False,
-        "merge_authorized": False,
-        "issue_closure_authorized": False,
-        "workflow_authorized": False,
-        "protected_setting_authorized": False,
-        "production_authorized": False,
-        "external_system_write_authorized": False,
-        "side_effects_performed": False,
+        **dict.fromkeys(_NON_AUTHORIZING_FLAGS, False),
     }
 
 
-def evaluate_ready_admission(transport: object, *, repository: str,
+def consume_ready_admission_envelope(transport: object, *, repository: str,
                              provider: ReadyAdmissionEvidenceProvider) -> dict[str, object]:
-    """Produce one fail-closed receipt for one accepted Ready-admission envelope."""
-    trigger, refusal = parse_trigger(transport, repository=repository)
-    if trigger is None:
-        return _receipt(None, repository=repository, admitted=False, reasons=(refusal or "transport-malformed",),
+    """Consume one admitted transport envelope into a non-authorizing receipt.
+
+    Only the canonical ``evaluate_ready_for_review_admission`` evaluates
+    Ready admissibility; this function reacquires evidence and emits a receipt.
+    """
+    parsed = parse_trigger(transport, repository=repository)
+    if parsed[0] is None:
+        return _receipt(None, repository=repository, admitted=False, reasons=(parsed[1],),
                         next_action="resubmit-fixed-ready-admission-request")
+    trigger = parsed[0]
     try:
         snap = provider.read_pull_request(repository, trigger.pr_number)
     except Exception:
         return _receipt(trigger, repository=repository, admitted=False, reasons=("pr-evidence-unavailable",),
                         next_action="retry-with-fresh-ready-admission-request")
+    return _produce_receipt(trigger, repository=repository, snap=snap)
+
+
+def _produce_receipt(trigger: ReadyAdmissionTrigger, *, repository: str,
+                     snap: PullRequestReadySnapshot) -> dict[str, object]:
+    """Single receipt producer shared by Actions evaluation and host recompute.
+
+    Binding refusals, mode derivation, canonical evaluation, and receipt
+    construction live here exactly once, so the receipt the host gate
+    recomputes from fresh evidence cannot drift from the receipt the
+    Actions consumer would have produced from the same evidence.
+    """
     observed_body = body_revision(snap.body)
     refused = _binding_refusals(trigger, snap, observed_body)
     if refused:
@@ -198,6 +223,11 @@ def evaluate_ready_admission(transport: object, *, repository: str,
                     aggregate=snap.aggregate_status, focused=snap.focused_status)
 
 
+# Backward-compatible transport name; retained for existing importers.
+# Deprecated: new callers should use consume_ready_admission_envelope.
+evaluate_ready_admission = consume_ready_admission_envelope
+
+
 def _binding_refusals(trigger: ReadyAdmissionTrigger, snap: PullRequestReadySnapshot, observed_body: str) -> list[str]:
     reasons: list[str] = []
     if snap.repository.lower() != trigger.repository.lower():
@@ -215,6 +245,50 @@ def _binding_refusals(trigger: ReadyAdmissionTrigger, snap: PullRequestReadySnap
 
 # --------------------------------------------------------------------- host side
 
+_RECEIPT_FLAGS = ("ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
+                  "workflow_authorized", "protected_setting_authorized", "production_authorized",
+                  "external_system_write_authorized", "side_effects_performed")
+_RECEIPT_CORE_KEYS = frozenset({
+    "schema_version", "operation", "repository", "pr_number", "logical_trigger_id",
+    "expected_head_sha", "expected_body_sha256", "observed_head_sha",
+    "observed_body_sha256", "focused_status", "aggregate_status",
+    "transition_admissible", "provisional_ready", "rollback_to_draft_required",
+    "reason_codes", "next_action",
+})
+
+
+def _canonical_receipt_bytes(value: object) -> bytes | None:
+    try:
+        return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def _fresh_snapshot_valid(snap: object, *, repository: str, pr_number: int,
+                          current_head_sha: str, current_body: str | None) -> bool:
+    """Strict shape + binding check for host-reacquired recompute evidence."""
+    if type(snap) is not PullRequestReadySnapshot:
+        return False
+    if snap.repository != repository or snap.pr_number != pr_number:
+        return False
+    if snap.head_sha != current_head_sha or snap.body != (current_body or ""):
+        return False
+    if type(snap.repository) is not str or type(snap.pr_number) is not int \
+            or type(snap.head_sha) is not str or type(snap.body) is not str:
+        return False
+    if type(snap.state) is not str or type(snap.title) is not str:
+        return False
+    if type(snap.draft) is not bool or type(snap.merged) is not bool:
+        return False
+    if type(snap.requested_changes) is not bool:
+        return False
+    if type(snap.blocking_unresolved) is not int or snap.blocking_unresolved < 0:
+        return False
+    if type(snap.focused_status) is not str or type(snap.aggregate_status) is not str:
+        return False
+    return type(snap.validation_head_sha) is str
+
+
 def verify_ready_admission_receipt(
     receipt: object,
     *,
@@ -223,32 +297,68 @@ def verify_ready_admission_receipt(
     expected_trigger_id: str,
     current_head_sha: str,
     current_body: str | None,
+    fresh_snapshot: PullRequestReadySnapshot | None = None,
     consumed_receipt_ids: frozenset[str] = frozenset(),
 ) -> tuple[bool, tuple[str, ...]]:
     """Host-side gate run against a fresh PR readback immediately before native Mark Ready.
 
-    Returns ``(may_mark_ready, reason_codes)``. Fails closed on a missing, forged,
-    malformed, duplicate, stale, or non-admitting receipt.
+    Closure-style recompute (SC-11 H-1): the receipt id is an unkeyed hash a
+    caller can recompute, so self-consistency authenticates nothing. The
+    host supplies ``fresh_snapshot`` — the PR evidence it reacquired
+    independently of the receipt (state/draft/merged, title, requested
+    changes, blocking threads, focused/aggregate statuses, validation
+    head) — and this gate recomputes the expected receipt through the same
+    single producer the Actions consumer uses, bound to
+    ``expected_trigger_id``/``current_head_sha``/``current_body``. Only an
+    exact canonical match verifies: a self-minted receipt whose statuses,
+    reason codes, next action, or provisional/rollback flags the canonical
+    evaluator would not emit from the fresh evidence fails closed
+    (``receipt-recompute-mismatch``), as does fresh evidence that no longer
+    admits (``receipt-evidence-not-admitting``: requested changes, blocking
+    threads, non-Draft, unauthorized closing reference, or validation
+    regression since the receipt was produced). Evidence drift since
+    production therefore requires a fresh admission request, exactly like
+    closure snapshot drift.
+
+    Residual, stated precisely: this binds the receipt to the evidence; it
+    cannot authenticate the evidence or the trigger id themselves. The host
+    must reacquire both independently (fresh GitHub readback; the owner
+    trigger it observed), never copy them from the receipt. That is the
+    same caller-bound contract as ``verify_closure_admission_receipt``.
+
+    Returns ``(may_mark_ready, reason_codes)``. Fails closed on a missing,
+    forged, malformed, duplicate, stale, non-admitting, or
+    recompute-mismatched receipt, and on missing/invalid fresh evidence
+    (``receipt-evidence-invalid``; omitting ``fresh_snapshot`` never
+    verifies).
     """
     if type(receipt) is not dict:
         return False, ("receipt-missing",)
+    if current_body is not None and type(current_body) is not str:
+        return False, ("receipt-malformed",)
+    # Binding inputs must be forms the producer's parse_trigger would accept;
+    # otherwise a minted receipt could verify against a binding (empty
+    # trigger id, malformed repository/head) the producer never emits.
+    if type(repository) is not str or not _REPOSITORY.fullmatch(repository) \
+            or type(pr_number) is not int or pr_number < 1 \
+            or type(expected_trigger_id) is not str or not expected_trigger_id \
+            or type(current_head_sha) is not str or not _SHA40.fullmatch(current_head_sha):
+        return False, ("receipt-evidence-invalid",)
     reasons: list[str] = []
+    if set(receipt) != _RECEIPT_CORE_KEYS | {"receipt_id"} | set(_RECEIPT_FLAGS):
+        reasons.append("receipt-malformed")
     if receipt.get("schema_version") != RECEIPT_SCHEMA_VERSION or receipt.get("operation") != "ready-admit":
         reasons.append("receipt-malformed")
-    for flag in ("ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
-                 "workflow_authorized", "protected_setting_authorized", "production_authorized",
-                 "external_system_write_authorized", "side_effects_performed"):
+    for flag in _RECEIPT_FLAGS:
         if receipt.get(flag) is not False:
             reasons.append("receipt-malformed")
             break
-    core = {k: v for k, v in receipt.items()
-            if k not in {"receipt_id", "ready_for_review_authorized", "merge_authorized", "issue_closure_authorized",
-                         "workflow_authorized", "protected_setting_authorized", "production_authorized",
-                         "external_system_write_authorized", "side_effects_performed"}}
-    expected_id = "ready-admission-receipt:" + hashlib.sha256(
-        json.dumps(core, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    core = {k: receipt.get(k) for k in _RECEIPT_CORE_KEYS}
+    core_bytes = _canonical_receipt_bytes(core)
     receipt_id = receipt.get("receipt_id")
-    if receipt_id != expected_id:
+    if core_bytes is None:
+        reasons.append("receipt-malformed")
+    elif receipt_id != "ready-admission-receipt:" + hashlib.sha256(core_bytes).hexdigest():
         reasons.append("receipt-forged")
     elif receipt_id in consumed_receipt_ids:
         reasons.append("receipt-duplicate")
@@ -263,6 +373,26 @@ def verify_ready_admission_receipt(
         reasons.append("receipt-stale-body")
     if receipt.get("transition_admissible") is not True:
         reasons.append("receipt-not-admitting")
+    elif not _fresh_snapshot_valid(fresh_snapshot, repository=repository, pr_number=pr_number,
+                                   current_head_sha=current_head_sha, current_body=current_body):
+        reasons.append("receipt-evidence-invalid")
+    else:
+        # issue/comment ids are ingress bookkeeping, not receipt fields; the
+        # recompute binds only what the receipt carries: trigger id, PR,
+        # head, and body revision.
+        trigger = ReadyAdmissionTrigger(
+            repository=repository, issue_number=0, comment_id=0,
+            logical_trigger_id=expected_trigger_id, pr_number=pr_number,
+            head_sha=current_head_sha, body_sha256=body_revision(current_body))
+        try:
+            expected = _produce_receipt(trigger, repository=repository, snap=fresh_snapshot)
+        except (TypeError, ValueError):
+            reasons.append("receipt-evidence-invalid")
+        else:
+            if expected["transition_admissible"] is not True:
+                reasons.append("receipt-evidence-not-admitting")
+            if _canonical_receipt_bytes(receipt) != _canonical_receipt_bytes(expected):
+                reasons.append("receipt-recompute-mismatch")
     return (not reasons), tuple(dict.fromkeys(reasons))
 
 
@@ -400,26 +530,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        transport = json.loads(args.transport.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        transport = None
-    try:
-        from scripts.agent_os_github_issue_provider.auth import build_token_client
-
-        provider: ReadyAdmissionEvidenceProvider = PyGithubReadyAdmissionProvider(
-            build_token_client(dict(os.environ), user_agent="agent-os-ready-admission/1"))
-    except Exception:
-        provider = _UnavailableProvider()
-    receipt = evaluate_ready_admission(transport, repository=args.repository, provider=provider)
+        transport = json.loads(args.transport.read_bytes().decode())
+    except (OSError, UnicodeError, ValueError):
+        # A transport that cannot be decoded is never an authorized request.
+        # Do not initialize a GitHub client or normalize it into a valid shape.
+        receipt = _receipt(
+            None, repository=args.repository, admitted=False,
+            reasons=("transport-malformed",),
+            next_action="resubmit-fixed-ready-admission-request",
+        )
+    else:
+        receipt = consume_ready_admission_envelope(
+            transport, repository=args.repository, provider=_EnvironmentReadyAdmissionProvider(),
+        )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    args.output.write_bytes((json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n").encode())
     print(json.dumps(receipt, sort_keys=True))
     return 0
 
 
-class _UnavailableProvider:
+class _EnvironmentReadyAdmissionProvider:
+    """Lazily initialize only a read-only GitHub provider for a valid ingress."""
+
     def read_pull_request(self, repository: str, pr_number: int) -> PullRequestReadySnapshot:
-        raise RuntimeError("github client unavailable")
+        from scripts.agent_os_github_issue_provider.auth import build_token_client
+
+        client = build_token_client(dict(os.environ), user_agent="agent-os-ready-admission/1")
+        return PyGithubReadyAdmissionProvider(client).read_pull_request(repository, pr_number)
 
 
 if __name__ == "__main__":

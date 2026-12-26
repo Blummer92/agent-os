@@ -65,6 +65,7 @@ admission to `_run_claimed_stage` instead.
 
 | Stage | Kept | Removed | Why it was safe |
 |---|---|---|---|
+| Verified coding continuation | `Ckr6AutonomyService._resume_verified_coding` | Duplicated completion and Scheduler-claim continuation blocks in `advance` | Restart and publish retain distinct proof acquisition, refusal policies and successful return states; shared post-proof steps run once |
 | Registration and per-head admission | `register`, `verify_coding_head`, `produce_direct_head` | `TrustedCoderHost.register_pr_task_approval`, `evaluate_authorized_pr_head`, `enqueue_ckr6_direct_head` and its pump, `authorized_head_lifecycle.py`, `TrustedPrAssignment` | No production caller. The kept path makes the same before and after checks and adds a signed receipt |
 | Claude launch | Scheduler claim with `_guided_invoke` | `claude_launch_gate.py`, `ModelGateway.gate_launch` | No production caller, and it refused every launch once guidance was configured |
 | Coding dispatch | `_run_claimed_stage` | Second copy of the post-admission body | Same refusal codes and read order; only admission differs and stays separate |
@@ -87,8 +88,8 @@ admission to `_run_claimed_stage` instead.
 
 | Item | What blocks it |
 |---|---|
-| `task_qa_acceptance.py` repeats the signed-QA read | The mutation-gate workflow names its test file. Removal needs an owner-approved workflow edit, and its issue-criteria digest check must move first |
-| `Ckr6AutonomyService.advance` has its verify, complete, continue block twice | Open Drafts #4373, #4374 and #4379 edit that file |
+| `task_qa_acceptance.py` repeats the signed-QA read | Static search found no production importer, but the live QA-v2 reader does not bind the current issue-body digest. Keep v1 until supported-host caller inventory and owner-approved criteria-binding disposition are proved. Do not silently weaken signed QA-v2 or delete its distinct controls. |
+| `Ckr6AutonomyService.advance` still overlaps with #4373 | The separate open Draft #4373 changes the same service. Rebase and rerun all contract checks after it merges; #4374 and #4379 are already merged. |
 | 8-key and 9-key Scheduler claims | Two admission decisions. Merging them needs the owner-comment publisher host, which does not exist (map edge E044) |
 
 ## Production connections

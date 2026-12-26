@@ -16,15 +16,11 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'scripts/agent_os_architecture_live.py'
-      - 'scripts/agent_os_architecture_snapshot.py'
-      - 'scripts/agent_os_architecture_receipts.py'
-      - 'scripts/agent_os_architecture_viewer.html'
-      - 'tests/test_agent_os_architecture_live.py'
-      - 'tests/test_agent_os_architecture_snapshot.py'
-      - 'tests/test_agent_os_architecture_receipts.py'
+      - 'scripts/agent_os_architecture_*'
+      - 'scripts/pyan3_advisory.py'
+      - 'tests/test_agent_os_architecture_*'
       - '.github/workflows/agent-os-architecture-live.yml'
   push:
     # Every main commit, so the published snapshot can match main exactly.

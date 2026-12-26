@@ -366,12 +366,21 @@ def parse_refinement(payload: object) -> dict[str, object]:
 
 
 def _what_happened(row: Mapping[str, Any]) -> str | None:
-    prop = row.get("properties", {}).get("What Happened")
+    props = row.get("properties")
+    if not isinstance(props, Mapping):
+        return None
+    prop = props.get("What Happened")
     if not isinstance(prop, Mapping) or prop.get("type") != "rich_text":
         return None
-    parts = [item.get("plain_text", "") for item in prop.get("rich_text") or () if isinstance(item, Mapping)]
-    text = "".join(part for part in parts if isinstance(part, str)).strip()
-    return text[:MAX_TEXT] or None
+    segments = prop.get("rich_text")
+    if type(segments) is not list or any(
+        not isinstance(item, Mapping) or type(item.get("plain_text")) is not str
+        for item in segments
+    ):
+        return None
+    text = "".join(item["plain_text"] for item in segments).strip()
+    # Never evaluate or re-publish a silently truncated source narrative.
+    return text if 0 < len(text) <= MAX_TEXT else None
 
 
 def propose_lesson_refinement(
@@ -402,8 +411,15 @@ def propose_lesson_refinement(
     if type(rows) is not list:
         return {"status": "manual-review", "reason_codes": ["lesson-read-malformed"], "revision_proposal": None,
                 "notion_read_performed": True}
+    # The canonical known-ID query requests one page of at most five rows.
+    # A caller cannot prove uniqueness using the first five of a larger or
+    # unfinished snapshot, even if its first matching row looks valid.
+    if (raw.get("has_more") is not False or raw.get("next_cursor") is not None
+            or len(rows) > 5):
+        return {"status": "manual-review", "reason_codes": ["lesson-read-incomplete"],
+                "revision_proposal": None, "notion_read_performed": True}
     matches = []
-    for row in rows[:5]:
+    for row in rows:
         normalized = normalize_lesson_row(row) if isinstance(row, Mapping) else None
         if isinstance(normalized, LessonActivationSkip) and normalized.lesson_id == request["lesson_id"]:
             return {"status": "manual-review", "reason_codes": ["lesson-not-normalizable:" + normalized.reason],
@@ -420,7 +436,7 @@ def propose_lesson_refinement(
                 "notion_read_performed": True}
     what_happened = _what_happened(row)
     if what_happened is None:
-        return {"status": "manual-review", "reason_codes": ["lesson-what-happened-missing"], "revision_proposal": None,
+        return {"status": "manual-review", "reason_codes": ["lesson-what-happened-unusable"], "revision_proposal": None,
                 "notion_read_performed": True}
     current = CurrentLessonEvidence(
         lesson_id=lesson.lesson_id,

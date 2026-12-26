@@ -999,6 +999,7 @@ def test_unsupported_approval_record_needs_decision() -> None:
             "evidence.render-mismatch",
         ),
     ],
+    ids=["plan","bundle","advisory-result","advisory-render"],
 )
 def test_gex_evidence_identity_mismatches_are_blocked(
     field_name: str, value: str, reason: str
@@ -2174,6 +2175,9 @@ def test_module_reuses_only_canonical_upstream_apis() -> None:
     roots = _imported_roots()
     assert roots <= {
         "__future__",
+        # workflow_scheduler.canonical: single owner of canonical JSON bytes
+        # and semantic digests (exact-dedup consolidation, #1729).
+        "canonical",
         "dataclasses",
         "hashlib",
         "json",
@@ -3181,6 +3185,7 @@ def test_boolean_release_generation_does_not_count_as_generation_one():
             "blocked", "workspace-create:not-created", "workspace not created",
         ),
     ),
+    ids=["lease-unsupported","lease-unproven","lease-not-acquired","workspace-unsupported","workspace-unproven","workspace-not-created"],
 )
 def test_shared_resource_preflight_keeps_distinct_governed_outcomes(
     kind: str, observation: object, primary_status: str, detail: str,
@@ -3266,6 +3271,7 @@ def test_shared_acquisition_catches_only_expected_adapter_failures(
             "executor-run:failed", "executor reported failure", True,
         ),
     ),
+    ids=["timeout-unconfirmed","timeout-confirmed","cancel-unconfirmed","cancel-confirmed","failed-unconfirmed","failed-confirmed"],
 )
 def test_terminal_outcome_fence_preserves_failure_and_lease_semantics(
     outcome: str, confirmed: bool, primary: str, required_reason: str,

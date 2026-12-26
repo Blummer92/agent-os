@@ -66,6 +66,7 @@ from scripts.agent_os_remote_validation.selector import (
 from workflow_scheduler.planning.projection_consumer import (
     consume_approved_execution_projection,
 )
+from ..canonical import canonical_bytes as _canonical_bytes, semantic_digest as _semantic_digest
 
 SINGLE_ISSUE_PILOT_SCHEMA_NAME = "agent-os-wsc5-single-issue-pilot"
 SINGLE_ISSUE_PILOT_SCHEMA_VERSION = "1.0"
@@ -230,22 +231,6 @@ _EXPECTED_ADAPTER_EXCEPTIONS = (TypeError, ValueError, RuntimeError, OSError)
 # --------------------------------------------------------------------------
 # Deterministic identity helpers
 # --------------------------------------------------------------------------
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
-
-
-def _semantic_digest(domain: str, payload: object) -> str:
-    return hashlib.sha256(
-        f"{domain}:v1".encode("utf-8") + b"\0" + _canonical_bytes(payload)
-    ).hexdigest()
 
 
 def pilot_lease_identity(request: "PilotLeaseRequest") -> str:

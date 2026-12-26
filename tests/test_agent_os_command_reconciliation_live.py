@@ -181,3 +181,26 @@ def test_owner_login_spoof_cannot_become_reconciled_command():
     assert result["source_commands"] == 0
     assert result["findings"] == []
     assert result["external_writes"] == 0
+
+
+def test_dedicated_commands_do_not_require_general_ingress_receipts():
+    fetch, download = calls()
+    commands = ("ckr6", "notion-write", "validate-draft", "recover-ready",
+                "ready-admit", "merge-admit", "codespace-start")
+
+    def provider(path):
+        rows = fetch(path)
+        if "/issues/comments?" in path:
+            original = rows[0]
+            return [
+                original,
+                *(dict(original, id=322 + i,
+                       body=f"/agent-os {op}" if op == "codespace-start" else f"/agent-os {op} request")
+                  for i, op in enumerate(commands)),
+            ]
+        return rows
+
+    result = observe(provider, download, now=NOW)
+    assert result["source_commands"] == 1
+    assert result["unmatched_receipt_runs"] == 0
+    assert result["findings"][0]["operation"] == "resume"

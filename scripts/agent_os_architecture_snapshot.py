@@ -225,6 +225,8 @@ def build_query(model: dict) -> dict[str, object]:
         "symbols": {k: sorted(v) for k, v in sorted(labels.items())},
     }
     out["query/workflows.json"] = _workflow_projection(model, nodes, outgoing, incoming)
+    from scripts import agent_os_architecture_reachability as reachability
+    out["query/reachability.json"] = reachability.analyze(model)
     path_index = []
     for name, spec in PATHS.items():
         out[f"query/paths/{name}.json"] = trace_path(model, name, spec, nodes, outgoing)
@@ -279,6 +281,7 @@ def build_query(model: dict) -> dict[str, object]:
         "evidence_classes": model.get("evidence_classes", {}),
         "runtime_receipts": model.get("runtime_receipts", {"status": "not-connected"}),
         "symbol_index": "query/symbols.json", "workflows": "query/workflows.json",
+        "reachability": "query/reachability.json",
         "workflow_observations": "query/workflow-observations.json",
         "paths": path_index,
         "files": [{"file": p, "shard": shard_name(p), "symbols": len(r)} for p, r in sorted(files.items())],
@@ -632,6 +635,8 @@ Generated, read-only data. Do not edit by hand; the workflow
    - Find a symbol: `query/symbols.json` (short name -> id and shard file).
    - Its callers, callees, parameters and fields: `query/files/<path with / as __>.json`.
    - Workflows, triggers, jobs, `needs` and `if` guards: `query/workflows.json`.
+   - Scoped incoming-reference candidates: `query/reachability.json`; this is not
+     proof of dead code, a deployment trace or permission to delete functions.
    - Traced paths (admission, issue to task, lesson delivery, CI to PR, publishing):
      `query/paths/*.json`. A hop marked `unknown` has no static path; never fill it in.
    - What GitHub reported running: `query/workflow-observations.json`.
@@ -723,7 +728,8 @@ def verify(bundle: Path, *, expected_commit: str | None = None, require_likec4: 
     listed = set(manifest["files"])
     present = set(_bundle_files(bundle))
     required = {"graph.json", "architecture.c4", "index.html", "README.md", "query/index.json",
-                "query/symbols.json", "query/workflows.json", "query/workflow-observations.json",
+                "query/symbols.json", "query/workflows.json", "query/reachability.json",
+                "query/workflow-observations.json",
                 RECEIPTS_FILE}
     if not required <= listed or listed != present:
         raise SnapshotInvalid("snapshot-files-incomplete")
@@ -747,6 +753,9 @@ def verify(bundle: Path, *, expected_commit: str | None = None, require_likec4: 
             or manifest.get("runtime_receipts", {}).get("count") != len(receipts["receipts"])):
         raise SnapshotInvalid("runtime-receipts-invalid")
     graph = json.loads((bundle / "graph.json").read_text(encoding="utf-8"))
+    from scripts import agent_os_architecture_reachability as reachability
+    if json.loads((bundle / "query/reachability.json").read_text(encoding="utf-8")) != reachability.analyze(graph):
+        raise SnapshotInvalid("reachability-projection-invalid")
     if graph.get("schema") != live.SCHEMA or any(
             e.get("evidence_class") != live.SOURCE_DEFINED for e in graph.get("edges", [])):
         raise SnapshotInvalid("graph-evidence-invalid")

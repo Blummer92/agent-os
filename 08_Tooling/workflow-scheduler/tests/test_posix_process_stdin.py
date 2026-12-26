@@ -89,7 +89,8 @@ def test_an_unread_input_delays_neither_timeout_nor_cancellation(tmp_path, stop)
     pid = tmp_path / "pid"
     source = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(60)"
     options = (dict(timeout_seconds=1.0) if stop == "timeout"
-               else dict(timeout_seconds=30, cancelled=pid.exists))
+               else dict(timeout_seconds=30, cancelled=lambda: (
+                   pid.is_file() and pid.read_text().strip().isdigit())))
     started = time.monotonic()
     result = python(source, pid, stdin_bytes=b"x" * MAX_STDIN_BYTES, grace_period_seconds=2, **options)
     assert time.monotonic() - started < 20

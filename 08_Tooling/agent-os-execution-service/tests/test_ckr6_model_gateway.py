@@ -23,7 +23,8 @@ from agent_os_execution_service.ckr6_model_gateway import (
     StopBoundary,
 )
 
-from agent_os_execution_service.ckr6_model_gateway.contract import sha256_text
+from agent_os_execution_service.ckr6_model_gateway.admission import Ckr6Admitter
+from agent_os_execution_service.ckr6_model_gateway.contract import Trace, sha256_text
 
 from ckr_v2_fixtures import (
     CFG, HOST, FakeClock, RecordingProvider, env, guidance_gateway, issue_start,
@@ -1624,6 +1625,15 @@ def test_B8_result_and_request_timestamps_are_checked_against_the_deadline_and_t
     assert (out.admitted, out.reason) == (False, "request-readback-mismatch:clock-skew") and backend.calls == []
 
 
+def test_fresh_request_readback_refuses_a_backdated_timestamp():
+    gateway, store, backend, _ = build()
+    stale = iso(T0 - timedelta(seconds=121))
+    store.tamper_after_post = lambda record: record.update(created_at=stale, updated_at=stale)
+    outcome = gateway.invoke(request())
+    assert outcome.reason == "request-readback-mismatch:clock-skew"
+    assert backend.calls == []
+
+
 def test_B8b_records_without_updated_at_are_refused_because_an_edit_could_hide():
     gateway, store, backend, _ = build()
     store.tamper_after_post = lambda rec: rec.pop("updated_at")
@@ -2126,3 +2136,37 @@ def test_stream_cleanup_failure_is_not_reported_as_completion():
     assert failure.value.reason == "stream-aborted-no-retry"
     terminal = [e["event"] for e in seen[0]["events"] if e["event"].startswith("model-stream-")]
     assert terminal == ["model-stream-started", "model-stream-failed-after-partial"]
+
+
+@pytest.mark.parametrize(("age", "reason"), [
+    (121, None),
+    (359, None),
+    (360, "bounded-wait-expired"),
+    (-121, "request-readback-mismatch:clock-skew"),
+])
+def test_staged_issue_start_uses_deadline_without_loosening_future_skew(age, reason):
+    clock = FakeClock(T0)
+    store = FakeGitHub(clock, producer=sufficient_result)
+    config = GatewayConfig(allowed_repositories=(REPO,), request_author_login="Blummer92")
+    admitter = Ckr6Admitter(store, config, clock, clock.sleep)
+    invocation = request()
+    body = bridge.COMMAND_PREFIX + json.dumps(
+        invocation.envelope_payload(), separators=(",", ":"), ensure_ascii=False, sort_keys=True
+    )
+    staged_id = store.post_issue_comment(REPO, ISSUE, body)
+    staged = store.records[0]
+    staged["user"]["id"] = 32861845
+    staged["created_at"] = staged["updated_at"] = iso(T0 - timedelta(seconds=age))
+    if age > 0:
+        result_time = T0 - timedelta(seconds=age - 1)
+        store.records[1]["created_at"] = store.records[1]["updated_at"] = iso(result_time)
+
+    if reason is None:
+        proof, _ = admitter.admit(invocation, Trace(clock), staged_issue_start_id=staged_id)
+        assert proof.request_comment_id == staged_id
+        assert proof.expires_at == (T0 + timedelta(seconds=360 - age)).isoformat()
+    else:
+        with pytest.raises(StopBoundary) as error:
+            admitter.admit(invocation, Trace(clock), staged_issue_start_id=staged_id)
+        assert error.value.reason == reason
+    assert store.posts == 1

@@ -388,6 +388,45 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     assert world.host.reconcile()[0].state == "idle"
 
 
+def test_approved_multi_criterion_task_keeps_relevant_canonical_guidance(world, monkeypatch):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    from ckr_v2_fixtures import notion_row
+
+    body = (
+        "## Acceptance criteria\n"
+        "- [ ] Verify pagination cursors and quarantine retention.\n"
+        "- [ ] Update dashboard navigation, keyboard shortcuts, publication typography, and deployment analytics.\n"
+        "- [ ] Document notification templates, onboarding profiles, editorial calendars, and accessibility formatting.\n"
+        "- [ ] Review onboarding recordings and accessibility theme metadata for exported videos.\n"
+    )
+    row = notion_row(87, title="Review bounded pagination", next_time="Verify pagination cursors and quarantine retention.")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{
+            "type": "text",
+            "text": {"content": "Verify pagination cursors; Verify quarantine retention"},
+        }],
+    }
+    read = []
+
+
+    def read_page(query):
+        read.append(query)
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read_page))
+    world.gh.issue_body = body
+    approval = world.proposal(issue_digest=issue_body_digest(body))
+    world.authorize(approval)
+    world.host.register(approval)
+    receipt = world.cycle()
+    assert receipt.head_sha == A
+    proof = world.host.verify_completed(PR, A)
+    assert proof.status == "sufficient"
+    assert proof.selected_lesson_ids == ("LL-87",)
+    assert len(read) == 1
+
+
 def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
     """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
     registered(world)
@@ -1630,6 +1669,72 @@ def test_protected_coding_rejects_unapproved_child_even_when_head_verified(world
         repository.close()
 
 
+@pytest.mark.parametrize("phase", ("restart", "published"))
+@pytest.mark.parametrize("scenario", (
+    "acknowledged", "already-completed", "completion-error", "continuation-error", "launch-refused",
+))
+def test_post_proof_continuation_has_one_completion_and_claim_guard_path(
+    monkeypatch, phase, scenario,
+):
+    """Restart and publish share post-proof sequencing but not success states."""
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    proof = object()
+    seen = []
+    host._on_verified_head = lambda _: True
+    host._dispatcher = SimpleNamespace(due_stage=lambda **_: (
+        None if phase == "restart" else (A, "publish")))
+    host._transport = SimpleNamespace(read_pull=lambda _: {"head": {"sha": A}})
+    host.verify_coding_head = lambda pr, sha: (proof, None)
+    host._withdraw_if_revoked = lambda *_: None
+    host._require_status_identity = lambda: None
+    host._cycle_args = lambda pr, now: {}
+    host._publish_lease = 60  # required by publish-stage run_once invocation
+    host._refresh_checks = lambda *args: None
+
+    def completed(pr, receipt):
+        assert pr == PR and receipt is proof
+        seen.append("complete")
+        if scenario == "completion-error":
+            raise RuntimeError("temporary completion failure")
+        if scenario == "already-completed":
+            return service_mod.ReconcileOutcome(PR, "qa-pending", A)
+        return None
+
+    def continue_coding(receipt):
+        assert receipt is proof
+        seen.append("continue")
+        if scenario == "launch-refused":
+            raise ValueError("ckr6-guidance-launch-refused: synthetic")
+        if scenario == "continuation-error":
+            raise RuntimeError("temporary callback failure")
+
+    host._completed_coding = completed
+    host._continue_coding = continue_coding
+    monkeypatch.setattr(service_mod, "run_once", lambda **_: SimpleNamespace(
+        state="verified-current-head", head_sha=A, reason=None))
+
+    result = host.advance(PR, now=0)
+    expected = {
+        "acknowledged": "coding-continuation-reconciled"
+            if phase == "restart" else "verified-current-head",
+        "already-completed": "qa-pending",
+        "completion-error": "completion-pending",
+        "continuation-error": "coding-continuation-pending",
+        "launch-refused": "coding-continuation-pending",
+    }
+    assert result.pr_number == PR
+    assert result.state == expected[scenario]
+    assert result.head_sha == A
+    assert seen == (["complete"] if scenario in (
+        "already-completed", "completion-error") else ["complete", "continue"])
+    if scenario == "launch-refused":
+        assert result.reason == "ckr6-guidance-launch-refused: synthetic"
+    if scenario == "completion-error":
+        assert result.reason == "ckr6-autonomy-completion-unconfirmed"
+    if scenario == "continuation-error":
+        assert result.reason == "ckr6-autonomy-coding-continuation-unconfirmed"
+
+
 def test_host_wakes_coding_on_verified_head_and_reconciles_after_restart(world, tmp_path):
     from agent_os_execution_service.ckr6_scheduler_dispatch import scheduler_claim_guard
 
@@ -1728,7 +1833,8 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
         world.producer.produce(PR, run_id=world.gh.new_run(),
                                write_artifact=lambda _: None)
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    reconciled = world.host.reconcile()[0]
+    assert (reconciled.state, reconciled.reason) == ("blocked", "ckr6-dispatch-producer-attempt-unconfirmed")
     assert len(world.gh.dispatches) == 1
     with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
         world.producer.produce(PR, run_id=world.gh.new_run(),
@@ -1736,23 +1842,54 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
 
 
 def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+    """Preserve baseline test identity; known-local failure permits bounded retry."""
     from agent_os_execution_service.ckr6_production import autonomous_runner as runner
 
     registered(world)
     assert world.host.reconcile()[0].state == "producer-dispatched"
-    def failed(**kwargs):
+    original = runner.produce_direct_head
+
+    def fail_locally(**kwargs):
         raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-unavailable")
-    monkeypatch.setattr(runner, "produce_direct_head", failed)
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_locally)
     out = world.producer.produce(PR, run_id=world.gh.new_run(),
                                  write_artifact=lambda _: None)
-    assert (out.state, out.reason) == ("blocked", "ckr6-direct-evaluation-unavailable")
+    assert (out.state, out.reason) == ("retry-pending", "ckr6-direct-evaluation-unavailable")
     with world.host._dispatcher._connect() as con:
-        status, intent, claims = con.execute(
+        status, reservation, claims = con.execute(
             "SELECT status,dispatched_until,producer_claim_dispatch FROM head_attempts"
         ).fetchone()
-    assert status == "blocked" and intent > 0 and claims == 1
+    assert status == "pending" and reservation == 0 and claims == 1
+    # Consume the first synthetic dispatch. A fresh reservation is required.
+    world.gh.dispatches.clear()
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    monkeypatch.setattr(runner, "produce_direct_head", original)
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+
+
+def test_unknown_producer_failure_keeps_dispatch_intent_blocked(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+
+    def fail_ambiguously(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-producer-run-ambiguous")
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_ambiguously)
+    out = world.producer.produce(PR, run_id=world.gh.new_run(),
+                                 write_artifact=lambda _: None)
+    assert out.state == "blocked"
+    with world.host._dispatcher._connect() as con:
+        status, reservation = con.execute(
+            "SELECT status,dispatched_until FROM head_attempts"
+        ).fetchone()
+    assert status == "blocked" and reservation > 0
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "blocked"
     assert len(world.gh.dispatches) == 1
 
 
@@ -1826,7 +1963,8 @@ def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
     queue = DurableHeadDispatcher(file)
     # A legacy dispatch might have been claimed before the upgrade, so it
     # remains an uncertain fenced intent rather than an "unclaimed" retry.
-    assert queue.due_stage(repository=REPO, pr_number=PR, now=200) is None
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=200)
     with sqlite3.connect(file) as con:
         cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
         assert "producer_claim_dispatch" in cols
@@ -2532,3 +2670,202 @@ def test_reconcile_admission_is_default_off_and_invalid_mode_fails_closed(capsys
         autonomous_cli._reconcile_admission(
             None, {"AGENT_OS_CKR6_ADMISSION_RECONCILE": "maybe"}, (outcome,),
         )
+
+@pytest.mark.parametrize("failure", ("none", "status", "binding-changed", "dispatch"))
+def test_produce_stage_preserves_reservation_status_and_dispatch_order(
+    failure,
+):
+    """Synthetic host only: mutation proof of reservation/launch sequencing.
+
+    A failed dispatch is ambiguous and must not release its reserved attempt;
+    an unissued dispatch on a failed status/binding check must release it.
+    """
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    calls = []
+    stable_binding = object()
+    conflicting_binding = object()
+    binding_reads = []
+
+    def binding(pr, head):
+        assert (pr, head) == (PR, A)
+        binding_reads.append(True)
+        if failure == "binding-changed" and len(binding_reads) > 1:
+            return conflicting_binding
+        return stable_binding
+
+    def reserve(**kwargs):
+        calls.append(("reserve", kwargs))
+        return "synthetic-reservation"
+
+    def release(reservation, *, now):
+        calls.append(("release", reservation, now))
+
+    def status(head, *, state, context, description):
+        calls.append(("status", head, state, context, description))
+        if failure == "status":
+            raise RuntimeError("synthetic status failure")
+
+    def dispatch(workflow, *, ref, inputs):
+        calls.append(("dispatch", workflow, ref, inputs))
+        if failure == "dispatch":
+            raise RuntimeError("synthetic ambiguous dispatch")
+
+    host._dispatcher = SimpleNamespace(
+        due_stage=lambda **kw: (A, "produce"),
+        record_dispatch=reserve,
+        _release_undispatched=release,
+    )
+    host._status = SimpleNamespace(create_commit_status=status)
+    host._transport = SimpleNamespace(dispatch_workflow=dispatch)
+    host._current_binding = binding
+    host._require_status_identity = lambda: calls.append(("status-identity",))
+    host._withdraw_if_revoked = lambda *_: None
+    host._produce_lease = 75
+    host._max_attempts = 3
+
+    result = host.advance(PR, now=120)
+    assert result.pr_number == PR
+    assert calls[0] == ("status-identity",)
+    assert calls[1] == ("reserve", {
+        "repository": service_mod.GITHUB_REPOSITORY,
+        "pr_number": PR,
+        "head_sha": A,
+        "now": 120,
+        "until": 195,
+        "max_dispatches": 3,
+    })
+    assert calls[2] == (
+        "status", A, "pending", service_mod._CONTEXT,
+        "ckr6 evaluation required",
+    )
+    if failure == "none":
+        assert len(binding_reads) == 2
+        assert calls[3] == ("dispatch", service_mod.PRODUCER_WORKFLOW_FILE,
+                            "main", {"pr_number": str(PR)})
+        assert len(calls) == 4
+        assert (result.state, result.head_sha) == ("producer-dispatched", A)
+    elif failure in ("status", "binding-changed"):
+        assert not any(call[0] == "dispatch" for call in calls)
+        assert calls[-1] == ("release", "synthetic-reservation", 120)
+        assert result.reason == ("ckr6-autonomy-dispatch-binding-changed"
+                                 if failure == "binding-changed"
+                                 else "ckr6-autonomy-advance-unavailable")
+        assert result.state in ("blocked", "retry-pending")
+        assert (result.state == "blocked") is (failure == "binding-changed")
+    else:
+        assert len(binding_reads) == 2
+        assert calls[3] == ("dispatch", service_mod.PRODUCER_WORKFLOW_FILE,
+                            "main", {"pr_number": str(PR)})
+        assert not any(call[0] == "release" for call in calls)
+        assert result.state == "retry-pending"
+
+
+@pytest.mark.parametrize("stage", ["restart", "publish"])
+@pytest.mark.parametrize("revoked", [True, False])
+def test_reverification_failure_preserves_head_and_withdrawal_scope(monkeypatch, stage, revoked):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    due = Mock(return_value=None if stage == "restart" else (A, "publish"))
+    host._dispatcher = SimpleNamespace(due_stage=due)
+    host._transport = Mock()
+    host._transport.read_pull.return_value = {"head": {"sha": B}}
+    host._on_verified_head = Mock()
+    host.verify_coding_head = Mock(side_effect=ValueError("unverified"))
+    withdrawn = service_mod.ReconcileOutcome(PR, "withdrawn", B)
+    host._withdraw_if_revoked = Mock(return_value=withdrawn if revoked else None)
+    host._require_status_identity = Mock()
+    host._cycle_args = Mock(return_value={"clock": 3})
+    host._publish_lease = 71
+    host._refresh_checks = Mock()
+    run = Mock(return_value=service_mod.ReconcileOutcome(PR, "verified-current-head", C))
+    monkeypatch.setattr(service_mod, "run_once", run)
+
+    result = host.advance(PR, now=17)
+    due.assert_called_once_with(repository=service_mod.GITHUB_REPOSITORY, pr_number=PR, now=17)
+    host._on_verified_head.assert_not_called()
+    if stage == "restart":
+        host._transport.read_pull.assert_called_once_with(PR)
+        host.verify_coding_head.assert_called_once_with(PR, B)
+        host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+        assert result == (withdrawn if revoked else service_mod.ReconcileOutcome(PR, "idle"))
+        run.assert_not_called()
+    else:
+        host._cycle_args.assert_called_once_with(PR, 17)
+        callback = run.call_args.kwargs["after_publish"]
+        run.assert_called_once_with(clock=3, stage="publish", trusted_run_id="0",
+                                    lease_seconds=71, after_publish=callback)
+        callback(B)
+        host._refresh_checks.assert_called_once_with(PR, B)
+        host.verify_coding_head.assert_called_once_with(PR, C)
+        host._withdraw_if_revoked.assert_not_called()
+        assert result == service_mod.ReconcileOutcome(
+            PR, "coding-continuation-pending", C, "ckr6-autonomy-coding-continuation-unconfirmed")
+
+
+@pytest.mark.parametrize("state", ["blocked", "retry-pending", "verified-current-head"])
+def test_publish_without_continuation_only_checks_withdrawal_for_failed_states(monkeypatch, state):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    host._dispatcher = SimpleNamespace(due_stage=lambda **kw: (A, "publish"))
+    host._require_status_identity = Mock()
+    host._cycle_args = Mock(return_value={})
+    host._publish_lease = 60
+    host._on_verified_head = None
+    host._withdraw_if_revoked = Mock(return_value=None)
+    outcome = service_mod.ReconcileOutcome(PR, state, B, "specific-reason")
+    monkeypatch.setattr(service_mod, "run_once", lambda **kw: outcome)
+    assert host.advance(PR, now=3) == outcome
+    if state == "verified-current-head":
+        host._withdraw_if_revoked.assert_not_called()
+    else:
+        host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+
+
+@pytest.mark.parametrize("error", [service_mod.ProtectedStateBlocked, service_mod.TaskApprovalBlocked,
+                                   service_mod.DispatchBlocked])
+def test_advance_blocked_preserves_reason_and_withdrawal_target(error):
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    reason = "ckr6-policy-blocked"
+    host._dispatcher = SimpleNamespace(due_stage=Mock(side_effect=error(reason)))
+    host._withdraw_if_revoked = Mock(return_value=None)
+    assert host.advance(PR, now=1) == service_mod.ReconcileOutcome(PR, "blocked", None, reason)
+    host._withdraw_if_revoked.assert_called_once_with(service_mod.GITHUB_REPOSITORY, PR)
+
+
+@pytest.mark.parametrize("pr_number", [PR, PR + 1])
+@pytest.mark.parametrize("idle_path", ["no-continuation", "already-dispatched"])
+def test_advance_idle_preserves_exact_pr_identity_without_widening_authority(
+    pr_number, idle_path,
+):
+    """A no-op is scoped to its original PR, not an unidentified global idle."""
+    from unittest.mock import Mock
+
+    host = object.__new__(service_mod.Ckr6AutonomyService)
+    if idle_path == "no-continuation":
+        host._dispatcher = SimpleNamespace(due_stage=Mock(return_value=None))
+        host._on_verified_head = None
+    else:
+        host._dispatcher = SimpleNamespace(
+            due_stage=Mock(
+                side_effect=service_mod.DispatchBlocked(
+                    "ckr6-dispatch-already-dispatched"
+                )
+            )
+        )
+        host._withdraw_if_revoked = Mock()
+
+    result = host.advance(pr_number, now=29)
+
+    host._dispatcher.due_stage.assert_called_once_with(
+        repository=service_mod.GITHUB_REPOSITORY, pr_number=pr_number, now=29
+    )
+    assert result == service_mod.ReconcileOutcome(pr_number, "idle")
+    assert result.pr_number == pr_number
+    assert result.head_sha is None
+    assert result.reason is None
+    if idle_path == "already-dispatched":
+        host._withdraw_if_revoked.assert_not_called()

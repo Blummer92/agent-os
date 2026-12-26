@@ -43,11 +43,6 @@ def _prefer_paths(*paths):
     sys.path[:] = priority + existing
 
 
-class _MissingRuntimeModule(pytest.Module):
-    def collect(self):
-        pytest.skip(self.config._execution_service_runtime_skip)
-
-
 def pytest_configure(config):
     repository = _ancestor("src/navigation_registry/__init__.py")
     package = _ancestor("runtime_dependency_preflight.py")
@@ -64,11 +59,14 @@ def pytest_configure(config):
         version_getter=lambda name: _runtime_version(name, repository),
     )
     if missing:
-        config._execution_service_runtime_skip = (
+        # F-07 (QA infrastructure audit): a mismatched runtime used to skip
+        # every module, so the suite ran zero tests and showed as "1 skipped",
+        # which reads as near-green in aggregate counts. It now stops the run
+        # with a usage error (exit 4), here and in CI alike.
+        raise pytest.UsageError(
             "execution-service test environment: " + "; ".join(missing)
             + f"; install the isolated runtime declared in {project}"
         )
-        return
 
     canonical = repository / "src/navigation_registry/__init__.py"
     loaded = sys.modules.get("navigation_registry")
@@ -78,6 +76,13 @@ def pytest_configure(config):
     old_path = sys.path[:]
     config.add_cleanup(lambda: sys.path.__setitem__(slice(None), old_path))
     _prefer_paths(repository / "src", package)
+
+
+@pytest.fixture(autouse=True)
+def isolate_notion_credentials(monkeypatch):
+    """Local tests bind their own fake credentials and reader when needed."""
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", raising=False)
 
 
 @pytest.fixture(scope="session")
@@ -94,9 +99,3 @@ def installed_runtime(built_wheels, tmp_path_factory):
     from test_host_packaging import install_runtime
 
     return install_runtime(built_wheels, tmp_path_factory)
-
-
-def pytest_pycollect_makemodule(module_path, parent):
-    if getattr(parent.config, "_execution_service_runtime_skip", None):
-        return _MissingRuntimeModule.from_parent(parent, path=module_path)
-    return None

@@ -524,7 +524,7 @@ class TrustedCoderHost:
         return verify_producer(
             transport, transport.gate_reader(), thread=issue, kind="issue", request_id=comment_id,
             request_created=created_at, request_body=body, selector_created=now.isoformat(),
-            expected_issue=issue, expected_result=result, now=now,
+            expected_result=result, now=now,
             proven_result_comment_id=proven_result_comment_id)
 
     def _verify_current(self, session: TaskSession) -> None:

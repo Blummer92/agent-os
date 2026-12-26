@@ -12,7 +12,7 @@ packaging>=26.4
 
 # Code Quality
 black==26.10.0
-flake8>=7.4.1
+flake8>=7.5.0
 ruff==0.17.6
 vulture>=2.16,<3
 # Native call-graph contracts collected by the root aggregate suite.
@@ -26,10 +26,13 @@ markdown>=3.11
 # Validation Runtime Dependencies
 pyyaml>=6.0.3
 google-auth>=2.63.6
-google-api-python-client>=2.202.0
+google-api-python-client>=2.204.1
 google-auth-oauthlib>=1.5.0
 PyGithub==2.10.0
 mcp>=2.3,<2.4
+# The execution-service signature tests import it and would skip without it; declared
+# explicitly so that proof does not rest on a transitive, uncapped dependency.
+cryptography>=49,<52
 
 # Coverage
 coverage[toml]>=7.18.0

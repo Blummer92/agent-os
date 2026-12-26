@@ -19,6 +19,7 @@ these tests alone (see CKR6_HOST_CONSUMPTION_PROOF.md).
 from __future__ import annotations
 
 import json
+from unittest.mock import Mock
 
 import pytest
 
@@ -366,8 +367,14 @@ def test_consume_requires_expected_attempt_id_for_failed_repair():
         _consume(body, expected_operation="failed-repair")
 
 
-def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkeypatch):
+@pytest.fixture
+def failed_repair_execution(monkeypatch):
+    from agent_os_execution_service.lesson_reader_composition import (
+        LessonReadRouteResolution, LessonReadRouteStatus,
+    )
+
     canonical = {
+        "attempt_id": "attempt-42",
         "lesson_retrieval_status": "sufficient",
         "retry_reentry_outcome": "consumed",
         "lesson_disposition": "relevant-lesson-applied",
@@ -375,12 +382,22 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
         "selected_lesson_ids": [],
         "selected_lessons": [],
         "canonical_github_refs": ["Blummer92/agent-os#2425"],
+        # The real failed-repair facade supplies the canonical handoff; the
+        # former fixture omitted this field and did not model its own producer.
+        "handoff_projection": {
+            "known_facts": ["coding-knowledge-sufficiency:sufficient"],
+            "prior_decisions": [],
+            "allowed_inspect_first": [],
+            "stop_conditions": [],
+        },
         "mutation_admissible": True,
         "blocking_attempt_id": None,
     }
-    monkeypatch.setattr(
-        bridge, "activate_agent_os_failed_repair", lambda **kwargs: canonical
-    )
+    activate = Mock(return_value=canonical)
+    reader = Mock(side_effect=AssertionError("Unexpected Notion read"))
+    route = LessonReadRouteResolution(LessonReadRouteStatus.CONFIGURED_CANONICAL_READER, reader, "test-reader")
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: route)
+    monkeypatch.setattr(bridge, "activate_agent_os_failed_repair", activate)
     envelope = bridge.parse_envelope(
         {
             "operation": "failed-repair",
@@ -394,8 +411,16 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
             "specialized_knowledge_required": False,
         }
     )
+    return envelope, activate
+
+
+def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(failed_repair_execution):
+    envelope, activate = failed_repair_execution
     result = bridge.execute_envelope(envelope, retrieval_required=False)
+    activate.assert_called_once()
+    assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
     assert result["attempt_id"] == "attempt-42"
+    assert result["handoff_projection"] == activate.return_value["handoff_projection"]
     body = bridge.serialize_ckr6_result_comment(result, request_comment_id=REQUEST_ID)
     parsed = bridge.parse_ckr6_result_comment(body)
     assert parsed["attempt_id"] == "attempt-42"
@@ -403,6 +428,15 @@ def test_execute_envelope_projects_attempt_id_through_serialize_and_parse(monkey
         _record(body), expected_operation="failed-repair", expected_attempt_id="attempt-42"
     )
     assert consumed["attempt_id"] == "attempt-42"
+
+
+def test_execute_envelope_refuses_activation_for_different_attempt(failed_repair_execution):
+    envelope, activate = failed_repair_execution
+    activate.return_value["attempt_id"] = "attempt-other"
+    with pytest.raises(ValueError, match="activation does not match the requested attempt"):
+        bridge.execute_envelope(envelope, retrieval_required=False)
+    activate.assert_called_once()
+    assert activate.call_args.kwargs["attempt_id"] == "attempt-42"
 
 
 # --- serializer/parser compatibility ---------------------------------------
@@ -1049,3 +1083,56 @@ def test_trusted_v4_result_consumer_rejects_malformed_or_untrusted_evidence(chan
         record["body"] = body.replace("card-data:v4 ", "card-data:v3 ")
     with pytest.raises(ValueError):
         _consume(record, request_id=request_id)
+
+
+@pytest.mark.parametrize(("failed_job", "verified"), [
+    ("Revalidate exact-head CKR6 gate after trusted result postback", True),
+    ("Execute finite CKR6 request", False),
+    ("Unrecognized downstream job", False),
+])
+def test_producer_attestation_survives_only_the_known_revalidation_failure(failed_job, verified):
+    from datetime import datetime
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    from agent_os_execution_service.ckr6_producer_verification import WORKFLOW, ProducerUnproven, verify_producer
+
+    result = _result()
+    comment = _comment(result)
+    # The uploaded result uses the same canonical fields as the posted body.
+    posted = bridge.parse_ckr6_result_comment(comment["body"])
+    result_bytes = json.dumps({k: v for k, v in posted.items() if k != "request_comment_id"}).encode()
+    request_body = "/agent-os ckr6 test request"
+    proof = json.dumps({
+        "schema": "agent-os-ckr6-producer-v2", "repository": REPOSITORY, "workflow": WORKFLOW,
+        "run_id": 419, "run_attempt": 2, "request_comment_id": REQUEST_ID,
+        "request_created_at": REQUEST_AT, "request_sha256": sha256(request_body.encode()).hexdigest(),
+        "thread_number": ISSUE, "result_sha256": sha256(result_bytes).hexdigest(),
+        "posted_comment_id": RESULT_ID,
+    }).encode()
+    run = {
+        "id": 419, "run_attempt": 2, "repository": {"full_name": REPOSITORY}, "actor": {"id": 32861845},
+        "path": WORKFLOW, "event": "issue_comment", "head_branch": "main",
+        "status": "completed", "conclusion": "failure", "created_at": REQUEST_AT,
+    }
+    producer = "Execute finite CKR6 request"
+    names = dict.fromkeys((producer, failed_job))
+    jobs = [dict(name=name, run_attempt=2, status="completed",
+                 conclusion="failure" if name == failed_job else "success") for name in names]
+    read_jobs = Mock(return_value=jobs)
+    transport = SimpleNamespace(
+        list_workflow_runs=lambda *_: {"total_count": 1, "workflow_runs": [run]},
+        list_run_jobs=read_jobs,
+        download_run_artifact=Mock(side_effect=[proof, result_bytes]),
+    )
+    reader = SimpleNamespace(read_issue_comments=lambda *_: [comment])
+    options = dict(thread=ISSUE, kind="issue", request_id=REQUEST_ID, request_created=REQUEST_AT,
+                   request_body=request_body, selector_created=RESULT_AT,
+                   now=datetime.fromisoformat(RESULT_AT))
+    if verified:
+        assert verify_producer(transport, reader, **options) == RESULT_ID
+        read_jobs.assert_called_once_with("419", attempt=2)
+    else:
+        with pytest.raises(ProducerUnproven, match="ckr6-producer-unproven"):
+            verify_producer(transport, reader, **options)
+        transport.download_run_artifact.assert_not_called()

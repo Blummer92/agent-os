@@ -25,6 +25,7 @@ def _no_frontend_job_unless_a_test_says_otherwise(monkeypatch):
     # The gate CLI treats the frontend verdict as required unless FRONTEND_REQUIRED is
     # exactly "false" (fail closed). Tests of the non-frontend semantics say "false".
     monkeypatch.setenv("FRONTEND_REQUIRED", "false")
+    monkeypatch.setenv("DUPLICATE_REQUIRED", "false")
 
 
 def test_skipped_aggregate_closes_the_gate():
@@ -87,6 +88,7 @@ import json  # noqa: E402
 import yaml  # noqa: E402
 
 from scripts.agent_os_aggregate_gate import (  # noqa: E402
+    DuplicateEvidence,
     AUTHORITATIVE_STATUS_CONTEXT,
     SHA,
     decide_terminal_status,
@@ -323,11 +325,12 @@ def test_only_exact_frontend_success_can_produce_success_status():
 def test_workflow_gate_requires_frontend_job_and_passes_its_result_to_both_steps():
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     gate = workflow["jobs"]["aggregate-gate"]
-    assert set(gate["needs"]) == {"plan", "validate", "frontend"}
+    assert set(gate["needs"]) == {"plan", "validate", "frontend", "duplicate-code"}
     for step in gate["steps"]:
         if "env" in step and "PLAN_RESULT" in step["env"]:
             assert step["env"]["FRONTEND_RESULT"] == "${{ needs.frontend.result }}"
-            assert step["env"]["FRONTEND_REQUIRED"] == "${{ github.event_name != 'push' }}"
+            assert step["env"]["FRONTEND_REQUIRED"] == (
+                "${{ github.event_name != 'push' && github.event_name != 'schedule' }}")
     frontend = workflow["jobs"]["frontend"]
     # Runs wherever the gate is admitted for a PR/dispatch, and never on a profile or Draft condition
     # that could turn "no frontend verdict" into silence.
@@ -784,3 +787,77 @@ def test_pr_workflow_does_not_consume_status_as_protected_ckr6(tmp_path, mode, e
     )
     assert done.returncode == 0, done.stderr
     assert output.read_text() == f"ckr6_result={expected}\n"
+
+
+# --- #4484: the duplicate-code gate is a conjunct bound to the same verdict SHA ---
+
+_FRONTEND_OK = dict(frontend_result="success", frontend_required=True, frontend_tested_sha=SHA_A, frontend_expected_sha=SHA_A)
+
+
+def _gate_with_duplicates(result, tested=SHA_A, required=True):
+    return evaluate_aggregate_gate(
+        "success", "success", **_FRONTEND_OK,
+        duplicate=DuplicateEvidence(result, required, tested),
+    )
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "", "Success"])
+def test_required_duplicate_gate_non_success_closes_gate_and_status(result):
+    gate_open, message = _gate_with_duplicates(result)
+    assert gate_open is False and "Duplicate-code gate" in message
+    for reused in (False, True):
+        decision = _decide(reused=reused, **_FRONTEND_OK,
+                           duplicate=DuplicateEvidence(result, True, SHA_A))
+        assert decision.state == ("failure" if result == "failure" else "error")
+        assert len(decision.description) <= 140
+
+
+def test_duplicate_gate_success_must_name_the_verdict_sha():
+    assert _gate_with_duplicates("success")[0] is True
+    assert _gate_with_duplicates("success", SHA_B)[0] is False
+    assert _gate_with_duplicates("success", "")[0] is False
+    assert _decide(**_FRONTEND_OK, duplicate=DuplicateEvidence("success", True, SHA_A)).state == "success"
+
+
+def test_duplicate_gate_on_push_is_neutral_when_skipped_but_never_ignored_when_failed():
+    assert _gate_with_duplicates("skipped", "", required=False)[0] is True
+    assert _gate_with_duplicates("failure", "", required=False)[0] is False
+
+
+def test_cli_fails_closed_when_the_duplicate_variables_are_dropped(monkeypatch):
+    monkeypatch.setenv("VALIDATE_RESULT", "success")
+    monkeypatch.setenv("PLAN_RESULT", "success")
+    assert main() == 0
+    for name in ("DUPLICATE_REQUIRED", "DUPLICATE_RESULT", "DUPLICATE_TESTED_SHA"):
+        monkeypatch.delenv(name, raising=False)
+    assert main() == 1
+    done = subprocess.run(
+        [sys.executable, "scripts/agent_os_aggregate_gate.py", "status"],
+        env=dict(os.environ, AUTHORITATIVE="true", AGGREGATE_OUTCOME="success"),
+        capture_output=True, text=True, cwd=str(ROOT), check=True,
+    )
+    assert json.loads(done.stdout)["state"] == "error"
+
+
+def test_workflow_binds_the_duplicate_gate_to_both_gate_steps_and_the_exact_head():
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    steps = [s for s in jobs["aggregate-gate"]["steps"] if "PLAN_RESULT" in s.get("env", {})]
+    assert len(steps) == 2
+    for step in steps:
+        assert step["env"]["DUPLICATE_RESULT"] == "${{ needs.duplicate-code.result }}"
+        assert step["env"]["DUPLICATE_REQUIRED"] == (
+            "${{ github.event_name != 'push' && github.event_name != 'schedule' }}"
+        )
+        assert step["env"]["DUPLICATE_TESTED_SHA"] == "${{ needs.duplicate-code.outputs.tested_sha }}"
+    job = jobs["duplicate-code"]
+    # Every event that can mint a verdict runs it, Draft included; no condition can turn it off.
+    assert job["if"] == jobs["frontend"]["if"]
+    assert "needs" not in job and "continue-on-error" not in json.dumps(job)
+    assert job["permissions"] == {"contents": "read"}
+    assert job["env"]["EXPECTED_HEAD_SHA"] == jobs["frontend"]["env"]["EXPECTED_HEAD_SHA"]
+    scan = next(step for step in job["steps"] if step.get("id") == "duplicates")
+    script = scan["run"]
+    assert "|| true" not in script
+    assert script.index("duplicate_gate.sh") < script.index("tested_sha=")  # only a pass names a SHA
+    upload = job["steps"][-1]
+    assert upload["if"] == "${{ !cancelled() }}" and upload["with"]["if-no-files-found"] == "error"

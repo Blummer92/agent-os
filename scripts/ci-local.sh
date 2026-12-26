@@ -97,6 +97,7 @@ if [ "$origin" = "local" ]; then
   if [ "$final_status" -ne 0 ]; then result=failure; fi
   # The local gate sees the combined validation, coverage, and Black result.
   VALIDATE_RESULT="$result" PLAN_RESULT="" FRONTEND_RESULT="" FRONTEND_REQUIRED=false \
+    DUPLICATE_RESULT="" DUPLICATE_REQUIRED=false \
     "${PYTHON_BIN:-python3}" scripts/agent_os_aggregate_gate.py || {
       gate_status=$?
       if [ "$final_status" -eq 0 ]; then final_status="$gate_status"; fi

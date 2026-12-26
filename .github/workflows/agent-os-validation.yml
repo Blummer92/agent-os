@@ -279,6 +279,57 @@ jobs:
         id: frontend
         run: python scripts/agent_os_frontend_checks.py
 
+  duplicate-code:
+    name: Block new production duplication
+    # #4484: exact head against the commit it started from, over every maintained
+    # production source. Fails on verified new duplication and on evidence that is
+    # missing, incomplete or incompatible. `aggregate-gate` requires its exact
+    # `success`; the pilot-scoped `jscpd-advisory` below stays report-only.
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_head_sha || github.sha }}
+    outputs:
+      tested_sha: ${{ steps.duplicates.outputs.tested_sha }}
+    steps:
+      - name: Check out exact head with history for the merge base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Compare exact head and base production sources
+        id: duplicates
+        env:
+          JSCPD_QUALIFY_DISPOSABLE: "1"
+          DUPLICATE_GATE_SENSITIVE: "1"
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || 'refs/remotes/origin/main' }}
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_HEAD_SHA"
+          bash scripts/jscpd-repair/duplicate_gate.sh "$GITHUB_WORKSPACE" "$tested" "$BASE_COMMIT" "$RUNNER_TEMP/duplicate-code"
+          echo "tested_sha=$tested" >> "$GITHUB_OUTPUT"
+      - name: Upload head, base and delta evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duplicate-code-${{ env.EXPECTED_HEAD_SHA }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/duplicate-code/
+          if-no-files-found: error
+          retention-days: 14
+
   reconcile-main:
     name: Check whether exact main needs validation
     if: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'Blummer92/agent-os' }}
@@ -1393,7 +1444,7 @@ jobs:
     # can never become merge/Ready authority (#3114).
     name: Agent OS aggregate gate
     if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'schedule' || needs.validate.result != 'skipped') }}
-    needs: [plan, validate, frontend]
+    needs: [plan, validate, frontend, duplicate-code]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1455,8 +1506,11 @@ jobs:
           MAIN_RECOVERY_STOP_OUTCOME: ${{ needs.validate.outputs.main_recovery_stop_outcome }}
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
+          DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
+          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
+          DUPLICATE_TESTED_SHA: ${{ needs.duplicate-code.outputs.tested_sha }}
           STATUS_SHA: ${{ steps.terminal_authority.outputs.head_sha }}
           PENDING_STATUS_ID: ${{ needs.validate.outputs.pending_status_id }}
           TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
@@ -1498,8 +1552,11 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
+          DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
+          DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
+          DUPLICATE_TESTED_SHA: ${{ needs.duplicate-code.outputs.tested_sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           CKR6_AUTONOMY: ${{ vars.AGENT_OS_CKR6_AUTONOMY }}
           CKR6_RESULT: ${{ steps.ckr6.outputs.ckr6_result }}

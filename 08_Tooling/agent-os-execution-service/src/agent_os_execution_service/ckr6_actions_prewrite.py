@@ -181,7 +181,6 @@ def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str
             transport, reader, thread=thread, kind=kind,
             request_id=request_id, request_created=request_at,
             request_body=request_body, selector_created=event_comment["created_at"],
-            expected_issue=issue,
         )
         # One fresh gate after producer proof. Its paginated reads can outlive
         # the selector, request or head, so recheck those before issuing a receipt.
