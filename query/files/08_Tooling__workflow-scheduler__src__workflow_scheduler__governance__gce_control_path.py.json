@@ -1,9 +1,9 @@
 {
- "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+ "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py",
  "symbols": [
   {
    "fields": [],
@@ -17,7 +17,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
   },
   {
    "fields": [],
@@ -25,17 +25,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.VmState",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.dev_validation_gce._lifecycle_failure",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L336"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L336"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 350,
@@ -43,60 +43,60 @@
      "source": "workflow_scheduler.governance.dev_validation_gce.execute_dev_validation_transport",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L350"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/dev_validation_gce.py#L350"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 399,
@@ -104,20 +104,20 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L399"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L399"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L86"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L86"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 91,
@@ -125,10 +125,10 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L91"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L91"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 98,
@@ -136,20 +136,20 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L98"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L98"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter._state",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L72"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L72"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 232,
@@ -157,10 +157,10 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L232"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L232"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 188,
@@ -168,10 +168,10 @@
      "source": "workflow_scheduler.governance.ppux_projection_gce._lifecycle_failure",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L188"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L188"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 526,
@@ -179,7 +179,7 @@
      "source": "workflow_scheduler.governance.ppux_projection_gce.execute_ppux_projection_transport",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L526"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/ppux_projection_gce.py#L526"
     }
    ],
    "incoming_not_shown": 0,
@@ -189,7 +189,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L22"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L22"
   },
   {
    "fields": [],
@@ -197,27 +197,27 @@
    "id": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 373,
@@ -225,17 +225,17 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L373"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L373"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
     }
    ],
    "incoming_not_shown": 0,
@@ -245,7 +245,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L32"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L32"
   },
   {
    "fields": [],
@@ -253,27 +253,27 @@
    "id": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 374,
@@ -281,7 +281,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L374"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L374"
     }
    ],
    "incoming_not_shown": 0,
@@ -291,7 +291,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L38"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L38"
   },
   {
    "fields": [],
@@ -299,17 +299,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -317,80 +317,80 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L184"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 323,
@@ -398,170 +398,170 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L323"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L323"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter._resource_args",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L83"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L83"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter._ssh",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L102"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L102"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.activate_first_publication",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L114"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L114"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_retirement_inventory",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L107"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L107"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_runtime",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L122"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L122"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.inspect_sudo_admission",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L110"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L145"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L145"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L86"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L86"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.probe_activation_ready",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L106"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L106"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.probe_ready",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L105"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L105"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.start",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L87"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L87"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.stop",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L156"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L156"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L88"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L95"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L95"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L209"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L24"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 110,
@@ -569,7 +569,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.bind_ingress_to_gce",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L110"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L110"
     }
    ],
    "incoming_not_shown": 0,
@@ -579,7 +579,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L53"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L53"
   },
   {
    "fields": [],
@@ -587,14 +587,14 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceResourceTuple.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L53"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L53"
     }
    ],
    "incoming_not_shown": 0,
@@ -604,7 +604,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L58"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L58"
   },
   {
    "fields": [],
@@ -612,17 +612,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 322,
@@ -630,17 +630,17 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L322"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L322"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_gcloud_adapter._policy",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L170"
     }
    ],
    "incoming_not_shown": 0,
@@ -650,7 +650,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
   },
   {
    "fields": [],
@@ -658,14 +658,14 @@
    "id": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
     }
    ],
    "incoming_not_shown": 0,
@@ -675,7 +675,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L75"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L75"
   },
   {
    "fields": [],
@@ -683,17 +683,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.accepts",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.accepts",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L68"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 371,
@@ -701,7 +701,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.accepts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L371"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L371"
     }
    ],
    "incoming_not_shown": 0,
@@ -713,7 +713,7 @@
    "parameters": [
     "claims"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L83"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L83"
   },
   {
    "fields": [],
@@ -721,17 +721,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 185,
@@ -739,20 +739,20 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L185"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L185"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 463,
@@ -760,10 +760,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L463"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L463"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 155,
@@ -771,7 +771,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L155"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L155"
     }
    ],
    "incoming_not_shown": 0,
@@ -781,7 +781,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L100"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L100"
   },
   {
    "fields": [],
@@ -789,14 +789,14 @@
    "id": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L100"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L100"
     }
    ],
    "incoming_not_shown": 0,
@@ -806,7 +806,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L113"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L113"
   },
   {
    "fields": [],
@@ -814,17 +814,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 283,
@@ -832,30 +832,30 @@
      "source": "workflow_scheduler.governance.gce_control_path._make_result",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L283"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L283"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._result_payload",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 328,
@@ -863,7 +863,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L328"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L328"
     }
    ],
    "incoming_not_shown": 0,
@@ -872,49 +872,49 @@
    "line": 131,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
   },
   {
    "fields": [],
@@ -922,14 +922,14 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlPathResult.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L131"
     }
    ],
    "incoming_not_shown": 0,
@@ -938,7 +938,7 @@
    "line": 160,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 173,
@@ -946,12 +946,12 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult.__post_init__",
      "target": "workflow_scheduler.governance.gce_control_path._result_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L173"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L160"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L160"
   },
   {
    "fields": [],
@@ -959,17 +959,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 326,
@@ -977,7 +977,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L326"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L326"
     }
    ],
    "incoming_not_shown": 0,
@@ -987,7 +987,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
   },
   {
    "fields": [],
@@ -995,17 +995,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 392,
@@ -1013,7 +1013,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L392"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L392"
     }
    ],
    "incoming_not_shown": 0,
@@ -1022,31 +1022,31 @@
    "line": 179,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L179"
   },
   {
    "fields": [],
@@ -1054,17 +1054,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 410,
@@ -1072,7 +1072,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L410"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L410"
     }
    ],
    "incoming_not_shown": 0,
@@ -1081,21 +1081,21 @@
    "line": 180,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L180"
   },
   {
    "fields": [],
@@ -1103,17 +1103,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 422,
@@ -1121,7 +1121,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L422"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L422"
     }
    ],
    "incoming_not_shown": 0,
@@ -1130,31 +1130,31 @@
    "line": 181,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L181"
   },
   {
    "fields": [],
@@ -1162,17 +1162,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 441,
@@ -1180,7 +1180,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L441"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L441"
     }
    ],
    "incoming_not_shown": 0,
@@ -1189,21 +1189,21 @@
    "line": 182,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L182"
   },
   {
    "fields": [],
@@ -1211,17 +1211,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 455,
@@ -1229,7 +1229,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L455"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L455"
     }
    ],
    "incoming_not_shown": 0,
@@ -1238,7 +1238,7 @@
    "line": 183,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -1246,10 +1246,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L184"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 185,
@@ -1257,7 +1257,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L185"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L185"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1265,7 +1265,7 @@
     "argv",
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L183"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L183"
   },
   {
    "fields": [],
@@ -1273,17 +1273,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L178"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 494,
@@ -1291,7 +1291,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L494"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L494"
     }
    ],
    "incoming_not_shown": 0,
@@ -1300,21 +1300,21 @@
    "line": 186,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L186"
   },
   {
    "fields": [],
@@ -1322,17 +1322,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 501,
@@ -1340,7 +1340,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L501"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L501"
     }
    ],
    "incoming_not_shown": 0,
@@ -1350,7 +1350,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L190"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L190"
   },
   {
    "fields": [],
@@ -1358,14 +1358,14 @@
    "id": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter",
      "target": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L190"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L190"
     }
    ],
    "incoming_not_shown": 0,
@@ -1374,31 +1374,31 @@
    "line": 193,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter.wait_until_stopped",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "resource"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L193"
   },
   {
    "fields": [],
@@ -1406,17 +1406,17 @@
    "id": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 281,
@@ -1424,10 +1424,10 @@
      "source": "workflow_scheduler.governance.gce_control_path._make_result",
      "target": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L281"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L281"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -1435,7 +1435,7 @@
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
     }
    ],
    "incoming_not_shown": 0,
@@ -1447,7 +1447,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L196"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L196"
   },
   {
    "fields": [],
@@ -1455,17 +1455,17 @@
    "id": "workflow_scheduler.governance.gce_control_path._result_payload",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._result_payload",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -1473,7 +1473,7 @@
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path._result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
     }
    ],
    "incoming_not_shown": 0,
@@ -1482,21 +1482,21 @@
    "line": 206,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._result_payload",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L206"
   },
   {
    "fields": [],
@@ -1504,17 +1504,17 @@
    "id": "workflow_scheduler.governance.gce_control_path._result_id",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._result_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 173,
@@ -1522,7 +1522,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.GceControlPathResult.__post_init__",
      "target": "workflow_scheduler.governance.gce_control_path._result_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L173"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L173"
     }
    ],
    "incoming_not_shown": 0,
@@ -1531,17 +1531,17 @@
    "line": 239,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -1549,10 +1549,10 @@
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -1560,14 +1560,14 @@
      "source": "workflow_scheduler.governance.gce_control_path._result_id",
      "target": "workflow_scheduler.governance.gce_control_path._result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L241"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L239"
   },
   {
    "fields": [],
@@ -1575,17 +1575,17 @@
    "id": "workflow_scheduler.governance.gce_control_path._make_result",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._make_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 372,
@@ -1593,7 +1593,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._make_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L372"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L372"
     }
    ],
    "incoming_not_shown": 0,
@@ -1602,7 +1602,7 @@
    "line": 246,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 283,
@@ -1610,10 +1610,10 @@
      "source": "workflow_scheduler.governance.gce_control_path._make_result",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L283"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L283"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 281,
@@ -1621,14 +1621,14 @@
      "source": "workflow_scheduler.governance.gce_control_path._make_result",
      "target": "workflow_scheduler.governance.gce_control_path._canonical_bytes",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L281"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L281"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "kwargs"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L246"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L246"
   },
   {
    "fields": [],
@@ -1636,17 +1636,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -1654,10 +1654,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L294"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 383,
@@ -1665,10 +1665,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L383"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L383"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -1676,10 +1676,10 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.GcloudIapAdapter.invoke",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L147"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 46,
@@ -1687,7 +1687,7 @@
      "source": "workflow_scheduler.governance.governed_invocation_binding.GovernedInvocationBinding.__post_init__",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L46"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/governed_invocation_binding.py#L46"
     }
    ],
    "incoming_not_shown": 0,
@@ -1699,7 +1699,7 @@
    "parameters": [
     "handoff_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L289"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L289"
   },
   {
    "fields": [],
@@ -1707,17 +1707,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 453,
@@ -1725,7 +1725,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L453"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L453"
     }
    ],
    "incoming_not_shown": 0,
@@ -1734,7 +1734,7 @@
    "line": 293,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 294,
@@ -1742,14 +1742,14 @@
      "source": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L294"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "handoff_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L293"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L293"
   },
   {
    "fields": [],
@@ -1757,17 +1757,17 @@
    "id": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 480,
@@ -1775,7 +1775,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L480"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L480"
     }
    ],
    "incoming_not_shown": 0,
@@ -1784,21 +1784,21 @@
    "line": 299,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "evidence"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L299"
   },
   {
    "fields": [],
@@ -1806,17 +1806,17 @@
    "id": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.governance.gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 264,
@@ -1824,7 +1824,7 @@
      "source": "workflow_scheduler.governance.gce_gcloud_adapter.execute_transport",
      "target": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L264"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_gcloud_adapter.py#L264"
     }
    ],
    "incoming_not_shown": 0,
@@ -1833,7 +1833,7 @@
    "line": 318,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 374,
@@ -1841,10 +1841,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathReason",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L374"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L374"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 373,
@@ -1852,10 +1852,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.ControlPathStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L373"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L373"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 326,
@@ -1863,10 +1863,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L326"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L326"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 455,
@@ -1874,10 +1874,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.invoke",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L455"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L455"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 392,
@@ -1885,10 +1885,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.observe_state",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L392"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L392"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 441,
@@ -1896,10 +1896,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.probe_ready",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L441"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L441"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 410,
@@ -1907,10 +1907,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.start",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L410"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L410"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 494,
@@ -1918,10 +1918,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.stop",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L494"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L494"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 422,
@@ -1929,10 +1929,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlAdapter.wait_until_running",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L422"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L422"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 328,
@@ -1940,10 +1940,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceControlPathResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L328"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L328"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 323,
@@ -1951,10 +1951,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceResourceTuple",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L323"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L323"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 501,
@@ -1962,10 +1962,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.GceShutdownVerificationAdapter",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L501"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L501"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 463,
@@ -1973,10 +1973,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.HostInvocationEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L463"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L463"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 322,
@@ -1984,10 +1984,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L322"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L322"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 371,
@@ -1995,10 +1995,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.OidcTrustPolicy.accepts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L371"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L371"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 399,
@@ -2006,10 +2006,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.VmState",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L399"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L399"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 372,
@@ -2017,10 +2017,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._make_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L372"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L372"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 480,
@@ -2028,10 +2028,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path._shutdown_eligible",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L480"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L480"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 453,
@@ -2039,10 +2039,10 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.fixed_host_argv",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L453"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L453"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 383,
@@ -2050,7 +2050,7 @@
      "source": "workflow_scheduler.governance.gce_control_path.run_gce_control_path",
      "target": "workflow_scheduler.governance.gce_control_path.validate_handoff_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L383"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L383"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2064,7 +2064,7 @@
     "resource",
     "trust_policy"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L318"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/governance/gce_control_path.py#L318"
   }
  ]
 }

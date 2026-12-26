@@ -1,9 +1,9 @@
 {
- "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+ "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py",
  "symbols": [
   {
    "fields": [],
@@ -16,29 +16,29 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger",
      "target": "workflow_scheduler.models.task.TaskStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger",
      "target": "workflow_scheduler.models.workflow.WorkflowStatus",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
   },
   {
    "fields": [],
@@ -46,17 +46,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditHistoryError",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger",
      "target": "workflow_scheduler.audit.audit_logger.AuditHistoryError",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 49,
@@ -64,10 +64,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
      "target": "workflow_scheduler.audit.audit_logger.AuditHistoryError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L49"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L49"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1498,
@@ -75,7 +75,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.show_audit_log",
      "target": "workflow_scheduler.audit.audit_logger.AuditHistoryError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1498"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1498"
     }
    ],
    "incoming_not_shown": 0,
@@ -85,7 +85,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L17"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L17"
   },
   {
    "fields": [],
@@ -93,27 +93,27 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditEvent",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 113,
@@ -121,10 +121,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L113"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 146,
@@ -132,10 +132,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L146"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L146"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 459,
@@ -143,10 +143,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 417,
@@ -154,10 +154,10 @@
      "source": "workflow_scheduler.execution.executor.Executor._complete",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L417"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L417"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 767,
@@ -165,10 +165,10 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository._validate_transition_audits",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L767"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L767"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 500,
@@ -176,10 +176,10 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.create_workflow_with_tasks",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L500"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L500"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 2169,
@@ -187,10 +187,10 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.try_decide_pending_approval",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L2169"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L2169"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 990,
@@ -198,10 +198,10 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.update_claimed_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L990"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L990"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 817,
@@ -209,10 +209,10 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.update_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L817"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L817"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 578,
@@ -220,7 +220,7 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.update_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L578"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L578"
     }
    ],
    "incoming_not_shown": 0,
@@ -230,7 +230,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
   },
   {
    "fields": [],
@@ -238,17 +238,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditEvent.to_dict",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_dict",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 39,
@@ -256,7 +256,7 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L39"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L39"
     }
    ],
    "incoming_not_shown": 0,
@@ -266,7 +266,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L33"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L33"
   },
   {
    "fields": [],
@@ -274,17 +274,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -292,10 +292,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L164"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 511,
@@ -303,7 +303,7 @@
      "source": "workflow_scheduler.repository.sqlite_repository.SQLiteRepository.create_workflow_with_tasks",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L511"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L511"
     }
    ],
    "incoming_not_shown": 0,
@@ -312,7 +312,7 @@
    "line": 37,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 39,
@@ -320,12 +320,12 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_dict",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L39"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L39"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L37"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L37"
   },
   {
    "fields": [],
@@ -333,17 +333,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L22"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 459,
@@ -351,7 +351,7 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
     }
    ],
    "incoming_not_shown": 0,
@@ -360,7 +360,7 @@
    "line": 42,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 49,
@@ -368,14 +368,14 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
      "target": "workflow_scheduler.audit.audit_logger.AuditHistoryError",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L49"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L49"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "record"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L42"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L42"
   },
   {
    "fields": [
@@ -387,7 +387,7 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 789,
@@ -395,30 +395,30 @@
      "source": "agent_os_execution_service.ckr6_scheduler_dispatch._execute_bound_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L789"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L789"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 96,
@@ -426,10 +426,10 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L96"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 184,
@@ -437,10 +437,10 @@
      "source": "workflow_scheduler.execution.executor.Executor.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L184"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L184"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 151,
@@ -448,10 +448,10 @@
      "source": "workflow_scheduler.execution.executor._settlement_composition",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L151"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L151"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 42,
@@ -459,7 +459,7 @@
      "source": "workflow_scheduler.execution.request_dispatch.Executor.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L42"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/request_dispatch.py#L42"
     }
    ],
    "incoming_not_shown": 0,
@@ -469,7 +469,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
   },
   {
    "fields": [],
@@ -477,34 +477,34 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
     }
    ],
    "incoming_not_shown": 0,
@@ -513,7 +513,7 @@
    "line": 106,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 113,
@@ -521,14 +521,14 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L113"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L113"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L106"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L106"
   },
   {
    "fields": [],
@@ -536,17 +536,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.stage_events",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.stage_events",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 873,
@@ -554,7 +554,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI._staged",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.stage_events",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L873"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L873"
     }
    ],
    "incoming_not_shown": 0,
@@ -564,7 +564,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L117"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L117"
   },
   {
    "fields": [],
@@ -572,17 +572,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -590,10 +590,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_adapter_result_invalid",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L243"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 179,
@@ -601,10 +601,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_approval_requested",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L179"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 449,
@@ -612,10 +612,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L449"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L449"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 331,
@@ -623,10 +623,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_blocked",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L331"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L331"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 341,
@@ -634,10 +634,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_check_passed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L341"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L341"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 267,
@@ -645,10 +645,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_exhausted",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L267"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L267"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 253,
@@ -656,10 +656,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L253"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L253"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 189,
@@ -667,10 +667,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L189"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 321,
@@ -678,10 +678,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L321"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L321"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 219,
@@ -689,10 +689,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_completed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L219"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L219"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 170,
@@ -700,10 +700,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_created",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L170"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 230,
@@ -711,10 +711,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_failed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L230"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 286,
@@ -722,10 +722,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L286"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -733,10 +733,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_queued",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L199"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 301,
@@ -744,10 +744,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L301"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L301"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 209,
@@ -755,10 +755,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L209"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 427,
@@ -766,10 +766,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L427"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L427"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 368,
@@ -777,10 +777,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L368"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L368"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 349,
@@ -788,10 +788,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_created",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L349"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L349"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 378,
@@ -799,10 +799,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L378"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L378"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 399,
@@ -810,10 +810,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L399"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L399"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 409,
@@ -821,10 +821,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L409"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L409"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 358,
@@ -832,7 +832,7 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L358"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L358"
     }
    ],
    "incoming_not_shown": 0,
@@ -841,7 +841,7 @@
    "line": 128,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 146,
@@ -849,10 +849,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L146"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L146"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 164,
@@ -860,20 +860,20 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.to_record_details",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L164"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L164"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 131,
@@ -881,10 +881,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L131"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L131"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 132,
@@ -892,10 +892,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L132"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L132"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -903,10 +903,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.time_utils.utc_now",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L147"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 147,
@@ -914,7 +914,7 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "target": "workflow_scheduler.time_utils.utc_storage_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L147"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L147"
     }
    ],
    "outgoing_not_shown": 0,
@@ -926,7 +926,7 @@
     "task",
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L128"
   },
   {
    "fields": [],
@@ -934,14 +934,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_created",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_created",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -950,7 +950,7 @@
    "line": 168,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 170,
@@ -958,24 +958,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_created",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L170"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L170"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_created",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L168"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L168"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L168"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L168"
   },
   {
    "fields": [],
@@ -983,14 +983,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_approval_requested",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_approval_requested",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -999,7 +999,7 @@
    "line": 177,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 179,
@@ -1007,24 +1007,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_approval_requested",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L179"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L179"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_approval_requested",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L177"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L177"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L177"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L177"
   },
   {
    "fields": [],
@@ -1032,17 +1032,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 895,
@@ -1050,7 +1050,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI._decide_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L895"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L895"
     }
    ],
    "incoming_not_shown": 0,
@@ -1059,7 +1059,7 @@
    "line": 187,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 189,
@@ -1067,17 +1067,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L189"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L189"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_approved",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L187"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L187"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1085,7 +1085,7 @@
     "approved_by",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L187"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L187"
   },
   {
    "fields": [],
@@ -1093,14 +1093,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_queued",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_queued",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1109,7 +1109,7 @@
    "line": 197,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 199,
@@ -1117,24 +1117,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_queued",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L199"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L199"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_queued",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L197"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L197"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L197"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L197"
   },
   {
    "fields": [],
@@ -1142,14 +1142,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1158,7 +1158,7 @@
    "line": 207,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 209,
@@ -1166,20 +1166,20 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L209"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L209"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L207"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L207"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 214,
@@ -1187,10 +1187,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "target": "workflow_scheduler.time_utils.utc_now",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L214"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L214"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 214,
@@ -1198,14 +1198,14 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_started",
      "target": "workflow_scheduler.time_utils.utc_storage_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L214"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L214"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L207"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L207"
   },
   {
    "fields": [],
@@ -1213,14 +1213,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_completed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_completed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1229,7 +1229,7 @@
    "line": 217,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 219,
@@ -1237,17 +1237,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_completed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L219"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L219"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_completed",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L217"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L217"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1255,7 +1255,7 @@
     "result",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L217"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L217"
   },
   {
    "fields": [],
@@ -1263,14 +1263,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_failed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_failed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1279,7 +1279,7 @@
    "line": 227,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 230,
@@ -1287,17 +1287,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_failed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L230"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L230"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_failed",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L227"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L227"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1306,7 +1306,7 @@
     "is_transient",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L227"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L227"
   },
   {
    "fields": [],
@@ -1314,14 +1314,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_adapter_result_invalid",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_adapter_result_invalid",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1330,7 +1330,7 @@
    "line": 238,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 243,
@@ -1338,17 +1338,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_adapter_result_invalid",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L243"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L243"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_adapter_result_invalid",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L238"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L238"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1356,7 +1356,7 @@
     "reason",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L238"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L238"
   },
   {
    "fields": [],
@@ -1364,14 +1364,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1380,7 +1380,7 @@
    "line": 251,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 253,
@@ -1388,20 +1388,20 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L253"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L253"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L251"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L251"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 260,
@@ -1409,7 +1409,7 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_scheduled",
      "target": "workflow_scheduler.time_utils.utc_storage_string",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L260"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L260"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1417,7 +1417,7 @@
     "delay_seconds",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L251"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L251"
   },
   {
    "fields": [],
@@ -1425,14 +1425,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_exhausted",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_exhausted",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1441,7 +1441,7 @@
    "line": 265,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 267,
@@ -1449,17 +1449,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_exhausted",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L267"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L267"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_retry_exhausted",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L265"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L265"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1467,7 +1467,7 @@
     "attempts",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L265"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L265"
   },
   {
    "fields": [],
@@ -1475,17 +1475,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1136,
@@ -1493,7 +1493,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.pause_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1136"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1136"
     }
    ],
    "incoming_not_shown": 0,
@@ -1502,7 +1502,7 @@
    "line": 275,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 286,
@@ -1510,17 +1510,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L286"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L286"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_paused",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L275"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L275"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1528,7 +1528,7 @@
     "previous_status",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L275"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L275"
   },
   {
    "fields": [],
@@ -1536,17 +1536,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1199,
@@ -1554,7 +1554,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.resume_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1199"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1199"
     }
    ],
    "incoming_not_shown": 0,
@@ -1563,7 +1563,7 @@
    "line": 294,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 301,
@@ -1571,17 +1571,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L301"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L301"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_resumed",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L294"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L294"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1589,7 +1589,7 @@
     "restored_status",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L294"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L294"
   },
   {
    "fields": [],
@@ -1597,17 +1597,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 898,
@@ -1615,10 +1615,10 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI._decide_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L898"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L898"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1259,
@@ -1626,10 +1626,10 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.cancel_task",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1259"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1259"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1454,
@@ -1637,7 +1637,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.cancel_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1454"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1454"
     }
    ],
    "incoming_not_shown": 0,
@@ -1646,7 +1646,7 @@
    "line": 309,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 321,
@@ -1654,17 +1654,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L321"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L321"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_task_cancelled",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L309"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L309"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1673,7 +1673,7 @@
     "reason",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L309"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L309"
   },
   {
    "fields": [],
@@ -1681,14 +1681,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_blocked",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_blocked",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1697,7 +1697,7 @@
    "line": 329,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 331,
@@ -1705,17 +1705,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_blocked",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L331"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L331"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_blocked",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L329"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L329"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1724,7 +1724,7 @@
     "reason",
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L329"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L329"
   },
   {
    "fields": [],
@@ -1732,14 +1732,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_check_passed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_check_passed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1748,7 +1748,7 @@
    "line": 339,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 341,
@@ -1756,24 +1756,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_check_passed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L341"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L341"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_governance_check_passed",
      "target": "workflow_scheduler.models.task.Task",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L339"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L339"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "task"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L339"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L339"
   },
   {
    "fields": [],
@@ -1781,14 +1781,14 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_created",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_created",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     }
    ],
    "incoming_not_shown": 0,
@@ -1797,7 +1797,7 @@
    "line": 347,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 349,
@@ -1805,24 +1805,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_created",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L349"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L349"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_created",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L347"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L347"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L347"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L347"
   },
   {
    "fields": [],
@@ -1830,17 +1830,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 471,
@@ -1848,7 +1848,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.run_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L471"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L471"
     }
    ],
    "incoming_not_shown": 0,
@@ -1857,7 +1857,7 @@
    "line": 356,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 358,
@@ -1865,24 +1865,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L358"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L358"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_started",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L356"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L356"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L356"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L356"
   },
   {
    "fields": [],
@@ -1890,17 +1890,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 810,
@@ -1908,7 +1908,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.run_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L810"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L810"
     }
    ],
    "incoming_not_shown": 0,
@@ -1917,7 +1917,7 @@
    "line": 366,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 368,
@@ -1925,24 +1925,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L368"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L368"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_completed",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L366"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L366"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L366"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L366"
   },
   {
    "fields": [],
@@ -1950,17 +1950,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 812,
@@ -1968,7 +1968,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.run_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L812"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L812"
     }
    ],
    "incoming_not_shown": 0,
@@ -1977,7 +1977,7 @@
    "line": 376,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 378,
@@ -1985,17 +1985,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L378"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L378"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_failed",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L376"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L376"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2003,7 +2003,7 @@
     "reason",
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L376"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L376"
   },
   {
    "fields": [],
@@ -2011,17 +2011,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1340,
@@ -2029,7 +2029,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.pause_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1340"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1340"
     }
    ],
    "incoming_not_shown": 0,
@@ -2038,7 +2038,7 @@
    "line": 386,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 399,
@@ -2046,17 +2046,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L399"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L399"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_paused",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L386"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L386"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2065,7 +2065,7 @@
     "reason",
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L386"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L386"
   },
   {
    "fields": [],
@@ -2073,17 +2073,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1386,
@@ -2091,7 +2091,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.resume_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1386"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1386"
     }
    ],
    "incoming_not_shown": 0,
@@ -2100,7 +2100,7 @@
    "line": 407,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 409,
@@ -2108,24 +2108,24 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L409"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L409"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_resumed",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L407"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L407"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L407"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L407"
   },
   {
    "fields": [],
@@ -2133,17 +2133,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1425,
@@ -2151,7 +2151,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.cancel_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1425"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1425"
     }
    ],
    "incoming_not_shown": 0,
@@ -2160,7 +2160,7 @@
    "line": 417,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 427,
@@ -2168,17 +2168,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L427"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L427"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_workflow_cancelled",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L417"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L417"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2187,7 +2187,7 @@
     "reason",
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L417"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L417"
   },
   {
    "fields": [],
@@ -2195,17 +2195,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 680,
@@ -2213,7 +2213,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.run_workflow",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L680"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L680"
     }
    ],
    "incoming_not_shown": 0,
@@ -2222,7 +2222,7 @@
    "line": 435,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 449,
@@ -2230,17 +2230,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger._log",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L449"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L449"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.log_batch_result",
      "target": "workflow_scheduler.models.workflow.WorkflowPlan",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L435"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L435"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2250,7 +2250,7 @@
     "task_ids",
     "workflow"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L435"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L435"
   },
   {
    "fields": [],
@@ -2258,17 +2258,17 @@
    "id": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L103"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 1497,
@@ -2276,7 +2276,7 @@
      "source": "workflow_scheduler.cli.WorkflowSchedulerCLI.show_audit_log",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1497"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/cli.py#L1497"
     }
    ],
    "incoming_not_shown": 0,
@@ -2285,7 +2285,7 @@
    "line": 455,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 459,
@@ -2293,10 +2293,10 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 459,
@@ -2304,17 +2304,17 @@
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditEvent.from_record",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L459"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.audit.audit_logger.AuditLogger.get_events",
      "target": "workflow_scheduler.audit.audit_logger.AuditLogger.__init__",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
     }
    ],
    "outgoing_not_shown": 0,
@@ -2322,7 +2322,7 @@
     "task_id",
     "workflow_id"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/audit/audit_logger.py#L455"
   }
  ]
 }

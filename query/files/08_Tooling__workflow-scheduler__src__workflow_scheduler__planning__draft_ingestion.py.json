@@ -1,9 +1,9 @@
 {
- "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+ "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
  "file": "08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py",
  "symbols": [
   {
    "fields": [],
@@ -16,19 +16,19 @@
    "line": null,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffValidationOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
   },
   {
    "fields": [],
@@ -36,47 +36,47 @@
    "id": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 662,
@@ -84,10 +84,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L662"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L662"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 304,
@@ -95,10 +95,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L304"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L304"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 269,
@@ -106,7 +106,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L269"
     }
    ],
    "incoming_not_shown": 0,
@@ -115,19 +115,19 @@
    "line": 58,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
   },
   {
    "fields": [],
@@ -135,14 +135,14 @@
    "id": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L58"
     }
    ],
    "incoming_not_shown": 0,
@@ -151,7 +151,7 @@
    "line": 81,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -159,10 +159,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L90"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 96,
@@ -170,10 +170,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L96"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -181,10 +181,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L88"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 89,
@@ -192,12 +192,12 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._strings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L89"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L89"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L81"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L81"
   },
   {
    "fields": [],
@@ -205,27 +205,27 @@
    "id": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 692,
@@ -233,10 +233,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L692"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L692"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 307,
@@ -244,10 +244,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L307"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L307"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 159,
@@ -255,10 +255,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L159"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L159"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 748,
@@ -266,10 +266,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L748"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L748"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 732,
@@ -277,7 +277,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L732"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L732"
     }
    ],
    "incoming_not_shown": 0,
@@ -286,39 +286,39 @@
    "line": 117,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffValidationResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
   },
   {
    "fields": [],
@@ -326,14 +326,14 @@
    "id": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult.__post_init__",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult.__post_init__",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L117"
     }
    ],
    "incoming_not_shown": 0,
@@ -343,7 +343,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L132"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L132"
   },
   {
    "fields": [],
@@ -351,24 +351,24 @@
    "id": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning",
      "target": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -377,7 +377,7 @@
    "line": 152,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 154,
@@ -385,10 +385,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L154"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L154"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 228,
@@ -396,10 +396,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.compare_issueplan_current_state",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L228"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L228"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 158,
@@ -407,10 +407,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.PlanningBindingEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L158"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L158"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 153,
@@ -418,10 +418,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L153"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L153"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 188,
@@ -429,10 +429,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.validate_scheduler_planning_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L188"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L188"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 269,
@@ -440,10 +440,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L269"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L269"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 159,
@@ -451,10 +451,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L159"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L159"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -462,10 +462,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L200"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -473,10 +473,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L201"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 232,
@@ -484,10 +484,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L232"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L232"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 255,
@@ -495,10 +495,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L255"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L255"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 271,
@@ -506,10 +506,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L271"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -517,10 +517,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L191"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 185,
@@ -528,10 +528,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L185"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L185"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -539,7 +539,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L241"
     }
    ],
    "outgoing_not_shown": 0,
@@ -550,7 +550,7 @@
     "repository_state_evidence",
     "transported_handoff"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L152"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L152"
   },
   {
    "fields": [],
@@ -558,17 +558,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._result",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 185,
@@ -576,7 +576,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L185"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L185"
     }
    ],
    "incoming_not_shown": 0,
@@ -585,7 +585,7 @@
    "line": 299,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 305,
@@ -593,10 +593,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateComparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L305"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L305"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 302,
@@ -604,10 +604,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffValidationResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L302"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L302"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 304,
@@ -615,10 +615,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L304"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L304"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 307,
@@ -626,7 +626,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L307"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L307"
     }
    ],
    "outgoing_not_shown": 0,
@@ -638,7 +638,7 @@
     "repository_state_validation",
     "status"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L299"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L299"
   },
   {
    "fields": [],
@@ -646,17 +646,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._cohort_status",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_status",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 201,
@@ -664,7 +664,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L201"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L201"
     }
    ],
    "incoming_not_shown": 0,
@@ -673,21 +673,21 @@
    "line": 318,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion._cohort_status",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L318"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L318"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "handoff"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L318"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L318"
   },
   {
    "fields": [],
@@ -695,17 +695,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 232,
@@ -713,7 +713,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L232"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L232"
     }
    ],
    "incoming_not_shown": 0,
@@ -722,7 +722,7 @@
    "line": 327,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 329,
@@ -730,14 +730,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._issueplan_status",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateOutcome",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L329"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L329"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "outcome"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L327"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L327"
   },
   {
    "fields": [],
@@ -745,17 +745,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 241,
@@ -763,7 +763,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L241"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L241"
     }
    ],
    "incoming_not_shown": 0,
@@ -772,7 +772,7 @@
    "line": 337,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 340,
@@ -780,10 +780,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L340"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L340"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 339,
@@ -791,7 +791,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._validate_repository_for_handoff",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L339"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L339"
     }
    ],
    "outgoing_not_shown": 0,
@@ -800,7 +800,7 @@
     "issueplan",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L337"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L337"
   },
   {
    "fields": [],
@@ -808,17 +808,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 255,
@@ -826,7 +826,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L255"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L255"
     }
    ],
    "incoming_not_shown": 0,
@@ -835,7 +835,7 @@
    "line": 371,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 373,
@@ -843,10 +843,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L373"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L373"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 375,
@@ -854,10 +854,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.PlanningBindingEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L375"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L375"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 372,
@@ -865,10 +865,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L372"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L372"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 389,
@@ -876,10 +876,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L389"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L389"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 388,
@@ -887,7 +887,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L388"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L388"
     }
    ],
    "outgoing_not_shown": 0,
@@ -897,7 +897,7 @@
     "issueplan",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L371"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L371"
   },
   {
    "fields": [],
@@ -905,17 +905,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 388,
@@ -923,7 +923,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L388"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L388"
     }
    ],
    "incoming_not_shown": 0,
@@ -932,7 +932,7 @@
    "line": 392,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 394,
@@ -940,10 +940,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L394"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L394"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 393,
@@ -951,7 +951,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._legacy_downstream_references_match",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L393"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L393"
     }
    ],
    "outgoing_not_shown": 0,
@@ -959,7 +959,7 @@
     "handoff",
     "issueplan"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L392"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L392"
   },
   {
    "fields": [],
@@ -967,17 +967,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 389,
@@ -985,7 +985,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._planning_bindings_match",
      "target": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L389"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L389"
     }
    ],
    "incoming_not_shown": 0,
@@ -994,7 +994,7 @@
    "line": 408,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 410,
@@ -1002,10 +1002,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L410"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L410"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 411,
@@ -1013,10 +1013,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.PlanningBindingEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L411"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L411"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 419,
@@ -1024,10 +1024,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "target": "scripts.agent_os_issue_acceptance.planning_binding.compute_planning_binding_fingerprint",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L419"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L419"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 409,
@@ -1035,7 +1035,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._binding_references_match",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L409"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L409"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1044,7 +1044,7 @@
     "handoff",
     "issueplan"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L408"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L408"
   },
   {
    "fields": [],
@@ -1052,17 +1052,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._proposal_id",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 271,
@@ -1070,7 +1070,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L271"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L271"
     }
    ],
    "incoming_not_shown": 0,
@@ -1079,7 +1079,7 @@
    "line": 440,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 442,
@@ -1087,10 +1087,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.IssuePlanCurrentStateEvidence",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L442"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L442"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 441,
@@ -1098,10 +1098,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L441"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L441"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 445,
@@ -1109,7 +1109,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L445"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L445"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1118,7 +1118,7 @@
     "issueplan",
     "repository"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L440"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L440"
   },
   {
    "fields": [],
@@ -1126,17 +1126,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 96,
@@ -1144,10 +1144,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L96"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L96"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 445,
@@ -1155,7 +1155,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id",
      "target": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L445"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L445"
     }
    ],
    "incoming_not_shown": 0,
@@ -1164,7 +1164,7 @@
    "line": 461,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 472,
@@ -1172,10 +1172,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L472"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L472"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 492,
@@ -1183,10 +1183,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "target": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L492"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L492"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 485,
@@ -1194,7 +1194,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "target": "workflow_scheduler.planning.draft_ingestion._strings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L485"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L485"
     }
    ],
    "outgoing_not_shown": 0,
@@ -1212,7 +1212,7 @@
     "repository_state_evidence_id",
     "supplied_node_ids"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L461"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L461"
   },
   {
    "fields": [],
@@ -1220,17 +1220,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 200,
@@ -1238,7 +1238,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L200"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L200"
     }
    ],
    "incoming_not_shown": 0,
@@ -1247,7 +1247,7 @@
    "line": 503,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 509,
@@ -1255,10 +1255,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L509"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L509"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 504,
@@ -1266,14 +1266,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._coerce_validated_handoff",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.SchedulerPlanningHandoff",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L504"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L504"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L503"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L503"
   },
   {
    "fields": [],
@@ -1281,17 +1281,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 90,
@@ -1299,10 +1299,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L90"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L90"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 492,
@@ -1310,7 +1310,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "target": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L492"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L492"
     }
    ],
    "incoming_not_shown": 0,
@@ -1319,7 +1319,7 @@
    "line": 532,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 534,
@@ -1327,14 +1327,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._canonical_cohorts",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L534"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L534"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L532"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L532"
   },
   {
    "fields": [],
@@ -1342,17 +1342,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._strings",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._strings",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 89,
@@ -1360,10 +1360,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._strings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L89"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L89"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 485,
@@ -1371,7 +1371,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._proposal_id_from_fields",
      "target": "workflow_scheduler.planning.draft_ingestion._strings",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L485"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L485"
     }
    ],
    "incoming_not_shown": 0,
@@ -1383,7 +1383,7 @@
    "parameters": [
     "values"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L548"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L548"
   },
   {
    "fields": [],
@@ -1391,17 +1391,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 88,
@@ -1409,10 +1409,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal.__post_init__",
      "target": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L88"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L88"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 191,
@@ -1420,7 +1420,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.build_draft_task_proposals",
      "target": "workflow_scheduler.planning.draft_ingestion._require_timestamp",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L191"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L191"
     }
    ],
    "incoming_not_shown": 0,
@@ -1432,7 +1432,7 @@
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L557"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L557"
   },
   {
    "fields": [],
@@ -1440,17 +1440,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._cohort_transport_payload",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_transport_payload",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 630,
@@ -1458,7 +1458,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L630"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L630"
     }
    ],
    "incoming_not_shown": 0,
@@ -1467,21 +1467,21 @@
    "line": 586,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion._cohort_transport_payload",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L586"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L586"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "cohort"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L586"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L586"
   },
   {
    "fields": [],
@@ -1489,17 +1489,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 676,
@@ -1507,7 +1507,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L676"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L676"
     }
    ],
    "incoming_not_shown": 0,
@@ -1516,7 +1516,7 @@
    "line": 594,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 600,
@@ -1524,10 +1524,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.HandoffCohort",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L600"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L600"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 601,
@@ -1535,14 +1535,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L601"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L601"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L594"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L594"
   },
   {
    "fields": [],
@@ -1550,17 +1550,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._require_string_list",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 601,
@@ -1568,10 +1568,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L601"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L601"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 672,
@@ -1579,10 +1579,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L672"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L672"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 815,
@@ -1590,7 +1590,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L815"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L815"
     }
    ],
    "incoming_not_shown": 0,
@@ -1603,7 +1603,7 @@
     "name",
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L609"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L609"
   },
   {
    "fields": [],
@@ -1611,17 +1611,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 697,
@@ -1629,10 +1629,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L697"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L697"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 686,
@@ -1640,7 +1640,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L686"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L686"
     }
    ],
    "incoming_not_shown": 0,
@@ -1649,17 +1649,17 @@
    "line": 617,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 630,
@@ -1667,14 +1667,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "target": "workflow_scheduler.planning.draft_ingestion._cohort_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L630"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L630"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "proposal"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L617"
   },
   {
    "fields": [],
@@ -1682,17 +1682,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 812,
@@ -1700,7 +1700,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L812"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L812"
     }
    ],
    "incoming_not_shown": 0,
@@ -1709,7 +1709,7 @@
    "line": 641,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 662,
@@ -1717,10 +1717,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposal",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L662"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L662"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 686,
@@ -1728,10 +1728,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L686"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L686"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 676,
@@ -1739,10 +1739,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_cohort_transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L676"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L676"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 672,
@@ -1750,14 +1750,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L672"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L672"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "value"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L641"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L641"
   },
   {
    "fields": [],
@@ -1765,17 +1765,17 @@
    "id": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 857,
@@ -1783,10 +1783,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L857"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L857"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 734,
@@ -1794,7 +1794,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L734"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L734"
     }
    ],
    "incoming_not_shown": 0,
@@ -1803,7 +1803,7 @@
    "line": 691,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 706,
@@ -1811,10 +1811,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.serialize_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L706"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L706"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 702,
@@ -1822,10 +1822,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.serialize_handoff_validation_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L702"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L702"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 692,
@@ -1833,10 +1833,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L692"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L692"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 697,
@@ -1844,14 +1844,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_transport_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L697"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L697"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L691"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L691"
   },
   {
    "fields": [],
@@ -1859,24 +1859,24 @@
    "id": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning",
      "target": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     }
    ],
    "incoming_not_shown": 0,
@@ -1885,7 +1885,7 @@
    "line": 726,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 732,
@@ -1893,10 +1893,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L732"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L732"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 734,
@@ -1904,10 +1904,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L734"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L734"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 736,
@@ -1915,14 +1915,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L736"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L736"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "result"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L726"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L726"
   },
   {
    "fields": [],
@@ -1930,27 +1930,27 @@
    "id": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
    "incoming": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning",
      "target": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/__init__.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-declared-hierarchy",
      "evidence_class": "source-defined",
      "location": "source-symbol-definition",
      "source": "workflow_scheduler.planning.draft_ingestion",
      "target": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "type": "declares-symbol",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 736,
@@ -1958,7 +1958,7 @@
      "source": "workflow_scheduler.planning.draft_ingestion.serialize_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L736"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L736"
     }
    ],
    "incoming_not_shown": 0,
@@ -1967,7 +1967,7 @@
    "line": 746,
    "outgoing": [
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 828,
@@ -1975,10 +1975,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "scripts.agent_os_issue_acceptance.issueplan_current_state.reconstruct_issueplan_current_state_comparison",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L828"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L828"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 819,
@@ -1986,10 +1986,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "scripts.agent_os_issue_acceptance.scheduler_handoff.reconstruct_handoff_validation_result",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L819"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L819"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 748,
@@ -1997,10 +1997,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion.DraftTaskProposalResult",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L748"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L748"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 857,
@@ -2008,10 +2008,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._draft_task_proposal_result_payload",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L857"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L857"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 812,
@@ -2019,10 +2019,10 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._reconstruct_draft_task_proposal_transport",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L812"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L812"
     },
     {
-     "commit": "cbd1d7ac19c7946374b0fcd266dc9c7191ef2394",
+     "commit": "0fed2e2aa13244375136b56fabd73494fa9a44e0",
      "evidence": "pyan3-approximate",
      "evidence_class": "source-defined",
      "line": 815,
@@ -2030,14 +2030,14 @@
      "source": "workflow_scheduler.planning.draft_ingestion.reconstruct_draft_task_proposal_result",
      "target": "workflow_scheduler.planning.draft_ingestion._require_string_list",
      "type": "static-use",
-     "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L815"
+     "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L815"
     }
    ],
    "outgoing_not_shown": 0,
    "parameters": [
     "payload"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/cbd1d7ac19c7946374b0fcd266dc9c7191ef2394/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L746"
+   "url": "https://github.com/Blummer92/agent-os/blob/0fed2e2aa13244375136b56fabd73494fa9a44e0/08_Tooling/workflow-scheduler/src/workflow_scheduler/planning/draft_ingestion.py#L746"
   }
  ]
 }
