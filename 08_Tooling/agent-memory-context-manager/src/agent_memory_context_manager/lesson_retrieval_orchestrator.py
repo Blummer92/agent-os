@@ -226,6 +226,20 @@ def record_retrieval_attempt(
     )
 
 
+def _query_without_search_hints(request: CodingKnowledgeRequest) -> dict[str, Any]:
+    """Build the governed base query with every relevance hint removed."""
+    return build_filtered_query(replace(
+        request,
+        ecosystem_hints=(),
+        language_hints=(),
+        library_hints=(),
+        capability_keywords=(),
+        approved_criterion_groups=(),
+        target_path_hints=(),
+        known_knowledge_refs=(),
+    ))
+
+
 def build_escalation_query(
     request: CodingKnowledgeRequest,
     step: RetrievalEscalation,
@@ -309,16 +323,7 @@ def build_escalation_query(
         # Sparse forced-material requests can legitimately have no mapped
         # relevance clause.  The exact fallback searches the controlled title
         # for the exact task reference rather than reissuing the filtered read.
-        broad_request = replace(
-            request,
-            ecosystem_hints=(),
-            language_hints=(),
-            library_hints=(),
-            capability_keywords=(),
-            target_path_hints=(),
-            known_knowledge_refs=(),
-        )
-        query = build_filtered_query(broad_request)
+        query = _query_without_search_hints(request)
         query["filter"]["and"].append(
             {
                 "property": "Lesson Learned",
@@ -333,16 +338,7 @@ def build_escalation_query(
         # Lessons Learned provider by broadening only inside the canonical data
         # source.  A raw workspace-wide Notion search would create the second
         # retrieval mechanism explicitly excluded by #2141.
-        broad_request = replace(
-            request,
-            ecosystem_hints=(),
-            language_hints=(),
-            library_hints=(),
-            capability_keywords=(),
-            target_path_hints=(),
-            known_knowledge_refs=(),
-        )
-        query = build_filtered_query(broad_request)
+        query = _query_without_search_hints(request)
         # The canonical snapshot query reads at the adapter's maximum page
         # size; completeness is enforced by the cursor chain, not the window.
         query["page_size"] = SNAPSHOT_PAGE_SIZE

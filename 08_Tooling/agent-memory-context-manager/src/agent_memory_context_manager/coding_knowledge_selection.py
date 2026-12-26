@@ -143,6 +143,9 @@ class CodingKnowledgeRequest:
     # existing matcher decides exactly as before.
     structural_findings: tuple[StructuralFinding, ...] = ()
 
+    # Internal producer input. The public request envelope cannot supply groups.
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = ()
+
     def __post_init__(self) -> None:
         _validate_text(self.task_reference, "task_reference")
         for name in (
@@ -155,6 +158,16 @@ class CodingKnowledgeRequest:
             "known_knowledge_refs",
         ):
             _validate_text_tuple(getattr(self, name), name)
+        groups = self.approved_criterion_groups
+        if type(groups) is not tuple or len(groups) > MAX_SIGNAL_ITEMS:
+            raise ValueError("invalid approved criterion groups")
+        for group in groups:
+            _validate_text_tuple(group, "approved criterion group")
+            if not group:
+                raise ValueError("empty approved criterion group")
+        approved_hints = tuple(hint for group in groups for hint in group)
+        if approved_hints and self.capability_keywords[-len(approved_hints):] != approved_hints:
+            raise ValueError("approved criterion groups must match request hints")
         if type(self.attempted_retrieval) is not tuple:
             raise TypeError("attempted_retrieval must be a tuple")
         if len(self.attempted_retrieval) > len(RetrievalEscalation):
@@ -1085,10 +1098,18 @@ def _applicability_tokens(text: str, *, exclusion: bool = False) -> frozenset[st
 _HINT_NEGATION_WORDS = frozenset({
     "absent", "absence", "cannot", "exempt", "lack", "lacking", "lacks",
     "missing", "neither", "never", "no", "none", "nonfailed", "not",
-    "nothing", "optional", "passed", "succeeded", "succeeds",
-    "successful", "unable", "unfailed", "unnecessary", "unneeded",
+    "nothing", "optional", "unable", "unfailed", "unnecessary", "unneeded",
     "unrequired", "waived", "without", "zero",
 })
+# Scope directives ("Exclude X", "Forbidden: X") negate only as a leading
+# instruction. The same words inside a symptom ("returns 403 forbidden",
+# "pytest skip markers") are ordinary evidence. Directives never apply to
+# exclusion evidence: a lesson that excludes "skipped suites" must still veto.
+_HINT_SCOPE_DIRECTIVES = frozenset({"exclude", "skip"})
+_HINT_SCOPE_LABEL = re.compile(r"[\W_]*(?:excluded|forbidden|skipped)\s*:")
+_HINT_OUT_OF_SCOPE = re.compile(r"\bout[\s-]+of[\s-]+scope\b")
+_HINT_SUCCESS_WORDS = frozenset({"passed", "succeeded", "succeeds", "successful"})
+_HINT_REPAIR_OUTCOME = re.compile(r"\b(?:repair attempts?|fail(?:ed|ure|ing|s)?)\b")
 # Contractions written without an apostrophe negate the same way.
 _HINT_UNAPOSTROPHIZED_NEGATIONS = frozenset({
     "arent", "cant", "couldnt", "didnt", "doesnt", "dont", "hadnt",
@@ -1107,6 +1128,7 @@ _HINT_CLAUSE_SPLIT = re.compile(
 )
 # Subclause boundaries for the coordinated-negation check only; they do
 # not end negation scope (see segment model above).
+_HINT_ONLY_ASSERTION = re.compile(r",\s*(?=only\b)")
 _HINT_SUBCLAUSE_SPLIT = re.compile(r"[,:\u2014\u2013]|\b(?:and|or)\b")
 _HINT_DOUBLE_NEGATION = re.compile(r"\bnot true that\b|\b(?:not|never) without\b")
 # "non-failed" / "non-required" negate the word they prefix; a bare
@@ -1197,8 +1219,22 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
     # negates the whole segment.
     normalized = unquoted.translate(_HINT_APOSTROPHES).replace("n't", " not")
     normalized = _HINT_NON_PREFIX.sub(r"not \1", normalized)
+    if exclusion:
+        # "No live run, only repository metadata" still asserts the metadata.
+        # Keep that assertion available to veto without promoting the lesson.
+        normalized = _HINT_ONLY_ASSERTION.sub(";", normalized)
+
     def _subclause_negated(subclause: str) -> bool:
-        markers = _negation_marker_count(_CONTEXT_TOKEN.findall(subclause))
+        words = _CONTEXT_TOKEN.findall(subclause)
+        markers = _negation_marker_count(words)
+        if not exclusion:
+            if words and words[0] in _HINT_SCOPE_DIRECTIVES:
+                return True
+            markers += len(_HINT_OUT_OF_SCOPE.findall(subclause))
+        # Success contradicts evidence of a failed attempt in the same
+        # subclause. A successful result in other contexts is evidence.
+        if _HINT_REPAIR_OUTCOME.search(subclause) and _HINT_SUCCESS_WORDS.intersection(words):
+            return True
         if markers == 0:
             return False
         # A recognized double negation re-asserts its subclause.
@@ -1206,54 +1242,25 @@ def _hint_tokens(hint: str, *, exclusion: bool = False) -> frozenset[str]:
 
     tokens: set[str] = set()
     for clause in _HINT_CLAUSE_SPLIT.split(normalized):
+        if not exclusion and _HINT_SCOPE_LABEL.match(clause):
+            continue
         subclauses = _HINT_SUBCLAUSE_SPLIT.split(clause)
         if any(_subclause_negated(subclause) for subclause in subclauses):
             continue  # negated segment: asserts the opposite, evidences nothing
-        pre_state_seen = False
         for subclause in subclauses:
             if _HINT_PRE_STATE.search(subclause):
-                pre_state_seen = True  # condition has not happened yet
-            if not pre_state_seen:
-                tokens |= _applicability_tokens(subclause, exclusion=exclusion)
+                break  # The pre-state and every following subclause are unasserted.
+            tokens |= _applicability_tokens(subclause, exclusion=exclusion)
     return frozenset(tokens)
 
 
 def _strongest_case_evidence(
     case_tokens: frozenset[str],
     task_signals: tuple[frozenset[str], ...],
-    *,
-    veto: bool = False,
 ) -> tuple[str, ...]:
-    # Resolve equally strong signals deterministically without merging
-    # them: evidence must come from one coherent hint. Specificity
-    # guard (finding K1): a stuffed hint naming every lesson's
-    # vocabulary evidences none of them. Once the request's hints carry
-    # more than 12 distinct tokens in aggregate, a match must cover at
-    # least a quarter of that aggregate, not an incidental few. The
-    # aggregate denominator also closes splitting a stuffed hint into
-    # small per-lesson hints (5 hints x 5 tokens: each lesson covers
-    # only 5/25 of the request). Exclusion (veto) evidence is exempt:
-    # padding a hint must never suppress a veto, because withholding
-    # is the fail-closed direction.
-    matches = [tuple(sorted(case_tokens & signal)) for signal in task_signals]
-    if veto:
-        return max(matches, key=lambda match: (len(match), match), default=())
-    aggregate = frozenset().union(*task_signals)
-
-    def _specific(match: tuple[str, ...]) -> bool:
-        # Independent #4416 QA F1: never reject a fully evidenced short case
-        # merely because another (possibly empty/negated) task hint exists.
-        # Preserve the pre-existing K1 stuffed-hint budget and veto exemption.
-        # F2 generic-vocabulary distinctiveness is handled upstream in
-        # tokenization (_APPLICABILITY_GENERIC_PROCESS, option B); counting
-        # hint fields still proves nothing semantic.
-        return len(aggregate) <= 12 or len(match) / len(aggregate) >= 0.25
-
-    return max(
-        (match for match in matches if _specific(match)),
-        key=lambda match: (len(match), match),
-        default=(),
-    )
+    # Each case still requires one coherent hint. Resolve ties deterministically.
+    matches = (tuple(sorted(case_tokens & signal)) for signal in task_signals)
+    return max(matches, key=lambda match: (len(match), match), default=())
 
 
 # Definition cases name one verified definition exactly:
@@ -1369,6 +1376,27 @@ def evaluate_applicability(
     )
 
 
+def _approved_criterion_evidence(
+    request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
+    cases: tuple[str, ...], positive_indexes: list[int],
+) -> list[tuple[int, tuple[str, ...]]]:
+    """Accept only a complete positive match within one approved criterion."""
+    groups = request.approved_criterion_groups
+    offset = len(task_signals) - sum(map(len, groups))
+    case_tokens = [(index, _applicability_tokens(cases[index])) for index in positive_indexes]
+    for group in groups:
+        scoped = task_signals[offset:offset + len(group)]
+        offset += len(group)
+        matches = [(index, _strongest_case_evidence(tokens, scoped)) for index, tokens in case_tokens]
+        if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
+            continue
+        aggregate = frozenset().union(*scoped)
+        positive = {token for _, match in matches for token in match}
+        if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
+            return matches
+    return []
+
+
 def _evaluate_applicability_with_signals(
     request: CodingKnowledgeRequest,
     candidate: CodingKnowledgeCandidate,
@@ -1429,10 +1457,8 @@ def _evaluate_applicability_with_signals(
             distinctive = exclusion_tokens - positive_tokens
             # Veto evidence is exempt from the specificity guard: a
             # padded hint must not suppress an exclusion.
-            shared = _strongest_case_evidence(
-                exclusion_tokens, exclusion_signals, veto=True)
-            distinctive_shared = _strongest_case_evidence(
-                distinctive, exclusion_signals, veto=True)
+            shared = _strongest_case_evidence(exclusion_tokens, exclusion_signals)
+            distinctive_shared = _strongest_case_evidence(distinctive, exclusion_signals)
             # Fire on distinctive evidence, or on a near-verbatim
             # restatement of the positive case inside the exclusion
             # (the contradiction bar). Partial overlap with the
@@ -1470,6 +1496,33 @@ def _evaluate_applicability_with_signals(
             evidence.append((index, shared))
         else:
             unsatisfied.append(index)
+
+    # Measure specificity once per lesson, using only the distinct tokens
+    # that independently satisfied its positive cases. Scope and veto
+    # evidence cannot buy a match, and padding still cannot hide an exclusion.
+    aggregate = frozenset().union(*task_signals)
+    if len(aggregate) > 12:
+        positive_evidence = {
+            token for index, shared in evidence if kinds[index] == "positive"
+            for token in shared
+        }
+        if 4 * len(positive_evidence) < len(aggregate):
+            scoped_evidence = []
+            positive_indexes = [index for index in satisfied if kinds[index] == "positive"]
+            if (request.approved_criterion_groups and positive_indexes and not fired
+                    and all(kinds[index] != "positive" for index in unsatisfied)):
+                scoped_evidence = _approved_criterion_evidence(
+                    request, task_signals, cases, positive_indexes,
+                )
+            if scoped_evidence:
+                evidence = sorted([
+                    *((index, shared) for index, shared in evidence if kinds[index] != "positive"),
+                    *scoped_evidence,
+                ])
+            else:
+                unsatisfied = sorted((*unsatisfied, *positive_indexes))
+                satisfied = [index for index in satisfied if kinds[index] != "positive"]
+                evidence = [(index, shared) for index, shared in evidence if kinds[index] != "positive"]
 
     if fired:
         return _result(

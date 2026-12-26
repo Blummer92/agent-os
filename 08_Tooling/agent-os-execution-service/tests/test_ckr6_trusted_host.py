@@ -1627,8 +1627,9 @@ def test_producer_cache_is_exact_keyed_and_never_revives_revocation(tmp_path):
     other = meta(task_id="task-2", task_reference="A different task entirely")
     counts = _provenance_counter(service)
     host.start_task(other)
-    # Cold proof over both candidate producer runs in the window.
-    assert counts == {"runs": 1, "jobs": 2, "artifacts": 4}
+    # Exact-time prefilter skips the earlier unrelated producer execution.
+    # It must never download that execution's jobs or artifacts.
+    assert counts == {"runs": 1, "jobs": 1, "artifacts": 2}
     counts.update(runs=0, jobs=0, artifacts=0)
     assert host.preflight_verdict("task-2") == "green"
     assert counts == {"runs": 0, "jobs": 0, "artifacts": 0}

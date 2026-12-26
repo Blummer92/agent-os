@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from agent_os_execution_service.failed_repair_admission import (
     evaluate_failed_repair_admission,
 )
@@ -85,3 +87,28 @@ def test_red_check_can_still_admit_repair_when_other_dimensions_are_current():
     result = admission(check_state="red")
     assert result.mutation_admissible is True
     assert result.reason_codes == ("retry-lessons-and-diagnostics-converged",)
+
+
+@pytest.mark.parametrize(("dimension", "state", "reason"), [
+    ("check_state", "green", "failed-check-not-proven"),
+    ("check_state", "pending", "check-state-unresolved"),
+    ("check_state", "missing", "check-state-unresolved"),
+    ("check_state", "unknown", "check-state-unresolved"),
+    ("required_check_configuration_state", "unavailable", "required-check-configuration-unresolved"),
+    ("required_check_configuration_state", "unknown", "required-check-configuration-unresolved"),
+    ("mergeability", "unknown", "mergeability-unresolved"),
+])
+def test_unproven_diagnostics_refuse_repair_despite_valid_reentry(dimension, state, reason):
+    result = admission(**{dimension: state})
+    assert result.mutation_admissible is False
+    assert result.reason_codes == (reason,)
+    assert result.next_action == "reacquire-independent-diagnostics"
+    assert result.workflow_authorized is False
+    assert result.github_writes_authorized is False
+
+
+def test_reentry_for_a_different_failed_attempt_is_refused():
+    result = admission(failed_repair_attempt_id="pr-2115-head-a-validation-2")
+    assert result.mutation_admissible is False
+    assert result.reason_codes == ("retry-outcome-bound-to-different-attempt",)
+    assert result.next_action == "reenter-ckr6-for-exact-failed-attempt"

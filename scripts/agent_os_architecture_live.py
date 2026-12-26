@@ -36,6 +36,7 @@ MAX_EDGES = 24_000
 MAX_VARIABLES = 8_000
 MAX_WORKFLOW_JOBS = 160
 MAX_VIEW_NODES = 140
+MAX_VISIBLE_PER_VIEW = 28
 FOCUS = ("ckr6", "coding_knowledge", "lesson_retrieval", "coding_worker", "lesson_activation",
          "ckr_guidance", "lesson", "issue_start", "scheduler")
 MAX_STEP_GUARDS = 60
@@ -342,6 +343,19 @@ def build(root: Path, graph_path: Path, *, repo: str = REPO,
              for nid in sorted(selected)}
     edges = [{"from": e["from"], "to": e["to"], "type": "static-use", "evidence": "pyan3-approximate"}
              for e in raw_edges if e["from"] in nodes and e["to"] in nodes]
+    # Lexical containment is distinct from a runtime call. Only connect a
+    # scanner-declared module/class and its same-file child declaration.
+    # Never use same-name matching across unrelated classes or modules.
+    for ident, child in nodes.items():
+        parent = nodes.get(ident.rpartition(".")[0])
+        if parent is None or parent["file"] != child["file"]:
+            continue
+        if ((parent["kind"] == "module" and child["kind"] in {"class", "function"})
+                or (parent["kind"] == "class" and child["kind"] in {
+                    "method", "staticmethod", "classmethod",
+                })):
+            edges.append({"from": parent["id"], "to": ident, "type": "declares-symbol",
+                          "evidence": "pyan3-declared-hierarchy"})
     variables, variable_edges, definitions = _variables(nodes, root, head, repo)
     for edge in edges:
         # Anchor a static use at the first line in the caller that names the
@@ -473,7 +487,10 @@ def generate_likec4(model: dict) -> str:
     kinds = {"workflow": "workflow", "job": "job", "configuration-variable": "configuration"}
     for n in keep:
         kind = kinds.get(n["kind"], "code")
-        lines.extend([f'  {keys[n["id"]]} = {kind} {_dsl_string(n["label"])} {{',
+        label = n["label"] if len(n["label"]) <= 60 else n["label"][:57] + "..."
+        lines.extend([f'  {keys[n["id"]]} = {kind} {_dsl_string(label)} {{',
+                      "    #source_defined",
+                      f'    description {_dsl_string(n["id"])}',
                       f'    link {n["url"]} "Pinned source"', "  }"])
     for e in model["edges"]:
         if e["from"] in keys and e["to"] in keys:
@@ -497,7 +514,23 @@ def generate_likec4(model: dict) -> str:
         except ValueError:
             raise ValueError("internals-render-invalid") from None
         lines.extend(detail_elements)
-    lines.extend(["}", "views {", "  view index {", "    include *", "  }"])
+    # One huge wildcard landscape hid links in a very wide layout and mixed
+    # static source with design candidates. All modeled edges remain intact;
+    # presentation is partitioned into bounded, explicit source-only views.
+    # A bounded view cannot draw an edge that leaves it, so one complete
+    # source view keeps every edge visible.
+    lines.extend(["}", "views {", "  view source_all {",
+                  '    title "CKR6 source definitions, complete"'])
+    lines.extend(f'    include {keys[n["id"]]}' for n in keep)
+    lines.append("  }")
+    for index, offset in enumerate(range(0, max(1, len(keep)), MAX_VISIBLE_PER_VIEW)):
+        subset = keep[offset:offset + MAX_VISIBLE_PER_VIEW]
+        name = "index" if index == 0 else f"source_{index + 1:02d}"
+        lines.extend([f"  view {name} {{",
+                      f'    title {_dsl_string(f"CKR6 source definitions {index + 1} (partial, see complete view)")}',
+                      "    autoLayout TopBottom 90 90"])
+        lines.extend(f'    include {keys[n["id"]]}' for n in subset)
+        lines.append("  }")
     if shown:
         lines.extend(storage_choices.render_view(profile, shown))
     for view in detail_views:

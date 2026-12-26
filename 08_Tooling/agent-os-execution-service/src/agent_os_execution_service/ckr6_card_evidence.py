@@ -36,7 +36,6 @@ _PUBLIC_MATCH_TERMS = frozenset({
     "cursor", "digest", "evidence", "github", "identity", "notion", "pagination",
     "provenance", "receipt", "retry", "revision", "timeout", "validation",
 })
-_MAX_MATCH_TERMS = 6
 _MAX_ANCHORS = 4
 _MAX_SOURCE_LESSONS = 4
 _MAX_REVIEW_TARGETS = 6
@@ -1226,7 +1225,8 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
             run = github.read_workflow_run(str(newest["id"]))
             pulls = run.get("pull_requests")
             if not (
-                type(run) is dict and run.get("id") == newest["id"]
+                type(run) is dict and type(run.get("id")) is int
+                and run["id"] == newest["id"]
                 and run.get("path") == path and run.get("head_sha") == head
                 and run.get("event") == "pull_request"
                 and run.get("id") == newest["id"]
@@ -1239,7 +1239,8 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
                      or (run["status"] != "completed" and run.get("conclusion") is None))
                 and type(pulls) is list
                 and any(
-                    type(item) is dict and item.get("number") == pr
+                    type(item) is dict and type(item.get("number")) is int
+                    and item["number"] == pr
                     and type(item.get("head")) is dict and item["head"].get("sha") == head
                     for item in pulls
                 )
@@ -1252,8 +1253,9 @@ def observe_exact_head_technical_ci(github, repository: str, pr: int, head: str)
                 continue
             if any(
                 type(job) is not dict or type(job.get("id")) is not int or job["id"] < 1
-                or job.get("run_id") != run["id"]
-                or job.get("run_attempt") != run["run_attempt"]
+                or type(job.get("run_id")) is not int or job["run_id"] != run["id"]
+                or type(job.get("run_attempt")) is not int
+                or job["run_attempt"] != run["run_attempt"]
                 or job.get("head_sha") != head
                 or job.get("status") not in _CI_STATUSES
                 or (job.get("conclusion") not in _CI_CONCLUSIONS

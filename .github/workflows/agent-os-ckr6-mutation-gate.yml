@@ -346,6 +346,7 @@ jobs:
           prewrite=false
           learning=false
           notion=false
+          changed_paths="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/agent-os-ckr6-mutation-gate.yml|\
@@ -385,10 +386,13 @@ jobs:
               tests/agent_os_notion_lessons_write/*)
                 notion=true ;;
             esac
-          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          done <<< "$changed_paths"
           echo "prewrite=$prewrite" >> "$GITHUB_OUTPUT"
           echo "learning=$learning" >> "$GITHUB_OUTPUT"
           echo "notion=$notion" >> "$GITHUB_OUTPUT"
+          if [[ "$prewrite" == false && "$learning" == false && "$notion" == false ]]; then
+            echo "Focused CKR6 QA is not applicable to the changed paths. No focused suites ran." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Set up Python
         if: ${{ steps.scope.outputs.prewrite == 'true' || steps.scope.outputs.learning == 'true' || steps.scope.outputs.notion == 'true' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

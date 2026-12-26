@@ -388,6 +388,45 @@ def test_one_owner_authorization_drives_a_then_b_with_zero_owner_ckr6_commands(w
     assert world.host.reconcile()[0].state == "idle"
 
 
+def test_approved_multi_criterion_task_keeps_relevant_canonical_guidance(world, monkeypatch):
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    from ckr_v2_fixtures import notion_row
+
+    body = (
+        "## Acceptance criteria\n"
+        "- [ ] Verify pagination cursors and quarantine retention.\n"
+        "- [ ] Update dashboard navigation, keyboard shortcuts, publication typography, and deployment analytics.\n"
+        "- [ ] Document notification templates, onboarding profiles, editorial calendars, and accessibility formatting.\n"
+        "- [ ] Review onboarding recordings and accessibility theme metadata for exported videos.\n"
+    )
+    row = notion_row(87, title="Review bounded pagination", next_time="Verify pagination cursors and quarantine retention.")
+    row["properties"]["Supporting Cases"] = {
+        "type": "rich_text",
+        "rich_text": [{
+            "type": "text",
+            "text": {"content": "Verify pagination cursors; Verify quarantine retention"},
+        }],
+    }
+    read = []
+
+
+    def read_page(query):
+        read.append(query)
+        return {"results": [row], "has_more": False, "next_cursor": None}
+
+    monkeypatch.setattr(bridge, "resolve_lesson_read_route", lambda: SimpleNamespace(execute_read=read_page))
+    world.gh.issue_body = body
+    approval = world.proposal(issue_digest=issue_body_digest(body))
+    world.authorize(approval)
+    world.host.register(approval)
+    receipt = world.cycle()
+    assert receipt.head_sha == A
+    proof = world.host.verify_completed(PR, A)
+    assert proof.status == "sufficient"
+    assert proof.selected_lesson_ids == ("LL-87",)
+    assert len(read) == 1
+
+
 def test_registered_head_a_then_signed_webhook_head_b_stays_exact_and_deduplicated(world):
     """The new trusted CLI seams reach the preexisting A/B producer lifecycle."""
     registered(world)
@@ -1502,7 +1541,8 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
         world.producer.produce(PR, run_id=world.gh.new_run(),
                                write_artifact=lambda _: None)
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    reconciled = world.host.reconcile()[0]
+    assert (reconciled.state, reconciled.reason) == ("blocked", "ckr6-dispatch-producer-attempt-unconfirmed")
     assert len(world.gh.dispatches) == 1
     with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
         world.producer.produce(PR, run_id=world.gh.new_run(),
@@ -1510,23 +1550,54 @@ def test_crashed_producer_cannot_reclaim_expired_dispatch(world, monkeypatch):
 
 
 def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch):
+    """Preserve baseline test identity; known-local failure permits bounded retry."""
     from agent_os_execution_service.ckr6_production import autonomous_runner as runner
 
     registered(world)
     assert world.host.reconcile()[0].state == "producer-dispatched"
-    def failed(**kwargs):
+    original = runner.produce_direct_head
+
+    def fail_locally(**kwargs):
         raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-unavailable")
-    monkeypatch.setattr(runner, "produce_direct_head", failed)
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_locally)
     out = world.producer.produce(PR, run_id=world.gh.new_run(),
                                  write_artifact=lambda _: None)
-    assert (out.state, out.reason) == ("blocked", "ckr6-direct-evaluation-unavailable")
+    assert (out.state, out.reason) == ("retry-pending", "ckr6-direct-evaluation-unavailable")
     with world.host._dispatcher._connect() as con:
-        status, intent, claims = con.execute(
+        status, reservation, claims = con.execute(
             "SELECT status,dispatched_until,producer_claim_dispatch FROM head_attempts"
         ).fetchone()
-    assert status == "blocked" and intent > 0 and claims == 1
+    assert status == "pending" and reservation == 0 and claims == 1
+    # Consume the first synthetic dispatch. A fresh reservation is required.
+    world.gh.dispatches.clear()
     world.tick(3600)
-    assert world.host.reconcile()[0].state == "idle"
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+    assert len(world.gh.dispatches) == 1
+    monkeypatch.setattr(runner, "produce_direct_head", original)
+    assert world.run_producer().state == "awaiting-independent-aggregate"
+
+
+def test_unknown_producer_failure_keeps_dispatch_intent_blocked(world, monkeypatch):
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+    assert world.host.reconcile()[0].state == "producer-dispatched"
+
+    def fail_ambiguously(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-producer-run-ambiguous")
+
+    monkeypatch.setattr(runner, "produce_direct_head", fail_ambiguously)
+    out = world.producer.produce(PR, run_id=world.gh.new_run(),
+                                 write_artifact=lambda _: None)
+    assert out.state == "blocked"
+    with world.host._dispatcher._connect() as con:
+        status, reservation = con.execute(
+            "SELECT status,dispatched_until FROM head_attempts"
+        ).fetchone()
+    assert status == "blocked" and reservation > 0
+    world.tick(3600)
+    assert world.host.reconcile()[0].state == "blocked"
     assert len(world.gh.dispatches) == 1
 
 
@@ -1600,7 +1671,8 @@ def test_versioned_dispatch_store_migrates_existing_legacy_rows(tmp_path):
     queue = DurableHeadDispatcher(file)
     # A legacy dispatch might have been claimed before the upgrade, so it
     # remains an uncertain fenced intent rather than an "unclaimed" retry.
-    assert queue.due_stage(repository=REPO, pr_number=PR, now=200) is None
+    with pytest.raises(DispatchBlocked, match="ckr6-dispatch-producer-attempt-unconfirmed"):
+        queue.due_stage(repository=REPO, pr_number=PR, now=200)
     with sqlite3.connect(file) as con:
         cols = [row[1] for row in con.execute("PRAGMA table_info(head_attempts)")]
         assert "producer_claim_dispatch" in cols

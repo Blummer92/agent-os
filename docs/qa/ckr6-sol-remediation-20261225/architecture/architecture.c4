@@ -1,0 +1,1230 @@
+// GENERATED: source-defined static evidence only, NOT runtime tracing.
+// Source SHA: b10bac3a0e1748e8c590be98ddc3348eee8acab8
+// Projection: 140 / 3504 eligible nodes (truncated=True).
+specification {
+  element code
+  element workflow
+  element job
+  element configuration
+  element option
+  element object
+  element method
+  element state
+  element scenario
+  element transaction
+  element checkpoint
+  tag source_defined { color green }
+  tag candidate { color indigo }
+  tag illustrative { color amber }
+}
+model {
+  n_c003dca70b22ea0e = job "produce" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L34 "Pinned source"
+  }
+  n_4474b963457c7aaf = job "plan-pr-refresh" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L16 "Pinned source"
+  }
+  n_b957967cc761fc32 = job "ckr6-qa" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L323 "Pinned source"
+  }
+  n_3e01c28daff7dfdc = job "execution-service-baseline-diff" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L248 "Pinned source"
+  }
+  n_28d77b6abb03aeb5 = job "execution-service-suite" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L148 "Pinned source"
+  }
+  n_7e51594fbd050e5b = job "mutation-gate" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L44 "Pinned source"
+  }
+  n_538ad111479f1b41 = job "claim-bound-coding" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L118 "Pinned source"
+  }
+  n_29c5ee32de4e8efa = job "prewrite-admission" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L21 "Pinned source"
+  }
+  n_5ada74606e40b01b = job "classify" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L16 "Pinned source"
+  }
+  n_334bcee929a2f003 = job "execute" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L70 "Pinned source"
+  }
+  n_c68e10ffcb2a229a = job "report-failure" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L332 "Pinned source"
+  }
+  n_246539d3c564adc9 = job "revalidate-after-postback" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L292 "Pinned source"
+  }
+  n_1b9ab8e195d16950 = job "codespace_start" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1516 "Pinned source"
+  }
+  n_e35ccf97c9658dc6 = job "draft_validation_dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1244 "Pinned source"
+  }
+  n_677d5dbfa1887a4d = job "draft_validation_receipt" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1356 "Pinned source"
+  }
+  n_0f47b1f600cb71d2 = job "ingress" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L21 "Pinned source"
+  }
+  n_a791c658ffccc37f = job "merge_admission" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1157 "Pinned source"
+  }
+  n_557ce1cb64deeaa2 = job "ready_admission" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1082 "Pinned source"
+  }
+  n_49560fa6a9086286 = job "ready_recovery_dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1425 "Pinned source"
+  }
+  n_060454c9bc598694 = job "refresh_pr" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L985 "Pinned source"
+  }
+  n_3e1e514e33724c6b = configuration "vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L179 "Pinned source"
+  }
+  n_75bac7d9a072fac6 = configuration "vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L124 "Pinned source"
+  }
+  n_f480b0c7af102fa2 = configuration "vars.AGENT_OS_CKR6_RESULT_CARD" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L105 "Pinned source"
+  }
+  n_b9d8df9b347c7ee4 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L1 "Pinned source"
+  }
+  n_34cde97910e1b272 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L1 "Pinned source"
+  }
+  n_0544ce550d49dbf8 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L1 "Pinned source"
+  }
+  n_b901f332b9646c04 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L1 "Pinned source"
+  }
+  n_27be5c5233063117 = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L1 "Pinned source"
+  }
+  n_3c05773989603a3e = workflow "yml" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L1 "Pinned source"
+  }
+  n_41b88d9cb2a1a429 = code "ModelGateway" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L58 "Pinned source"
+  }
+  n_5cfa263610795b3c = code "__init__" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L59 "Pinned source"
+  }
+  n_ef32d4ff593543b3 = code "_admission_failure_reason" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L369 "Pinned source"
+  }
+  n_e100c7cefa074f18 = code "_admitted_composition" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L191 "Pinned source"
+  }
+  n_8e5725dfa0ae41cc = code "_admitted_prompt" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L187 "Pinned source"
+  }
+  n_5203862412ff26e5 = code "_begin" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L345 "Pinned source"
+  }
+  n_03710acd9059e353 = code "_call_backend" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L294 "Pinned source"
+  }
+  n_8a6b9750a8f741c5 = code "_close" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L604 "Pinned source"
+  }
+  n_a508141a405f9207 = code "_consume" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L257 "Pinned source"
+  }
+  n_5a10870f14ea6eb6 = code "_deny" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L167 "Pinned source"
+  }
+  n_f7c2b5c400eb9fec = code "_depth" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L714 "Pinned source"
+  }
+  n_faeb1b0157432597 = code "_enforcing" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L147 "Pinned source"
+  }
+  n_37271ec954d52dec = code "_exact" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L339 "Pinned source"
+  }
+  n_05bbabb5d458c886 = code "_finish" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L126 "Pinned source"
+  }
+  n_c292fc60ee4b2cf7 = code "_gate" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L161 "Pinned source"
+  }
+  n_34c842f944236e2e = code "_invocation_id" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L156 "Pinned source"
+  }
+  n_695ce8efaf76685f = code "_issue_receipt" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L239 "Pinned source"
+  }
+  n_0c80c57d2871a4b4 = code "_notify" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L133 "Pinned source"
+  }
+  n_c5b4e3577a661ee0 = code "_record_provider_delivery" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L309 "Pinned source"
+  }
+  n_af9f86563a74cf93 = code "_remember" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L363 "Pinned source"
+  }
+  n_4ad4af1911cdfa1e = code "_reserve_turn" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L619 "Pinned source"
+  }
+  n_b5f9163475066ea1 = code "_run_admitted" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L456 "Pinned source"
+  }
+  n_e0b4724724c89353 = code "_still_current" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L173 "Pinned source"
+  }
+  n_41f942723094cc99 = code "_stream_backend" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L516 "Pinned source"
+  }
+  n_608818075e58a897 = code "_trace" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L123 "Pinned source"
+  }
+  n_2e50b0faa75528de = code "dispatch" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L279 "Pinned source"
+  }
+  n_a4b9ecf0f1d2adea = code "guidance_pilot_configured" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L118 "Pinned source"
+  }
+  n_a43e95fe081af30f = code "invoke" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L373 "Pinned source"
+  }
+  n_f6cd6c26b79c761f = code "invoke_stream" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L472 "Pinned source"
+  }
+  n_2a089f6245ba74fc = code "generate" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L475 "Pinned source"
+  }
+  n_fe0f5f54bf9a895d = code "open_session" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L568 "Pinned source"
+  }
+  n_654ec8b845098911 = code "session_child" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L719 "Pinned source"
+  }
+  n_f08411299feced9e = code "session_close" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L613 "Pinned source"
+  }
+  n_186dc16e400246ad = code "session_stream" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L685 "Pinned source"
+  }
+  n_4705630fe849cf2e = code "generate" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L687 "Pinned source"
+  }
+  n_df4871bbba9c7edc = code "session_turn" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L657 "Pinned source"
+  }
+  n_03b23e8667ef2052 = code "TrustedCoderHost" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L168 "Pinned source"
+  }
+  n_0b71439517200308 = code "__init__" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L171 "Pinned source"
+  }
+  n_71c9ad5251b16dd5 = code "_debug_failed_repair" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L658 "Pinned source"
+  }
+  n_6671b5313f14fdc1 = code "run_verified_repair" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L739 "Pinned source"
+  }
+  n_527c43ffc71ce40d = code "_journal_state" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L410 "Pinned source"
+  }
+  n_f56fe0985534007c = code "_producer_cache_key" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L509 "Pinned source"
+  }
+  n_a13c58a6f22c5638 = code "_queue_metrics" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L810 "Pinned source"
+  }
+  n_420af138c1e8e6e9 = code "_readmit_session" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L472 "Pinned source"
+  }
+  n_3d46deacb2f698f8 = code "_record_learning" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L606 "Pinned source"
+  }
+  n_c246dc9bdd236620 = code "_recover" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L382 "Pinned source"
+  }
+  n_8281de71e7209b4b = code "trusted" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L395 "Pinned source"
+  }
+  n_adf1c795ce065728 = code "_require_preflight" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L444 "Pinned source"
+  }
+  n_56846ba97fad0d51 = code "_run_task_start" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L307 "Pinned source"
+  }
+  n_4ba085bbacaaba82 = code "observe" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L360 "Pinned source"
+  }
+  n_b51fd47850f8c3fa = code "producer_ready" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L336 "Pinned source"
+  }
+  n_615499ea5486cca4 = code "_serve" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L881 "Pinned source"
+  }
+  n_64d7a1a85f315dce = code "_session" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L419 "Pinned source"
+  }
+  n_13746e68f385fe99 = code "_verify_current" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L530 "Pinned source"
+  }
+  n_b0c99fdc2f92a84f = code "current_pr" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L569 "Pinned source"
+  }
+  n_dc780e17a98ea88e = code "_verify_producer" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L519 "Pinned source"
+  }
+  n_17f02734242d076b = code "after_verified_qa" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L641 "Pinned source"
+  }
+  n_fbb2c1c372112300 = code "edit" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L591 "Pinned source"
+  }
+  n_baf0731f9397e706 = code "on_ci_run_completed" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L763 "Pinned source"
+  }
+  n_e227bf2ce2b528ed = code "preflight_verdict" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L426 "Pinned source"
+  }
+  n_98d3463629f6f541 = code "refresh_pr_request" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L242 "Pinned source"
+  }
+  n_e90743a113ca4966 = code "current_binding" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L262 "Pinned source"
+  }
+  n_09806704187385c3 = code "guarded_post" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L293 "Pinned source"
+  }
+  n_feee68ae294b156a = code "verify_current" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L289 "Pinned source"
+  }
+  n_15941ae3fe4e2739 = code "run" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L597 "Pinned source"
+  }
+  n_d2a677bece0cd6c3 = code "spawn_worker" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L816 "Pinned source"
+  }
+  n_d279a67a99e11e20 = code "start_task" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L192 "Pinned source"
+  }
+  n_80de4286b926ab67 = code "ckr6_actions_prewrite" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py "Pinned source"
+  }
+  n_c3aa12552aa85e6b = code "_event_identity" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L41 "Pinned source"
+  }
+  n_2d34edec83bcd30f = code "_pr_binding" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L76 "Pinned source"
+  }
+  n_d1b06668a1abdef8 = code "_record" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L35 "Pinned source"
+  }
+  n_b82677c5408b61b3 = code "_request_scope" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L116 "Pinned source"
+  }
+  n_405e4facc24cb3e6 = code "_same_owner_comment" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L101 "Pinned source"
+  }
+  n_cbe820514dc617aa = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L230 "Pinned source"
+  }
+  n_f1d0076725a7fc4b = code "prewrite_decision" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L157 "Pinned source"
+  }
+  n_88740b0127c1410b = code "PrewriteBlocked" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L31 "Pinned source"
+  }
+  n_60507ca9ec8848d8 = code "ckr6_actions_prewrite_summary" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py "Pinned source"
+  }
+  n_5610059b6125a1c6 = code "main" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py#L75 "Pinned source"
+  }
+  n_f439d2477650f772 = code "read_receipt" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py#L46 "Pinned source"
+  }
+  n_c7d3cccc837588a4 = code "render" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite_summary.py#L65 "Pinned source"
+  }
+  n_903d6cb2a6d7cac8 = code "verify_producer" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py#L65 "Pinned source"
+  }
+  n_15f8d626e6b5d61f = code "verify_producer_run_artifact" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_run_evidence.py#L59 "Pinned source"
+  }
+  n_eda111fbd67717c8 = code "read_facts" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_run_evidence.py#L77 "Pinned source"
+  }
+  n_0c2f6fc36ef4a365 = code "GitHubPreWriteError" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py#L65 "Pinned source"
+  }
+  n_920df5c460bc20dc = code "observe_task_start" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L126 "Pinned source"
+  }
+  n_cb79d415dbf21a70 = code "clock" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L216 "Pinned source"
+  }
+  n_92892c796a558cda = code "fetch_page" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L286 "Pinned source"
+  }
+  n_44f2dab302aba11f = code "issue_snapshot" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L199 "Pinned source"
+  }
+  n_71d58ebb5424a10b = code "outcome" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_task_start.py#L268 "Pinned source"
+  }
+  n_aaa29c0756049796 = code "issue_comment (created)" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L10 "Pinned source"
+  }
+  n_28c12b39f52d36c9 = code "agent_memory_context_manager" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/__init__.py "Pinned source"
+  }
+  n_b4b89f35ce918060 = code "LearningSignal" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/ci_review_learning.py#L21 "Pinned source"
+  }
+  n_0e2c09721e4c695a = code "normalize_learning_outcome" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/ci_review_learning.py#L108 "Pinned source"
+  }
+  n_885c18798795f94f = code "ProducerDisposition" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/ci_review_learning.py#L34 "Pinned source"
+  }
+  n_0e054a6ca5683975 = code "StructuredLearningOutcome" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/ci_review_learning.py#L42 "Pinned source"
+  }
+  n_e2714ae97f93faf8 = code "__post_init__" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/ci_review_learning.py#L64 "Pinned source"
+  }
+  n_9521b82fed757d0c = code "_core_identity" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L381 "Pinned source"
+  }
+  n_130ee18b947a6e1b = code "_digest" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L405 "Pinned source"
+  }
+  n_fae2ba3295161b3c = code "_items" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L430 "Pinned source"
+  }
+  n_2b4a95038067bdbd = code "_lesson_identity" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L394 "Pinned source"
+  }
+  n_32487f3f82996c4d = code "_norm" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L415 "Pinned source"
+  }
+  n_b7dcecd59e3d0411 = code "_proposal" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L330 "Pinned source"
+  }
+  n_1d69b1d3be114ddd = code "_result" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L360 "Pinned source"
+  }
+  n_829538155a809604 = code "_text" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L419 "Pinned source"
+  }
+  n_285e99ae07dcbf10 = code "evaluate_coding_failure" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L248 "Pinned source"
+  }
+  n_f1ed932e32778ac5 = code "ExistingLesson" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L98 "Pinned source"
+  }
+  n_96435e359ecf68f8 = code "__post_init__" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L114 "Pinned source"
+  }
+  n_6e86b1b41edb0ebd = code "computed_core_identity" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L135 "Pinned source"
+  }
+  n_649bf10f11f00add = code "computed_knowledge_id" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L138 "Pinned source"
+  }
+  n_d45aa5b03ad8a650 = code "FailureKind" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L21 "Pinned source"
+  }
+  n_ed0e5d6f8b368091 = code "FailureObservation" {
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_failure_learning.py#L55 "Pinned source"
+  }
+  n_28c12b39f52d36c9 -> n_f1ed932e32778ac5 "static-use"
+  n_28c12b39f52d36c9 -> n_d45aa5b03ad8a650 "static-use"
+  n_28c12b39f52d36c9 -> n_ed0e5d6f8b368091 "static-use"
+  n_28c12b39f52d36c9 -> n_285e99ae07dcbf10 "static-use"
+  n_0e054a6ca5683975 -> n_b4b89f35ce918060 "static-use"
+  n_e2714ae97f93faf8 -> n_b4b89f35ce918060 "static-use"
+  n_0e2c09721e4c695a -> n_b4b89f35ce918060 "static-use"
+  n_0e2c09721e4c695a -> n_885c18798795f94f "static-use"
+  n_0e2c09721e4c695a -> n_0e054a6ca5683975 "static-use"
+  n_0e2c09721e4c695a -> n_ed0e5d6f8b368091 "static-use"
+  n_f1ed932e32778ac5 -> n_d45aa5b03ad8a650 "static-use"
+  n_96435e359ecf68f8 -> n_d45aa5b03ad8a650 "static-use"
+  n_96435e359ecf68f8 -> n_fae2ba3295161b3c "static-use"
+  n_96435e359ecf68f8 -> n_829538155a809604 "static-use"
+  n_6e86b1b41edb0ebd -> n_9521b82fed757d0c "static-use"
+  n_649bf10f11f00add -> n_6e86b1b41edb0ebd "static-use"
+  n_649bf10f11f00add -> n_2b4a95038067bdbd "static-use"
+  n_ed0e5d6f8b368091 -> n_d45aa5b03ad8a650 "static-use"
+  n_9521b82fed757d0c -> n_f1ed932e32778ac5 "static-use"
+  n_9521b82fed757d0c -> n_ed0e5d6f8b368091 "static-use"
+  n_9521b82fed757d0c -> n_130ee18b947a6e1b "static-use"
+  n_9521b82fed757d0c -> n_32487f3f82996c4d "static-use"
+  n_fae2ba3295161b3c -> n_829538155a809604 "static-use"
+  n_2b4a95038067bdbd -> n_130ee18b947a6e1b "static-use"
+  n_2b4a95038067bdbd -> n_32487f3f82996c4d "static-use"
+  n_b7dcecd59e3d0411 -> n_ed0e5d6f8b368091 "static-use"
+  n_1d69b1d3be114ddd -> n_ed0e5d6f8b368091 "static-use"
+  n_285e99ae07dcbf10 -> n_f1ed932e32778ac5 "static-use"
+  n_285e99ae07dcbf10 -> n_ed0e5d6f8b368091 "static-use"
+  n_285e99ae07dcbf10 -> n_9521b82fed757d0c "static-use"
+  n_285e99ae07dcbf10 -> n_2b4a95038067bdbd "static-use"
+  n_285e99ae07dcbf10 -> n_b7dcecd59e3d0411 "static-use"
+  n_285e99ae07dcbf10 -> n_1d69b1d3be114ddd "static-use"
+  n_80de4286b926ab67 -> n_cbe820514dc617aa "static-use"
+  n_c3aa12552aa85e6b -> n_88740b0127c1410b "static-use"
+  n_c3aa12552aa85e6b -> n_d1b06668a1abdef8 "static-use"
+  n_2d34edec83bcd30f -> n_88740b0127c1410b "static-use"
+  n_2d34edec83bcd30f -> n_d1b06668a1abdef8 "static-use"
+  n_d1b06668a1abdef8 -> n_88740b0127c1410b "static-use"
+  n_b82677c5408b61b3 -> n_88740b0127c1410b "static-use"
+  n_b82677c5408b61b3 -> n_d1b06668a1abdef8 "static-use"
+  n_cbe820514dc617aa -> n_88740b0127c1410b "static-use"
+  n_cbe820514dc617aa -> n_f1d0076725a7fc4b "static-use"
+  n_f1d0076725a7fc4b -> n_88740b0127c1410b "static-use"
+  n_f1d0076725a7fc4b -> n_c3aa12552aa85e6b "static-use"
+  n_f1d0076725a7fc4b -> n_2d34edec83bcd30f "static-use"
+  n_f1d0076725a7fc4b -> n_d1b06668a1abdef8 "static-use"
+  n_f1d0076725a7fc4b -> n_b82677c5408b61b3 "static-use"
+  n_f1d0076725a7fc4b -> n_405e4facc24cb3e6 "static-use"
+  n_f1d0076725a7fc4b -> n_903d6cb2a6d7cac8 "static-use"
+  n_60507ca9ec8848d8 -> n_5610059b6125a1c6 "static-use"
+  n_5610059b6125a1c6 -> n_f439d2477650f772 "static-use"
+  n_5610059b6125a1c6 -> n_c7d3cccc837588a4 "static-use"
+  n_8e5725dfa0ae41cc -> n_e100c7cefa074f18 "static-use"
+  n_5203862412ff26e5 -> n_5cfa263610795b3c "static-use"
+  n_5203862412ff26e5 -> n_5a10870f14ea6eb6 "static-use"
+  n_5203862412ff26e5 -> n_608818075e58a897 "static-use"
+  n_03710acd9059e353 -> n_c5b4e3577a661ee0 "static-use"
+  n_8a6b9750a8f741c5 -> n_5cfa263610795b3c "static-use"
+  n_a508141a405f9207 -> n_5cfa263610795b3c "static-use"
+  n_a508141a405f9207 -> n_faeb1b0157432597 "static-use"
+  n_a508141a405f9207 -> n_e0b4724724c89353 "static-use"
+  n_5a10870f14ea6eb6 -> n_05bbabb5d458c886 "static-use"
+  n_f7c2b5c400eb9fec -> n_5cfa263610795b3c "static-use"
+  n_05bbabb5d458c886 -> n_5cfa263610795b3c "static-use"
+  n_05bbabb5d458c886 -> n_0c80c57d2871a4b4 "static-use"
+  n_c292fc60ee4b2cf7 -> n_5a10870f14ea6eb6 "static-use"
+  n_c292fc60ee4b2cf7 -> n_faeb1b0157432597 "static-use"
+  n_c292fc60ee4b2cf7 -> n_34c842f944236e2e "static-use"
+  n_c292fc60ee4b2cf7 -> n_608818075e58a897 "static-use"
+  n_4ad4af1911cdfa1e -> n_5cfa263610795b3c "static-use"
+  n_4ad4af1911cdfa1e -> n_8a6b9750a8f741c5 "static-use"
+  n_b5f9163475066ea1 -> n_03710acd9059e353 "static-use"
+  n_b5f9163475066ea1 -> n_05bbabb5d458c886 "static-use"
+  n_41f942723094cc99 -> n_5cfa263610795b3c "static-use"
+  n_41f942723094cc99 -> n_8a6b9750a8f741c5 "static-use"
+  n_41f942723094cc99 -> n_0c80c57d2871a4b4 "static-use"
+  n_2e50b0faa75528de -> n_5cfa263610795b3c "static-use"
+  n_2e50b0faa75528de -> n_03710acd9059e353 "static-use"
+  n_2e50b0faa75528de -> n_a508141a405f9207 "static-use"
+  n_2e50b0faa75528de -> n_0c80c57d2871a4b4 "static-use"
+  n_2e50b0faa75528de -> n_608818075e58a897 "static-use"
+  n_a43e95fe081af30f -> n_ef32d4ff593543b3 "static-use"
+  n_a43e95fe081af30f -> n_e100c7cefa074f18 "static-use"
+  n_a43e95fe081af30f -> n_5203862412ff26e5 "static-use"
+  n_a43e95fe081af30f -> n_a508141a405f9207 "static-use"
+  n_a43e95fe081af30f -> n_5a10870f14ea6eb6 "static-use"
+  n_a43e95fe081af30f -> n_37271ec954d52dec "static-use"
+  n_a43e95fe081af30f -> n_05bbabb5d458c886 "static-use"
+  n_a43e95fe081af30f -> n_c292fc60ee4b2cf7 "static-use"
+  n_a43e95fe081af30f -> n_695ce8efaf76685f "static-use"
+  n_a43e95fe081af30f -> n_af9f86563a74cf93 "static-use"
+  n_a43e95fe081af30f -> n_b5f9163475066ea1 "static-use"
+  n_a43e95fe081af30f -> n_e0b4724724c89353 "static-use"
+  n_a43e95fe081af30f -> n_608818075e58a897 "static-use"
+  n_a43e95fe081af30f -> n_a4b9ecf0f1d2adea "static-use"
+  n_f6cd6c26b79c761f -> n_2a089f6245ba74fc "static-use"
+  n_2a089f6245ba74fc -> n_ef32d4ff593543b3 "static-use"
+  n_2a089f6245ba74fc -> n_5203862412ff26e5 "static-use"
+  n_2a089f6245ba74fc -> n_a508141a405f9207 "static-use"
+  n_2a089f6245ba74fc -> n_5a10870f14ea6eb6 "static-use"
+  n_2a089f6245ba74fc -> n_37271ec954d52dec "static-use"
+  n_2a089f6245ba74fc -> n_c292fc60ee4b2cf7 "static-use"
+  n_2a089f6245ba74fc -> n_34c842f944236e2e "static-use"
+  n_2a089f6245ba74fc -> n_695ce8efaf76685f "static-use"
+  n_2a089f6245ba74fc -> n_af9f86563a74cf93 "static-use"
+  n_2a089f6245ba74fc -> n_41f942723094cc99 "static-use"
+  n_2a089f6245ba74fc -> n_608818075e58a897 "static-use"
+  n_fe0f5f54bf9a895d -> n_ef32d4ff593543b3 "static-use"
+  n_fe0f5f54bf9a895d -> n_5203862412ff26e5 "static-use"
+  n_fe0f5f54bf9a895d -> n_5a10870f14ea6eb6 "static-use"
+  n_fe0f5f54bf9a895d -> n_37271ec954d52dec "static-use"
+  n_fe0f5f54bf9a895d -> n_05bbabb5d458c886 "static-use"
+  n_fe0f5f54bf9a895d -> n_c292fc60ee4b2cf7 "static-use"
+  n_fe0f5f54bf9a895d -> n_af9f86563a74cf93 "static-use"
+  n_fe0f5f54bf9a895d -> n_608818075e58a897 "static-use"
+  n_654ec8b845098911 -> n_5cfa263610795b3c "static-use"
+  n_654ec8b845098911 -> n_8a6b9750a8f741c5 "static-use"
+  n_654ec8b845098911 -> n_5a10870f14ea6eb6 "static-use"
+  n_654ec8b845098911 -> n_05bbabb5d458c886 "static-use"
+  n_654ec8b845098911 -> n_c292fc60ee4b2cf7 "static-use"
+  n_654ec8b845098911 -> n_608818075e58a897 "static-use"
+  n_f08411299feced9e -> n_5cfa263610795b3c "static-use"
+  n_f08411299feced9e -> n_8a6b9750a8f741c5 "static-use"
+  n_186dc16e400246ad -> n_4705630fe849cf2e "static-use"
+  n_4705630fe849cf2e -> n_a508141a405f9207 "static-use"
+  n_4705630fe849cf2e -> n_5a10870f14ea6eb6 "static-use"
+  n_4705630fe849cf2e -> n_f7c2b5c400eb9fec "static-use"
+  n_4705630fe849cf2e -> n_c292fc60ee4b2cf7 "static-use"
+  n_4705630fe849cf2e -> n_695ce8efaf76685f "static-use"
+  n_4705630fe849cf2e -> n_4ad4af1911cdfa1e "static-use"
+  n_4705630fe849cf2e -> n_e0b4724724c89353 "static-use"
+  n_4705630fe849cf2e -> n_41f942723094cc99 "static-use"
+  n_4705630fe849cf2e -> n_608818075e58a897 "static-use"
+  n_df4871bbba9c7edc -> n_a508141a405f9207 "static-use"
+  n_df4871bbba9c7edc -> n_5a10870f14ea6eb6 "static-use"
+  n_df4871bbba9c7edc -> n_c292fc60ee4b2cf7 "static-use"
+  n_df4871bbba9c7edc -> n_695ce8efaf76685f "static-use"
+  n_df4871bbba9c7edc -> n_4ad4af1911cdfa1e "static-use"
+  n_df4871bbba9c7edc -> n_b5f9163475066ea1 "static-use"
+  n_df4871bbba9c7edc -> n_e0b4724724c89353 "static-use"
+  n_df4871bbba9c7edc -> n_608818075e58a897 "static-use"
+  n_15f8d626e6b5d61f -> n_eda111fbd67717c8 "static-use"
+  n_71c9ad5251b16dd5 -> n_0b71439517200308 "static-use"
+  n_71c9ad5251b16dd5 -> n_6671b5313f14fdc1 "static-use"
+  n_71c9ad5251b16dd5 -> n_a13c58a6f22c5638 "static-use"
+  n_71c9ad5251b16dd5 -> n_420af138c1e8e6e9 "static-use"
+  n_71c9ad5251b16dd5 -> n_64d7a1a85f315dce "static-use"
+  n_a13c58a6f22c5638 -> n_0b71439517200308 "static-use"
+  n_420af138c1e8e6e9 -> n_0b71439517200308 "static-use"
+  n_420af138c1e8e6e9 -> n_adf1c795ce065728 "static-use"
+  n_420af138c1e8e6e9 -> n_56846ba97fad0d51 "static-use"
+  n_3d46deacb2f698f8 -> n_0b71439517200308 "static-use"
+  n_c246dc9bdd236620 -> n_0b71439517200308 "static-use"
+  n_c246dc9bdd236620 -> n_8281de71e7209b4b "static-use"
+  n_adf1c795ce065728 -> n_0b71439517200308 "static-use"
+  n_adf1c795ce065728 -> n_13746e68f385fe99 "static-use"
+  n_56846ba97fad0d51 -> n_0b71439517200308 "static-use"
+  n_56846ba97fad0d51 -> n_527c43ffc71ce40d "static-use"
+  n_56846ba97fad0d51 -> n_c246dc9bdd236620 "static-use"
+  n_56846ba97fad0d51 -> n_4ba085bbacaaba82 "static-use"
+  n_4ba085bbacaaba82 -> n_0b71439517200308 "static-use"
+  n_4ba085bbacaaba82 -> n_b51fd47850f8c3fa "static-use"
+  n_4ba085bbacaaba82 -> n_920df5c460bc20dc "static-use"
+  n_b51fd47850f8c3fa -> n_0b71439517200308 "static-use"
+  n_b51fd47850f8c3fa -> n_f56fe0985534007c "static-use"
+  n_b51fd47850f8c3fa -> n_dc780e17a98ea88e "static-use"
+  n_615499ea5486cca4 -> n_a13c58a6f22c5638 "static-use"
+  n_64d7a1a85f315dce -> n_0b71439517200308 "static-use"
+  n_13746e68f385fe99 -> n_0b71439517200308 "static-use"
+  n_13746e68f385fe99 -> n_f56fe0985534007c "static-use"
+  n_13746e68f385fe99 -> n_b0c99fdc2f92a84f "static-use"
+  n_13746e68f385fe99 -> n_dc780e17a98ea88e "static-use"
+  n_dc780e17a98ea88e -> n_903d6cb2a6d7cac8 "static-use"
+  n_dc780e17a98ea88e -> n_0b71439517200308 "static-use"
+  n_17f02734242d076b -> n_3d46deacb2f698f8 "static-use"
+  n_fbb2c1c372112300 -> n_0b71439517200308 "static-use"
+  n_fbb2c1c372112300 -> n_adf1c795ce065728 "static-use"
+  n_fbb2c1c372112300 -> n_64d7a1a85f315dce "static-use"
+  n_baf0731f9397e706 -> n_0b71439517200308 "static-use"
+  n_baf0731f9397e706 -> n_71c9ad5251b16dd5 "static-use"
+  n_baf0731f9397e706 -> n_420af138c1e8e6e9 "static-use"
+  n_baf0731f9397e706 -> n_64d7a1a85f315dce "static-use"
+  n_e227bf2ce2b528ed -> n_0b71439517200308 "static-use"
+  n_e227bf2ce2b528ed -> n_adf1c795ce065728 "static-use"
+  n_98d3463629f6f541 -> n_0b71439517200308 "static-use"
+  n_98d3463629f6f541 -> n_a13c58a6f22c5638 "static-use"
+  n_98d3463629f6f541 -> n_56846ba97fad0d51 "static-use"
+  n_98d3463629f6f541 -> n_e90743a113ca4966 "static-use"
+  n_98d3463629f6f541 -> n_09806704187385c3 "static-use"
+  n_09806704187385c3 -> n_feee68ae294b156a "static-use"
+  n_feee68ae294b156a -> n_0b71439517200308 "static-use"
+  n_feee68ae294b156a -> n_e90743a113ca4966 "static-use"
+  n_15941ae3fe4e2739 -> n_a13c58a6f22c5638 "static-use"
+  n_15941ae3fe4e2739 -> n_adf1c795ce065728 "static-use"
+  n_15941ae3fe4e2739 -> n_d279a67a99e11e20 "static-use"
+  n_d2a677bece0cd6c3 -> n_0b71439517200308 "static-use"
+  n_d2a677bece0cd6c3 -> n_adf1c795ce065728 "static-use"
+  n_d2a677bece0cd6c3 -> n_615499ea5486cca4 "static-use"
+  n_d2a677bece0cd6c3 -> n_64d7a1a85f315dce "static-use"
+  n_d279a67a99e11e20 -> n_0b71439517200308 "static-use"
+  n_d279a67a99e11e20 -> n_a13c58a6f22c5638 "static-use"
+  n_d279a67a99e11e20 -> n_56846ba97fad0d51 "static-use"
+  n_920df5c460bc20dc -> n_cb79d415dbf21a70 "static-use"
+  n_920df5c460bc20dc -> n_92892c796a558cda "static-use"
+  n_920df5c460bc20dc -> n_44f2dab302aba11f "static-use"
+  n_920df5c460bc20dc -> n_71d58ebb5424a10b "static-use"
+  n_92892c796a558cda -> n_cb79d415dbf21a70 "static-use"
+  n_28d77b6abb03aeb5 -> n_3e01c28daff7dfdc "needs"
+  n_29c5ee32de4e8efa -> n_cbe820514dc617aa "declares-entrypoint"
+  n_29c5ee32de4e8efa -> n_5610059b6125a1c6 "declares-entrypoint"
+  n_29c5ee32de4e8efa -> n_538ad111479f1b41 "needs"
+  n_5ada74606e40b01b -> n_334bcee929a2f003 "needs"
+  n_5ada74606e40b01b -> n_c68e10ffcb2a229a "needs"
+  n_5ada74606e40b01b -> n_246539d3c564adc9 "needs"
+  n_334bcee929a2f003 -> n_c68e10ffcb2a229a "needs"
+  n_334bcee929a2f003 -> n_246539d3c564adc9 "needs"
+  n_e35ccf97c9658dc6 -> n_677d5dbfa1887a4d "needs"
+  n_aaa29c0756049796 -> n_b901f332b9646c04 "triggers"
+  n_3e1e514e33724c6b -> n_334bcee929a2f003 "conditions"
+  n_75bac7d9a072fac6 -> n_538ad111479f1b41 "conditions"
+  n_f480b0c7af102fa2 -> n_334bcee929a2f003 "conditions"
+  n_b9d8df9b347c7ee4 -> n_c003dca70b22ea0e "defines-job"
+  n_34cde97910e1b272 -> n_4474b963457c7aaf "defines-job"
+  n_0544ce550d49dbf8 -> n_b957967cc761fc32 "defines-job"
+  n_0544ce550d49dbf8 -> n_3e01c28daff7dfdc "defines-job"
+  n_0544ce550d49dbf8 -> n_28d77b6abb03aeb5 "defines-job"
+  n_0544ce550d49dbf8 -> n_7e51594fbd050e5b "defines-job"
+  n_b901f332b9646c04 -> n_538ad111479f1b41 "defines-job"
+  n_b901f332b9646c04 -> n_29c5ee32de4e8efa "defines-job"
+  n_27be5c5233063117 -> n_5ada74606e40b01b "defines-job"
+  n_27be5c5233063117 -> n_334bcee929a2f003 "defines-job"
+  n_27be5c5233063117 -> n_c68e10ffcb2a229a "defines-job"
+  n_27be5c5233063117 -> n_246539d3c564adc9 "defines-job"
+  n_3c05773989603a3e -> n_1b9ab8e195d16950 "defines-job"
+  n_3c05773989603a3e -> n_e35ccf97c9658dc6 "defines-job"
+  n_3c05773989603a3e -> n_677d5dbfa1887a4d "defines-job"
+  n_3c05773989603a3e -> n_0f47b1f600cb71d2 "defines-job"
+  n_3c05773989603a3e -> n_a791c658ffccc37f "defines-job"
+  n_3c05773989603a3e -> n_557ce1cb64deeaa2 "defines-job"
+  n_3c05773989603a3e -> n_49560fa6a9086286 "defines-job"
+  n_3c05773989603a3e -> n_060454c9bc598694 "defines-job"
+  storage_scheduler = code "Existing Scheduler Executor" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196 "Pinned source"
+  }
+  storage_sqlite = code "Canonical SQLiteRepository" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L268 "Pinned source"
+  }
+  storage_claim = code "Atomic one-use task claim" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924 "Pinned source"
+  }
+  storage_reserve = code "One-use coding worker reservation" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1241 "Pinned source"
+  }
+  storage_recovery = code "Unconfirmed claim readback" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1299 "Pinned source"
+  }
+  storage_settlement = code "Original-claim result settlement" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1768 "Pinned source"
+  }
+  storage_guard = code "Protected Scheduler store preflight" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32 "Pinned source"
+  }
+  storage_actions = code "Hosted QA runner (temporary filesystem)" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-actions-qa-runner.yml#L42 "Pinned source"
+  }
+  storage_protected = code "Protected coding job (separately gated)" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L127 "Pinned source"
+  }
+  storage_option_persistent_sqlite = option "Persistent SQLite on trusted host" {
+    #candidate
+    description "deployment-unverified: Additional host, disk, operator and credential maintenance."
+  }
+  storage_option_managed_database = option "Managed durable database" {
+    #candidate
+    description "design-only: A new reviewed storage adapter/migration is required; no deployed backend established."
+  }
+  storage_option_github_native = option "GitHub-native claim state" {
+    #candidate
+    description "design-only: GitHub workflow concurrency is not durable Scheduler ownership; API protocols need adversarial proof."
+  }
+  storage_actions -> storage_scheduler "PROPOSED binding, NOT deployed"
+  storage_scheduler -> storage_sqlite "SOURCE: Scheduler uses canonical repository"
+  storage_sqlite -> storage_claim "SOURCE: conditional claim"
+  storage_claim -> storage_recovery "SOURCE: held-claim recovery"
+  storage_sqlite -> storage_option_persistent_sqlite "CANDIDATE: needs independent qualification"
+  storage_sqlite -> storage_option_managed_database "CANDIDATE: needs independent qualification"
+  storage_sqlite -> storage_option_github_native "CANDIDATE: needs independent qualification"
+  internal_object_executor = object "Executor: policy, claim, settlement" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L172 "Exact-commit code"
+  }
+  internal_object_task = object "Task: local lifecycle state" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L46 "Exact-commit code"
+  }
+  internal_object_repository = object "SQLiteRepository: durable state" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L268 "Exact-commit code"
+  }
+  internal_object_adapter = object "TaskAdapter: execution interface" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L9 "Exact-commit code"
+  }
+  internal_object_worker = object "Governed coding worker adapter" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25 "Exact-commit code"
+  }
+  internal_method_execute = method "execute(): preflight then claim" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196 "Exact-commit code"
+  }
+  internal_method_acquire = method "_acquire_lease(): claim + readback" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L571 "Exact-commit code"
+  }
+  internal_method_run_claimed = method "_execute_claimed(): adapter invocation" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L322 "Exact-commit code"
+  }
+  internal_method_persist = method "_persist_task(): fenced persistence" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L555 "Exact-commit code"
+  }
+  internal_method_complete = method "_complete(): completed result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L395 "Exact-commit code"
+  }
+  internal_method_fail = method "_fail(): failed result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L452 "Exact-commit code"
+  }
+  internal_method_settle_task = method "_settle(): audit and persistence" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L512 "Exact-commit code"
+  }
+  internal_method_claim = method "try_claim_execution(): atomic one-winner" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924 "Exact-commit code"
+  }
+  internal_method_reserve = method "reserve_coding_worker_launch(): one-use" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1241 "Exact-commit code"
+  }
+  internal_method_recover = method "read_unconfirmed_coding_worker_claim()" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1299 "Exact-commit code"
+  }
+  internal_method_settle = method "settle_unconfirmed_execution(): fenced terminal" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1768 "Exact-commit code"
+  }
+  internal_method_update = method "update_claimed_task(): token-fenced write" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L988 "Exact-commit code"
+  }
+  internal_method_task_lease = method "Task.acquire_lease(): local state only" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L165 "Exact-commit code"
+  }
+  internal_method_task_release = method "Task.release_lease(): local state only" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L175 "Exact-commit code"
+  }
+  internal_method_adapter_execute = method "TaskAdapter.execute(): abstract contract" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L20 "Exact-commit code"
+  }
+  internal_method_worker_claimed = method "execute_claimed(): protected adapter" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161 "Exact-commit code"
+  }
+  internal_method_worker_stage = method "_execute_worker_stage(): independently verified result" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182 "Exact-commit code"
+  }
+  internal_method_worker_reconcile = method "reconcile(): original-claim readback" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228 "Exact-commit code"
+  }
+  internal_method_guidance_record = method "record_coding_worker_guidance_launch(): optional pre-provider marker" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1367 "Exact-commit code"
+  }
+  internal_method_ckr_route = method "_run_claimed_stage(): existing CKR6 recovery controller" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L269 "Exact-commit code"
+  }
+  internal_state_task_status = state "Task.status: lifecycle enum" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L59 "Exact-commit code"
+  }
+  internal_state_task_lease = state "Task.lease_lock: local lease mirror" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L67 "Exact-commit code"
+  }
+  internal_state_task_payload = state "Task.payload: task data" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L64 "Exact-commit code"
+  }
+  internal_state_task_idempotency = state "Task.idempotency_key: request identity" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L58 "Exact-commit code"
+  }
+  internal_state_db_status = state "DB tasks.status: persisted lifecycle" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L342 "Exact-commit code"
+  }
+  internal_state_db_lease = state "DB tasks.lease_lock: durable lease" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L348 "Exact-commit code"
+  }
+  internal_state_db_payload = state "DB tasks.payload: JSON state" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L347 "Exact-commit code"
+  }
+  internal_state_db_idempotency = state "DB tasks.idempotency_key: request" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L341 "Exact-commit code"
+  }
+  internal_state_db_token = state "DB execution_claim_token: durable fence" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L448 "Exact-commit code"
+  }
+  internal_state_external_state = state "payload.external_execution_state" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L949 "Exact-commit code"
+  }
+  internal_state_worker_request = state "payload.coding_worker_request_id" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L124 "Exact-commit code"
+  }
+  internal_object_executor -> internal_object_adapter "source type reference"
+  internal_object_executor -> internal_object_repository "source type reference"
+  internal_object_executor -> internal_object_task "source type reference"
+  internal_object_repository -> internal_object_task "source type reference"
+  internal_object_worker -> internal_object_adapter "source type reference"
+  internal_object_task -> internal_state_task_status "declares field"
+  internal_object_task -> internal_state_task_lease "declares field"
+  internal_object_task -> internal_state_task_payload "declares field"
+  internal_object_task -> internal_state_task_idempotency "declares field"
+  internal_object_repository -> internal_state_db_status "persisted schema"
+  internal_object_repository -> internal_state_db_lease "persisted schema"
+  internal_object_repository -> internal_state_db_payload "persisted schema"
+  internal_object_repository -> internal_state_db_idempotency "persisted schema"
+  internal_object_repository -> internal_state_db_token "persisted schema"
+  internal_state_db_payload -> internal_state_external_state "JSON payload member"
+  internal_state_db_payload -> internal_state_worker_request "JSON payload member"
+  internal_state_db_status -> internal_state_task_status "get_task() readback"
+  internal_state_db_lease -> internal_state_task_lease "get_task() readback"
+  internal_state_db_payload -> internal_state_task_payload "get_task() readback"
+  internal_state_db_idempotency -> internal_state_task_idempotency "get_task() readback"
+  internal_object_executor -> internal_method_execute "declares method"
+  internal_object_executor -> internal_method_acquire "declares method"
+  internal_object_executor -> internal_method_run_claimed "declares method"
+  internal_object_executor -> internal_method_persist "declares method"
+  internal_object_executor -> internal_method_complete "declares method"
+  internal_object_executor -> internal_method_fail "declares method"
+  internal_object_executor -> internal_method_settle_task "declares method"
+  internal_object_repository -> internal_method_claim "declares method"
+  internal_object_repository -> internal_method_reserve "declares method"
+  internal_object_repository -> internal_method_recover "declares method"
+  internal_object_repository -> internal_method_settle "declares method"
+  internal_object_repository -> internal_method_update "declares method"
+  internal_object_task -> internal_method_task_lease "declares method"
+  internal_object_task -> internal_method_task_release "declares method"
+  internal_object_adapter -> internal_method_adapter_execute "declares method"
+  internal_object_worker -> internal_method_worker_claimed "declares method"
+  internal_object_worker -> internal_method_worker_stage "declares method"
+  internal_object_worker -> internal_method_worker_reconcile "declares method"
+  internal_object_repository -> internal_method_guidance_record "declares method"
+  internal_method_execute -> internal_method_acquire "AST call-name only"
+  internal_method_execute -> internal_method_run_claimed "AST call-name only"
+  internal_method_acquire -> internal_method_claim "AST call-name only"
+  internal_method_run_claimed -> internal_method_worker_claimed "AST call-name only"
+  internal_method_worker_claimed -> internal_method_reserve "AST call-name only"
+  internal_method_worker_claimed -> internal_method_worker_stage "AST call-name only"
+  internal_method_worker_reconcile -> internal_method_settle "AST call-name only"
+  internal_method_persist -> internal_method_update "AST call-name only"
+  internal_method_run_claimed -> internal_method_complete "AST call-name only"
+  internal_method_run_claimed -> internal_method_fail "AST call-name only"
+  internal_method_complete -> internal_method_settle_task "AST call-name only"
+  internal_method_fail -> internal_method_settle_task "AST call-name only"
+  internal_method_settle_task -> internal_method_persist "AST call-name only"
+  internal_method_ckr_route -> internal_method_recover "AST call-name only"
+  internal_method_ckr_route -> internal_method_worker_reconcile "AST call-name only"
+  internal_method_execute -> internal_state_task_status "references (static)"
+  internal_method_execute -> internal_state_task_lease "references (static)"
+  internal_method_claim -> internal_state_db_status "references (static)"
+  internal_method_claim -> internal_state_db_lease "references (static)"
+  internal_method_claim -> internal_state_db_token "references (static)"
+  internal_method_claim -> internal_state_external_state "references (static)"
+  internal_method_reserve -> internal_state_db_status "references (static)"
+  internal_method_reserve -> internal_state_db_lease "references (static)"
+  internal_method_reserve -> internal_state_db_token "references (static)"
+  internal_method_reserve -> internal_state_db_payload "references (static)"
+  internal_method_reserve -> internal_state_external_state "references (static)"
+  internal_method_reserve -> internal_state_worker_request "references (static)"
+  internal_method_recover -> internal_state_db_status "references (static)"
+  internal_method_recover -> internal_state_db_lease "references (static)"
+  internal_method_recover -> internal_state_db_token "references (static)"
+  internal_method_recover -> internal_state_db_payload "references (static)"
+  internal_method_recover -> internal_state_db_idempotency "references (static)"
+  internal_method_recover -> internal_state_external_state "references (static)"
+  internal_method_recover -> internal_state_worker_request "references (static)"
+  internal_method_settle -> internal_state_db_status "references (static)"
+  internal_method_settle -> internal_state_db_lease "references (static)"
+  internal_method_settle -> internal_state_db_token "references (static)"
+  internal_method_settle -> internal_state_db_payload "references (static)"
+  internal_method_settle -> internal_state_external_state "references (static)"
+  internal_method_settle -> internal_state_worker_request "references (static)"
+  internal_method_update -> internal_state_db_status "references (static)"
+  internal_method_update -> internal_state_db_token "references (static)"
+  internal_method_task_lease -> internal_state_task_status "references (static)"
+  internal_method_task_lease -> internal_state_task_lease "references (static)"
+  internal_method_task_release -> internal_state_task_lease "references (static)"
+  internal_scenario_s01 = scenario "01  Trusted admission and original task" {
+    #illustrative
+    description "Original owner and CKR6 admission must occur before the real task"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196 "Source for this step"
+  }
+  internal_scenario_s02 = scenario "02  Atomic claim on one shared DB" {
+    #illustrative
+    description "Only one writer acquires the durable claim; independent local copies are unsafe"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924 "Source for this step"
+  }
+  internal_scenario_s03 = scenario "03  Duplicate attempt refuses" {
+    #illustrative
+    description "The same store rejects a competing claim; no second launch"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924 "Source for this step"
+  }
+  internal_scenario_s04 = scenario "04  Consume one-use worker reservation" {
+    #illustrative
+    description "A successful reservation is not provider delivery"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1241 "Source for this step"
+  }
+  internal_scenario_s05 = scenario "05  External outcome becomes uncertain" {
+    #illustrative
+    description "Retain the running claim; never infer success from a lost response"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196 "Source for this step"
+  }
+  internal_scenario_s06 = scenario "06  Read original held claim" {
+    #illustrative
+    description "Requires independent grant and exact-head revalidation"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1299 "Source for this step"
+  }
+  internal_scenario_s07 = scenario "07  Independently verify then settle" {
+    #illustrative
+    description "Settle once under the original token, no fresh dispatch"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1768 "Source for this step"
+  }
+  internal_scenario_s01 -> internal_scenario_s02 "ILLUSTRATIVE order - not a runtime trace"
+  internal_scenario_s02 -> internal_scenario_s03 "ILLUSTRATIVE order - not a runtime trace"
+  internal_scenario_s03 -> internal_scenario_s04 "ILLUSTRATIVE order - not a runtime trace"
+  internal_scenario_s04 -> internal_scenario_s05 "ILLUSTRATIVE order - not a runtime trace"
+  internal_scenario_s05 -> internal_scenario_s06 "ILLUSTRATIVE order - not a runtime trace"
+  internal_scenario_s06 -> internal_scenario_s07 "ILLUSTRATIVE order - not a runtime trace"
+  internal_tx_admission = checkpoint "0. CKR6: fresh admission or held-claim recovery" {
+    #source_defined
+    description "OWNER: CKR6 protected controller | BEFORE: task subject to independent grant/head checks | AFTER: fresh dispatch or read-only reconciliation route | WRITES: NONE | REFUSAL: No provider action if exact-head or owner grant is stale. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L269 "Exact-commit method and SQL guards"
+  }
+  internal_tx_claim = transaction "1. Atomic task claim: one winner" {
+    #source_defined
+    description "OWNER: SQLiteRepository.try_claim_execution | BEFORE: eligible draft/pending/approved/queued/retry_scheduled, no lease or token | AFTER: RUNNING; lease+claim token set; optional unconfirmed marker | WRITES: tasks.status, tasks.lease_lock, tasks.execution_claim_token, tasks.updated_at, tasks.payload (optional) | REFUSAL: Zero updated rows means no ownership; never infer a claim. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924 "Exact-commit method and SQL guards"
+  }
+  internal_tx_reservation = transaction "2. One-use external launch reservation" {
+    #source_defined
+    description "OWNER: SQLiteRepository.reserve_coding_worker_launch | BEFORE: RUNNING; matching token/request; external state unconfirmed | AFTER: payload.external_execution_state = dispatch_reserved | WRITES: tasks.payload, tasks.updated_at | REFUSAL: Already reserved or ambiguous commit never allows relaunch. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1241 "Exact-commit method and SQL guards"
+  }
+  internal_tx_guidance = transaction "2a. Optional guidance binding (NOT provider receipt)" {
+    #source_defined
+    description "OWNER: SQLiteRepository.record_coding_worker_guidance_launch | BEFORE: one-use launch already reserved; matching original claim | AFTER: payload.guidance_delivery recorded once before provider I/O | WRITES: tasks.payload.guidance_delivery, tasks.updated_at | REFUSAL: Missing/changed guidance identity blocks launch. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1367 "Exact-commit method and SQL guards"
+  }
+  internal_tx_worker = checkpoint "3. Worker result classification and independent verification" {
+    #source_defined
+    description "OWNER: GovernedCodingWorkerTaskAdapter._execute_worker_stage | BEFORE: reserved original worker request | AFTER: verified outcome OR uncertain held claim | WRITES: NONE | REFUSAL: Ambiguous provider/verification result retains held claim. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182 "Exact-commit method and SQL guards"
+  }
+  internal_tx_normal = transaction "4a. Normal fenced task settlement" {
+    #source_defined
+    description "OWNER: SQLiteRepository.update_claimed_task | BEFORE: matching execution_claim_token and nonterminal state | AFTER: task status/payload/retry updated; terminal release atomic with write | WRITES: tasks.status, tasks.payload, tasks.retry_count, tasks.lease_lock (terminal), tasks.execution_claim_token (terminal) | REFUSAL: Stale token, terminal row or retrograde retry refuses write. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L988 "Exact-commit method and SQL guards"
+  }
+  internal_tx_readback = checkpoint "4b. Read ORIGINAL held claim (no write)" {
+    #source_defined
+    description "OWNER: SQLiteRepository.read_unconfirmed_coding_worker_claim | BEFORE: RUNNING; same workflow, owner, mode, request, lease and marker | AFTER: original opaque token OR refusal; no provider redispatch | WRITES: NONE | REFUSAL: No matching original claim means no recovery token. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1299 "Exact-commit method and SQL guards"
+  }
+  internal_tx_reconcile = checkpoint "5. Independent result readback (no provider launch)" {
+    #source_defined
+    description "OWNER: GovernedCodingWorkerTaskAdapter.reconcile | BEFORE: held original token, current grant and exact-head binding | AFTER: verified outcome, still blocked, or uncertain without settlement | WRITES: NONE | REFUSAL: Missing independent readback or invalid binding preserves claim. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228 "Exact-commit method and SQL guards"
+  }
+  internal_tx_terminal = transaction "6. Recover and settle under the SAME original token" {
+    #source_defined
+    description "OWNER: SQLiteRepository.settle_unconfirmed_execution | BEFORE: RUNNING; matching token, lease, request and external marker | AFTER: COMPLETED/FAILED; lease+token cleared; audit stored atomically | WRITES: tasks.status, tasks.payload, tasks.lease_lock, tasks.execution_claim_token, audit event | REFUSAL: Missing/changed claim or uncertain result returns refusal; no new attempt. | SOURCE ONLY, NOT RUNTIME"
+    link https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1768 "Exact-commit method and SQL guards"
+  }
+  internal_tx_admission -> internal_tx_claim "SCENARIO: new admitted attempt via Executor"
+  internal_tx_admission -> internal_tx_readback "SCENARIO: already RUNNING; no new claim"
+  internal_tx_claim -> internal_tx_reservation "SCENARIO: one winner proceeds under held claim"
+  internal_tx_reservation -> internal_tx_guidance "OPTIONAL: prompt identity recorded once"
+  internal_tx_reservation -> internal_tx_worker "SCENARIO: no guidance, reserved worker stage"
+  internal_tx_guidance -> internal_tx_worker "SCENARIO: verified guidance, then provider stage"
+  internal_tx_worker -> internal_tx_normal "SCENARIO: independently verified normal outcome"
+  internal_tx_worker -> internal_tx_readback "SCENARIO: uncertain result; later trusted restart"
+  internal_tx_readback -> internal_tx_reconcile "SCENARIO: original token and independent read"
+  internal_tx_reconcile -> internal_tx_terminal "SCENARIO: verified result, same-token CAS"
+}
+views {
+  view index {
+    include *
+  }
+  view scheduler_state_options {
+    title "Scheduler durable state - source vs candidates"
+    // SOURCE nodes have pinned commit links; CANDIDATE nodes are NOT deployed.
+    include storage_scheduler
+    include storage_sqlite
+    include storage_claim
+    include storage_reserve
+    include storage_recovery
+    include storage_settlement
+    include storage_guard
+    include storage_actions
+    include storage_protected
+    include storage_option_persistent_sqlite
+    include storage_option_managed_database
+    include storage_option_github_native
+    autoLayout LeftRight
+  }
+  view scheduler_objects {
+    title "1 / Classes and local API contracts"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_object_executor
+    include internal_object_task
+    include internal_object_repository
+    include internal_object_adapter
+    include internal_object_worker
+    include internal_method_task_lease
+    include internal_method_task_release
+    include internal_method_adapter_execute
+    autoLayout LeftRight
+  }
+  view scheduler_method_calls {
+    title "2 / Claim-bound dispatch: one task, one launch"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_method_execute
+    include internal_method_acquire
+    include internal_method_claim
+    include internal_method_run_claimed
+    include internal_method_worker_claimed
+    include internal_method_reserve
+    include internal_method_worker_stage
+    autoLayout LeftRight
+  }
+  view scheduler_normal_settlement {
+    title "3 / Ordinary result settlement"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_method_run_claimed
+    include internal_method_complete
+    include internal_method_fail
+    include internal_method_settle_task
+    include internal_method_persist
+    include internal_method_update
+    autoLayout LeftRight
+  }
+  view scheduler_interrupted_recovery {
+    title "4 / Uncertain result recovery"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_method_ckr_route
+    include internal_method_recover
+    include internal_method_worker_reconcile
+    include internal_method_settle
+    autoLayout LeftRight
+  }
+  view scheduler_state_variables {
+    title "5 / State mapping: Task vs persisted DB"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_object_task
+    include internal_object_repository
+    include internal_state_task_status
+    include internal_state_task_lease
+    include internal_state_task_payload
+    include internal_state_task_idempotency
+    include internal_state_db_status
+    include internal_state_db_lease
+    include internal_state_db_payload
+    include internal_state_db_idempotency
+    include internal_state_db_token
+    include internal_state_external_state
+    include internal_state_worker_request
+    autoLayout LeftRight
+  }
+  view scheduler_task_state {
+    title "5a / In-memory Task state"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_object_task
+    include internal_state_task_status
+    include internal_state_task_lease
+    include internal_state_task_payload
+    include internal_state_task_idempotency
+    include internal_method_execute
+    include internal_method_task_lease
+    include internal_method_task_release
+    autoLayout LeftRight
+  }
+  view scheduler_db_claim_state {
+    title "5b / Persisted claim and lease"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_object_repository
+    include internal_state_db_status
+    include internal_state_db_lease
+    include internal_state_db_idempotency
+    include internal_state_db_token
+    include internal_method_claim
+    include internal_method_update
+    autoLayout LeftRight
+  }
+  view scheduler_worker_recovery_state {
+    title "5c / Worker recovery JSON keys"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_object_repository
+    include internal_state_db_payload
+    include internal_state_db_token
+    include internal_state_external_state
+    include internal_state_worker_request
+    include internal_method_reserve
+    include internal_method_recover
+    include internal_method_settle
+    autoLayout TopBottom
+  }
+  view scheduler_claim_recovery {
+    title "6 / Illustrative crash and recovery"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_scenario_s01
+    include internal_scenario_s02
+    include internal_scenario_s03
+    include internal_scenario_s04
+    include internal_scenario_s05
+    include internal_scenario_s06
+    include internal_scenario_s07
+    autoLayout TopBottom
+  }
+  view scheduler_transaction_ownership {
+    title "7 / State transitions: who owns the write?"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_tx_admission
+    include internal_tx_claim
+    include internal_tx_reservation
+    include internal_tx_guidance
+    include internal_tx_worker
+    include internal_tx_normal
+    include internal_tx_readback
+    include internal_tx_reconcile
+    include internal_tx_terminal
+    autoLayout LeftRight
+  }
+  view scheduler_transaction_claim {
+    title "7a / Atomic claim and one-use reservation"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_tx_admission
+    include internal_tx_claim
+    include internal_tx_reservation
+    include internal_tx_guidance
+    include internal_tx_worker
+    autoLayout LeftRight
+  }
+  view scheduler_transaction_recovery {
+    title "7b / Original-token readback and terminal recovery"
+    // Source links are pinned; call edges are static; the scenario is not runtime evidence.
+    include internal_tx_admission
+    include internal_tx_readback
+    include internal_tx_reconcile
+    include internal_tx_terminal
+    autoLayout LeftRight
+  }
+}

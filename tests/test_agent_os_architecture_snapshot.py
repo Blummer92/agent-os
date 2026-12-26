@@ -169,7 +169,10 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(ident, 'pkg.ckr6_alpha.TrustedCoderHost.start_task')
         self.assertEqual(shard_file, snap.shard_name(self.source))
         row = next(s for s in self.read(shard_file)['symbols'] if s['id'] == ident)
-        self.assertEqual({r['source'] for r in row['incoming']}, {'pkg.ckr6_alpha.main'})
+        self.assertEqual({(r['source'], r['type']) for r in row['incoming']}, {
+            ('pkg.ckr6_alpha.main', 'static-use'),
+            ('pkg.ckr6_alpha.TrustedCoderHost', 'declares-symbol'),
+        })
         self.assertEqual({r['target'] for r in row['outgoing']}, {'pkg.ckr6_alpha.observe_task_start'})
         self.assertIn('request_id', row['parameters'])
 

@@ -643,3 +643,18 @@ def test_novel_route_refuses_changed_selected_journal_record(protected, monkeypa
     assert result == "learning-publication-unconfirmed"
     assert seen == [None]
     assert transport.counts() == (0, 0)
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [
+    ({"status": "non-reusable", "lesson_proposal": None}, "learning-recovery-scan-complete"),
+    ({"status": "insufficient-evidence", "lesson_proposal": None}, "learning-publication-unconfirmed"),
+    ({"status": "non-reusable", "lesson_proposal": {}}, "learning-publication-unconfirmed"),
+])
+def test_recovery_settles_only_explicit_no_lesson_outcomes(protected, outcome, expected):
+    log, receipts, payload, transport = protected
+    # A stale informational label is neither authorization nor a terminal verdict.
+    log.stage_learning_once(EVENT, {**payload, "outcome": outcome, "decision": {"label": "no-lesson-warranted"}})
+    assert publish() == expected
+    assert publish() == expected
+    assert transport.counts() == (0, 0)
+    assert receipts.read_staged_learning(EVENT) is None

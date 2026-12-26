@@ -80,6 +80,13 @@ def pytest_configure(config):
     _prefer_paths(repository / "src", package)
 
 
+@pytest.fixture(autouse=True)
+def isolate_notion_credentials(monkeypatch):
+    """Local tests bind their own fake credentials and reader when needed."""
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID", raising=False)
+
+
 @pytest.fixture(scope="session")
 def built_wheels(tmp_path_factory):
     """Runtime wheels built once per suite run (read-only for every consumer)."""

@@ -48,3 +48,14 @@ def test_non_exact_issue_number_is_refused(number):
 def test_valid_identity():
     assert is_repository_name("Blummer92/agent-os")
     validate_repository_issue("Blummer92/agent-os", 3333)
+
+@pytest.mark.parametrize("repository", [
+    "../repo", "owner/..", "./repo", "owner/.", "owner//repo",
+    " owner/repo", "owner/repo ", "owner/repo?x=1", "owner/repo#fragment",
+    "owner/repo%2Fsecret", "owner/repo/../../other",
+    "x" * 40 + "/repo", "owner/" + "r" * 101,
+])
+def test_canonical_identity_rejects_traversal_and_oversized_path_segments(repository):
+    assert not is_repository_name(repository)
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        validate_repository_issue(repository, 1)

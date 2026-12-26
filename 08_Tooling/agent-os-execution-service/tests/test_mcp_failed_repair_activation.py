@@ -128,3 +128,40 @@ def test_failed_repair_empty_read_reports_zero_candidates_and_stays_blocked():
     assert result["retrieval_diagnostics"]["normalized_rows"] == 0
     assert result["lesson_disposition"] == "no-relevant-lesson"
     assert result["mutation_admissible"] is False
+
+
+def test_real_failed_repair_projection_survives_bridge_and_is_consumable(monkeypatch):
+    """Exercise canonical facade -> bridge -> real MCP structural handoff."""
+    from types import SimpleNamespace
+    import pytest
+    from agent_os_execution_service import ckr6_github_bridge as bridge
+    from agent_os_execution_service.mcp_server import _verified_ckr6_lesson_handoff
+
+    monkeypatch.setattr(
+        bridge, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(
+            execute_read=lambda _query: {"results": [_lesson()], "has_more": False}
+        ),
+    )
+    envelope = bridge.Ckr6Envelope(
+        operation="failed-repair", repository="Blummer92/agent-os",
+        issue_number=1986, task_reference="pr:#1987",
+        attempt_id="pr-1987-head-79c77bf-validation-34053652613",
+        failed_hypothesis="current PR head should pass aggregate validation",
+        result_summary="Validation Gate remained red and prior evidence was insufficient",
+        ecosystem_hints=("python",),
+        capability_keywords=("testing", "repair", "ci"),
+        canonical_rule_refs=("https://github.com/Blummer92/agent-os/issues/1988",),
+        specialized_knowledge_required=True,
+    )
+    result = bridge.execute_envelope(envelope, retrieval_required=True)
+    assert result["status"] == "sufficient"
+    assert result["selected_lesson_ids"] == ["LL-51"]
+    selected, projection = _verified_ckr6_lesson_handoff(result)
+    assert [item["lesson_id"] for item in selected] == ["LL-51"]
+    assert projection["known_facts"]
+    assert projection == result["handoff_projection"]
+    without_projection = dict(result)
+    without_projection.pop("handoff_projection")
+    with pytest.raises(ValueError, match="projection missing or malformed"):
+        _verified_ckr6_lesson_handoff(without_projection)

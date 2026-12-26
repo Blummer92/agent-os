@@ -279,7 +279,7 @@ def resolve_verified_private_guidance(*, public_transport, public_reader,
     verified_comment_id = verify_producer(
         public_transport, public_reader, thread=thread, kind=kind,
         request_id=request_id, request_created=created,
-        request_body=body, selector_created=observed, expected_issue=thread,
+        request_body=body, selector_created=observed,
         expected_result=result, now=now,
         expected_operation=envelope.operation,
         expected_attempt_id=envelope.attempt_id,
