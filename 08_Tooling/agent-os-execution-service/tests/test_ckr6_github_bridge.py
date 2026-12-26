@@ -2119,3 +2119,39 @@ def test_4332_card_keeps_distinct_reviewed_explanations_in_order():
     assert ("**Why selected:** A task file path matched the lesson's documented area; "
             "The requested library matched this lesson.") in card
     assert "not-a-reviewed-reason" not in card
+
+
+def test_private_handoff_failure_cannot_preempt_canonical_producer_attestation():
+    """Private inbox is optional; signed producer proof must remain independent."""
+    root = Path(__file__).resolve().parents[3]
+    text = (root / ".github/workflows/agent-os-ckr6.yml").read_text(encoding="utf-8")
+    execute = text.split("name: Execute finite CKR6 request", 1)[1].split(
+        "\n  revalidate-after-postback:", 1
+    )[0]
+    operations = (
+        "Post bounded CKR6 result to issue",
+        "Bind CKR6 result to exact producer and posted comment",
+        "Publish exact result artifact",
+        "Publish exact producer attestation artifact",
+        "Mint private CKR6 inbox App token",
+        "Deliver selected CKR6 guidance to private GitHub connector inbox",
+        "Report optional CKR6 private handoff status",
+    )
+    positions = [execute.index("- name: " + name) for name in operations]
+    assert positions == sorted(positions), "private delivery cannot interrupt producer proof"
+    token = execute.split("- name: Mint private CKR6 inbox App token", 1)[1].split(
+        "- name:", 1
+    )[0]
+    delivery = execute.split(
+        "- name: Deliver selected CKR6 guidance to private GitHub connector inbox", 1
+    )[1].split("- name:", 1)[0]
+    assert "continue-on-error: true" in token
+    assert "continue-on-error: true" in delivery
+    assert "steps.ckr6_inbox_token.outcome == 'success'" in delivery
+    report = execute.split("- name: Report optional CKR6 private handoff status", 1)[1]
+    assert "private-delivery-failed" in report
+    assert "GITHUB_STEP_SUMMARY" in report
+    assert "AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED" in token
+    assert "private-receipt.json" not in execute.split(
+        "- name: Publish exact producer attestation artifact", 1
+    )[1].split("- name: Mint private CKR6 inbox App token", 1)[0]

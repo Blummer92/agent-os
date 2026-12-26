@@ -1153,7 +1153,7 @@ def test_approval_malformed_json_exact_refusal(tmp_path, monkeypatch):
 def test_find_model_name_exactly_bounds_batch_payload(monkeypatch):
     # The model string used for request-size accounting is observable at
     # the batch boundary: a longer accounted model splits the batch, a
-    # shorter one does not. Fake embedders account as "M"*128; a real
+    # shorter one does not. Fake embedders account as 128 characters; a real
     # loopback host accounts as its own configured model name.
     import json as _json
     from agent_memory_context_manager import semantic_lesson_vectors as vectors
@@ -1181,3 +1181,89 @@ def test_find_model_name_exactly_bounds_batch_payload(monkeypatch):
                         payload_len("synthetic:v1"))
     assert len(_find(embed_local=host)) == 1
     assert len(http_record["request"]) == 1
+
+
+# --- Refusal diagnostics: the public reason stays fixed and finite, while the
+# suppressed context names the exact internal check for an on-host debugger. ---
+
+def _refusal_context(call):
+    with _exact("vector-host-not-approved") as caught:
+        call()
+    assert caught.value.__cause__ is None
+    assert caught.value.__suppress_context__ is True
+    return str(caught.value.__context__)
+
+
+@pytest.mark.parametrize("install,expected", [
+    ({"meta_over": {"st_uid": 1000}}, "untrusted approval file"),
+    ({"observed_over": {"st_ino": 9999}}, "changed approval file"),
+    ({"raw": b" " * 4097, "meta_over": {"st_size": 4096}}, "oversized approval"),
+    ({"payload": {}}, "unapproved local runtime"),
+])
+def test_approval_refusal_context_names_the_failed_check(
+        tmp_path, monkeypatch, install, expected):
+    vectors, _ = _install_approval_exact(tmp_path, monkeypatch, **install)
+    assert _refusal_context(lambda: vectors._require_owner_approval(
+        _approval_host(), 2)) == expected
+
+
+def test_approval_refuses_unapproved_embedder_with_exact_reason():
+    with _exact("vector-host-not-approved"):
+        _real_require_owner_approval(embed, 2)
+
+
+@pytest.mark.parametrize("missing,kept", [
+    ("O_NOFOLLOW", "O_CLOEXEC"), ("O_CLOEXEC", "O_NOFOLLOW"),
+])
+def test_approval_open_flags_without_an_optional_platform_flag(
+        tmp_path, monkeypatch, missing, kept):
+    import os as _os
+    vectors, record = _install_approval_exact(tmp_path, monkeypatch)
+    expected = _os.O_RDONLY | getattr(_os, kept)
+    monkeypatch.delattr(vectors.os, missing)
+    assert vectors._require_owner_approval(_approval_host(), 2) is None
+    assert record["open_flags"] == [expected]
+
+
+def test_lead_revision_refusal_context_names_the_field():
+    from agent_memory_context_manager.semantic_lesson_vectors import (
+        RealLessonVectorLead,
+    )
+    with _exact_value("vector-lead-revision-invalid") as caught:
+        RealLessonVectorLead("LL-101", " ", 0.5)
+    assert str(caught.value.__context__) == "source_revision must be non-empty"
+
+
+def test_find_blank_query_is_refused_before_any_embedding():
+    # The request constructor refuses blank text; a forged frozen instance
+    # must still not send lesson text to an embedder.
+    forged = request()
+    object.__setattr__(forged, "task_reference", " ")
+    with _exact("vector-query-invalid"):
+        find_real_lesson_vectors(
+            forged, (lesson(),), complete_snapshot=True, dimensions=2,
+            embed_local=lambda _: pytest.fail("blank query reached embedder"))
+
+
+def test_find_score_above_one_from_rounding_cannot_outrank_an_exact_match():
+    near = (0.9999999999999994, 1.0, 1.0)
+    rows = (lesson("LL-101", title="near"), lesson("LL-102", title="same"))
+    found = _find(rows=rows, dimensions=3, embed_local=lambda batch: tuple(
+        near if text.startswith("near") else (1.0, 1.0, 1.0) for text in batch))
+    assert [(x.lesson_id, x.similarity) for x in found] == [
+        ("LL-101", 1.0), ("LL-102", 1.0)]
+
+
+@pytest.mark.parametrize("huge", [2 ** 40, -(2 ** 41), 10 ** 400, -(10 ** 400)])
+def test_unit_vector_huge_integer_is_refused_without_overflow(huge):
+    with _exact("vector-component-invalid"):
+        _unit_vector((huge, 1), 2)
+
+
+def test_transport_failure_exposes_no_private_context(monkeypatch):
+    for failure in ({"request_error": True}, {"read_error": True}):
+        host, record = _host_with_http(monkeypatch, **failure)
+        with _exact("vector-model-unavailable") as caught:
+            host(("private text",))
+        assert caught.value.__context__ is None
+        assert record["close"] == 1

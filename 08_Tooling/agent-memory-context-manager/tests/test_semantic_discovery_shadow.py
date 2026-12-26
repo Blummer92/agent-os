@@ -674,3 +674,18 @@ def test_vector_exact_normalization_values():
         with pytest.raises(ValueError) as exc:
             _vector(bad)
         assert str(exc.value) == "semantic-vector-invalid"
+
+
+def test_score_above_one_from_rounding_cannot_outrank_an_exact_match():
+    # Unclamped, the self dot product of a normalized (1, 1, 1) is
+    # 1.0000000000000002 and would rank ahead of a candidate scoring 1.0.
+    near = (0.9999999999999994, 1.0, 1.0)
+    unit = _vector((1.0, 1.0, 1.0))
+    assert math.fsum(a * a for a in unit) > 1.0
+    assert math.fsum(a * b for a, b in zip(unit, _vector(near))) == 1.0
+    result = evaluate_synthetic_semantic_discovery(
+        "query", (SemanticFixture("SYN-A", "near"),
+                  SemanticFixture("SYN-Z", "same")), enabled=True,
+        embed_local=lambda text: near if text == "near" else (1.0, 1.0, 1.0))
+    assert [lead.identity for lead in result.unqualified_semantic_leads] == [
+        "SYN-A", "SYN-Z"]
