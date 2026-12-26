@@ -1,6 +1,6 @@
 {
  "collection": {
-  "collected_at": "2026-12-26T06:19:40Z",
+  "collected_at": "2026-12-26T13:30:41Z",
   "malformed_dropped": 0,
   "refused": {
    "ckr6-producer-result-blocked": 2
@@ -11,6 +11,38 @@
  "evidence_class": "runtime-verified",
  "meaning": "Each receipt is one owner CKR6 issue-start request whose result was proven posted by the canonical agent-os-ckr6.yml run on main (run, execute job, run attestation and exact result bytes). It proves only the stages in its 'proves' list. It never proves that Coder executed, that a lesson reached a model, or that ModelGateway was contacted. Receipts are collected within 24 hours of the result and carried forward from the published main snapshot.",
  "receipts": [
+  {
+   "evidence_class": "runtime-verified",
+   "lesson_source_read": true,
+   "operation": "issue-start",
+   "producer_run_attempt": 1,
+   "producer_run_id": 51912371632,
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/51912371632",
+   "proves": {
+    "ckr6-lesson-retrieval-and-delivery": [
+     "CKR6 bridge",
+     "lesson catalogue"
+    ],
+    "issue-to-coding-task": [
+     "CKR6 request comment",
+     "classify job",
+     "CKR6 bridge",
+     "execute job",
+     "producer attestation"
+    ]
+   },
+   "request_comment_id": 8087099237,
+   "request_created_at": "2026-12-26T06:58:11Z",
+   "request_url": "https://github.com/Blummer92/agent-os/pull/4373#issuecomment-8087099237",
+   "result_comment_id": 8087117563,
+   "result_created_at": "2026-12-26T06:59:20Z",
+   "result_sha256": "e7916f41e00cd05ba1fcbe1df4ffe7a9c7c43b717e32d18657b0cda162fb3852",
+   "result_url": "https://github.com/Blummer92/agent-os/pull/4373#issuecomment-8087117563",
+   "selected_lesson_count": 1,
+   "thread": 4373,
+   "thread_kind": "pr",
+   "verified_at": "2026-12-26T13:30:41Z"
+  },
   {
    "evidence_class": "runtime-verified",
    "lesson_source_read": true,

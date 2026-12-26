@@ -119,10 +119,10 @@
   "details": "query/runtime-receipts.json",
   "evidence_class": "runtime-verified",
   "latest_receipt": {
-   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/51863528037",
-   "request_url": "https://github.com/Blummer92/agent-os/pull/4478#issuecomment-8078909192",
-   "result_url": "https://github.com/Blummer92/agent-os/pull/4478#issuecomment-8078931365",
-   "verified_at": "2026-12-26T00:46:19Z"
+   "producer_run_url": "https://github.com/Blummer92/agent-os/actions/runs/51912371632",
+   "request_url": "https://github.com/Blummer92/agent-os/pull/4373#issuecomment-8087099237",
+   "result_url": "https://github.com/Blummer92/agent-os/pull/4373#issuecomment-8087117563",
+   "verified_at": "2026-12-26T13:30:41Z"
   },
   "meaning": "Receipts prove only the stages listed as proven. Every other stage, including Coder execution, lesson delivery to a model and ModelGateway, is unproven here.",
   "not_proven_stages": [
@@ -136,7 +136,7 @@
    "CKR6 bridge",
    "lesson catalogue"
   ],
-  "receipts": 40,
+  "receipts": 41,
   "status": "partial"
  },
  "schema": "agent-os-architecture-query/v1",
