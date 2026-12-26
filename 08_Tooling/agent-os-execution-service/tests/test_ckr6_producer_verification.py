@@ -308,7 +308,7 @@ def test_run_with_invalid_created_at_is_typed_refusal(monkeypatch):
     result, record = fixture()
     transport = Transport(result, record)
     transport.run["created_at"] = "not-a-time"
-    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-time-invalid$"):
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
         verify(transport, record)
 
 
@@ -405,7 +405,7 @@ def test_three_full_pages_are_incomplete_not_truncated(monkeypatch):
     with pytest.raises(ProducerUnproven,
                        match=r"^ckr6-producer-runs-incomplete$"):
         verify(transport, record)
-    assert pages == ["1", "2", "3"]
+    assert pages == ["1"]  # Duplicate executions cannot certify a complete page.
 
 
 def _verify_at(monkeypatch, *, request_at=REQUEST_AT, selector=SELECTOR_AT,
@@ -788,3 +788,80 @@ def test_invalid_now_has_controlled_refusal_before_reading(invalid_now):
 
 def test_producer_verifier_exposes_no_unverified_parent_issue_argument():
     assert "expected_issue" not in inspect.signature(verify_producer).parameters
+
+def test_single_pass_comment_iterator_uses_one_snapshot(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class SinglePass(Reader):
+        def read_issue_comments(self, repository, number):
+            return iter(super().read_issue_comments(repository, number))
+
+    assert verify_producer(
+        Transport(result, record), SinglePass([record]), thread=PR, kind="pr",
+        request_id=700, request_created=REQUEST_AT,
+        request_body=REQUEST_BODY, selector_created=SELECTOR_AT,
+    ) == 900
+
+
+def test_pre_request_workflow_never_reads_job_or_artifacts(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.run["created_at"] = "2026-12-09T16:59:59Z"
+    transport.list_run_jobs = lambda *args, **kwargs: (_ for _ in ()).throw(
+        AssertionError("pre-request run must be filtered before job reads")
+    )
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
+        verify(transport, record)
+
+
+def test_invalid_unrelated_run_time_cannot_hide_valid_producer(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+
+    class InvalidFirst(Transport):
+        def list_workflow_runs(self, workflow, params):
+            super().list_workflow_runs(workflow, params)
+            return {"total_count": 2, "workflow_runs": [
+                dict(self.run, id=401, created_at="invalid"), self.run,
+            ]}
+
+        def list_run_jobs(self, run_id, *, attempt):
+            assert run_id == "400", "irrelevant run must not reach the job API"
+            return super().list_run_jobs(run_id, attempt=attempt)
+
+    assert verify(InvalidFirst(result, record), record) == 900
+
+
+def test_string_proof_artifact_is_never_a_valid_transport_bytes_read(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    original = transport.download_run_artifact
+
+    def bad_proof(run_id, *, name, member, max_bytes):
+        value = original(run_id, name=name, member=member, max_bytes=max_bytes)
+        return value.decode() if member == "producer-attestation.json" else value
+
+    transport.download_run_artifact = bad_proof
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
+        verify(transport, record)
+
+
+def test_boolean_producer_job_attempt_cannot_equal_integer_one(monkeypatch):
+    from agent_os_execution_service import ckr6_producer_verification as module
+    monkeypatch.setattr(module, "datetime", FrozenDatetime)
+    result, record = fixture()
+    transport = Transport(result, record)
+    transport.list_run_jobs = lambda *args, **kwargs: [{
+        "name": "Execute finite CKR6 request", "run_attempt": True,
+        "status": "completed", "conclusion": "success",
+    }]
+    with pytest.raises(ProducerUnproven, match=r"^ckr6-producer-unproven$"):
+        verify(transport, record)
+

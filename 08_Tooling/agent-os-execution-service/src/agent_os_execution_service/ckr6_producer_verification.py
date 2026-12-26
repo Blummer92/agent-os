@@ -11,6 +11,7 @@ import datetime as datetime_types
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
+from itertools import islice
 from typing import Any, Mapping
 
 from .ckr6_github_bridge import (
@@ -21,6 +22,9 @@ from .ckr6_github_bridge import (
 
 WORKFLOW = ".github/workflows/agent-os-ckr6.yml"
 MAX_PRODUCER_RUNS = 200
+MAX_PRODUCER_COMMENTS = 2000
+# Authenticated issue-comment triggering actor; NOT github-actions[bot] (41898282).
+CKR6_TRIGGER_ACTOR_ID = 32861845
 MAX_AGE = timedelta(hours=24)
 
 
@@ -46,7 +50,8 @@ _REVALIDATION_JOB = "Revalidate exact-head CKR6 gate after trusted result postba
 
 def _producer_job_succeeded(jobs: list, attempt: int, *, run_failed: bool) -> bool:
     if any(
-        not isinstance(job, Mapping) or job.get("run_attempt") != attempt
+        not isinstance(job, Mapping) or type(job.get("run_attempt")) is not int
+        or job["run_attempt"] != attempt
         or job.get("status") != "completed"
         for job in jobs
     ):
@@ -98,6 +103,11 @@ def verify_producer(
         if proven_result_comment_id is not None:
             raise ProducerUnproven("ckr6-producer-run-scoped-cache-unproven")
 
+    if (type(thread) is not int or thread < 1
+            or kind not in ("issue", "pr")
+            or type(request_id) is not int or request_id < 1
+            or type(request_body) is not str):
+        raise ProducerUnproven("ckr6-producer-request-invalid")
     selected_at = utc_time(selector_created)
     request_at = utc_time(request_created)
     if now is None:
@@ -111,7 +121,20 @@ def verify_producer(
             and now - selected_at <= MAX_AGE):
         raise ProducerUnproven("ckr6-task-evidence-stale")
 
-    comments = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
+    try:
+        population = reader.read_issue_comments(GITHUB_REPOSITORY, thread)
+        # Select and count against the SAME finite snapshot. One-shot reader
+        # iterators must not make duplicate comment detection disappear.
+        if type(population) in (list, tuple):
+            comments = tuple(population)
+        else:
+            comments = tuple(islice(iter(population), MAX_PRODUCER_COMMENTS + 1))
+        if len(comments) > MAX_PRODUCER_COMMENTS:
+            raise ProducerUnproven("ckr6-producer-comments-incomplete")
+    except ProducerUnproven:
+        raise
+    except (TypeError, ValueError, RuntimeError, OSError):
+        raise ProducerUnproven("ckr6-producer-comments-unavailable") from None
     try:
         payload = select_ckr6_result_comment(
             comments,
@@ -159,6 +182,8 @@ def verify_producer(
     lower = (request_at - MAX_AGE).strftime("%Y-%m-%dT%H:%M:%SZ")
     upper = selected_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     runs: list[Mapping[str, Any]] = []
+    total: int | None = None
+    seen_executions: set[tuple[int, int]] = set()
     for page in range(1, 4):
         response = transport.list_workflow_runs("agent-os-ckr6.yml", {
             "event": "issue_comment", "branch": "main",
@@ -169,9 +194,19 @@ def verify_producer(
             raise ProducerUnproven("ckr6-producer-runs-unavailable")
         batch = response["workflow_runs"]
         count = response.get("total_count")
-        if (type(count) is not int or count > MAX_PRODUCER_RUNS
+        if (type(count) is not int or not 0 <= count <= MAX_PRODUCER_RUNS
+                or (total is not None and count != total)
+                or len(batch) > 100 or len(runs) + len(batch) > count
                 or any(not isinstance(item, Mapping) for item in batch)):
             raise ProducerUnproven("ckr6-producer-runs-incomplete")
+        total = count
+        for item in batch:
+            identity = (item.get("id"), item.get("run_attempt"))
+            if (type(identity[0]) is int and type(identity[1]) is int
+                    and identity in seen_executions):
+                raise ProducerUnproven("ckr6-producer-runs-incomplete")
+            if type(identity[0]) is int and type(identity[1]) is int:
+                seen_executions.add(identity)
         runs.extend(batch)
         if len(batch) < 100:
             if len(runs) != count:
@@ -194,26 +229,39 @@ def verify_producer(
                 or run_id < 1 or attempt < 1
                 or not isinstance(repo, Mapping)
                 or repo.get("full_name") != GITHUB_REPOSITORY
-                or not isinstance(actor, Mapping) or actor.get("id") != 32861845
+                or not isinstance(actor, Mapping)
+                or type(actor.get("id")) is not int
+                or actor["id"] != CKR6_TRIGGER_ACTOR_ID
                 or run.get("path") not in (WORKFLOW, WORKFLOW + "@refs/heads/main")
                 or run.get("event") != "issue_comment"
                 or run.get("head_branch") != "main"
                 or run.get("status") != "completed"
-                or run.get("conclusion") not in ("success", "failure")
-                or utc_time(run.get("created_at")) > selected_at):
+                or run.get("conclusion") not in ("success", "failure")):
+            continue
+        try:
+            run_created = utc_time(run.get("created_at"))
+        except ProducerUnproven:
+            continue
+        # Earlier workflow executions cannot have produced this request.
+        if not request_at <= run_created <= selected_at:
             continue
         try:
             jobs = transport.list_run_jobs(str(run_id), attempt=attempt)
             if not _producer_job_succeeded(jobs, attempt, run_failed=run["conclusion"] == "failure"):
                 continue
-            proof = json.loads(transport.download_run_artifact(
+            proof_bytes = transport.download_run_artifact(
                 str(run_id),
                 name=f"agent-os-ckr6-proof-{run_id}-{attempt}",
-                member="producer-attestation.json", max_bytes=4096))
+                member="producer-attestation.json", max_bytes=4096)
+            if type(proof_bytes) is not bytes or len(proof_bytes) > 4096:
+                continue
+            proof = json.loads(proof_bytes)
             result_bytes = transport.download_run_artifact(
                 str(run_id),
                 name=f"agent-os-ckr6-result-{run_id}-{attempt}",
                 member="result.json", max_bytes=65536)
+            if type(result_bytes) is not bytes or len(result_bytes) > 65536:
+                continue
             result = json.loads(result_bytes)
         except (ValueError, UnicodeError, TypeError, KeyError, OSError):
             continue
@@ -225,19 +273,25 @@ def verify_producer(
                 or proof.get("schema") != "agent-os-ckr6-producer-v2"
                 or proof.get("repository") != GITHUB_REPOSITORY
                 or proof.get("workflow") != WORKFLOW
-                or proof.get("run_id") != run_id
-                or proof.get("run_attempt") != attempt
-                or proof.get("request_comment_id") != request_id
+                or type(proof.get("run_id")) is not int or proof["run_id"] != run_id
+                or type(proof.get("run_attempt")) is not int or proof["run_attempt"] != attempt
+                or type(proof.get("request_comment_id")) is not int
+                or proof["request_comment_id"] != request_id
                 or proof.get("request_created_at") != request_created
                 or proof.get("request_sha256") != request_hash
-                or proof.get("thread_number") != thread
+                or type(proof.get("thread_number")) is not int or proof["thread_number"] != thread
                 or proof.get("result_sha256") != hashlib.sha256(result_bytes).hexdigest()
-                or proof.get("posted_comment_id") != records[0].get("id")
+                or type(proof.get("posted_comment_id")) is not int
+                or proof["posted_comment_id"] != records[0].get("id")
                 or type(result) is not dict
                 or result != {k: v for k, v in payload.items()
                               if k != "request_comment_id"}):
             continue
         matching.add((run_id, attempt, proof["posted_comment_id"]))
+        # Two distinct executions are enough to prove ambiguity. Reading the
+        # remaining run-owned evidence cannot restore a unique producer.
+        if len(matching) == 2:
+            raise ProducerUnproven("ckr6-producer-unproven")
     if len(matching) != 1:
         raise ProducerUnproven("ckr6-producer-unproven")
     return next(iter(matching))[2]
