@@ -1108,6 +1108,10 @@ _HINT_NEGATION_WORDS = frozenset({
 _HINT_SCOPE_DIRECTIVES = frozenset({"exclude", "skip"})
 _HINT_SCOPE_LABEL = re.compile(r"[\W_]*(?:excluded|forbidden|skipped)\s*:")
 _HINT_OUT_OF_SCOPE = re.compile(r"\bout[\s-]+of[\s-]+scope\b")
+# A named hint asks for its own dedicated matcher. It is a control phrase, not a
+# description of the task, so its words never satisfy a positive applicability
+# case. Vetoes and the padding-specificity measure still read them.
+_NAMED_MATCHER_HINTS = frozenset({"ckr6 mutation boundary"})
 _HINT_SUCCESS_WORDS = frozenset({"passed", "succeeded", "succeeds", "successful"})
 _HINT_REPAIR_OUTCOME = re.compile(r"\b(?:repair attempts?|fail(?:ed|ure|ing|s)?)\b")
 # Contractions written without an apostrophe negate the same way.
@@ -1378,6 +1382,7 @@ def evaluate_applicability(
 
 def _approved_criterion_evidence(
     request: CodingKnowledgeRequest, task_signals: tuple[frozenset[str], ...],
+    evidence_signals: tuple[frozenset[str], ...],
     cases: tuple[str, ...], positive_indexes: list[int],
 ) -> list[tuple[int, tuple[str, ...]]]:
     """Accept only a complete positive match within one approved criterion."""
@@ -1386,12 +1391,13 @@ def _approved_criterion_evidence(
     case_tokens = [(index, _applicability_tokens(cases[index])) for index in positive_indexes]
     for group in groups:
         scoped = task_signals[offset:offset + len(group)]
+        usable = evidence_signals[offset:offset + len(group)]
         offset += len(group)
-        matches = [(index, _strongest_case_evidence(tokens, scoped)) for index, tokens in case_tokens]
+        matches = [(index, _strongest_case_evidence(tokens, usable)) for index, tokens in case_tokens]
         if any(len(match) < _APPLICABILITY_MIN_SHARED_TOKENS for _, match in matches):
             continue
         aggregate = frozenset().union(*scoped)
-        positive = {token for _, match in matches for token in match}
+        positive = {token for _, tokens in case_tokens for token in _strongest_case_evidence(tokens, scoped)}
         if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
             return matches
     return []
@@ -1436,6 +1442,15 @@ def _evaluate_applicability_with_signals(
     kinds = [_applicability_case_kind(case) for case in cases]
     # As for positives, one coherent task hint is required for a veto.
     task_signals, exclusion_signals = signals
+    # The named-matcher phrase is withheld as positive evidence only; vetoes
+    # still read it. Padding specificity is measured exactly as if it counted,
+    # both the size of the request and the words credited against it, so this
+    # can remove a match but never add one. Entries are emptied, not removed:
+    # approved criterion groups are located by position.
+    evidence_signals = tuple(
+        frozenset() if " ".join(_norm(hint).split()) in _NAMED_MATCHER_HINTS else signal
+        for hint, signal in zip(request.capability_keywords, task_signals, strict=True)
+    )
     # An exclusion may only fire on tokens distinctive to it. Tokens it
     # shares with a positive case describe the positive condition itself;
     # counting them lets the exclusion veto every genuine match whose
@@ -1450,6 +1465,7 @@ def _evaluate_applicability_with_signals(
     abstained: list[int] = []
     fired: list[int] = []
     evidence: list[tuple[int, tuple[str, ...]]] = []
+    specificity_credit: set[str] = set()
     for index, case in enumerate(cases):
         kind = kinds[index]
         if kind == "exclusion":
@@ -1490,10 +1506,12 @@ def _evaluate_applicability_with_signals(
             else:
                 unsatisfied.append(index)
             continue
-        shared = _strongest_case_evidence(_applicability_tokens(case), task_signals)
+        case_tokens = _applicability_tokens(case)
+        shared = _strongest_case_evidence(case_tokens, evidence_signals)
         if len(shared) >= _APPLICABILITY_MIN_SHARED_TOKENS:
             satisfied.append(index)
             evidence.append((index, shared))
+            specificity_credit.update(_strongest_case_evidence(case_tokens, task_signals))
         else:
             unsatisfied.append(index)
 
@@ -1502,17 +1520,13 @@ def _evaluate_applicability_with_signals(
     # evidence cannot buy a match, and padding still cannot hide an exclusion.
     aggregate = frozenset().union(*task_signals)
     if len(aggregate) > 12:
-        positive_evidence = {
-            token for index, shared in evidence if kinds[index] == "positive"
-            for token in shared
-        }
-        if 4 * len(positive_evidence) < len(aggregate):
+        if 4 * len(specificity_credit) < len(aggregate):
             scoped_evidence = []
             positive_indexes = [index for index in satisfied if kinds[index] == "positive"]
             if (request.approved_criterion_groups and positive_indexes and not fired
                     and all(kinds[index] != "positive" for index in unsatisfied)):
                 scoped_evidence = _approved_criterion_evidence(
-                    request, task_signals, cases, positive_indexes,
+                    request, task_signals, evidence_signals, cases, positive_indexes,
                 )
             if scoped_evidence:
                 evidence = sorted([
