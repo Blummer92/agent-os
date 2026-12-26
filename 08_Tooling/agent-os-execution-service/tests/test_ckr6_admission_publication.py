@@ -194,6 +194,14 @@ def test_one_failing_target_never_stops_or_hides_the_others(sweep, posts, capsys
     assert published["pr_number"] == PR and posts == [(A, ADMIT)]
 
 
+def test_an_already_recorded_target_does_not_end_the_sweep(sweep, posts):
+    host = Host()
+    host.read_admission_status = lambda head: DENIED_ROW if not host.lookups.append(head) and len(
+        host.lookups) == 1 else ADMITTED_ROW
+    assert sweep(host, [(PR + 1, "idle", None), (PR, "idle", None)], DENY) == 1
+    assert posts == [(A, DENY)] and len(host.lookups) == 2
+
+
 def test_a_verdict_for_another_pull_request_is_never_posted(sweep, posts, capsys):
     assert sweep(Host(), [(PR, "idle", None)], run_pr=PR + 1) == 1
     assert _lines(capsys)[0]["reason"] == "ckr6-admission-unavailable" and posts == []
@@ -245,8 +253,13 @@ def test_a_status_from_another_account_is_not_a_recorded_admission(world, monkey
     assert run() == 0
     recorded = world.host.read_admission_status(A)
     assert recorded == ("success", "ckr6 admitted: issue-start/not-needed")
-    world.gh.statuses[A][0]["creator"]["id"] += 1
-    assert world.host.read_admission_status(A) is None
+    genuine = world.gh.statuses[A][0]
+    for changed in ({"creator": {**genuine["creator"], "id": genuine["creator"]["id"] + 1}}, {"id": 0}):
+        world.gh.statuses[A][0] = {**genuine, **changed}
+        assert world.host.read_admission_status(A) is None
+    for unreadable in (None, [1]):
+        monkeypatch.setattr(world.host._transport, "list_commit_statuses", lambda _head, r=unreadable: r)
+        assert world.host.read_admission_status(A) is None
 
 
 # ------------------------------------------------------------ live head read

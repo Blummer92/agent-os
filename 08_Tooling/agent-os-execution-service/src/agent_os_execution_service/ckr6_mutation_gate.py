@@ -982,15 +982,15 @@ def decide(
         if type(head_repository) is not str or not _REPOSITORY_RE.match(head_repository):
             raise ValueError("event pull_request head repo must be exact owner/name text")
         issue_number = args.issue_number
-        if issue_number is None:
+        if issue_number == pr_number and pull_request.get("draft") is not True:
+            raise ValueError("PR-thread override requires a Draft")
+        if issue_number in (None, pr_number):
             parent = _pr_parent_issue(pull_request, pr_number)
-            if parent is None:
-                raise ValueError(ISSUE_LINK_MISSING)
-            issue_number = parent
-        elif issue_number == pr_number:
-            if pull_request.get("draft") is not True:
-                raise ValueError("PR-thread override requires a Draft")
-            if _pr_parent_issue(pull_request, pr_number) is not None:
+            if issue_number is None:
+                if parent is None:
+                    raise ValueError(ISSUE_LINK_MISSING)
+                issue_number = parent
+            elif parent is not None:
                 raise ValueError(ISSUE_LINK_AMBIGUOUS)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         code = str(exc) if str(exc) in (ISSUE_LINK_MISSING, ISSUE_LINK_AMBIGUOUS) else EVENT_INVALID
