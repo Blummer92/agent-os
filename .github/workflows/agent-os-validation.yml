@@ -1506,7 +1506,7 @@ jobs:
           MAIN_RECOVERY_STOP_OUTCOME: ${{ needs.validate.outputs.main_recovery_stop_outcome }}
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
           DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
@@ -1552,7 +1552,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
-          FRONTEND_REQUIRED: ${{ github.event_name != 'push' }}
+          FRONTEND_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
           FRONTEND_TESTED_SHA: ${{ needs.frontend.outputs.tested_sha }}
           DUPLICATE_RESULT: ${{ needs.duplicate-code.result }}
           DUPLICATE_REQUIRED: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}

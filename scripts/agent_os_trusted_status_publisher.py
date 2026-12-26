@@ -39,6 +39,11 @@ AUTHORITY_PATHS = frozenset({
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py",
     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_gate_revalidate.py",
     "scripts/agent_os_frontend_checks.py",
+    # The required duplicate-code gate and the scanner evidence it trusts.
+    "scripts/advisory_evidence_guard.py",
+    "scripts/jscpd-advisory-profiles.json",
+    "scripts/jscpd_advisory.py",
+    "scripts/jscpd_duplicate_gate.py",
     # Four direct pip / editable-project inputs installed in both the plan
     # and aggregate jobs of agent-os-validation.yml.
     "requirements-dev.txt",
@@ -51,6 +56,7 @@ AUTHORITY_PATHS = frozenset({
 })
 AUTHORITY_PREFIXES = (
     "scripts/agent_os_ci_",
+    "scripts/jscpd-repair/",
     "scripts/agent_os_remote_validation/",
     # The required-check publisher contract the aggregate gate imports.
     "scripts/agent_os_required_check/",
@@ -117,7 +123,8 @@ OPTIONAL_JOBS = frozenset({
     "pyan3 call-graph advisory",
     "Python quality pilot (advisory)",
 })
-KNOWN_JOBS = frozenset(JOBS) | OPTIONAL_JOBS
+DUPLICATE_CODE_JOB = "Block new production duplication"
+KNOWN_JOBS = frozenset(JOBS) | OPTIONAL_JOBS | {DUPLICATE_CODE_JOB}
 REQUIRED_STEPS = {
     "Run aggregate validation": (
         "Verify aggregate checkout identity",
@@ -350,6 +357,10 @@ def evaluate(
             return result("error", "Unexpected, malformed, or duplicate job evidence")
         selected[name] = job
     required_jobs = JOBS[:-1] if protected_shadow else JOBS
+    # Older source attempts predate this gate. When the job is present, its
+    # own success and comparison step are required even in protected shadow.
+    if DUPLICATE_CODE_JOB in selected:
+        required_jobs += (DUPLICATE_CODE_JOB,)
     reuse_observed = False
     for name in required_jobs:
         job = selected.get(name)
@@ -382,7 +393,9 @@ def evaluate(
             if seen.get(LIVE_REUSE_STEP) == "success" and seen.get("Run aggregate validation") == "skipped":
                 reuse_observed = True
                 continue
-        for required in REQUIRED_STEPS.get(name, ()):
+        required_steps = (("Compare exact head and base production sources",)
+                          if name == DUPLICATE_CODE_JOB else REQUIRED_STEPS.get(name, ()))
+        for required in required_steps:
             if seen.get(required) != "success":
                 return result("error", f"Required step not proven: {required}")
     if touches_authority(paths) and not owner_certified:

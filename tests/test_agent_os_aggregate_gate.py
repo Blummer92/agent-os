@@ -329,7 +329,8 @@ def test_workflow_gate_requires_frontend_job_and_passes_its_result_to_both_steps
     for step in gate["steps"]:
         if "env" in step and "PLAN_RESULT" in step["env"]:
             assert step["env"]["FRONTEND_RESULT"] == "${{ needs.frontend.result }}"
-            assert step["env"]["FRONTEND_REQUIRED"] == "${{ github.event_name != 'push' }}"
+            assert step["env"]["FRONTEND_REQUIRED"] == (
+                "${{ github.event_name != 'push' && github.event_name != 'schedule' }}")
     frontend = workflow["jobs"]["frontend"]
     # Runs wherever the gate is admitted for a PR/dispatch, and never on a profile or Draft condition
     # that could turn "no frontend verdict" into silence.

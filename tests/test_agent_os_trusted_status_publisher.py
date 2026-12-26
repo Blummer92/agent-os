@@ -48,6 +48,20 @@ def test_positive_result_requires_successful_jobs_and_steps():
     assert pub.evaluate(source(), jobs(), SAFE_PATHS)['state']=='success'
 
 
+
+def test_production_duplicate_gate_is_verified_when_present():
+    gate = {
+        "id": 5, "run_id": RUN_ID, "run_attempt": ATTEMPT,
+        "name": "Block new production duplication", "conclusion": "success",
+        "steps": [{"name": "Compare exact head and base production sources", "conclusion": "success"}],
+    }
+    assert pub.evaluate(source(), [*jobs(), gate], SAFE_PATHS)["state"] == "success"
+    failed = {**gate, "conclusion": "failure"}
+    assert pub.evaluate(source(), [*jobs(), failed], SAFE_PATHS, protected_shadow=True)["state"] == "failure"
+    missing_step = {**gate, "steps": []}
+    assert pub.evaluate(source(), [*jobs(), missing_step], SAFE_PATHS)["state"] == "error"
+
+
 def _reuse_jobs():
     copy = jobs()
     aggregate = next(j for j in copy if j["name"] == "Run aggregate validation")
@@ -233,6 +247,19 @@ def test_critical_validation_source_edit_never_passes():
     for path in pub.AUTHORITY_PATHS | {"scripts/agent_os_ci_new.py", "scripts/agent_os_remote_validation/new.py", "tests/conftest.py", "08_Tooling/foo/tests/conftest.py", "pytest.ini", "pyproject.toml", "07_Agent_Tests/validate-repo-structure.sh"}:
         assert pub.evaluate(source(),jobs(),{path})['state']=='pending'
 
+
+
+def test_duplicate_gate_implementation_requires_authority_review():
+    """The gate runs the pull request's own scripts, so editing them needs review."""
+    root = Path(__file__).resolve().parents[1]
+    for path in (
+        "scripts/jscpd_duplicate_gate.py", "scripts/jscpd_advisory.py",
+        "scripts/jscpd-advisory-profiles.json", "scripts/advisory_evidence_guard.py",
+        "scripts/agent_os_ci_source_inventory.py", "scripts/jscpd-repair/duplicate_gate.sh",
+        "scripts/jscpd-repair/scanner_build.sh", "scripts/jscpd-repair/v4-coordinate-repair.patch",
+    ):
+        assert (root / path).is_file(), path
+        assert pub.evaluate(source(), jobs(), {path})["state"] == "pending", path
 
 
 def test_hierarchical_ruff_configs_require_authority_review():

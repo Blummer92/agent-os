@@ -66,8 +66,15 @@ requires that job's exact success on pull requests and dispatches.
   either, as long as the base already held both texts as many times as the head.
 - The same edit made in both copies of an old clone counts as new duplication:
   extract the shared code instead. There is no allowlist.
-- Like every check here, the job runs the pull request's own scripts. An edit to them
-  is flagged in the log and summary and needs a human review.
+- Like every check here, the job runs the pull request's own scripts, so an edited
+  script could also remove its own warning. The trusted publisher, which runs from
+  `main`, reports an edit to them as pending human review. That status is advisory
+  unless the ruleset requires it.
+- Not compared: files the source inventory does not class as production, such as
+  code under `docs/`, `reports/`, `build/` or `templates/`, files named `test_*.py`
+  and executables without an extension. Review new code in those places by hand.
+- A verdict belongs to one head and its merge base. After another pull request
+  merges, only a new run compares against the new `main`.
 - A dispatch for a head that is already on `main` compares only its last commit.
 - Uncommenting an old copy is not reported: the text was already there twice.
 - The 3-line/25-token comparison is stored next to the verdict for reviewers only.
