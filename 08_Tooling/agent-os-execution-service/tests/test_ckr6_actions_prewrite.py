@@ -486,7 +486,6 @@ def test_exact_authority_arguments_and_complete_admission_receipt(monkeypatch, s
             "request_created": request["created_at"],
             "request_body": request["body"],
             "selector_created": selector["comment"]["created_at"],
-            "expected_issue": ISSUE,
         }
         observed.append("producer")
         return 900
@@ -652,7 +651,6 @@ def test_issue_thread_request_retains_its_parent_issue_binding(monkeypatch):
     def producer(_transport, _reader, **kwargs):
         assert kwargs["thread"] == ISSUE
         assert kwargs["kind"] == "issue"
-        assert kwargs["expected_issue"] == ISSUE
         assert kwargs["request_id"] == 700
         assert kwargs["request_body"] == request["body"]
         observed.append("producer")

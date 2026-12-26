@@ -518,7 +518,7 @@ def generate_likec4(model: dict) -> str:
     # static source with design candidates. All modeled edges remain intact;
     # presentation is partitioned into bounded, explicit source-only views.
     lines.extend(["}", "views {"])
-    for index, offset in enumerate(range(0, len(keep), MAX_VISIBLE_PER_VIEW)):
+    for index, offset in enumerate(range(0, max(1, len(keep)), MAX_VISIBLE_PER_VIEW)):
         subset = keep[offset:offset + MAX_VISIBLE_PER_VIEW]
         name = "index" if index == 0 else f"source_{index + 1:02d}"
         lines.extend([f"  view {name} {{",

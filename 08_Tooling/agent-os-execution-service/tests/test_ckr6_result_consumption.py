@@ -1128,7 +1128,7 @@ def test_producer_attestation_survives_only_the_known_revalidation_failure(faile
     reader = SimpleNamespace(read_issue_comments=lambda *_: [comment])
     options = dict(thread=ISSUE, kind="issue", request_id=REQUEST_ID, request_created=REQUEST_AT,
                    request_body=request_body, selector_created=RESULT_AT,
-                   expected_issue=ISSUE, now=datetime.fromisoformat(RESULT_AT))
+                   now=datetime.fromisoformat(RESULT_AT))
     if verified:
         assert verify_producer(transport, reader, **options) == RESULT_ID
         read_jobs.assert_called_once_with("419", attempt=2)

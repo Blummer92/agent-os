@@ -119,7 +119,7 @@ def receipt_for_run(run: Mapping[str, Any], *, transport: Any, reader: Any, rt: 
         verified = rt["verify"](
             transport, reader, thread=proof["thread_number"], kind=kind,
             request_id=proof["request_comment_id"], request_created=proof["request_created_at"],
-            request_body=body, selector_created=result_at, expected_issue=proof["thread_number"],
+            request_body=body, selector_created=result_at,
             expected_run_id=run_id, expected_run_attempt=attempt)
     except rt["unproven"] as exc:
         raise Unproven(str(exc) if snap.REFUSAL_CODE.fullmatch(str(exc)) else "producer-unproven") from None
