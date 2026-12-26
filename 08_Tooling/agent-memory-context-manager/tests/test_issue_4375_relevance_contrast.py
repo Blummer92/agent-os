@@ -252,17 +252,46 @@ def test_4375_negated_exclusion_still_vetoes_specific_positive():
 def test_4375_match_strength_and_specificity_boundaries(
     case_tokens, task_signals, veto, expected,
 ):
-    """Exercise observed mutmut boundaries without changing selector policy.
+    """Keep coherent overlap separate from request-wide specificity and vetoes.
 
-    These controls distinguish an applicable multi-token mechanism from a
-    short incidental match, and preserve fail-closed veto priority.
+    The primitive selects one strongest case match. Only the complete
+    applicability evaluator applies the 12-token / 25% rule and exclusions.
     """
     selected = _strongest_case_evidence(
         frozenset(case_tokens),
         tuple(frozenset(signal) for signal in task_signals),
-        veto=veto,
     )
-    assert selected == expected
+    # The 13-token case has genuine two-token overlap, but is insufficient
+    # when the full request is assessed. Do not make the primitive abstain.
+    raw_expected = ("alpha", "beta") if task_signals and not expected else expected
+    assert selected == raw_expected
+
+    if case_tokens == {"alpha", "beta", "gamma", "delta"}:
+        request = CodingKnowledgeRequest(
+            task_reference="#4375 request-wide specificity regression",
+            capability_keywords=tuple(" ".join(sorted(tokens)) for tokens in task_signals),
+            specialized_knowledge_required=True,
+        )
+        lesson = _synthetic_lesson(
+            "fixture-request-wide-specificity", "alpha beta gamma delta",
+        )
+        assert evaluate_applicability(request, lesson).matched is bool(expected)
+
+    if veto:
+        request = CodingKnowledgeRequest(
+            task_reference="#4375 exclusions override positive matches",
+            capability_keywords=("alpha beta zeta",),
+            specialized_knowledge_required=True,
+        )
+        lesson = replace(
+            _synthetic_lesson("fixture-exclusion", "alpha beta zeta"),
+            applicability_cases=(
+                "alpha beta zeta", "Do not apply when alpha beta zeta",
+            ),
+        )
+        verdict = evaluate_applicability(request, lesson)
+        assert not verdict.matched
+        assert verdict.exclusions_fired
 
 
 def test_4375_direct_match_candidate_evidence_sinks():
