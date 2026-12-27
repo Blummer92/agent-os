@@ -185,3 +185,37 @@ def test_specificity_accepts_equality_and_rejects_extra_padding():
     assert result.matched and len(result.evidence) == 2
     padded = replace(request, capability_keywords=(*request.capability_keywords, "november"))
     assert evaluate_applicability(padded, candidate).matched is False
+
+
+def test_positive_applicability_explanation_preserves_satisfied_and_no_veto_slots():
+    """Kill historical survivors mutmut_2 and mutmut_28 (reason slots)."""
+    result = evaluate_applicability(
+        _request(STRONG), _candidate(("Apply when gateway rollback",)),
+    )
+    assert result.matched
+    assert result.explanation == (
+        "applicability: satisfied=[0] unsatisfied=[-] exclusions=[-] "
+        "contradicted=[-] abstained=[-]"
+    )
+
+
+def test_explicit_revision_request_without_source_owned_evidence_returns_no_match():
+    """Kill historical _match_candidate mutmut_1 (fallback=None)."""
+    request = _request("exact-head evidence", "lesson preflight")
+    candidate = _candidate((), name="Unrelated test case")
+    assert _match_candidate(request, candidate) == (0, ())
+
+
+def test_matched_positive_case_is_forwarded_to_exact_trace_and_task_cases():
+    """Kill historical _match_candidate mutmut_23 (inverted positive filter)."""
+    trace = []
+    matched_cases = []
+    result = _match_candidate(
+        _request(STRONG),
+        _candidate(("Apply when gateway rollback",)),
+        applicability_trace=trace,
+        matched_task_cases=matched_cases,
+    )
+    assert result == (2, ("structured-applicability-match",))
+    assert trace == [(0, ("gateway", "rollback"))]
+    assert matched_cases == [("gateway", "rollback")]
