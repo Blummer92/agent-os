@@ -253,3 +253,88 @@ def test_prompt_injection_cannot_create_permissions_or_unknown_fields():
     data["assessments"][0]["execution_authorized"] = True
     with pytest.raises(AgentLessonProtocolError, match="invalid-agent-assessment-item"):
         submit(p, (row,), data)
+
+
+def test_one_use_native_session_requires_verified_receive_event(monkeypatch):
+    from agent_memory_context_manager import agent_native_session_adapter as host
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        AgentLessonPreparation,
+    )
+
+    row, req = lesson(), request()
+    p = packet((row,), req)
+    prepared = AgentLessonPreparation(
+        packet=p, effective_request=req, source_records=(row,),
+    )
+    calls = []
+    monkeypatch.setattr(
+        host, "prepare_agent_lesson_candidates",
+        lambda *_args, **_kwargs: (calls.append("read"), prepared)[1],
+    )
+    state = {"receipt": None}
+    def binding():
+        return host.VerifiedReceivingHost(
+            repository=REPO, issue_number=42, source_head_sha=HEAD,
+            agent_id="chatgpt", attempt_binding="run-42-attempt-1",
+            authenticated=True, received_packet_id=state["receipt"],
+        )
+    session = host.AgentNativeLessonSession(
+        bind_host=binding, execute_read=lambda _query: {},
+        validate_issue=lambda repo, issue: (repo == REPO and issue == 42)
+        or pytest.fail("wrong issue"),
+    )
+    assert session.prepare(req).packet_id == p.packet_id
+    with pytest.raises(AgentLessonProtocolError, match="receiving-session-binding-mismatch"):
+        session.submit(reply(p, {"LL-10"}))
+    # Failed submission burned the attempt. A second submit is not a retry.
+    state["receipt"] = p.packet_id
+    with pytest.raises(AgentLessonProtocolError, match="not-prepared"):
+        session.submit(reply(p, {"LL-10"}))
+    assert calls == ["read"]
+
+
+def test_native_session_rechecks_canonical_source_then_consumes_once(monkeypatch):
+    from agent_memory_context_manager import agent_native_session_adapter as host
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        AgentLessonPreparation,
+    )
+
+    row, req = lesson(), request()
+    p = packet((row,), req)
+    prepared = AgentLessonPreparation(
+        packet=p, effective_request=req, source_records=(row,),
+    )
+    calls = []
+    def read_source(*_args, **_kwargs):
+        calls.append("read")
+        return prepared
+    monkeypatch.setattr(host, "prepare_agent_lesson_candidates", read_source)
+    def binding():
+        return host.VerifiedReceivingHost(
+            repository=REPO, issue_number=42, source_head_sha=HEAD,
+            agent_id="chatgpt", attempt_binding="run-42-attempt-1",
+            authenticated=True, received_packet_id=p.packet_id,
+        )
+    session = host.AgentNativeLessonSession(
+        bind_host=binding, execute_read=lambda _query: {},
+        validate_issue=lambda _repo, _issue: None,
+    )
+    session.prepare(req)
+    result = session.submit(reply(p, {"LL-10"}))
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert calls == ["read", "read"]
+    with pytest.raises(AgentLessonProtocolError, match="not-prepared"):
+        session.submit(reply(p, {"LL-10"}))
+
+
+def test_unverified_agent_host_cannot_prepare(monkeypatch):
+    from agent_memory_context_manager import agent_native_session_adapter as host
+    session = host.AgentNativeLessonSession(
+        bind_host=lambda: host.VerifiedReceivingHost(
+            REPO, 42, HEAD, "muse", "attempt-1", authenticated=False,
+        ),
+        execute_read=lambda _query: pytest.fail("unverified host read"),
+        validate_issue=lambda _repo, _issue: pytest.fail("unverified issue"),
+    )
+    with pytest.raises(AgentLessonProtocolError, match="host-unverified"):
+        session.prepare(request())
