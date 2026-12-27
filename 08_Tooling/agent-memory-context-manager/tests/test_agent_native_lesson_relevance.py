@@ -509,3 +509,85 @@ def test_any_unverified_host_refuses_before_canonical_read(agent_id):
     )
     with pytest.raises(AgentLessonProtocolError, match="receiving-agent-host-unverified"):
         session.prepare(request())
+
+
+@pytest.mark.parametrize(
+    "changed,code",
+    [
+        ({"currentness": KnowledgeCurrentness.STALE}, "candidate-currentness-unverified"),
+        ({"authority_conflict": True}, "candidate-authority-conflict"),
+        ({"canonical_github_refs": ()}, "candidate-canonical-provenance-missing"),
+    ],
+)
+def test_preview_direct_source_validation_has_stable_refusal_code(changed, code):
+    # These codes diagnose distinct source failures; a malformed candidate
+    # cannot be represented as a normal, current preview.
+    from agent_memory_context_manager.agent_native_lesson_relevance import _preview
+
+    with pytest.raises(AgentLessonProtocolError) as failure:
+        _preview(lesson(**changed))
+    assert str(failure.value) == code
+
+
+def test_preview_preserves_exact_guardrail_and_source_bound_digest():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        _digest, _preview,
+    )
+    from dataclasses import asdict
+
+    first = _preview(lesson())
+    assert first.avoid_when == ("Do not bypass CKR6 admission.",)
+    assert first.use_when == ("Compare the failing check with the prior attempt.",)
+    payload = asdict(first)
+    digest = payload.pop("preview_digest")
+    assert digest == _digest(payload)
+    revised = _preview(lesson(guardrail="Never retry a blocked task without a new gate."))
+    assert revised.preview_digest != digest
+
+
+@pytest.mark.parametrize(
+    "hint,matched,missed,expected",
+    [
+        ("known", {"known_knowledge_refs": ("LL-11",)}, {}, (0, 1, 1, 1)),
+        ("library", {"library_hints": ("casefold-lib",)}, {"library_name": "CaseFold-Lib"}, (1, 0, 1, 1)),
+        ("ecosystem", {"ecosystem_hints": ("NEW-ECO",)}, {"ecosystem": "new-eco"}, (1, 1, 0, 1)),
+        ("capability", {"capability_keywords": ("QUALITY",)}, {"capability_kind": "quality"}, (1, 1, 1, 0)),
+    ],
+)
+def test_recall_rank_gives_exact_priority_only_for_requested_metadata(
+    hint, matched, missed, expected,
+):
+    from agent_memory_context_manager.agent_native_lesson_relevance import _ranking
+
+    req = request(
+        capability_keywords=(),
+        ecosystem_hints=(),
+        library_hints=(),
+        known_knowledge_refs=(),
+        **matched,
+    )
+    matching_record = lesson(11, **missed)
+    score = _ranking(req, matching_record)
+    assert score[:4] == expected, hint
+    unrelated = lesson(10)
+    # When metadata values can coincide with defaults, use a contrasting row.
+    if hint == "capability":
+        unrelated = lesson(10, capability_kind="build")
+    if hint == "known":
+        unrelated = lesson(10)
+    assert _ranking(req, unrelated)[:4] == (1, 1, 1, 1)
+    assert score < _ranking(req, unrelated)
+
+
+def test_previews_prioritize_known_reference_and_requested_library():
+    rows = (lesson(10), lesson(11, library_name="Unique-Lib"), lesson(12))
+    named = packet(rows, request(
+        known_knowledge_refs=("LL-12",),
+        capability_keywords=("other unrelated work",),
+    ))
+    assert named.candidates[0].lesson_id == "LL-12"
+    library = packet(rows, request(
+        known_knowledge_refs=(), library_hints=("unique-lib",),
+        capability_keywords=("other unrelated work",),
+    ))
+    assert library.candidates[0].lesson_id == "LL-11"
