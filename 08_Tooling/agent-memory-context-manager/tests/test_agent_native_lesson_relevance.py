@@ -559,13 +559,14 @@ def test_recall_rank_gives_exact_priority_only_for_requested_metadata(
 ):
     from agent_memory_context_manager.agent_native_lesson_relevance import _ranking
 
-    req = request(
+    inputs = dict(
         capability_keywords=(),
         ecosystem_hints=(),
         library_hints=(),
         known_knowledge_refs=(),
-        **matched,
     )
+    inputs.update(matched)
+    req = request(**inputs)
     matching_record = lesson(11, **missed)
     score = _ranking(req, matching_record)
     assert score[:4] == expected, hint
