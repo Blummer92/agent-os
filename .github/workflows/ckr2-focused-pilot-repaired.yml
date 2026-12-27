@@ -33,6 +33,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Pin the exact merged CKR2 implementation as an object without switching HEAD.
+          git fetch --no-tags --depth=1 origin 8f69ae4fad1bd3ba997de39d0000a9bb7af12960
+          git cat-file -e '8f69ae4fad1bd3ba997de39d0000a9bb7af12960^{commit}'
           git fetch --no-tags --depth=1 origin 9cc3ce0cd9b3f4592625e8f36ba4ab81ee214c75
           git show FETCH_HEAD:.github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip > "$RUNNER_TEMP/ckr2-pilot.zip"
           echo "c1cfbcdf04e074c575cf1e2705ad993f041e689310025c315614920443c05340  $RUNNER_TEMP/ckr2-pilot.zip" | sha256sum -c -
