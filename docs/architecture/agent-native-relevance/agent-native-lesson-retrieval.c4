@@ -147,6 +147,43 @@ model {
     description "Only independently authenticated receiving hosts can establish real ChatGPT/Claude/Muse/Instinct receive binding and CKR6 delivery evidence. No edge asserted."
   }
 
+  github_original_comment = object "EXISTING: owner-authored CKR6 request comment" {
+    #source_defined
+    description "Already proven issue-comment transport, not proof of ChatGPT provider receive."
+    link https://github.com/Blummer92/agent-os/issues/3690#issuecomment-6407163189 "Observed original CKR6 request"
+  }
+  github_existing_bridge = workflow "EXISTING: agent-os-ckr6.yml Actions workflow" {
+    #source_defined
+    description "Single owner-gated default-branch CKR6 workflow. Candidate and assessment steps are separately opt-in, staged only on Draft PR #4491."
+    link https://github.com/Blummer92/agent-os/blob/6cc4ee888b2c82b8c1b95d2c3138517a24a56ade/.github/workflows/agent-os-ckr6.yml "Draft CKR6 workflow extension"
+  }
+  github_new_prepare = method "DRAFT: prepare private neutral candidate packet" {
+    #source_defined
+    description "Reuses CKR11's canonical Notion read, exact owner PR/head/request identity, and existing CKR2 candidate packet implementation."
+    link https://github.com/Blummer92/agent-os/pull/4491 "Stage in Draft PR #4491"
+  }
+  github_private_inbox = object "EXISTING optional: owner-approved PRIVATE GitHub inbox" {
+    #source_defined
+    description "Selected guidance delivery already implemented. The NEW candidate preview scope is separately default-off and requires privacy approval."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_github_handoff.py "Existing private delivery"
+  }
+  github_public_pointer = object "DRAFT: content-free CKR2 pointer comment" {
+    #source_defined
+    description "Public comment contains only head, packet and task digests, request correlation and count; never private lesson text or claimed receive evidence."
+  }
+  github_native_assess = method "DRAFT: verify owner-returned assessment" {
+    #source_defined
+    description "An opt-in second issue_comment job reacquires original owner comment, exact PR head, and fresh CKR11 source; uses the one CKR2 verifier. No new model."
+  }
+  github_advisory_result = object "DRAFT: non-authorizing assessment result comment" {
+    #source_defined
+    description "Only selected IDs/status, provenance, receiving_session_verified=false and ckr6_admission_proven=false."
+  }
+  github_missing_provider_receipt = checkpoint "MISSING: authenticated ChatGPT receive event" {
+    #missing
+    description "GitHub owner-authored assessment is not a cryptographically signed provider receipt; protected CKR6 authorization remains separate."
+  }
+
   // CURRENT SOURCE-DEFINED CALL/DATA EDGES: not a runtime trace.
   existing_issue_preflight -> existing_orchestrate "SOURCE-DEFINED: invokes bounded retrieval" {
     #source_defined
@@ -183,6 +220,28 @@ model {
   existing_consume -> existing_handoff "SOURCE-DEFINED: returns existing result" {
     #source_defined
     link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py#L249 "preflight result"
+  }
+
+  github_original_comment -> github_existing_bridge "SOURCE-DEFINED: existing CKR6 issue_comment ingress" {
+    #source_defined
+  }
+  github_existing_bridge -> github_new_prepare "SOURCE-DEFINED IN DRAFT: optional private preparation step" {
+    #source_defined
+  }
+  github_new_prepare -> github_private_inbox "SOURCE-DEFINED IN DRAFT: create-only PRIVATE record, opt-in" {
+    #source_defined
+  }
+  github_new_prepare -> github_public_pointer "SOURCE-DEFINED IN DRAFT: metadata-only comment" {
+    #source_defined
+  }
+  github_private_inbox -> future_agent "PROPOSED: current ChatGPT host retrieves from existing private GitHub connector" {
+    #proposed
+  }
+  future_agent -> github_native_assess "PROPOSED: owner-submitted, NOT provider-attested assessment" {
+    #proposed
+  }
+  github_native_assess -> github_advisory_result "SOURCE-DEFINED IN DRAFT: verified data-only public response" {
+    #source_defined
   }
 
   // DESIGN-ONLY EDGES: no new module or host execution exists yet.
@@ -253,6 +312,21 @@ views {
     include future_qualified_host
     include missing_instinct_runtime
     include implemented_agent_contract
+    autoLayout LeftRight
+  }
+  view github_ckr2_native_exchange {
+    title "DRAFT: reuse CKR6 GitHub ingress for a private ChatGPT relevance exchange"
+    description "Same Actions workflow and canonical reader; no new service or model. Source-defined code on Draft PR is NOT live host invocation or a CKR6 authorization receipt."
+    include github_original_comment
+    include github_existing_bridge
+    include github_new_prepare
+    include github_private_inbox
+    include github_public_pointer
+    include future_agent
+    include github_native_assess
+    include github_advisory_result
+    include github_missing_provider_receipt
+    include existing_ckr6_admission
     autoLayout LeftRight
   }
   view trust_and_delivery_gaps {
