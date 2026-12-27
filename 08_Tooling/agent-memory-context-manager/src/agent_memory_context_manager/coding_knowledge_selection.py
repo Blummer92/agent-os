@@ -535,6 +535,8 @@ def _select_coding_knowledge(
             )
         else:
             bucket, reasons = _agent_match_buckets.get(candidate.knowledge_id, (0, ()))
+            if bucket:
+                _validate_native_match(request, candidate)
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
             match_tokens[candidate.knowledge_id] = tuple(dict.fromkeys(evidence))
@@ -1618,6 +1620,18 @@ def _evaluate_applicability_with_signals(
             unsatisfied, (), contradicted, evidence, abstained,
         )
     return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence, abstained)
+
+
+def _validate_native_match(
+    request: CodingKnowledgeRequest, candidate: CodingKnowledgeCandidate,
+) -> None:
+    if candidate.applicability_cases and not evaluate_applicability(request, candidate).matched:
+        raise ValueError("source-applicability-blocked")
+    title = _reviewed_text(candidate.name).removesuffix(".")
+    if (_norm(candidate.ecosystem) == "agent-os"
+            and _EXECUTED_REVISION_TITLE.fullmatch(title)
+            and not _executed_revision_evidence_match(candidate)):
+        raise ValueError("source-exact-revision-evidence-blocked")
 
 
 def _match_candidate(

@@ -13,6 +13,7 @@ on:
       - '08_Tooling/agent-memory-context-manager/tests/test_lesson_selection_basis.py'
       - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_native_github_exchange.py'
       - '08_Tooling/agent-os-execution-service/tests/test_ckr2_native_github_exchange.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py'
       - '.github/workflows/agent-os-ckr6.yml'
       - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py'
       - '08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py'
@@ -69,7 +70,10 @@ jobs:
         run: npx --yes likec4@1.61.1 validate --max-warnings 0 docs/architecture/agent-native-relevance
       - name: Run new contract and established focused CKR2 tests
         run: |
+          python -c 'import yaml'
           python -m pytest -q -rs \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py::test_workflow_report_failure_job_shape \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py::test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected \
             08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py \
             08_Tooling/agent-os-execution-service/tests/test_ckr2_native_github_exchange.py \
             08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py \

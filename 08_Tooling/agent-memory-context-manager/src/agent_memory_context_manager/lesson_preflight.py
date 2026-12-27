@@ -253,6 +253,20 @@ def consume_lesson_preflight(
     retrieval_available: bool = True,
     repair_context: RepairContext = RepairContext.NONE,
     _ranked_order: tuple[str, ...] | None = None,
+) -> LessonPreflightResult:
+    return _consume_lesson_preflight(
+        request, lessons, retrieval_available=retrieval_available,
+        repair_context=repair_context, _ranked_order=_ranked_order,
+    )
+
+
+def _consume_lesson_preflight(
+    request: CodingKnowledgeRequest,
+    lessons: tuple[LessonRecordEvidence, ...],
+    *,
+    retrieval_available: bool = True,
+    repair_context: RepairContext = RepairContext.NONE,
+    _ranked_order: tuple[str, ...] | None = None,
     _agent_match_buckets: dict[str, tuple[int, tuple[str, ...]]] | None = None,
 ) -> LessonPreflightResult:
     """Normalize eligible lesson evidence and delegate selection to CKR2."""

@@ -16,8 +16,9 @@ CKR6 prewrite, claims, protected host bindings or authorization.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import base64
-from dataclasses import dataclass
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -40,6 +41,7 @@ from .ckr6_private_github_handoff import (
     github_api, strict_json_loads, valid_credential,
 )
 from .ckr6_signed_receipt_transport import _checked_private_repo
+from .issue_start_lesson_preflight import resolve_issue_start_materiality
 from .lesson_reader_composition import resolve_lesson_read_route
 
 PREPARED_MARKER = "<!-- agent-os-ckr2-native-packet:v1 -->"
@@ -77,6 +79,16 @@ def _event_identity(event: object) -> tuple[int, int]:
             or not isinstance(user, dict)
             or user.get("login") != _ALLOWED_ACTOR or user.get("id") != _OWNER_ID):
         _stop("github-owner-pr-comment-unverified")
+    created = comment.get("created_at")
+    if type(created) is not str or comment.get("updated_at") != created:
+        _stop("native-comment-not-immutable")
+    try:
+        if datetime.fromisoformat(created).tzinfo is None:
+            _stop("native-comment-time-invalid")
+    except ValueError:
+        _stop("native-comment-time-invalid")
+    if comment.get("issue_url") != f"https://api.github.com/repos/{SOURCE_REPOSITORY}/issues/{issue['number']}":
+        _stop("native-comment-thread-mismatch")
     return issue["number"], comment["id"]
 
 
@@ -114,16 +126,24 @@ def _prepare(
 ) -> tuple[AgentLessonPreparation, int]:
     envelope, request_id, sha = _original_envelope(event, pr)
     attempt = f"github-comment-{request_id}"
+    material, _ = resolve_issue_start_materiality(envelope.specialized_knowledge_required)
+    request = replace(_request(envelope), specialized_knowledge_required=material)
     try:
         prepared = prepare_agent_lesson_candidates(
-            _request(envelope), execute_read=execute_read,
+            request, execute_read=execute_read,
             repository=SOURCE_REPOSITORY, issue_number=envelope.issue_number,
             source_head_sha=sha, attempt_binding=attempt,
             agent_id="chatgpt",
         )
     except (ValueError, TypeError, RuntimeError, TimeoutError, ConnectionError):
         _stop("native-canonical-preview-unavailable")
+    if any(not _public_lesson_id(item.lesson_id) for item in prepared.packet.candidates):
+        _stop("native-nonpublic-lesson-identity")
     return prepared, request_id
+
+
+def _public_lesson_id(value: object) -> bool:
+    return type(value) is str and re.fullmatch(r"LL-[1-9][0-9]{0,8}", value) is not None
 
 
 def _private_path(thread: int, request_id: int) -> str:
@@ -149,26 +169,11 @@ def publish_private_packet(
         _stop("native-private-packet-oversize-or-unbound")
     # Reuse the canonical private-repo identity/visibility validator.
     # github_api is injected for hermetic tests, never arbitrary target URLs.
-    if api is github_api:
-        try:
-            repo_info = _checked_private_repo(repository, token)
-        except ValueError:
-            _stop("native-private-inbox-not-verified")
-    else:
-        status, repo_info = api("GET", f"/repos/{repository}", token)
-        owner = repo_info.get("owner") if isinstance(repo_info, dict) else None
-        if (status != 200 or repo_info.get("private") is not True
-                or repo_info.get("archived") is not False
-                or repo_info.get("full_name") != repository
-                or not isinstance(owner, dict)
-                or owner.get("login") != _ALLOWED_ACTOR
-                or owner.get("id") != _OWNER_ID):
-            _stop("native-private-inbox-not-verified")
-    if repository == SOURCE_REPOSITORY:
+    try:
+        repo_info = _checked_private_repo(repository, token, api=api)
+    except ValueError:
         _stop("native-private-inbox-not-verified")
-    branch = repo_info.get("default_branch")
-    if type(branch) is not str or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", branch):
-        _stop("native-private-inbox-not-verified")
+    branch = repo_info["default_branch"]
     path = _private_path(packet.issue_number, request_id)
     payload = {
         "message": "Deliver bounded private CKR2 agent-native lesson previews",
@@ -185,7 +190,9 @@ def publish_private_packet(
     ).hexdigest()
     body = response.get("content") if isinstance(response, dict) else None
     if (status != 201 or not isinstance(body, dict)
-            or body.get("path") != path or body.get("sha") != blob):
+            or body.get("path") != path or body.get("sha") != blob
+            or not isinstance(response.get("commit"), dict)
+            or not _HEAD.fullmatch(str(response["commit"].get("sha", "")))):
         _stop("native-private-create-not-verified")
     return {
         "schema": "agent-os-ckr2-native-pointer/v1",
@@ -273,7 +280,7 @@ def verify_assessment_event(
     }
 
 
-def _request_json(method: str, path: str, token: str, data: dict | None = None) -> dict:
+def _request_json(method: str, path: str, token: str, data: dict | None = None, *, listing=False):
     """Bounded fixed-repo GitHub API for an existing workflow job only."""
     if (method not in ("GET", "POST") or not valid_credential(token)
             or not (path.startswith(f"/repos/{SOURCE_REPOSITORY}/pulls/")
@@ -297,17 +304,126 @@ def _request_json(method: str, path: str, token: str, data: dict | None = None) 
         if len(raw) > 131072:
             _stop("native-github-response-oversize")
         obj = strict_json_loads(raw, max_bytes=131072)
-        if type(obj) is not dict:
+        if type(obj) is not (list if listing else dict):
             _stop("native-github-response-invalid")
         return obj
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         _stop("native-github-http-unavailable")
 
 
+_PUBLIC_COMMON = {
+    "schema", "repository", "issue_number", "request_comment_id", "packet_id",
+    "task_digest", "source_head_sha", "receiving_session_verified",
+    "execution_authorized", "github_writes_authorized", "merge_authorized",
+}
+_PUBLIC_FIELDS = {
+    PREPARED_MARKER: _PUBLIC_COMMON | {"candidate_count", "delivery"},
+    ASSESSED_MARKER: _PUBLIC_COMMON | {
+        "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids",
+        "source_authority", "assessment_source", "ckr6_admission_proven",
+        "side_effects_performed",
+    },
+}
+
+
+def _validate_public(thread: int, marker: str, value: dict) -> None:
+    prepared = marker == PREPARED_MARKER
+    expected_schema = "pointer" if prepared else "assessment-result"
+    if (set(value) != _PUBLIC_FIELDS.get(marker)
+            or value.get("schema") != f"agent-os-ckr2-native-{expected_schema}/v1"
+            or value.get("repository") != SOURCE_REPOSITORY
+            or value.get("issue_number") != thread
+            or type(value.get("request_comment_id")) is not int
+            or value["request_comment_id"] < 1
+            or not _HEAD.fullmatch(str(value.get("source_head_sha")))
+            or any(type(value.get(key)) is not str or
+                   not re.fullmatch(r"[0-9a-f]{64}", value[key])
+                   for key in ("packet_id", "task_digest"))
+            or any(value.get(key) is not False for key in (
+                "receiving_session_verified", "execution_authorized",
+                "github_writes_authorized", "merge_authorized"))):
+        _stop("native-public-projection-invalid")
+    if prepared:
+        if (value["delivery"] != "private-inbox-created-not-received"
+                or type(value["candidate_count"]) is not int
+                or not 0 <= value["candidate_count"] <= 5):
+            _stop("native-public-projection-invalid")
+        return
+    ids = value["selected_lesson_ids"]
+    if (type(ids) is not list or len(ids) > 3 or not all(map(_public_lesson_id, ids))
+            or type(value["assessment_comment_id"]) is not int
+            or value["assessment_comment_id"] <= value["request_comment_id"]
+            or value["lesson_retrieval_status"] not in (
+                "sufficient", "manual-review", "insufficient", "not-needed",
+                "unavailable-safe-fallback")
+            or value["source_authority"] != "advisory-only"
+            or value["assessment_source"] != "owner-github-comment-not-provider-attested"
+            or value["ckr6_admission_proven"] is not False
+            or value["side_effects_performed"] is not False):
+        _stop("native-public-projection-invalid")
+
+
+def _fresh_comment(event, comment_id: int, token: str) -> dict:
+    fresh = _request_json(
+        "GET", f"/repos/{SOURCE_REPOSITORY}/issues/comments/{comment_id}", token,
+    )
+    if fresh != event["comment"]:
+        # GitHub webhooks and REST have different auxiliary keys.
+        if any(fresh.get(key) != event["comment"].get(key) for key in (
+            "id", "body", "issue_url", "created_at", "updated_at",
+        )) or any(fresh.get("user", {}).get(key) != event["comment"]["user"].get(key)
+                   for key in ("login", "id")):
+            _stop("native-comment-changed")
+    return fresh
+
+
+def _require_staged(thread: int, result: dict, original: dict, token: str) -> None:
+    from urllib.parse import urlencode
+
+    query = urlencode({"since": original["created_at"], "per_page": 100})
+    comments = _request_json(
+        "GET", f"/repos/{SOURCE_REPOSITORY}/issues/{thread}/comments?{query}",
+        token, listing=True,
+    )
+    if len(comments) >= 100:
+        _stop("native-stage-lookup-incomplete")
+    staged = 0
+    for row in comments:
+        if not isinstance(row, dict):
+            _stop("native-stage-lookup-incomplete")
+        body = row.get("body")
+        author = row.get("user")
+        if not isinstance(author, dict) or author.get("login") != "github-actions[bot]" or author.get("id") != 41898282:
+            if (isinstance(author, dict) and author.get("id") == _OWNER_ID
+                    and row.get("id", 0) > original["id"]
+                    and type(body) is str and body.startswith(COMMAND_PREFIX)):
+                _stop("native-request-superseded")
+            continue
+        if type(body) is not str:
+            continue
+        marker, _, payload = body.partition("\n")
+        if marker not in _PUBLIC_FIELDS:
+            continue
+        item = strict_json_loads(payload, max_bytes=_MAX_PUBLIC_REPLY)
+        if not isinstance(item, dict) or item.get("request_comment_id") != original["id"]:
+            continue
+        _validate_public(thread, marker, item)
+        if marker == ASSESSED_MARKER:
+            _stop("native-assessment-already-posted")
+        if (item["packet_id"], item["task_digest"], item["source_head_sha"]) != (
+            result["packet_id"], result["task_digest"], result["source_head_sha"],
+        ):
+            _stop("native-staging-mismatch")
+        staged += 1
+    if staged != 1:
+        _stop("native-staging-unverified")
+
+
 def _publish_public(thread: int, marker: str, result: dict, token: str) -> None:
     body = marker + "\n" + _canonical(result).decode("utf-8")
     if len(body.encode()) > _MAX_PUBLIC_REPLY:
         _stop("native-public-result-too-large")
+    _validate_public(thread, marker, result)
     created = _request_json(
         "POST", f"/repos/{SOURCE_REPOSITORY}/issues/{thread}/comments",
         token, {"body": body},
@@ -324,9 +440,9 @@ def _execute(args: argparse.Namespace) -> None:
     )
     token = os.environ.get("GITHUB_TOKEN", "")
     thread, comment_id = _event_identity(event)
-    pr = _request_json(
-        "GET", f"/repos/{SOURCE_REPOSITORY}/pulls/{thread}", token,
-    )
+    pull_path = f"/repos/{SOURCE_REPOSITORY}/pulls/{thread}"
+    pr = _request_json("GET", pull_path, token)
+    _fresh_comment(event, comment_id, token)
     route = resolve_lesson_read_route()
     if route.execute_read is None:
         _stop("native-canonical-reader-unavailable")
@@ -334,6 +450,9 @@ def _execute(args: argparse.Namespace) -> None:
         prepared, request_id = _prepare(event, pr, route.execute_read)
         private_token = os.environ.get("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "")
         private_repo = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "")
+        if _trusted_current_pr(_request_json("GET", pull_path, token), thread) != prepared.packet.source_head_sha:
+            _stop("native-pr-head-changed")
+        _fresh_comment(event, comment_id, token)
         result = publish_private_packet(
             prepared, request_id, repository=private_repo, token=private_token,
         )
@@ -347,6 +466,11 @@ def _execute(args: argparse.Namespace) -> None:
         result = verify_assessment_event(
             event, original, pr, route.execute_read,
         )
+        _require_staged(thread, result, original, token)
+        _fresh_comment({**event, "comment": original}, request_id, token)
+        _fresh_comment(event, comment_id, token)
+        if _trusted_current_pr(_request_json("GET", pull_path, token), thread) != result["source_head_sha"]:
+            _stop("native-pr-head-changed")
         _publish_public(thread, ASSESSED_MARKER, result, token)
     # Never print private lesson text or assessment content.
 

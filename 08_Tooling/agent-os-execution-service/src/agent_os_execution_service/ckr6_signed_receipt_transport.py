@@ -113,16 +113,19 @@ def verify_envelope(envelope: object, *, key_hex: str, repository: str,
     return receipt
 
 
-def _checked_private_repo(repository: str, token: str):
+def _checked_private_repo(repository: str, token: str, *, api=None):
     if (type(repository) is not str or _PRIVATE_REPO.fullmatch(repository) is None
             or repository == SOURCE_REPOSITORY or not valid_credential(token)):
         _refuse()
-    status, repo = github_api("GET", f"/repos/{repository}", token)
+    request = github_api if api is None else api
+    status, repo = request("GET", f"/repos/{repository}", token)
+    if not isinstance(repo, dict):
+        _refuse()
     owner = repo.get("owner")
     if (status != 200 or repo.get("private") is not True
             or repo.get("archived") is not False
             or repo.get("full_name") != repository
-            or type(repo.get("id")) is not int
+            or type(repo.get("id")) is not int or repo["id"] < 1
             or not isinstance(owner, dict)
             or owner.get("login") != "Blummer92"
             or owner.get("id") != _OWNER_ID

@@ -154,14 +154,14 @@ def test_private_packet_writes_exact_record_only_in_private_owner_repo(monkeypat
         if method == "GET":
             return 200, {
                 "private": True, "archived": False, "full_name": "Blummer92/PrivateLessons",
-                "default_branch": "main",
+                "default_branch": "main", "id": 100,
                 "owner": {"login": "Blummer92", "id": OWNER_ID},
             }
         raw = base64.b64decode(data["content"])
         assert b"Inspect the original task claim" in raw
         writes.append((path, raw))
         digest = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\x00" + raw).hexdigest()
-        return 201, {"content": {"path": path.split("/contents/", 1)[1], "sha": digest}}
+        return 201, {"content": {"path": path.split("/contents/", 1)[1], "sha": digest}, "commit": {"sha": HEAD}}
     public = x.publish_private_packet(
         prepared, request_id, repository="Blummer92/PrivateLessons",
         token="private-test-token", api=fake_api,
@@ -274,7 +274,7 @@ def test_prepare_cli_reuses_ckr6_event_and_private_publisher_without_public_text
     fixture = tmp_path / "issue-comment.json"
     fixture.write_text(json.dumps(incoming))
     monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
-    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: current_pr())
+    monkeypatch.setattr(x, "_request_json", lambda _method, path, *_a, **_kw: incoming["comment"] if "/comments/" in path else current_pr())
     monkeypatch.setattr(
         x, "resolve_lesson_read_route",
         lambda: SimpleNamespace(execute_read=lambda _query: {}),
@@ -311,13 +311,15 @@ def test_assessment_cli_reuses_owner_github_comment_and_canonical_read(
     fixture.write_text(json.dumps(incoming))
     monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
     paths = []
-    def public_read(method, path, _token, _data=None):
+    def public_read(method, path, _token, _data=None, **kwargs):
         assert method == "GET"
         paths.append(path)
         if path.endswith(f"/pulls/{THREAD}"):
             return current_pr()
         if path.endswith(f"/issues/comments/{REQUEST_ID}"):
             return original
+        if path.endswith(f"/issues/comments/{incoming['comment']['id']}"):
+            return incoming["comment"]
         pytest.fail("unexpected public GitHub endpoint")
     monkeypatch.setattr(x, "_request_json", public_read)
     monkeypatch.setattr(
@@ -326,14 +328,86 @@ def test_assessment_cli_reuses_owner_github_comment_and_canonical_read(
     )
     published = []
     monkeypatch.setattr(x, "_publish_public", lambda *args: published.append(args))
+    monkeypatch.setattr(x, "_require_staged", lambda *_: None)
     x._execute(Namespace(mode="assess", event=str(fixture)))
-    assert paths == [
-        f"/repos/{REPO}/pulls/{THREAD}",
-        f"/repos/{REPO}/issues/comments/{REQUEST_ID}",
-    ]
+    assert paths.count(f"/repos/{REPO}/pulls/{THREAD}") == 2
+    assert paths.count(f"/repos/{REPO}/issues/comments/{REQUEST_ID}") == 2
     assert len(published) == 1
     _, marker, result, _token = published[0]
     assert marker == x.ASSESSED_MARKER
     assert result["selected_lesson_ids"] == ["LL-10"]
     assert result["receiving_session_verified"] is False
     assert result["ckr6_admission_proven"] is False
+
+
+def test_short_unexpected_public_field_is_refused(monkeypatch):
+    monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
+    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+        x._publish_public(THREAD, x.PREPARED_MARKER, {"private_text": "short"}, "token")
+
+
+def test_native_assessment_requires_staging_and_rejects_replay(monkeypatch):
+    original = event()["comment"]
+    result = {"request_comment_id": REQUEST_ID, "packet_id": "a" * 64,
+              "task_digest": "b" * 64, "source_head_sha": HEAD}
+    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: [])
+    with pytest.raises(x.NativeGithubExchangeRefused, match="staging-unverified"):
+        x._require_staged(THREAD, result, original, "token")
+    marker = {
+        **result, "schema": "agent-os-ckr2-native-pointer/v1", "repository": REPO,
+        "issue_number": THREAD, "candidate_count": 1,
+        "delivery": "private-inbox-created-not-received",
+        **dict.fromkeys(("receiving_session_verified", "execution_authorized",
+                         "github_writes_authorized", "merge_authorized"), False),
+    }
+    bot = {"login": "github-actions[bot]", "id": 41898282}
+    comments = [{"user": bot, "body": x.PREPARED_MARKER + "\n" + json.dumps(marker)}]
+    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: comments)
+    x._require_staged(THREAD, result, original, "token")
+    receipt = {
+        **result, "schema": "agent-os-ckr2-native-assessment-result/v1",
+        "repository": REPO, "issue_number": THREAD,
+        "assessment_comment_id": REQUEST_ID + 1, "selected_lesson_ids": ["LL-10"],
+        "lesson_retrieval_status": "sufficient", "source_authority": "advisory-only",
+        "assessment_source": "owner-github-comment-not-provider-attested",
+        **dict.fromkeys(("receiving_session_verified", "execution_authorized",
+                         "github_writes_authorized", "merge_authorized",
+                         "ckr6_admission_proven", "side_effects_performed"), False),
+    }
+    comments.append({"user": bot, "body": x.ASSESSED_MARKER + "\n" + json.dumps(receipt)})
+    with pytest.raises(x.NativeGithubExchangeRefused, match="assessment-already-posted"):
+        x._require_staged(THREAD, result, original, "token")
+    comments.pop()
+    comments.append(comments[0])
+    with pytest.raises(x.NativeGithubExchangeRefused, match="staging-unverified"):
+        x._require_staged(THREAD, result, original, "token")
+
+
+def test_false_issue_start_materiality_still_reads():
+    incoming = event()
+    prefix, body = incoming["comment"]["body"].split("ckr6 ", 1)
+    request = json.loads(body)
+    request["specialized_knowledge_required"] = False
+    request["capability_keywords"] = []
+    incoming["comment"]["body"] = prefix + "ckr6 " + json.dumps(request)
+    reads = []
+    prepared, _ = x._prepare(
+        incoming, current_pr(),
+        lambda query: reads.append(query) or {"results": [], "has_more": False},
+    )
+    assert reads
+    assert prepared.packet.retrieval_complete
+
+
+def test_injected_private_transport_requires_repository_id(monkeypatch):
+    mock_preparation(monkeypatch)
+    prepared, request_id = x._prepare(event(), current_pr(), lambda _: {})
+    def api(method, *_args):
+        assert method == "GET"
+        return 200, {
+            "private": True, "archived": False, "full_name": "Blummer92/PrivateLessons",
+            "default_branch": "main", "owner": {"login": "Blummer92", "id": OWNER_ID},
+        }
+    with pytest.raises(x.NativeGithubExchangeRefused, match="inbox-not-verified"):
+        x.publish_private_packet(prepared, request_id, repository="Blummer92/PrivateLessons",
+                                 token="token", api=api)

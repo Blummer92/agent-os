@@ -450,7 +450,7 @@ jobs:
   # GitHub owner comment into a signed ChatGPT provider receive event.
   native-assessment:
     name: Verify owner-returned agent-native relevance over GitHub
-    if: ${{ github.actor == 'Blummer92' && startsWith(github.event.comment.body, '/agent-os ckr2-assess ') && vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' }}
+    if: ${{ github.actor == 'Blummer92' && startsWith(github.event.comment.body, '/agent-os ckr2-assess ') && github.event.issue.pull_request != null && vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

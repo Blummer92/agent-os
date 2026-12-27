@@ -7,7 +7,7 @@ All outputs are advisory. No provider calls or external writes occur here.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 import re
@@ -15,12 +15,11 @@ from typing import Any, Mapping, Sequence
 
 from .coding_knowledge_selection import (
     CodingKnowledgeRequest, KnowledgeCurrentness, RetrievalEscalation,
-    evaluate_applicability,
 )
 from .lesson_preflight import (
     MAX_LESSON_RECORDS, LessonPreflightResult, LessonRecordEvidence,
-    LessonRetrievalStatus, _as_selection_candidate, _fallback,
-    _lesson_is_eligible, consume_lesson_preflight,
+    LessonRetrievalStatus, _fallback,
+    _lesson_is_eligible, _consume_lesson_preflight,
 )
 
 _SCHEMA_PACKET = "agent-os/lesson-candidates/v1"
@@ -172,7 +171,9 @@ def prepare_agent_lesson_packet(
         for identity in required_lesson_ids
     ):
         _refuse("invalid-required-identities")
-    if not isinstance(records, (tuple, list)) or len(records) > 500:
+    from .lesson_retrieval_orchestrator import SNAPSHOT_MAX_ROWS
+
+    if not isinstance(records, (tuple, list)) or len(records) > SNAPSHOT_MAX_ROWS:
         _refuse("invalid-source-record-bound")
     by_identity: dict[str, LessonRecordEvidence] = {}
     for record in records:
@@ -317,19 +318,7 @@ def verify_agent_lesson_assessment(
         elif decision == "relevant":
             if not task_refs or not lesson_refs or item["reason_code"] != "task-condition-matches":
                 _refuse("unsupported-positive-relevance")
-            source_candidate = _as_selection_candidate(record_map[identity])
-            if source_candidate.applicability_cases:
-                checked = evaluate_applicability(request, source_candidate)
-                if not checked.matched:
-                    # Neither an excluded lesson nor a missing authoritative
-                    # criterion may be promoted by semantic agreement.
-                    _refuse("source-applicability-blocked")
             approved[identity] = (1, ("agent-native-relevance",))
-    if len(approved) > 3:
-        return _fallback(
-            LessonRetrievalStatus.MANUAL_REVIEW, "agent-relevance-tie",
-            RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
-        )
     if set(packet.required_lesson_ids) & uncertain:
         return _fallback(
             LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-uncertain",
@@ -344,14 +333,20 @@ def verify_agent_lesson_assessment(
     # shared CKR2 implementation still owns ranking, provenance, currentness,
     # canonical-reference and required-library checks.
     chosen = tuple(record_map[p.lesson_id] for p in packet.candidates)
-    result = consume_lesson_preflight(
-        request, chosen, _agent_match_buckets=approved,
-    )
+    try:
+        result = _consume_lesson_preflight(request, chosen, _agent_match_buckets=approved)
+    except ValueError as exc:
+        raise AgentLessonProtocolError(str(exc)) from None
+    if result.selection_reason_codes == ("agent-relevance-tie",):
+        return result
     if not set(packet.required_lesson_ids).issubset(result.selected_lesson_ids):
         return _fallback(
             LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-not-selected",
             RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
         )
+    if (result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+            and RetrievalEscalation.WORKSPACE_SEARCH in request.attempted_retrieval):
+        return replace(result, retrieval_escalation=RetrievalEscalation.MANUAL_REVIEW)
     return result
 
 

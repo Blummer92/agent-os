@@ -276,7 +276,7 @@ def test_one_use_native_session_requires_verified_receive_event(monkeypatch):
         return host.VerifiedReceivingHost(
             repository=REPO, issue_number=42, source_head_sha=HEAD,
             agent_id="chatgpt", attempt_binding="run-42-attempt-1",
-            authenticated=True, received_packet_id=state["receipt"],
+            authenticated=True, received_packet_id=state["receipt"], request=req,
         )
     session = host.AgentNativeLessonSession(
         bind_host=binding, execute_read=lambda _query: {},
@@ -313,7 +313,7 @@ def test_native_session_rechecks_canonical_source_then_consumes_once(monkeypatch
         return host.VerifiedReceivingHost(
             repository=REPO, issue_number=42, source_head_sha=HEAD,
             agent_id="chatgpt", attempt_binding="run-42-attempt-1",
-            authenticated=True, received_packet_id=p.packet_id,
+            authenticated=True, received_packet_id=p.packet_id, request=req,
         )
     session = host.AgentNativeLessonSession(
         bind_host=binding, execute_read=lambda _query: {},
@@ -323,6 +323,8 @@ def test_native_session_rechecks_canonical_source_then_consumes_once(monkeypatch
     result = session.submit(reply(p, {"LL-10"}))
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert calls == ["read", "read"]
+    with pytest.raises(AgentLessonProtocolError, match="pending-packet"):
+        session.prepare(req)
     with pytest.raises(AgentLessonProtocolError, match="not-prepared"):
         session.submit(reply(p, {"LL-10"}))
 
@@ -439,7 +441,7 @@ def test_four_agent_one_use_host_binding_requires_independent_receive_receipt(
         return host.VerifiedReceivingHost(
             repository=REPO, issue_number=42, source_head_sha=HEAD,
             agent_id=agent_id, attempt_binding="run-42-attempt-1",
-            authenticated=True, received_packet_id=received["id"],
+            authenticated=True, received_packet_id=received["id"], request=req,
         )
     session = host.AgentNativeLessonSession(
         bind_host=verified_test_binding, execute_read=lambda _query: {},
@@ -735,3 +737,35 @@ def test_native_judgment_can_use_a_real_hint_alongside_named_control():
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert result.selected_lesson_ids == ("LL-10",)
     assert result.authority_created is False
+
+
+def test_native_host_rejects_unsigned_task_and_required_ids():
+    from agent_memory_context_manager.agent_native_session_adapter import (
+        AgentNativeLessonSession, VerifiedReceivingHost,
+    )
+
+    req = request()
+    session = AgentNativeLessonSession(
+        bind_host=lambda: VerifiedReceivingHost(
+            REPO, 42, HEAD, "chatgpt", "attempt", True,
+            request=req, required_lesson_ids=("LL-10",),
+        ),
+        execute_read=lambda _query: pytest.fail("unbound task read"),
+        validate_issue=lambda *_: None,
+    )
+    with pytest.raises(AgentLessonProtocolError, match="task-binding-mismatch"):
+        session.prepare(req)
+    with pytest.raises(AgentLessonProtocolError, match="task-binding-mismatch"):
+        session.prepare(request(task_reference="different"), required_lesson_ids=("LL-10",))
+
+
+def test_native_candidates_use_canonical_snapshot_bound():
+    rows = tuple(lesson(i) for i in range(1, 502))
+    assert len(packet(rows).candidates) == 5
+
+
+def test_native_exact_revision_title_requires_source_owned_evidence():
+    row = lesson(title="Verify lesson retrieval evidence against the exact revision executed")
+    p = packet((row,))
+    with pytest.raises(AgentLessonProtocolError, match="source-exact-revision-evidence-blocked"):
+        submit(p, (row,), reply(p, {"LL-10"}))

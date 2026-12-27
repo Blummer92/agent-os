@@ -41,6 +41,8 @@ class VerifiedReceivingHost:
     attempt_binding: str
     authenticated: bool
     received_packet_id: str | None = None
+    request: CodingKnowledgeRequest | None = None
+    required_lesson_ids: tuple[str, ...] = ()
 
 
 class AgentNativeLessonSession:
@@ -60,6 +62,7 @@ class AgentNativeLessonSession:
         self._read = execute_read
         self._validate_issue = validate_issue
         self._lock = RLock()
+        self._used = False
         self._pending: tuple[AgentLessonPreparation, CodingKnowledgeRequest, float] | None = None
 
     def _verified_host(self) -> VerifiedReceivingHost:
@@ -77,9 +80,11 @@ class AgentNativeLessonSession:
         *, required_lesson_ids: tuple[str, ...] = (),
     ) -> AgentLessonCandidatePacket:
         bound = self._verified_host()
+        if request != bound.request or required_lesson_ids != bound.required_lesson_ids:
+            raise AgentLessonProtocolError("native-task-binding-mismatch")
         self._validate_issue(bound.repository, bound.issue_number)
         with self._lock:
-            if self._pending is not None:
+            if self._used or self._pending is not None:
                 raise AgentLessonProtocolError("native-session-pending-packet")
             prepared = prepare_agent_lesson_candidates(
                 request,
@@ -94,19 +99,22 @@ class AgentNativeLessonSession:
             return prepared.packet
 
     def submit(self, assessment: Mapping[str, Any]) -> LessonPreflightResult:
-        bound = self._verified_host()
         with self._lock:
             # Burn the one-use slot BEFORE validation/re-read. A failed or
             # ambiguous assessment cannot be replayed into a second verdict.
             pending, self._pending = self._pending, None
+            self._used = True
         if pending is None:
             raise AgentLessonProtocolError("native-assessment-not-prepared")
+        bound = self._verified_host()
         prepared, original_request, created_at = pending
         if monotonic() - created_at > _SESSION_TTL_SECONDS:
             raise AgentLessonProtocolError("native-assessment-expired")
         packet = prepared.packet
         if (
-            bound.repository != packet.repository
+            bound.request != original_request
+            or bound.required_lesson_ids != packet.required_lesson_ids
+            or bound.repository != packet.repository
             or bound.issue_number != packet.issue_number
             or bound.agent_id != packet.agent_id
             or bound.source_head_sha != packet.source_head_sha
