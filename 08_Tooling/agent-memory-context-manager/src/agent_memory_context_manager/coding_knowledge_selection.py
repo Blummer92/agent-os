@@ -458,6 +458,7 @@ def _select_coding_knowledge(
     candidates: tuple[CodingKnowledgeCandidate, ...],
     *,
     _ranked_order: tuple[str, ...] | None,
+    _agent_match_buckets: dict[str, tuple[int, tuple[str, ...]]] | None = None,
 ) -> CodingKnowledgeSelectionResult:
     """Run CKR2 safeguards; trusted retrieval may supply a frozen rank order."""
     if type(request) is not CodingKnowledgeRequest:
@@ -501,6 +502,16 @@ def _select_coding_knowledge(
             candidate_count,
         )
 
+    # Native relevance is a private, structurally verified match source.
+    # The public selector and every legacy caller retain their exact behavior.
+    if _agent_match_buckets is not None:
+        if type(_agent_match_buckets) is not dict or not set(_agent_match_buckets).issubset(
+            {item.knowledge_id for item in deduped}
+        ) or any(
+            type(value) is not tuple or value != (1, ("agent-native-relevance",))
+            for value in _agent_match_buckets.values()
+        ):
+            raise ValueError("invalid validated agent match source")
     ranked = []
     traces = {}
     match_tokens = {}
@@ -509,16 +520,21 @@ def _select_coding_knowledge(
     # candidates; no process-wide cache retains potentially private hints.
     request_signals = (
         _request_applicability_signals(request)
-        if any(candidate.applicability_cases for candidate in deduped)
+        if _agent_match_buckets is None and any(
+            candidate.applicability_cases for candidate in deduped
+        )
         else None
     )
     for candidate in deduped:
         trace: list[tuple[int, tuple[str, ...]]] = []
         evidence: list[tuple[str, ...]] = []
-        bucket, reasons = _match_candidate(
-            request, candidate, applicability_trace=trace,
-            matched_task_cases=evidence, _request_signals=request_signals,
-        )
+        if _agent_match_buckets is None:
+            bucket, reasons = _match_candidate(
+                request, candidate, applicability_trace=trace,
+                matched_task_cases=evidence, _request_signals=request_signals,
+            )
+        else:
+            bucket, reasons = _agent_match_buckets.get(candidate.knowledge_id, (0, ()))
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
             match_tokens[candidate.knowledge_id] = tuple(dict.fromkeys(evidence))
@@ -590,6 +606,19 @@ def _select_coding_knowledge(
             (),
             request.canonical_rule_refs,
             (hold,),
+            candidate_count,
+        )
+
+    # Unlike legacy lexical ranking, semantic agreement creates no safe
+    # disambiguation among four equally relevant candidates. Never cut to
+    # three and silently turn that tie into sufficient admission.
+    if _agent_match_buckets is not None and len(best) > MAX_SELECTED:
+        return _result(
+            SufficiencyStatus.MANUAL_REVIEW,
+            RetrievalEscalation.MANUAL_REVIEW,
+            (),
+            request.canonical_rule_refs,
+            ("agent-relevance-tie",),
             candidate_count,
         )
 
