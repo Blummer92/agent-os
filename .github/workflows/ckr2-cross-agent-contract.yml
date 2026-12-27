@@ -1,0 +1,54 @@
+name: CKR2 shared cross-agent contract qualification (offline)
+on:
+  push:
+    branches:
+      - qa/ckr2-qwen-source-exclusion-20261227
+    paths:
+      - .github/workflows/ckr2-cross-agent-contract.yml
+      - docs/qa/ckr2-native-research-20261227/CROSS_AGENT_QUALIFICATION.md
+      - 08_Tooling/agent-memory-context-manager/src/**
+      - 08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py
+permissions:
+  contents: read
+jobs:
+  four-agent-shared-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact QA head read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install offline contract test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ckr2-protocol-venv"
+          "$RUNNER_TEMP/ckr2-protocol-venv/bin/python" -m pip install --disable-pip-version-check \
+            'pytest>=8,<10' \
+            -e "08_Tooling/agent-memory-context-manager" \
+            -e "08_Tooling/reusable-capability-registry"
+      - name: Verify all four protocol identities and fail-closed controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd 08_Tooling/agent-memory-context-manager
+          "$RUNNER_TEMP/ckr2-protocol-venv/bin/python" -m pytest -q \
+            tests/test_agent_native_lesson_relevance.py \
+            -k 'all_four_receiving_agent_models_share_exact_assessment_contract or four_agent_one_use_host_binding_requires_independent_receive_receipt or any_unverified_host_refuses_before_canonical_read or assessment_from_another_agent_cannot_replay_instinct_packet or bad_evidence_pointers_and_missing_positive_evidence_refused or strict_host_task_and_source_binding or source_eligibility_currentness_and_provenance_fail_closed or prompt_injection_cannot_create_permissions_or_unknown_fields or required_identity_cannot_be_substituted or unverified_and_unsupported_host_reason_codes_are_exact' \
+            --junitxml="$RUNNER_TEMP/ckr2-cross-agent-contract.xml"
+          {
+            echo "## CKR2 shared protocol — fixtures only"
+            echo "- Contract fixture IDs: chatgpt, claude, muse, instinct"
+            echo "- No provider model, authenticated receive receipt, or production CKR6 admission invoked."
+            echo "- Qwen is a separate test-client lane, not a supported host ID."
+            echo "- Successful pytest execution does **not** establish live host qualification."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload sanitized contract regression report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ckr2-cross-agent-contract-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr2-cross-agent-contract.xml
+          if-no-files-found: warn
+          retention-days: 14
