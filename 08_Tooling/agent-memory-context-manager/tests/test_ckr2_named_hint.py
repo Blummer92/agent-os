@@ -4,6 +4,8 @@ Synthetic lessons. "CKR6 mutation boundary" asks for its own dedicated matcher;
 read as free words it satisfied any lesson phrased around a mutation or a
 boundary. Withholding it may only ever remove a match.
 """
+from dataclasses import replace
+
 import pytest
 
 from agent_memory_context_manager.coding_knowledge_selection import (
@@ -131,3 +133,55 @@ def test_named_phrase_criterion_path_credits_no_more_words_than_the_base():
         specialized_knowledge_required=True,
     )
     assert evaluate_applicability(request, _candidate(cases)).matched is False
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_named_hint_preserves_group_offsets_and_exact_evidence(split):
+    padding = "lima hotel golf kilo juliet echo bravo india alpha delta foxtrot charlie"
+    gateway, account = "gateway rollback", "account audit"
+    groups = ((NAMED, gateway), (account,)) if split else ((NAMED,), (gateway, account))
+    request = replace(
+        _request(padding, NAMED, gateway, account),
+        approved_criterion_groups=groups,
+    )
+    candidate = _candidate((
+        "Apply when gateway rollback",
+        "Apply when account audit mutation boundary",
+    ))
+    result = evaluate_applicability(request, candidate)
+    expected = () if split else ((0, ("gateway", "rollback")), (1, ("account", "audit")))
+    assert result.matched is (not split)
+    assert result.evidence == expected
+
+
+def test_named_dispatch_does_not_override_applicability_veto():
+    candidate = _candidate(
+        ("Apply when gateway rollback", "Do not apply to CKR6 mutation boundary"),
+        name="CKR6 mutation gate",
+    )
+    assert _match_candidate(_request(NAMED, STRONG), candidate) == (
+        0, ("applicability-exclusion-fired",),
+    )
+
+
+@pytest.mark.parametrize("hints, positive", [
+    (("CKR6   mutation boundary",), False),
+    (("CKR6 mutation-boundary",), True),
+    (("ckr6", "mutation", "boundary"), False),
+])
+def test_named_hint_spelling_contract(hints, positive):
+    request = _request(*hints)
+    assert evaluate_applicability(request, _candidate((CASE,))).matched is positive
+    assert _match_candidate(request, _candidate((), name="CKR6 mutation gate")) == (0, ())
+
+
+def test_specificity_accepts_equality_and_rejects_extra_padding():
+    request = _request(
+        NAMED, "gateway rollback", "account audit",
+        "alpha bravo charlie delta echo foxtrot golf hotel india",
+    )
+    candidate = _candidate(("Apply when gateway rollback", "Apply when account audit"))
+    result = evaluate_applicability(request, candidate)
+    assert result.matched and len(result.evidence) == 2
+    padded = replace(request, capability_keywords=(*request.capability_keywords, "november"))
+    assert evaluate_applicability(padded, candidate).matched is False

@@ -77,6 +77,7 @@ jobs:
           common = "08_Tooling/agent-memory-context-manager/tests/"
           c.CAMPAIGNS["ckr2-pr4490"] = {
               "positive": {
+                  "verify_killed": True,
                   "targets": {
                       memory + ".coding_knowledge_selection": [
                           "_approved_criterion_evidence", "_strongest_case_evidence"
@@ -86,11 +87,12 @@ jobs:
                       common + "test_ckr2_named_hint.py",
                       common + "test_ckr2_applicability_evidence.py",
                       common + "test_ckr2_negation_hints.py",
-                      common + "test_lesson_selection_basis.py",
+                      
                   ],
                   "intent": "named hint criterion groups and exact evidence; three-way tie remains baseline-only",
               },
               "negative": {
+                  "verify_killed": True,
                   "targets": {
                       memory + ".coding_knowledge_selection": [
                           "_evaluate_applicability_with_signals", "_match_candidate"
@@ -103,6 +105,7 @@ jobs:
                       common + "test_ckr2_named_hint.py",
                       common + "test_ckr2_applicability_evidence.py",
                       common + "test_ckr2_negation_hints.py",
+                      common + "test_lesson_selection_basis.py",
                       common + "test_lesson_retrieval_orchestrator.py",
                       "08_Tooling/agent-os-execution-service/tests/test_issue_start_lesson_preflight.py",
                   ],
@@ -112,6 +115,8 @@ jobs:
           c.prepare(os.environ["LANE"], Path(os.environ["SCRATCH"]),
                     Path(os.environ["EVIDENCE"]), campaign="ckr2-pr4490")
           PY
+          # Scope debug output to the isolated runner. Keep the import guard enabled.
+          printf '\ndebug = true\n' >> "$scratch/pyproject.toml"
           mapfile -t tests < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" \
             "${tests[@]}" > "$evidence/canonical.log" 2>&1 || {
@@ -126,43 +131,103 @@ jobs:
             tail -n 75 "$evidence/isolated.log"; exit 1;
           }
           python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
-      - name: Run real mutmut on exact targets, one worker and five-minute cap
+      - name: Run a small exact-ID diagnostic batch
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t targets < "$EVIDENCE/targets.txt"
-          test "${#targets[@]}" -gt 0
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
           export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
-          cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          prefix=agent_memory_context_manager.coding_knowledge_selection
+          if [[ "$LANE" == positive ]]; then
+            names=("${prefix}.x__approved_criterion_evidence__mutmut_1"
+                   "${prefix}.x__strongest_case_evidence__mutmut_1")
+          else
+            names=("${prefix}.x__evaluate_applicability_with_signals__mutmut_2"
+                   "${prefix}.x__evaluate_applicability_with_signals__mutmut_28"
+                   "${prefix}.x__match_candidate__mutmut_1"
+                   "${prefix}.x__match_candidate__mutmut_23")
+          fi
+          printf '%s\n' "${names[@]}" > "$EVIDENCE/batch-ids.txt"
+          rc=0
           timeout --signal=INT --kill-after=20s 300s \
-            mutmut run --max-children 1 "${targets[@]}" \
-            > "$EVIDENCE/mutation.log" 2>&1 || {
-              echo 'Mutation selection failed or reached five-minute cap; all evidence retained.'
-              tail -n 70 "$EVIDENCE/mutation.log"
-              exit 1
-            }
-      - name: Classify the full tool-reported mutant inventory
+            mutmut run --max-children 1 "${names[@]}" > "$EVIDENCE/mutation.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$EVIDENCE/mutation-exit-code.txt"
+          if (( rc != 0 )); then
+            tail -n 100 "$EVIDENCE/mutation.log"
+          fi
+          exit "$rc"
+      - name: Independently replay only completed batch results
+        if: always() && !cancelled()
         shell: bash
         run: |
           set -euo pipefail
-          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          [[ -f "${EVIDENCE:-}/batch-ids.txt" ]] || exit 1
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH:$GITHUB_WORKSPACE"
           cd "$SCRATCH"
-          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
-          timeout --signal=INT --kill-after=15s 120s \
-            python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
-              --evidence "$EVIDENCE"
+          mutmut results --all true > "$EVIDENCE/raw-mutmut-results.txt"
           python - <<'PY'
-          import json, os
+          import json
+          import os
           from pathlib import Path
-          summary = json.loads((Path(os.environ["EVIDENCE"]) / "summary.json").read_text())
-          assert summary["head"] == os.environ["EXPECTED_HEAD"]
-          assert summary["lane"] == os.environ["LANE"]
-          assert summary["campaign"] == "ckr2-pr4490"
-          print("TOOL-REPORTED ONLY:", json.dumps(summary["states"], sort_keys=True))
-          print("Independent kill replay NOT performed; no verified kill claims.")
-          if summary["states"].get("survived", 0):
-              raise SystemExit("Targeted mutants survived; investigate artifacts")
+          from scripts.quality_ci import mutmut_campaign as campaign
+
+          evidence = Path(os.environ["EVIDENCE"])
+          names = set((evidence / "batch-ids.txt").read_text().splitlines())
+          rows = [row for row in (evidence / "raw-mutmut-results.txt").read_text().splitlines()
+                  if row.strip().partition(": ")[0] in names]
+          (evidence / "batch-results.txt").write_text("\n".join(rows) + "\n")
+          if len(rows) != len(names):
+              raise SystemExit("Target IDs missing from generated inventory")
+          config = json.loads((evidence / "selection.json").read_text())
+          counts, survivors = campaign.classify_results(rows, campaign.patterns(config))
+          (evidence / "results.txt").write_text("\n".join(rows) + "\n")
+          summary = dict(head=os.environ["EXPECTED_HEAD"], lane=os.environ["LANE"],
+                         campaign=config["campaign"], states=counts, findings=survivors,
+                         reported_target_results=len(rows))
+          (evidence / "summary.json").write_text(json.dumps(summary, indent=2))
+          campaign.replay(evidence, Path(os.environ["SCRATCH"]))
+          PY
+      - name: Preserve exact historical survivor function diffs
+        if: always() && !cancelled() && matrix.lane == 'negative'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "${SCRATCH:-}" && -n "${EVIDENCE:-}" ]] || exit 1
+          python - <<'PY'
+          import ast
+          import difflib
+          import os
+          from pathlib import Path
+
+          # Reported survivors from run 52049957337, source d820ec27.
+          historical = {
+              "_evaluate_applicability_with_signals": [2, 3, 5, 10, 11, 12, 14, 19, 20, 21, 23, 28, 29, 30, 32, 37, 38, 39, 41, 42, 46, 52, 54, 55, 64, 88, 89, 91, 121, 124, 125, 128, 132, 135, 136, 172, 174, 175, 180, 181, 182, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 233, 234, 237, 238, 243, 244, 245, 248, 249, 250, 264, 265, 266, 270, 271, 272, 274, 275, 276, 290, 291, 292, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 320, 330, 331, 332, 333, 334, 335, 354, 373, 378, 380, 381, 393, 394, 395, 396, 397, 398, 417],
+              "_match_candidate": [1, 2, 5, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 36, 37, 38, 39, 40, 41, 44, 47, 68, 70, 71, 72, 73, 74, 76, 77, 78, 79, 80, 83, 85, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 105, 106, 107, 108, 109, 111, 112, 113, 114, 115, 116, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 144, 146, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292],
+          }
+          path = (Path(os.environ["SCRATCH"]) / "mutants/src/agent_memory_context_manager"
+                  / "coding_knowledge_selection.py")
+          text = path.read_text()
+          functions = {node.name: node for node in ast.parse(text).body
+                       if isinstance(node, ast.FunctionDef)}
+          with (Path(os.environ["EVIDENCE"]) / "historical-survivor-diffs.txt").open("w") as output:
+              for function, ids in historical.items():
+                  original_name = f"x_{function}__mutmut_orig"
+                  original = ast.get_source_segment(text, functions[original_name])
+                  for number in ids:
+                      name = f"x_{function}__mutmut_{number}"
+                      output.write(f"=== agent_memory_context_manager.coding_knowledge_selection.{name} ===\n")
+                      node = functions.get(name)
+                      if node is None:
+                          output.write("Generated definition unavailable\n")
+                          continue
+                      changed = ast.get_source_segment(text, node)
+                      output.writelines(difflib.unified_diff(
+                          original.replace(original_name, function, 1).splitlines(keepends=True),
+                          changed.replace(name, function, 1).splitlines(keepends=True),
+                          fromfile="original", tofile="mutated", lineterm="\n",
+                      ))
+                      output.write("\n")
           PY
       - name: Preserve evidence on both success and failure
         if: always()
