@@ -1,0 +1,58 @@
+{
+ "commit": "8f69ae4fad1bd3ba997de39d0000a9bb7af12960",
+ "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+ "repository": "Blummer92/agent-os",
+ "schema": "agent-os-architecture-query/v1",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+ "symbols": [
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+   "id": "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "register_agent_native_lesson_tools",
+   "line": 23,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "execute_read",
+    "server",
+    "validate_issue",
+    "verified_host"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L23"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+   "id": "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools.prepare_agent_lesson_candidates_tool",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "prepare_agent_lesson_candidates_tool",
+   "line": 41,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [],
+   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L41"
+  },
+  {
+   "fields": [],
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+   "id": "agent_os_execution_service.ckr2_agent_native_mcp.register_agent_native_lesson_tools.submit_agent_lesson_assessment_tool",
+   "incoming": [],
+   "incoming_not_shown": 0,
+   "kind": "function",
+   "label": "submit_agent_lesson_assessment_tool",
+   "line": 50,
+   "outgoing": [],
+   "outgoing_not_shown": 0,
+   "parameters": [
+    "assessment"
+   ],
+   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L50"
+  }
+ ]
+}

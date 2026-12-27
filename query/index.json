@@ -1,9 +1,9 @@
 {
- "commit": "671a5e4e8b717a65103b7b90b70efad12288371b",
+ "commit": "8f69ae4fad1bd3ba997de39d0000a9bb7af12960",
  "counts": {
-  "edges": 16167,
-  "nodes": 9097,
-  "source_files": 234
+  "edges": 16241,
+  "nodes": 9150,
+  "source_files": 236
  },
  "evidence_classes": {
   "runtime-verified": "An owner CKR6 request proven answered by the canonical producer run (only in query/runtime-receipts.json and path runtime_evidence, never on graph edges).",
@@ -30,6 +30,16 @@
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/canonical.py",
    "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__canonical.py.json",
    "symbols": 1
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_agent_native_mcp.py.json",
+   "symbols": 3
+  },
+  {
+   "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_native_github_exchange.py",
+   "shard": "query/files/08_Tooling__agent-os-execution-service__src__agent_os_execution_service__ckr2_native_github_exchange.py.json",
+   "symbols": 11
   },
   {
    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py",
@@ -1232,9 +1242,9 @@
  "reachability": "query/reachability.json",
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 44,
+  "count": 46,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-27T13:43:07Z",
+  "latest_verified_at": "2026-12-27T15:13:21Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
