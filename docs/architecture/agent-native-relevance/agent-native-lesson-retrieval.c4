@@ -1,7 +1,8 @@
 // CKR2 agent-native lesson retrieval: current source path versus proposed design.
 // Design companion to the existing Agent OS LikeC4 overlay view v09.
 // Source inspection: main@671a5e4e8b717a65103b7b90b70efad12288371b;
-// PR #4490@140d9a6e75faf3490f0e74d8286ef81022e33d99 (DRAFT).
+// Consolidated CKR2 source snapshot PR #4491@2a827b7c1d4983d46cc4c907db11eabf8838df14 (DRAFT),
+// including PR #4490's named-matcher evidence guard; combined CI pending.
 // Original overlay v09 is pinned to historical main@b95ac8c0; it is NOT
 // a live source of runtime evidence for this newer design.
 // SOURCE_DEFINED = inspected call/data relationship, NOT runtime invocation.
@@ -65,8 +66,8 @@ model {
   }
   existing_match = method "_match_candidate / applicability checks" {
     #source_defined
-    description "Canonical positive matching, approved criteria, exclusions and veto semantics. PR4490 changes named-hint evidence only; PR not merged."
-    link https://github.com/Blummer92/agent-os/blob/140d9a6e75faf3490f0e74d8286ef81022e33d99/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1594 "matcher at PR head"
+    description "Canonical positive matching, approved criteria, exclusions and veto semantics. PR #4490 named-hint fix is included in Draft PR #4491, and must be qualified together."
+    link https://github.com/Blummer92/agent-os/blob/2a827b7c1d4983d46cc4c907db11eabf8838df14/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1440 "matcher at PR head"
   }
   existing_consume = method "consume_lesson_preflight" {
     #source_defined
@@ -104,10 +105,10 @@ model {
     link https://github.com/Blummer92/agent-os/blob/3e2a987ba9a16753d47ab4ba3ac9a06a4c7b6cea/08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py "Four-agent protocol tests"
   }
 
-  pr4490 = checkpoint "CANDIDATE: PR #4490 named-hint behavior fix" {
-    #candidate
-    description "Open Draft, separately qualified and merged, not itself a model-native judge."
-    link https://github.com/Blummer92/agent-os/pull/4490 "draft PR"
+  integrated_named_hint = code "SOURCE-DEFINED: named-hint fix integrated from PR #4490" {
+    #source_defined
+    description "The named CKR6 mutation boundary phrase is a control hint, not positive applicability evidence. Exclusions and specificity still read it. Ported into Draft #4491 with the exact regression tests; combined CI pending. PR #4490 remains an audit trail until verified."
+    link https://github.com/Blummer92/agent-os/blob/2a827b7c1d4983d46cc4c907db11eabf8838df14/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py "Combined selector at pinned head"
   }
 
   future_prepare = method "IMPLEMENTED CONTRACT: prepare_agent_lesson_candidates" {
@@ -244,6 +245,10 @@ model {
     #source_defined
   }
 
+  integrated_named_hint -> existing_match "SOURCE-DEFINED: named matcher cannot supply positive applicability evidence" {
+    #source_defined
+  }
+
   // DESIGN-ONLY EDGES: no new module or host execution exists yet.
   existing_normalize -> future_prepare "PROPOSED: normalized evidence feeds a neutral shortlist" {
     #proposed
@@ -290,7 +295,7 @@ views {
     include existing_consume
     include existing_selector
     include existing_handoff
-    include pr4490
+    include integrated_named_hint
     autoLayout LeftRight
   }
   view target_agent_native_design {
@@ -339,7 +344,7 @@ views {
     include future_qualified_host
     include missing_instinct_runtime
     include implemented_agent_contract
-    include pr4490
+    include integrated_named_hint
     include future_hold
     autoLayout LeftRight
   }
