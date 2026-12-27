@@ -411,3 +411,21 @@ def test_injected_private_transport_requires_repository_id(monkeypatch):
     with pytest.raises(x.NativeGithubExchangeRefused, match="inbox-not-verified"):
         x.publish_private_packet(prepared, request_id, repository="Blummer92/PrivateLessons",
                                  token="token", api=api)
+
+
+@pytest.mark.parametrize("mode", ["prepare", "assess"])
+def test_exchange_main_preserves_modes_and_exit_codes(monkeypatch, capsys, mode):
+    calls = []
+    monkeypatch.setattr(x, "_execute", lambda args: calls.append((args.mode, args.event)))
+    assert x.main([mode, "--event", "event.json"]) == 0
+    assert calls == [(mode, "event.json")]
+
+    def refuse(_args):
+        raise x.NativeGithubExchangeRefused("native-command-refused")
+
+    monkeypatch.setattr(x, "_execute", refuse)
+    assert x.main([mode, "--event", "event.json"]) == 1
+    assert capsys.readouterr().err == "native-command-refused\n"
+    with pytest.raises(SystemExit) as error:
+        x.main([mode])
+    assert error.value.code == 2
