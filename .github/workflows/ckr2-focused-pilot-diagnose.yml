@@ -19,10 +19,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo 'c1cfbcdf04e074c575cf1e2705ad993f041e689310025c315614920443c05340  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip' | sha256sum -c -
+          git fetch --no-tags --depth=1 origin 9cc3ce0cd9b3f4592625e8f36ba4ab81ee214c75
+          git show FETCH_HEAD:.github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip > "$RUNNER_TEMP/ckr2-frozen-pilot.zip"
+          echo "c1cfbcdf04e074c575cf1e2705ad993f041e689310025c315614920443c05340  $RUNNER_TEMP/ckr2-frozen-pilot.zip" | sha256sum -c -
           python3 - <<'PY'
           import io, zipfile, pathlib, re, hashlib
-          archive=pathlib.Path('.github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip')
+          archive=pathlib.Path('/home/runner/work/_temp/ckr2-frozen-pilot.zip')
           z=zipfile.ZipFile(archive)
           for p in ('protocol_pilot.py','coding_suite/pilot_ab.py','native_e2e_v4.py','run_pilot.sh'):
               name='CKR2_FOCUSED_RESEARCH_PILOT_20261227/'+p
