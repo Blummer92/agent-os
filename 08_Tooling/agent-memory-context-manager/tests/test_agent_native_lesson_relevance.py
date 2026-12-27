@@ -338,3 +338,43 @@ def test_unverified_agent_host_cannot_prepare(monkeypatch):
     )
     with pytest.raises(AgentLessonProtocolError, match="host-unverified"):
         session.prepare(request())
+
+
+def test_real_ckr11_complete_read_exposes_semantic_candidate_before_lexical_cut():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        prepare_agent_lesson_candidates,
+    )
+    from test_lesson_retrieval_orchestrator import _lesson_row
+
+    req = request(capability_keywords=("orchestration execution governance",))
+    calls = []
+    def complete_read(query):
+        calls.append(query)
+        return {"results": [_lesson_row("LL-42")], "has_more": False}
+    prepared = prepare_agent_lesson_candidates(
+        req, execute_read=complete_read, repository=REPO, issue_number=42,
+        source_head_sha=HEAD, attempt_binding="run-42-attempt-1",
+        agent_id="chatgpt",
+    )
+    assert len(calls) == 1
+    assert [item.lesson_id for item in prepared.packet.candidates] == ["LL-42"]
+    assert prepared.packet.retrieval_complete
+    assert prepared.packet.source_authority == "advisory-only"
+
+
+def test_incomplete_ckr11_pagination_cannot_issue_native_packet():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        prepare_agent_lesson_candidates,
+    )
+    from test_lesson_retrieval_orchestrator import _lesson_row
+
+    with pytest.raises(AgentLessonProtocolError, match="canonical-candidate-read-unavailable"):
+        prepare_agent_lesson_candidates(
+            request(),
+            execute_read=lambda _q: {
+                "results": [_lesson_row("LL-42")],
+                "has_more": True, "next_cursor": "same",
+            },
+            repository=REPO, issue_number=42, source_head_sha=HEAD,
+            attempt_binding="run-42-attempt-1", agent_id="chatgpt",
+        )
