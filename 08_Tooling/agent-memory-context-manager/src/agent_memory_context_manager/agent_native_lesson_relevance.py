@@ -187,6 +187,10 @@ def prepare_agent_lesson_packet(
     # A merely mentioned known_knowledge_ref is not a mandatory identity.
     if not set(required_lesson_ids).issubset(by_identity):
         _refuse("required-agent-lesson-source-missing")
+    if not set(required_lesson_ids).issubset({r.lesson_id for r in eligible}):
+        # Never send a "complete" assessment packet that omitted a required
+        # lesson merely because the provider row was archived or disallowed.
+        _refuse("required-agent-lesson-ineligible")
     ranked = sorted(
         eligible,
         key=lambda r: (
