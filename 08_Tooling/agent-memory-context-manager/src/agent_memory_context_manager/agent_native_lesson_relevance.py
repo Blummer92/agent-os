@@ -182,7 +182,17 @@ def prepare_agent_lesson_packet(
             _refuse("duplicate-identity-conflict")
         by_identity[record.lesson_id] = record
     eligible = [r for r in by_identity.values() if _lesson_is_eligible(r)]
-    ranked = sorted(eligible, key=lambda r: _ranking(request, r))
+    # Explicit trusted mandatory IDs outrank ordinary metadata recall.
+    # A merely mentioned known_knowledge_ref is not a mandatory identity.
+    if not set(required_lesson_ids).issubset(by_identity):
+        _refuse("required-agent-lesson-source-missing")
+    ranked = sorted(
+        eligible,
+        key=lambda r: (
+            0 if r.lesson_id in required_lesson_ids else 1,
+            *_ranking(request, r),
+        ),
+    )
     # Invalid source metadata cannot be laundered into an apparently healthy
     # packet merely by leaving that candidate out of the preview.
     for record in ranked:
@@ -382,7 +392,11 @@ def prepare_agent_lesson_candidates(
     )
     # Not-needed has no read and therefore no semantic candidate packet;
     # partial/missing provider results can never be passed to the model.
-    if not captured or legacy_result.retrieval_diagnostics.get("incomplete_reason_code"):
+    if (
+        not captured
+        or legacy_result.retrieval_diagnostics.get("incomplete_reason_code")
+        or legacy_result.retrieval_diagnostics.get("selection_basis") == "not-evaluated"
+    ):
         _refuse("canonical-candidate-read-unavailable")
     effective_request, normalized = captured[-1]
     return AgentLessonPreparation(
