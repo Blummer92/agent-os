@@ -28,10 +28,10 @@ Do not use test success in one layer to mark another layer qualified.
 
 | Candidate receiving host | Shared protocol tests | Real authenticated receiving-host integration | Real source-owned lesson delivery and reread | Coding-effect evidence |
 | --- | --- | --- | --- | --- |
-| ChatGPT | Source tests defined; fresh CI required | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
-| Claude | Source tests defined; fresh CI required | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
-| Muse | Source tests defined; fresh CI required | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
-| Instinct | Source tests defined; fresh CI required | NOT VERIFIED; Stage 2A adapter explicitly unverified | NOT VERIFIED | NOT VERIFIED |
+| ChatGPT | PASS: focused fixture-only CI (19 passed; 110 deselected) | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
+| Claude | PASS: focused fixture-only CI (19 passed; 110 deselected) | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
+| Muse | PASS: focused fixture-only CI (19 passed; 110 deselected) | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
+| Instinct | PASS: focused fixture-only CI (19 passed; 110 deselected) | NOT VERIFIED; Stage 2A adapter explicitly unverified | NOT VERIFIED | NOT VERIFIED |
 
 These are **named supported protocol identities**, not claims of active provider sessions. The source contract explicitly permits `chatgpt`, `claude`, `muse`, and `instinct` only.
 
@@ -72,6 +72,13 @@ Record provider/host, exact SHA, session and receipt attestation (safely redacte
 - [Frozen coding pilot](https://github.com/Blummer92/agent-os/actions/runs/52174307547) successfully repaired its fixture/reference producer, source pin, CLI-help ANSI preflight and mini-SWE packaging environment, but its latest model smoke failed with `RepeatedFormatError` after three calls and **zero executed tool commands**. No valid paired A/B data arose from that run. This is a Qwen/mini-SWE test-lane failure, not generalized CKR2 failure.
 - Canonical evidence: [Backlog Evidence & Regressions rows 1839–1840](https://docs.google.com/spreadsheets/d/1rK_dSBhhCVpnNr7YnE44sU57zydDijkOhGigQTcQ0mg/edit#gid=814462707&range=A1839:M1840) and [Mutation Intelligence Evidence Index rows 1211–1212](https://docs.google.com/spreadsheets/d/1W00bk8R0sZmFbviCQS6qK7SOH6ezKnIwGJl2TWADwL0/edit#gid=100108&range=A1211:L1212).
 
-**Current overall status: CONTRACT SOURCE-TESTED; LIVE HOST QUALIFICATION OPEN; CODING EFFECT UNPROVEN.**
+## Observed independent contract CI
+
+- [GitHub Actions run #52175173015](https://github.com/Blummer92/agent-os/actions/runs/52175173015) on exact branch SHA `0b44603ccef8e4a66dc31b9c5b99268ea1b52147` completed **SUCCESS**.
+- `19 passed, 110 deselected in 0.20s` from `tests/test_agent_native_lesson_relevance.py`. These were focused shared protocol and fail-closed security controls; this is **not** a pass count for the whole suite.
+- Sanitized JUnit artifact `ckr2-cross-agent-contract-52175173015`, ID `18001971997`, SHA-256 `0c4fa7969f20d561ab6aa8bb238d91f5e21e4b13a40494cb96ee4dca6b3952d1`.
+- This result verifies source-contract fixtures across the four allowed agent IDs, **not provider authentication or actual lesson receipt by any external host**.
+
+**Current overall status: SHARED CONTRACT FOCUSED CI PASSED; LIVE HOST QUALIFICATION OPEN; CODING EFFECT UNPROVEN.**
 
 Keep #4493 Draft. Do not merge, activate host tools, relax authentication, change source-owned safeguards, add a model service or presume protected CKR6 admission. A follow-up production adapter change belongs in a separate independently reviewed implementation PR when the actual host port exists.
