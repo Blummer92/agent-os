@@ -62,6 +62,7 @@ jobs:
           scratch="$RUNNER_TEMP/pr4490-$LANE"
           evidence="$RUNNER_TEMP/pr4490-$LANE-evidence"
           mkdir -p "$scratch/src" "$evidence"
+          export SCRATCH="$scratch" EVIDENCE="$evidence"
           echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
           echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
           printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
