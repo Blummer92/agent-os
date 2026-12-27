@@ -486,3 +486,26 @@ def test_assessment_from_another_agent_cannot_replay_instinct_packet():
     instinct = packet((row,), req, agent_id="instinct")
     with pytest.raises(AgentLessonProtocolError, match="candidate-packet-binding-mismatch"):
         submit(instinct, (row,), reply(instinct, {"LL-10"}), req, agent_id="chatgpt")
+
+
+def test_required_archived_or_not_before_work_cannot_form_omitting_packet():
+    for row in (lesson(10, archived=True), lesson(10, surface_before_work=False)):
+        with pytest.raises(AgentLessonProtocolError, match="required-agent-lesson-ineligible"):
+            packet((row, lesson(11)), required=("LL-10",))
+
+
+@pytest.mark.parametrize("agent_id", ("chatgpt", "claude", "muse", "instinct"))
+def test_any_unverified_host_refuses_before_canonical_read(agent_id):
+    from agent_memory_context_manager.agent_native_session_adapter import (
+        AgentNativeLessonSession, VerifiedReceivingHost,
+    )
+
+    session = AgentNativeLessonSession(
+        bind_host=lambda: VerifiedReceivingHost(
+            REPO, 42, HEAD, agent_id, "attempt-1", authenticated=False,
+        ),
+        execute_read=lambda _query: pytest.fail("unverified host performed a read"),
+        validate_issue=lambda _repo, _issue: pytest.fail("unverified host passed issue guard"),
+    )
+    with pytest.raises(AgentLessonProtocolError, match="receiving-agent-host-unverified"):
+        session.prepare(request())
