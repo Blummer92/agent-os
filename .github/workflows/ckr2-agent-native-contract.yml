@@ -1,0 +1,86 @@
+name: CKR2 agent-native contract QA
+
+on:
+  pull_request:
+    paths:
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_ckr2_named_hint.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_lesson_selection_basis.py'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_native_github_exchange.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr2_native_github_exchange.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py'
+      - '.github/workflows/agent-os-ckr6.yml'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py'
+      - 'docs/architecture/agent-native-relevance/**'
+      - '.github/workflows/ckr2-agent-native-contract.yml'
+
+concurrency:
+  group: ckr2-native-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Bounded native lesson contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Assert exact source head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install canonical test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Compile changed modules
+        run: |
+          python -m py_compile \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_native_github_exchange.py
+      - name: Validate source-linked LikeC4 target views
+        run: npx --yes likec4@1.61.1 validate --max-warnings 0 docs/architecture/agent-native-relevance
+      - name: Run new contract and established focused CKR2 tests
+        run: |
+          python -c 'import yaml'
+          python -m pytest -q -rs \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py::test_workflow_report_failure_job_shape \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_failure_postback.py::test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected \
+            08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr2_native_github_exchange.py \
+            08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py \
+            08_Tooling/agent-memory-context-manager/tests/test_ckr2_applicability_evidence.py \
+            08_Tooling/agent-memory-context-manager/tests/test_ckr2_named_hint.py \
+            08_Tooling/agent-memory-context-manager/tests/test_ckr2_negation_hints.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_selection_basis.py \
+            08_Tooling/agent-os-execution-service/tests/test_issue_start_lesson_preflight.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_preflight.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_retrieval_orchestrator.py

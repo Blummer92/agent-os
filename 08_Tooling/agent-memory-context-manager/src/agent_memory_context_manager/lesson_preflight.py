@@ -254,6 +254,21 @@ def consume_lesson_preflight(
     repair_context: RepairContext = RepairContext.NONE,
     _ranked_order: tuple[str, ...] | None = None,
 ) -> LessonPreflightResult:
+    return _consume_lesson_preflight(
+        request, lessons, retrieval_available=retrieval_available,
+        repair_context=repair_context, _ranked_order=_ranked_order,
+    )
+
+
+def _consume_lesson_preflight(
+    request: CodingKnowledgeRequest,
+    lessons: tuple[LessonRecordEvidence, ...],
+    *,
+    retrieval_available: bool = True,
+    repair_context: RepairContext = RepairContext.NONE,
+    _ranked_order: tuple[str, ...] | None = None,
+    _agent_match_buckets: dict[str, tuple[int, tuple[str, ...]]] | None = None,
+) -> LessonPreflightResult:
     """Normalize eligible lesson evidence and delegate selection to CKR2."""
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
@@ -320,7 +335,16 @@ def consume_lesson_preflight(
         eligible.append(lesson)
 
     candidates = tuple(_as_selection_candidate(item) for item in eligible)
-    if _ranked_order is None:
+    if _agent_match_buckets is not None:
+        # This path is internal: only the source/packet verifier may construct
+        # a match map. Dedup, currentness and provenance remain CKR2-owned.
+        if _ranked_order is not None:
+            raise ValueError("agent matches cannot override ranked order")
+        selection = _select_coding_knowledge(
+            effective_request, candidates, _ranked_order=None,
+            _agent_match_buckets=_agent_match_buckets,
+        )
+    elif _ranked_order is None:
         selection = select_coding_knowledge(effective_request, candidates)
     else:
         # Eligibility may exclude some bounded lessons. Do not recompute

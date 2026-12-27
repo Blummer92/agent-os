@@ -460,6 +460,7 @@ def orchestrate_lesson_retrieval(
     *,
     execute_read: ReadExecutor | None,
     independent_assessment: bool = False,
+    _complete_candidate_sink: Callable[[CodingKnowledgeRequest, tuple[LessonRecordEvidence, ...]], None] | None = None,
 ) -> LessonPreflightResult:
     """Walk CKR2's bounded retrieval ledger with optional independent assessment."""
     if type(independent_assessment) is not bool:
@@ -600,7 +601,10 @@ def orchestrate_lesson_retrieval(
 
     try:
         known_numbers = known_lesson_numbers(request.known_knowledge_refs)
-        if known_numbers and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE:
+        # A native packet needs the whole source: a mentioned lesson may not
+        # hide a required one, so that consumer goes straight to the snapshot.
+        if (known_numbers and _complete_candidate_sink is None
+                and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE):
             # Explicitly referenced lessons keep their exact identity lookup:
             # bounded by the number of referenced IDs, complete by identity.
             known_query = build_known_reference_query(request.known_knowledge_refs)
@@ -654,6 +658,10 @@ def orchestrate_lesson_retrieval(
 
     accumulate(snapshot_rows)
     usable = _without_refused_applicability(tuple(accumulated), refused_applicability)
+    # A neutral agent packet must be built here, BEFORE CKR2's lexical
+    # five-identity cut. This internal callback does no I/O or authority work.
+    if _complete_candidate_sink is not None:
+        _complete_candidate_sink(current_request, usable)
     # Reuse the canonical CKR2 ranker's match buckets in semantic mode.
     matched_buckets: dict[str, int] = {}
     if os.environ.get("AGENT_OS_CKR11_VECTOR_MODE") == "on":

@@ -542,7 +542,12 @@ def _workflow_text():
 def _report_failure_block():
     text = _workflow_text()
     assert "\n  report-failure:" in text
-    return text.split("\n  report-failure:", 1)[1]
+    assert "\n  native-assessment:" in text
+    # Examine only the failure-reporting job, not the independent native
+    # assessment job that follows it and installs its own runtime.
+    return text.split("\n  report-failure:", 1)[1].split(
+        "\n  native-assessment:", 1
+    )[0]
 
 
 def _failure_predicate(classify_result: str, execute_result: str) -> bool:
@@ -627,10 +632,12 @@ def test_classify_gate_preserves_owner_command_and_webhook_family():
     assert "pull_request_review_comment" not in content.split("\npermissions:", 1)[0]
 
 def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
+    # Retain this pytest ID for the existing exact-ID baseline comparison.
     yaml = pytest.importorskip("yaml")
     document = yaml.safe_load(_workflow_text())
     assert set(document["jobs"]) == {
         "classify", "execute", "report-failure", "revalidate-after-postback",
+        "native-assessment",
     }
     assert document["permissions"] == {"contents": "read"}
     assert "permissions" not in document["jobs"]["classify"]
@@ -655,3 +662,12 @@ def test_workflow_yaml_parses_and_jobs_are_exactly_the_four_expected():
     }
     assert "NOTION_TOKEN" not in str(revalidator)
     assert "actions" not in document["jobs"]["execute"]["permissions"]
+    # The opt-in assessment is a separate owner-gated advisory readback.
+    # It is not an authority extension of CKR6 failure postback.
+    native = document["jobs"]["native-assessment"]
+    assert native["permissions"] == expected_postback_permissions
+    assert "needs" not in native
+    assert "actions" not in native["permissions"]
+    assert "github.actor == 'Blummer92'" in native["if"]
+    assert "startsWith(github.event.comment.body, '/agent-os ckr2-assess ')" in native["if"]
+    assert "vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled'" in native["if"]

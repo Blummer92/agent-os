@@ -308,6 +308,33 @@ jobs:
               --receipt-file "$receipt"
           fi
 
+      # Reuse this EXISTING CKR6 issue_comment producer and its approved
+      # private inbox. Native preview publication is separately owner opt-in.
+      # No Notion guidance is posted into the PUBLIC PR conversation.
+      - name: Stage neutral CKR2 candidate packet in existing private inbox
+        id: ckr2_native_prepare
+        continue-on-error: true
+        if: ${{ github.event.issue.pull_request != null && needs.classify.outputs.retrieval_required == 'true' && vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' && steps.ckr6_inbox_token.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+          AGENT_OS_CKR6_PRIVATE_REPOSITORY: ${{ vars.AGENT_OS_CKR6_PRIVATE_REPOSITORY }}
+          AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN: ${{ steps.ckr6_inbox_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          test -n "$NOTION_TOKEN"
+          test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
+          python -m agent_os_execution_service.ckr2_native_github_exchange \
+            prepare --event "$GITHUB_EVENT_PATH"
+
+      - name: Report opt-in CKR2 packet transport status
+        if: ${{ always() && vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' }}
+        env:
+          CKR2_PREPARE_STATUS: ${{ steps.ckr2_native_prepare.outcome }}
+        run: |
+          printf 'Agent-native private candidate packet: `%s` (not a receiving-session receipt).\n' "$CKR2_PREPARE_STATUS" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report optional CKR6 private handoff status
         if: ${{ always() }}
         env:
@@ -417,3 +444,43 @@ jobs:
             --repository "$GITHUB_REPOSITORY" \
             --allowed-actor Blummer92 \
             --api-url "$GITHUB_API_URL"
+
+  # The assessment follows the same default-branch issue_comment transport
+  # without new model clients or a second Scheduler. It does NOT turn a
+  # GitHub owner comment into a signed ChatGPT provider receive event.
+  native-assessment:
+    name: Verify owner-returned agent-native relevance over GitHub
+    if: ${{ github.actor == 'Blummer92' && startsWith(github.event.comment.body, '/agent-os ckr2-assess ') && github.event.issue.pull_request != null && vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' && vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out canonical default-branch CKR6 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing CKR11 and CKR2 reader runtime
+        run: |
+          python -m pip install \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Verify source-bound agent assessment and post advisory result
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID: ${{ vars.AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$NOTION_TOKEN"
+          test -n "$AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
+          python -m agent_os_execution_service.ckr2_native_github_exchange \
+            assess --event "$GITHUB_EVENT_PATH"
