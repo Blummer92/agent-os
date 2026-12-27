@@ -3,7 +3,7 @@
 **Status:** DESIGN COMPLETE; Stage 1/2 implementation proposed in Draft PR #4491; CI and runtime qualification pending  
 **Repository:** `Blummer92/agent-os`  
 **Draft implementation:** https://github.com/Blummer92/agent-os/pull/4491  
-**Source snapshot inspected:** PR [#4490](https://github.com/Blummer92/agent-os/pull/4490) at `140d9a6e75faf3490f0e74d8286ef81022e33d99` (do not assume this SHA is still the current head).  
+**Historical source inspected:** PR [#4490](https://github.com/Blummer92/agent-os/pull/4490) at `140d9a6e75faf3490f0e74d8286ef81022e33d99`. The named-hint fix is ported into consolidated Draft #4491 at source snapshot `2a827b7c1d4983d46cc4c907db11eabf8838df14`; current head may advance and must be checked before CI qualification.  
 **Scope:** One common lesson-relevance protocol used by the AI already receiving an Agent OS task. This is a design decision, **not** a claim that the behavior is currently deployed.
 
 ## 1. Final architectural decision
@@ -224,9 +224,9 @@ One model judgment per prepared packet. No autonomous extra model/tool loop. Bud
 
 **Stage 3 — Host adapters + CKR6:** bind existing-session ChatGPT, Claude, Muse and Instinct tools **only where actually supported**, verify exact task/session receive events, project through the existing issue-start and CKR6 gates, retain compatibility fallback for unsupported hosts.
 
-**Stage 4 — Independent production qualification:** exact-head integration tests; negative/adversarial and mutation evidence; owner-reviewed 20-held-request policy; zero observed unsafe admissions; operational receipt that a real supported host received and assessed the packet; no untested mutants on the new boundary; owner authorization and existing CKR6 prewrite/merge gates still required. Turn on by an explicit reviewed rollout, not by merging design text or PR #4490 alone.
+**Stage 4 — Independent production qualification:** exact-head integration tests; negative/adversarial and mutation evidence; owner-reviewed 20-held-request policy; zero observed unsafe admissions; operational receipt that a real supported host received and assessed the packet; no untested mutants on the new boundary; owner authorization and existing CKR6 prewrite/merge gates still required. Turn on by an explicit reviewed rollout, not by merging design text or combined PR #4491 alone.
 
-**Dependency:** PR #4490 remains a separate bug fix / mutation qualification. This architecture is an independent change set and must not be slipped into that Draft PR while its survivor campaign is active.
+**Consolidation:** PR #4490's named-hint implementation and regression tests now live in PR #4491 alongside this agent-native architecture. The old PR remains an evidence reference until combined exact-head CI, mutation tests and the owner-reviewed behavioral acceptance are verified. Historic mutation counts cannot be credited to the new combined head.
 
 ## 9. Definition of done
 
@@ -238,4 +238,4 @@ One model judgment per prepared packet. No autonomous extra model/tool loop. Bud
 - [ ] Authenticated supported agent transport and real receive event verified.
 - [ ] CKR6 production/owner admission and rollout explicitly authorized.
 
-**Interpretation:** The **design is finished** by this document. The **software is not finished** until the unchecked boxes are satisfied. A passing or merged PR #4490 does not, by itself, implement agent-native lesson evaluation.
+**Interpretation:** The **design is finished** by this document. The **software is not finished** until the unchecked boxes are satisfied. The named-hint matcher and agent-native evaluation live together on Draft #4491; passing tests alone does not establish provider delivery or production activation.
