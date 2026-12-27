@@ -2,7 +2,7 @@
 
 A host must inject an independently authenticated session/receive binding and
 the existing canonical read executor. This module does NOT invent a provider
-credential, authenticate ChatGPT/Muse by name, or authorize execution.
+credential, authenticate any ChatGPT/Claude/Muse/Instinct host by name, or authorize execution.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from .agent_native_lesson_relevance import (
     AgentLessonCandidatePacket,
     AgentLessonPreparation,
     AgentLessonProtocolError,
+    SUPPORTED_RECEIVING_AGENTS,
     prepare_agent_lesson_candidates,
     verify_prepared_agent_lesson_assessment,
 )
@@ -67,7 +68,7 @@ class AgentNativeLessonSession:
             raise AgentLessonProtocolError("receiving-agent-host-unverified")
         # The host owns all these identity fields. The model never supplies
         # one as part of its assessment.
-        if bound.agent_id not in ("chatgpt", "claude", "muse"):
+        if type(bound.agent_id) is not str or bound.agent_id not in SUPPORTED_RECEIVING_AGENTS:
             raise AgentLessonProtocolError("unqualified-agent-host")
         return bound
 
