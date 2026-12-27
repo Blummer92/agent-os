@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py'
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py'
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py'
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py'
@@ -39,6 +40,7 @@ jobs:
         run: |
           python -m py_compile \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py
