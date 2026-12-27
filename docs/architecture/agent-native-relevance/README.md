@@ -20,7 +20,7 @@
    semantic paraphrase, malformed input, source veto, identity, tie, no-authority,
    and backward-compatibility tests; bounded GitHub Actions QA workflow.
 
-The receiving model has **not** been called by any of this code: the assessment
+Instinct is a fourth named receiving-agent protocol participant. This is **not** a live Instinct adapter or a provider receive receipt. The existing Stage 2A Scheduler binding still returns `instinct-adapter-unverified` and must not be weakened. The same constraint applies to other agents without an authenticated receiving-session bridge.\n\nThe receiving model has **not** been called by any of this code: the assessment
 is input data from an already-active receiving model. There are no model keys,
 embedding stores, vector indexes or new Notion read/write clients.
 
@@ -34,7 +34,7 @@ agent/session delivery edges are not runtime verified.
 
 ## Remaining acceptance boundaries
 
-- A real authenticated ChatGPT, Claude or Muse host must expose prepare/submit
+- A real authenticated ChatGPT, Claude, Muse or Instinct host must expose prepare/submit
   tools and supply verified agent/session/attempt/head metadata.
 - A receiving-host adapter must enforce one-use assessment, source freshness
   readback and actual receive-event binding; a client-provided agent name is not
