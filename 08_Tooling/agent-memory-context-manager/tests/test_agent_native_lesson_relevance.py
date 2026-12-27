@@ -46,11 +46,11 @@ def lesson(number=10, **changes):
     return LessonRecordEvidence(**values)
 
 
-def packet(records, req=None, required=()):
+def packet(records, req=None, required=(), agent_id="chatgpt"):
     return prepare_agent_lesson_packet(
         req or request(), records, repository=REPO, issue_number=42,
         source_head_sha=HEAD, attempt_binding="run-42-attempt-1",
-        agent_id="chatgpt", retrieval_complete=True,
+        agent_id=agent_id, retrieval_complete=True,
         required_lesson_ids=required,
     )
 
@@ -391,3 +391,98 @@ def test_trusted_required_identity_is_prioritized_in_five_preview_budget():
 def test_required_identity_missing_from_canonical_source_refuses():
     with pytest.raises(AgentLessonProtocolError, match="required-agent-lesson-source-missing"):
         packet((lesson(11),), required=("LL-10",))
+
+
+@pytest.mark.parametrize("agent_id", ("chatgpt", "claude", "muse", "instinct"))
+def test_all_four_receiving_agent_models_share_exact_assessment_contract(agent_id):
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        SUPPORTED_RECEIVING_AGENTS,
+    )
+
+    assert agent_id in SUPPORTED_RECEIVING_AGENTS
+    row, req = lesson(), request()
+    prepared_packet = packet((row,), req, agent_id=agent_id)
+    result = submit(
+        prepared_packet, (row,), reply(prepared_packet, {"LL-10"}),
+        req, agent_id=agent_id,
+    )
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.source_authority == "advisory-only"
+    assert result.authority_created is False
+    assert result.github_write_performed is False
+
+
+@pytest.mark.parametrize("agent_id", ("chatgpt", "claude", "muse", "instinct"))
+def test_four_agent_one_use_host_binding_requires_independent_receive_receipt(
+    monkeypatch, agent_id,
+):
+    from agent_memory_context_manager import agent_native_session_adapter as host
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        AgentLessonPreparation,
+    )
+
+    row, req = lesson(), request()
+    prepared_packet = packet((row,), req, agent_id=agent_id)
+    prepared = AgentLessonPreparation(
+        packet=prepared_packet, effective_request=req, source_records=(row,),
+    )
+    calls = []
+    def prepared_read(*_args, **_kwargs):
+        calls.append("read")
+        return prepared
+
+    monkeypatch.setattr(host, "prepare_agent_lesson_candidates", prepared_read)
+    received = {"id": None}
+    def verified_test_binding():
+        # Test fixture, NOT a real provider-authenticated receive event.
+        return host.VerifiedReceivingHost(
+            repository=REPO, issue_number=42, source_head_sha=HEAD,
+            agent_id=agent_id, attempt_binding="run-42-attempt-1",
+            authenticated=True, received_packet_id=received["id"],
+        )
+    session = host.AgentNativeLessonSession(
+        bind_host=verified_test_binding, execute_read=lambda _query: {},
+        validate_issue=lambda _repo, _issue: None,
+    )
+    assert session.prepare(req).packet_id == prepared_packet.packet_id
+    with pytest.raises(AgentLessonProtocolError, match="receiving-session-binding-mismatch"):
+        session.submit(reply(prepared_packet, {"LL-10"}))
+    with pytest.raises(AgentLessonProtocolError, match="native-assessment-not-prepared"):
+        session.submit(reply(prepared_packet, {"LL-10"}))
+    assert calls == ["read"]
+
+    session2 = host.AgentNativeLessonSession(
+        bind_host=verified_test_binding, execute_read=lambda _query: {},
+        validate_issue=lambda _repo, _issue: None,
+    )
+    session2.prepare(req)
+    received["id"] = prepared_packet.packet_id
+    result = session2.submit(reply(prepared_packet, {"LL-10"}))
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert calls == ["read", "read", "read"]
+    with pytest.raises(AgentLessonProtocolError, match="native-assessment-not-prepared"):
+        session2.submit(reply(prepared_packet, {"LL-10"}))
+
+
+def test_instinct_unverified_host_may_not_read_or_admit():
+    from agent_memory_context_manager.agent_native_session_adapter import (
+        AgentNativeLessonSession, VerifiedReceivingHost,
+    )
+
+    session = AgentNativeLessonSession(
+        bind_host=lambda: VerifiedReceivingHost(
+            REPO, 42, HEAD, "instinct", "attempt-1", authenticated=False,
+        ),
+        execute_read=lambda _query: pytest.fail("Instinct unverified read"),
+        validate_issue=lambda _repo, _issue: pytest.fail("Instinct unverified issue"),
+    )
+    with pytest.raises(AgentLessonProtocolError, match="receiving-agent-host-unverified"):
+        session.prepare(request())
+
+
+def test_assessment_from_another_agent_cannot_replay_instinct_packet():
+    row, req = lesson(), request()
+    instinct = packet((row,), req, agent_id="instinct")
+    with pytest.raises(AgentLessonProtocolError, match="candidate-packet-binding-mismatch"):
+        submit(instinct, (row,), reply(instinct, {"LL-10"}), req, agent_id="chatgpt")
