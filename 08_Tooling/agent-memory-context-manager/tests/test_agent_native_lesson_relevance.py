@@ -592,3 +592,120 @@ def test_previews_prioritize_known_reference_and_requested_library():
         capability_keywords=("other unrelated work",),
     ))
     assert library.candidates[0].lesson_id == "LL-11"
+
+
+def test_evidence_refs_accept_only_bounded_real_task_field_indices():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        _evidence_allowed, _preview,
+    )
+
+    req = request(
+        ecosystem_hints=("agent-os",),
+        language_hints=("python",),
+        library_hints=("pytest",),
+        capability_keywords=("safe retries",),
+        target_path_hints=("src/worker.py",),
+    )
+    source_preview = _preview(lesson())
+    for field in (
+        "ecosystem_hints", "language_hints", "library_hints",
+        "capability_keywords", "target_path_hints",
+    ):
+        assert _evidence_allowed(
+            f"{field}[0]", request=req, preview=source_preview, task=True,
+        ), field
+        assert not _evidence_allowed(
+            f"{field}[1]", request=req, preview=source_preview, task=True,
+        ), field
+    assert _evidence_allowed(
+        "task_reference", request=req, preview=source_preview, task=True,
+    )
+    for invalid in ("not_a_field[0]", "CAPABILITY_KEYWORDS[0]", "capability_keywords[-1]", "capability_keywords[0]extra"):
+        assert not _evidence_allowed(
+            invalid, request=req, preview=source_preview, task=True,
+        ), invalid
+
+
+def test_evidence_refs_enforce_exact_maximum_length_and_strict_type():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        _evidence_allowed, _preview,
+    )
+
+    req = request(capability_keywords=("safe retries",))
+    source_preview = _preview(lesson())
+    prefix = "capability_keywords["
+    exactly_ninety = prefix + "0" * (90 - len(prefix) - 1) + "]"
+    ninety_one = prefix + "0" * (91 - len(prefix) - 1) + "]"
+    assert len(exactly_ninety) == 90
+    assert len(ninety_one) == 91
+    assert _evidence_allowed(
+        exactly_ninety, request=req, preview=source_preview, task=True,
+    )
+    assert not _evidence_allowed(
+        ninety_one, request=req, preview=source_preview, task=True,
+    )
+    for forged in (None, 0, 13, ["task_reference"], {"ref": "task_reference"}):
+        assert _evidence_allowed(
+            forged, request=req, preview=source_preview, task=True,
+        ) is False
+
+
+def test_lesson_evidence_names_and_out_of_range_indices_are_exact():
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        _evidence_allowed, _preview,
+    )
+    req = request()
+    source_preview = _preview(lesson(applicability_cases=("safe task use",)))
+    for name in ("title", "ecosystem", "capability_kind"):
+        assert _evidence_allowed(
+            name, request=req, preview=source_preview, task=False,
+        ) is True
+        assert _evidence_allowed(
+            name.upper(), request=req, preview=source_preview, task=False,
+        ) is False
+    for name in ("use_when", "avoid_when", "applicability_cases"):
+        assert _evidence_allowed(
+            f"{name}[0]", request=req, preview=source_preview, task=False,
+        ) is True
+        assert _evidence_allowed(
+            f"{name}[1]", request=req, preview=source_preview, task=False,
+        ) is False
+    assert not _evidence_allowed(
+        "untrusted_lesson_source[0]", request=req, preview=source_preview, task=False,
+    )
+
+
+def test_unverified_and_unsupported_host_reason_codes_are_exact():
+    from agent_memory_context_manager.agent_native_session_adapter import (
+        AgentNativeLessonSession, VerifiedReceivingHost,
+    )
+
+    bound = {"item": VerifiedReceivingHost(
+        REPO, 42, HEAD, "instinct", "attempt", authenticated=False,
+    )}
+    session = AgentNativeLessonSession(
+        bind_host=lambda: bound["item"],
+        execute_read=lambda _query: pytest.fail("must not read"),
+        validate_issue=lambda _repo, _issue: pytest.fail("must not call issue guard"),
+    )
+    with pytest.raises(AgentLessonProtocolError) as failure:
+        session.prepare(request())
+    assert str(failure.value) == "receiving-agent-host-unverified"
+
+    bound["item"] = VerifiedReceivingHost(
+        REPO, 42, HEAD, "unauthorized-provider", "attempt", authenticated=True,
+    )
+    with pytest.raises(AgentLessonProtocolError) as failure:
+        session.prepare(request())
+    assert str(failure.value) == "unqualified-agent-host"
+
+    class AgentNameSubclass(str):
+        pass
+
+    bound["item"] = VerifiedReceivingHost(
+        REPO, 42, HEAD, AgentNameSubclass("instinct"), "attempt",
+        authenticated=True,
+    )
+    with pytest.raises(AgentLessonProtocolError) as failure:
+        session.prepare(request())
+    assert str(failure.value) == "unqualified-agent-host"
