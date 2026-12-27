@@ -1,0 +1,33 @@
+name: CKR2 mini-SWE CLI contract inspection
+on:
+  push:
+    branches:
+      - qa/ckr2-qwen-source-exclusion-20261227
+    paths:
+      - .github/workflows/ckr2-mini-cli-contract-probe.yml
+permissions:
+  contents: read
+jobs:
+  mini-cli-read-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 -m pip install -q 'mini-swe-agent==2.4.6'
+          python3 - <<'PY'
+          import subprocess,shutil,re
+          exe=shutil.which('mini')
+          print('binary',exe)
+          p=subprocess.run([exe,'--help'],capture_output=True,text=True,timeout=25,check=False)
+          content=p.stdout+p.stderr
+          print('exit_code',p.returncode,'bytes',len(content))
+          for term in ('--task','--config','--output','-t','-c','-o'):
+              print('literal',term,term in content)
+          print('help_repr',repr(content[-4000:]))
+          cleaned=re.sub(r'\x1b\[[0-9;]*[A-Za-z]','',content)
+          print('stripped_literal_flags',[(k,k in cleaned) for k in ('--task','--config','--output')])
+          PY
