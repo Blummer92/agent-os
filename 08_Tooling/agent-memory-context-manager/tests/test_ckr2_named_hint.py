@@ -216,6 +216,6 @@ def test_matched_positive_case_is_forwarded_to_exact_trace_and_task_cases():
         applicability_trace=trace,
         matched_task_cases=matched_cases,
     )
-    assert result == (2, ("structured-applicability-match",))
+    assert result == (2, ("applicability-evidence-text-match",))
     assert trace == [(0, ("gateway", "rollback"))]
     assert matched_cases == [("gateway", "rollback")]
