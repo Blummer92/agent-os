@@ -36,9 +36,10 @@ from .ckr6_github_bridge import (
 )
 from .ckr6_private_coder_delivery import _owner_pr_reference_exact
 from .ckr6_private_github_handoff import (
-    SOURCE_REPOSITORY, _OWNER_ID, _canonical, _checked_private_repo,
+    SOURCE_REPOSITORY, _OWNER_ID, _canonical,
     github_api, strict_json_loads, valid_credential,
 )
+from .ckr6_signed_receipt_transport import _checked_private_repo
 from .lesson_reader_composition import resolve_lesson_read_route
 
 PREPARED_MARKER = "<!-- agent-os-ckr2-native-packet:v1 -->"
@@ -290,12 +291,12 @@ def _request_json(method: str, path: str, token: str, data: dict | None = None) 
     )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            raw = response.read(16385)
+            raw = response.read(131073)
             if response.status not in ((200,) if method == "GET" else (201,)):
                 _stop("native-github-http-unavailable")
-        if len(raw) > 16384:
+        if len(raw) > 131072:
             _stop("native-github-response-oversize")
-        obj = strict_json_loads(raw, max_bytes=16384)
+        obj = strict_json_loads(raw, max_bytes=131072)
         if type(obj) is not dict:
             _stop("native-github-response-invalid")
         return obj
