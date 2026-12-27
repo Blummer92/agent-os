@@ -74,6 +74,11 @@ jobs:
           git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
           cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
           cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          # A second editable source copy under 08_Tooling makes pytest import
+          # mutants/08_Tooling/... instead of mutants/src/... during mutmut
+          # statistics collection. Remove ONLY that duplicate in this disposable
+          # scratch checkout; never relax the instrumented-import guard.
+          rm -rf "$scratch/$MEMORY/src/agent_memory_context_manager"
           python scripts/quality_ci/mutmut_campaign.py prepare \
             --campaign ckr2-agent-native --lane "$LANE" \
             --scratch "$scratch" --evidence "$evidence"
