@@ -1,0 +1,48 @@
+# CKR2 agent-native lesson relevance — implementation trace
+
+**PR:** https://github.com/Blummer92/agent-os/pull/4491  
+**Source baseline:** main@671a5e4e8b717a65103b7b90b70efad12288371b  
+**Related bug fix:** Draft #4490; never mix survivor counts or qualification.
+
+## What is implemented on this Draft branch
+
+1. `agent_native_lesson_relevance.py`: immutable neutral packet and exact
+   task/issue/head/attempt/agent-bound ID, source-revision preview digests,
+   model response schema validation, one assessment per candidate, source-owned
+   applicability veto, mandatory-ID and tie holds. All results advisory-only.
+2. `lesson_retrieval_orchestrator.py`: a *private* complete-normalized-source
+   callback before lexical five-identity pre-cut. Existing canonical bounded
+   Notion reader and complete-pagination refusal remain unchanged.
+3. `coding_knowledge_selection.py` + `lesson_preflight.py`: single CKR2
+   safety pipeline accepts private validated relevance input; public deterministic
+   callers preserve their default behavior. This is **not** a second selector.
+4. `tests/test_agent_native_lesson_relevance.py`: deterministic packet,
+   semantic paraphrase, malformed input, source veto, identity, tie, no-authority,
+   and backward-compatibility tests; bounded GitHub Actions QA workflow.
+
+The receiving model has **not** been called by any of this code: the assessment
+is input data from an already-active receiving model. There are no model keys,
+embedding stores, vector indexes or new Notion read/write clients.
+
+## LikeC4
+
+See `agent-native-lesson-retrieval.c4` for three isolated views:
+`current_ckr2_source`, `target_agent_native_design`,
+`trust_and_delivery_gaps`. Existing overlays are source-pinned to earlier
+commits, so **source-defined edges are not execution receipts**. New
+agent/session delivery edges are not runtime verified.
+
+## Remaining acceptance boundaries
+
+- A real authenticated ChatGPT, Claude or Muse host must expose prepare/submit
+  tools and supply verified agent/session/attempt/head metadata.
+- A receiving-host adapter must enforce one-use assessment, source freshness
+  readback and actual receive-event binding; a client-provided agent name is not
+  authentication.
+- Full exact-head CI, targeted mutation tests, adversarial QA, and owner
+  review of identity/held-request outcomes are required.
+- CKR6 owner admission, protected Scheduler execution, and GitHub publication
+  remain independent; this Draft creates **zero execution authority**.
+
+Do not enable a production feature flag, register an unsupported host port,
+mark this PR READY, or merge it from the design/contract tests alone.
