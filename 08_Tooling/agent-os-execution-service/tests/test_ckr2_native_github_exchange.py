@@ -261,3 +261,79 @@ def test_source_workflow_reuses_existing_ckr6_not_new_dispatcher():
     assert "ckr2_native_github_exchange" in wf
     assert "github.actor == 'Blummer92'" in wf
     assert "agent-os-ckr6-result:v1" not in x.PREPARED_MARKER
+
+
+def test_prepare_cli_reuses_ckr6_event_and_private_publisher_without_public_text(
+    monkeypatch, tmp_path,
+):
+    from argparse import Namespace
+    from types import SimpleNamespace
+
+    mock_preparation(monkeypatch)
+    incoming = event()
+    fixture = tmp_path / "issue-comment.json"
+    fixture.write_text(json.dumps(incoming))
+    monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
+    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: current_pr())
+    monkeypatch.setattr(
+        x, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(execute_read=lambda _query: {}),
+    )
+    published = []
+    def publish(prepared, request_id, *, repository, token):
+        assert prepared.packet.candidates[0].lesson_id == "LL-10"
+        assert request_id == REQUEST_ID
+        assert repository == "Blummer92/PrivateLessons"
+        assert token == "private-test-token"
+        return {"status": "private-inbox-created-not-received", "packet_id": prepared.packet.packet_id}
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/PrivateLessons")
+    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-test-token")
+    monkeypatch.setattr(x, "publish_private_packet", publish)
+    monkeypatch.setattr(x, "_publish_public", lambda *args: published.append(args))
+    x._execute(Namespace(mode="prepare", event=str(fixture)))
+    assert len(published) == 1
+    thread, marker, public, token = published[0]
+    assert (thread, marker, token) == (THREAD, x.PREPARED_MARKER, "public-test-token")
+    assert public["status"] == "private-inbox-created-not-received"
+    assert "Inspect the original task claim" not in json.dumps(public)
+
+
+def test_assessment_cli_reuses_owner_github_comment_and_canonical_read(
+    monkeypatch, tmp_path,
+):
+    from argparse import Namespace
+    from types import SimpleNamespace
+
+    mock_preparation(monkeypatch)
+    prepared, _ = x._prepare(event(), current_pr(), lambda _query: {})
+    incoming, original = assessment_event(prepared.packet)
+    fixture = tmp_path / "owner-assessment.json"
+    fixture.write_text(json.dumps(incoming))
+    monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
+    paths = []
+    def public_read(method, path, _token, _data=None):
+        assert method == "GET"
+        paths.append(path)
+        if path.endswith(f"/pulls/{THREAD}"):
+            return current_pr()
+        if path.endswith(f"/issues/comments/{REQUEST_ID}"):
+            return original
+        pytest.fail("unexpected public GitHub endpoint")
+    monkeypatch.setattr(x, "_request_json", public_read)
+    monkeypatch.setattr(
+        x, "resolve_lesson_read_route",
+        lambda: SimpleNamespace(execute_read=lambda _query: {}),
+    )
+    published = []
+    monkeypatch.setattr(x, "_publish_public", lambda *args: published.append(args))
+    x._execute(Namespace(mode="assess", event=str(fixture)))
+    assert paths == [
+        f"/repos/{REPO}/pulls/{THREAD}",
+        f"/repos/{REPO}/issues/comments/{REQUEST_ID}",
+    ]
+    assert len(published) == 1
+    _, marker, result, _token = published[0]
+    assert marker == x.ASSESSED_MARKER
+    assert result["selected_lesson_ids"] == ["LL-10"]
+    assert result["receiving_session_verified"] is False
+    assert result["ckr6_admission_proven"] is False
