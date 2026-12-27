@@ -34,8 +34,8 @@ echo "=== CHECK PINNED MERGED SOURCE ==="
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 git cat-file -e '8f69ae4fad1bd3ba997de39d0000a9bb7af12960^{commit}'
 echo "=== VERIFY AND UNPACK FROZEN SYNTHETIC PILOT ==="
-echo 'c4575a44e6f87467760918baa4c40bfc77ec71c4e88483b801a970fb8c33a372  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v2.zip' | sha256sum -c -
-unzip -q .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v2.zip -d "$RUNNER_TEMP"
+echo 'bfbcd37d00c3823d8daed4558fc13f4b865dbdaca86a7ad0853450f0f5b5e4b1  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v3.zip' | sha256sum -c -
+unzip -q .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v3.zip -d "$RUNNER_TEMP"
 cd "$PILOT_DIR"
 sha256sum -c SOURCE_HASHES.txt
 mkdir -p "$HOME/agent-os-runtime"
@@ -45,6 +45,16 @@ python -m pip install --disable-pip-version-check 'mini-swe-agent==2.4.6' \
   -e "$GITHUB_WORKSPACE/08_Tooling/reusable-capability-registry" \
   -e "$GITHUB_WORKSPACE/08_Tooling/agent-memory-context-manager"
 mini --help >"$RUNNER_TEMP/mini-help.txt"
+echo "=== EARLY MINI CLI CONTRACT PROBE (BEFORE 3.3GB MODEL PULL) ==="
+python - <<'PY'
+from coding_suite.pilot_ab import command, mini_binary, mini_help_supports_flags
+r = command([mini_binary(), "--help"], timeout=20)
+assert r.returncode == 0, "mini --help failed"
+if not mini_help_supports_flags(r):
+    print((r.stdout+r.stderr)[-3500:])
+    raise SystemExit("MINI HELP FLAG CONTRACT FAILED; NO MODEL PULL")
+print("PASS: mini -c/-t/-o short options available; live tool call tested by agent-smoke")
+PY
 echo "=== OFFLINE TEST GATES ==="
 python -m unittest test_offline.py -v
 python protocol_pilot.py offline
