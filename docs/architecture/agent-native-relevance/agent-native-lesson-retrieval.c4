@@ -6,7 +6,7 @@
 // a live source of runtime evidence for this newer design.
 // SOURCE_DEFINED = inspected call/data relationship, NOT runtime invocation.
 // PROPOSED = target architecture, not demonstrated runtime integration; core packet/selector work is staged in a Draft PR. UNKNOWN/MISSING = do not infer an edge.
-// ZERO runtime-verified agent-native edges, no deployed ChatGPT/Muse adapter.
+// ZERO runtime-verified agent-native edges, no deployed ChatGPT/Muse/Instinct adapter.
 
 specification {
   // Reuse the element and evidence-tag vocabulary of docs/architecture/overlay.
@@ -88,42 +88,53 @@ model {
     description "Separate authorization workflow; the lesson verdict cannot waive exact-head CKR6 requirements. No asserted runtime edge from new design."
     link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md "CKR6 policy"
   }
-  missing_runtime_binding = checkpoint "MISSING: qualified ChatGPT / Muse receive-and-submit binding" {
+  missing_runtime_binding = checkpoint "MISSING: authenticated four-agent receive-and-submit binding" {
     #missing
-    description "Multi-agent Stage 2 not implemented. No model, host or worker receipt is implied by documentation."
+    description "Multi-agent Stage 2 not implemented: ChatGPT/Muse/Instinct provider receive receipts absent; Claude has separate protected worker code but no native lesson assessment delivery proof."
     link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/08_Tooling/agent-os-execution-service/docs/GITHUB_ACTIONS_OPTION_B_MULTIAGENT.md "Stage 2 gap"
   }
+  missing_instinct_runtime = checkpoint "MISSING: Instinct real receiving-session adapter and receipt" {
+    #missing
+    description "Instinct supports the same CKR2 candidate and assessment schema in Draft PR #4491, but Stage 2A explicitly says instinct-adapter-unverified. No real Instinct host credential, session receipt or protected execution claim."
+    link https://github.com/Blummer92/agent-os/blob/671a5e4e8b717a65103b7b90b70efad12288371b/scripts/agent_os_actions_stage2a_binding.py "Instinct runtime blocker"
+  }
+  implemented_agent_contract = code "SOURCE-DEFINED: four-agent packet, verifier and session contract" {
+    #source_defined
+    description "Agent OS code parses the four allowed agent IDs, validates structured relevance and consumes a host-supplied receipt. This is a source contract, not a provider-authenticated runtime event."
+    link https://github.com/Blummer92/agent-os/blob/3e2a987ba9a16753d47ab4ba3ac9a06a4c7b6cea/08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py "Four-agent protocol tests"
+  }
+
   pr4490 = checkpoint "CANDIDATE: PR #4490 named-hint behavior fix" {
     #candidate
     description "Open Draft, separately qualified and merged, not itself a model-native judge."
     link https://github.com/Blummer92/agent-os/pull/4490 "draft PR"
   }
 
-  future_prepare = method "PROPOSED: prepare_agent_lesson_candidates" {
+  future_prepare = method "IMPLEMENTED CONTRACT: prepare_agent_lesson_candidates" {
     #proposed
     description "New read-only candidate-only preparation before lexical positive filtering. Reuse existing canonical complete read and normalizer."
   }
-  future_packet = object "PROPOSED: bounded AgentLessonCandidatePacket/v1" {
+  future_packet = object "IMPLEMENTED CONTRACT: AgentLessonCandidatePacket/v1" {
     #proposed
     description "At most 5 neutral source-owned lesson previews, stable IDs/revisions/digests, exact task/head/attempt and completeness binding. No credentials."
   }
-  future_agent = object "PROPOSED: current receiving agent's model" {
+  future_agent = object "TARGET: active receiving model (ChatGPT, Claude, Muse, Instinct)" {
     #proposed
-    description "ChatGPT judges ChatGPT task; Claude judges Claude task; Muse judges Muse task, inside its active session. No fourth judge service."
+    description "Each of ChatGPT, Claude, Muse and Instinct judges its own task in its existing session; no extra judge service. The provider/session invocation is not verified."
   }
   future_assessment = object "PROPOSED: AgentLessonAssessment/v1" {
     #proposed
     description "Exactly one relevant/not_relevant/uncertain per candidate with task/lesson evidence indices. The model never supplies authority."
   }
-  future_submit = method "PROPOSED: submit_agent_lesson_assessment" {
+  future_submit = method "IMPLEMENTED CONTRACT: submit_agent_lesson_assessment" {
     #proposed
     description "Existing authenticated issue-start MCP boundary extended with a second operation; host owns agent/session metadata."
   }
-  future_verify = method "PROPOSED: verify bound assessment" {
+  future_verify = method "IMPLEMENTED CONTRACT: verify bound assessment" {
     #proposed
     description "Check packet and task digests, IDs, revisions, source citations, known required IDs, eligibility, veto, currentness and expiry. Semantic truth is not mathematically proven."
   }
-  future_match_source = method "PROPOSED: CKR2 validated match-evidence seam" {
+  future_match_source = method "IMPLEMENTED: CKR2 validated match-evidence seam" {
     #proposed
     description "One selector safety pipeline accepts legacy deterministic or verified model relevance; do not reapply positive lexical match to semantic pass."
   }
@@ -133,7 +144,7 @@ model {
   }
   future_qualified_host = checkpoint "UNKNOWN: real supported receive event + execution receipt" {
     #unknown
-    description "Only a separately qualified host can establish real ChatGPT/Claude/Muse receive binding and CKR6 delivery evidence. No edge asserted."
+    description "Only independently authenticated receiving hosts can establish real ChatGPT/Claude/Muse/Instinct receive binding and CKR6 delivery evidence. No edge asserted."
   }
 
   // CURRENT SOURCE-DEFINED CALL/DATA EDGES: not a runtime trace.
@@ -225,7 +236,7 @@ views {
   }
   view target_agent_native_design {
     title "TARGET DESIGN: existing native model judges relevance"
-    description "Every amber relationship is PROPOSED, not built. Agent model judges once; CKR2 enforces safeguards; CKR6 stays independent."
+    description "Core CKR2 packet/assessment/selector code is implemented in Draft PR #4491. Amber host delivery relationships remain PROPOSED/UNVERIFIED, not runtime proof. Includes Instinct."
     include existing_normalize
     include future_prepare
     include future_packet
@@ -240,16 +251,20 @@ views {
     include existing_ckr6_admission
     include missing_runtime_binding
     include future_qualified_host
+    include missing_instinct_runtime
+    include implemented_agent_contract
     autoLayout LeftRight
   }
   view trust_and_delivery_gaps {
     title "GAPS: unsafe assumptions the design must NOT make"
-    description "Disconnected checkpoints intentionally have no arrows: live provider receipt, ChatGPT/Muse host binding and runtime activation are not evidenced."
+    description "Disconnected checkpoints intentionally have no arrows: live receive receipts, ChatGPT/Muse/Instinct host binding and runtime activation are not evidenced."
     include existing_task
     include existing_ckr6_admission
     include existing_handoff
     include missing_runtime_binding
     include future_qualified_host
+    include missing_instinct_runtime
+    include implemented_agent_contract
     include pr4490
     include future_hold
     autoLayout LeftRight
