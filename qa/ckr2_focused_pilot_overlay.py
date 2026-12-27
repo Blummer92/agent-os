@@ -10,6 +10,9 @@ from pathlib import Path
 import sys
 
 ORIGINAL_SHA256 = "029bb922ff0112d0a06e9c9758e6faf57b2e3233d78497998f7b782a0488c698"
+ORIGINAL_MINI_AB_SHA256 = "4f8c1c6391be8000ce258ecceb00e0cf258de6b2595bc0694d847263cfcb94d8"
+CLI_OLD = "    if help_.returncode or not all(x in help_.stdout + help_.stderr for x in ('--task', '--config', '--output')):"
+CLI_NEW = r"    plain_help = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', help_.stdout + help_.stderr)" + "\n" + "    if help_.returncode or not all(x in plain_help for x in ('--task', '--config', '--output')):"
 OLD = "'body':{'task_reference':issue,'specialized_knowledge_required':True,"
 NEW = "'body':{'task_reference':fixture_task_reference(issue, name),'specialized_knowledge_required':True,"
 ANCHOR = "def coding_case(name):"
@@ -54,6 +57,29 @@ def patch(pilot_dir: Path) -> None:
     )
     print("PASS: frozen source verified, fixture producer patched; model task body preserved")
     print("PATCHED_PROTOCOL_SHA256", patched_hash)
+
+    # mini-SWE-agent v2.4.6 uses Rich ANSI styling even when --help is captured.
+    # Its actual long flags exist after ANSI removal. Do not bypass CLI checks.
+    mini_path = pilot_dir / "coding_suite" / "pilot_ab.py"
+    mini_original = mini_path.read_bytes()
+    mini_original_hash = hashlib.sha256(mini_original).hexdigest()
+    if mini_original_hash != ORIGINAL_MINI_AB_SHA256:
+        raise SystemExit("STOP: frozen mini agent runner hash changed")
+    mini_source = mini_original.decode("utf-8")
+    if mini_source.count(CLI_OLD) != 1:
+        raise SystemExit("STOP: mini CLI preflight anchor not unique")
+    mini_patched = mini_source.replace(CLI_OLD, CLI_NEW)
+    compile(mini_patched, str(mini_path), "exec")
+    mini_path.write_text(mini_patched)
+    mini_hash = hashlib.sha256(mini_patched.encode("utf-8")).hexdigest()
+    (pilot_dir / "PATCHED_MINI_CLI_SHA256.txt").write_text(
+        "baseline_sha256=" + mini_original_hash + "\\n"
+        "patched_sha256=" + mini_hash + "\\n"
+        "change=strip Rich ANSI from --help presentation; require unchanged three CLI flags\\n",
+        encoding="utf-8",
+    )
+    print("PASS: mini CLI help text normalized without changing feature requirements")
+    print("PATCHED_MINI_CLI_SHA256", mini_hash)
 
 
 if __name__ == "__main__":
