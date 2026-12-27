@@ -31,8 +31,8 @@ _REASONS = frozenset({
     "task-condition-matches", "task-scope-does-not-match",
     "insufficient-evidence",
 })
-_SHA = re.compile(r"[0-9a-f]{40}\\Z")
-_LESSON_ID = re.compile(r"LL-[1-9][0-9]*\\Z")
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
+_LESSON_ID = re.compile(r"LL-[1-9][0-9]*\Z")
 _MAX_PREVIEW_TEXT = 2048
 
 
@@ -162,7 +162,7 @@ def prepare_agent_lesson_packet(
         _refuse("invalid-source-head")
     if type(attempt_binding) is not str or not (1 <= len(attempt_binding) <= 128):
         _refuse("invalid-attempt-binding")
-    if agent_id not in _AGENT_IDS:
+    if type(agent_id) is not str or agent_id not in _AGENT_IDS:
         _refuse("unverified-agent-id")
     if type(required_lesson_ids) is not tuple or len(required_lesson_ids) > MAX_LESSON_RECORDS:
         _refuse("invalid-required-identities")
@@ -220,13 +220,13 @@ def _evidence_allowed(ref: str, *, request: CodingKnowledgeRequest,
         if ref == "task_reference":
             return True
         match = re.fullmatch(
-            r"(ecosystem_hints|language_hints|library_hints|capability_keywords|target_path_hints)\\[([0-9]+)\\]",
+            r"(ecosystem_hints|language_hints|library_hints|capability_keywords|target_path_hints)\[([0-9]+)\]",
             ref,
         )
         return bool(match) and int(match[2]) < len(getattr(request, match[1]))
     if ref in {"title", "ecosystem", "capability_kind"}:
         return True
-    match = re.fullmatch(r"(use_when|avoid_when|applicability_cases)\\[([0-9]+)\\]", ref)
+    match = re.fullmatch(r"(use_when|avoid_when|applicability_cases)\[([0-9]+)\]", ref)
     return bool(match) and int(match[2]) < len(getattr(preview, match[1]))
 
 
@@ -315,17 +315,17 @@ def verify_agent_lesson_assessment(
             LessonRetrievalStatus.MANUAL_REVIEW, "agent-relevance-tie",
             RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
         )
+    if set(packet.required_lesson_ids) & uncertain:
+        return _fallback(
+            LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-uncertain",
+            RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
+        )
     if not set(packet.required_lesson_ids).issubset(approved):
         return _fallback(
             LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-not-relevant",
             RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
         )
-    if uncertain and set(packet.required_lesson_ids) & uncertain:
-        return _fallback(
-            LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-uncertain",
-            RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
-        )
-    # Only selected identities enter the canonical safety pipeline; the
+     # Only selected identities enter the canonical safety pipeline; the
     # shared CKR2 implementation still owns ranking, provenance, currentness,
     # canonical-reference and required-library checks.
     chosen = tuple(record_map[p.lesson_id] for p in packet.candidates)
@@ -340,8 +340,83 @@ def verify_agent_lesson_assessment(
     return result
 
 
+@dataclass(frozen=True, slots=True)
+class AgentLessonPreparation:
+    """Internal-only state retained by a trusted session for one assessment."""
+
+    packet: AgentLessonCandidatePacket
+    effective_request: CodingKnowledgeRequest
+    source_records: tuple[LessonRecordEvidence, ...]
+
+
+def prepare_agent_lesson_candidates(
+    request: CodingKnowledgeRequest,
+    *,
+    execute_read: Any,
+    repository: str,
+    issue_number: int,
+    source_head_sha: str,
+    attempt_binding: str,
+    agent_id: str,
+    required_lesson_ids: tuple[str, ...] = (),
+) -> AgentLessonPreparation:
+    """Reuse CKR11's complete canonical reader, before lexical pre-selection.
+
+    This is an internal host-facing operation, not an independently
+    authenticated session. A real MCP adapter must bind attempt and agent
+    identity from its verified host context before calling this function.
+    """
+    from .lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
+
+    captured: list[tuple[CodingKnowledgeRequest, tuple[LessonRecordEvidence, ...]]] = []
+
+    def on_complete(
+        effective_request: CodingKnowledgeRequest,
+        normalized: tuple[LessonRecordEvidence, ...],
+    ) -> None:
+        captured.append((effective_request, normalized))
+
+    legacy_result = orchestrate_lesson_retrieval(
+        request, execute_read=execute_read,
+        _complete_candidate_sink=on_complete,
+    )
+    # Not-needed has no read and therefore no semantic candidate packet;
+    # partial/missing provider results can never be passed to the model.
+    if not captured or legacy_result.retrieval_diagnostics.get("incomplete_reason_code"):
+        _refuse("canonical-candidate-read-unavailable")
+    effective_request, normalized = captured[-1]
+    return AgentLessonPreparation(
+        packet=prepare_agent_lesson_packet(
+            effective_request, normalized,
+            repository=repository, issue_number=issue_number,
+            source_head_sha=source_head_sha, attempt_binding=attempt_binding,
+            agent_id=agent_id, retrieval_complete=True,
+            required_lesson_ids=required_lesson_ids,
+        ),
+        effective_request=effective_request,
+        source_records=normalized,
+    )
+
+
+def verify_prepared_agent_lesson_assessment(
+    prepared: AgentLessonPreparation, assessment: Mapping[str, Any],
+    *, repository: str, issue_number: int, source_head_sha: str,
+    attempt_binding: str, agent_id: str,
+) -> LessonPreflightResult:
+    """Verify an in-session prepared packet; authorization stays with CKR6."""
+    if type(prepared) is not AgentLessonPreparation:
+        _refuse("invalid-prepared-source")
+    return verify_agent_lesson_assessment(
+        prepared.effective_request, prepared.source_records,
+        prepared.packet, assessment, repository=repository,
+        issue_number=issue_number, source_head_sha=source_head_sha,
+        attempt_binding=attempt_binding, agent_id=agent_id,
+    )
+
+
 __all__ = [
     "AgentLessonProtocolError", "AgentLessonPreview",
-    "AgentLessonCandidatePacket", "prepare_agent_lesson_packet",
-    "verify_agent_lesson_assessment",
+    "AgentLessonCandidatePacket", "AgentLessonPreparation",
+    "prepare_agent_lesson_packet", "prepare_agent_lesson_candidates",
+    "verify_agent_lesson_assessment", "verify_prepared_agent_lesson_assessment",
 ]
