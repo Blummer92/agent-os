@@ -1,6 +1,6 @@
 # CKR2 receiving-agent authenticated-session qualification gate
 
-**Status: BLOCKED / UNVERIFIED**, not an implementation success.
+**Status: HOST INTEGRATION BLOCKED / UNVERIFIED**, despite source-level shared protocol tests. See [CROSS_AGENT_QUALIFICATION.md](./CROSS_AGENT_QUALIFICATION.md) for the four-agent matrix and Qwen test-lane separation.
 
 ## As-built architecture
 
@@ -27,7 +27,7 @@ Required observable sequence:
 
 ## Gaps in currently accessible experiment infrastructure
 
-- The GitHub-hosted Qwen/mini-SWE coding experiment has real Qwen inference and Docker tool calls, but its local CKR2 adapter uses a simulated host callback and synthetic lesson corpus; it does not prove a provider-attested ChatGPT/Claude/Muse/Instinct session.
+- The GitHub-hosted Qwen/mini-SWE experiment is a **test-client lane**, not a fifth supported receiving-agent host. It invokes a real local Qwen model but simulates the CKR2 receiving-host callback and uses synthetic lessons. Run #52174307547 failed its mini-SWE tool-use smoke after a `RepeatedFormatError` (three model calls, zero executed commands); neither a usable paired coding outcome nor a provider-attested ChatGPT/Claude/Muse/Instinct session is established.
 - The normal ChatGPT GitHub/Google Drive connectors in this investigation do not expose a protected `prepare_agent_lesson_candidates_tool` / `submit_agent_lesson_assessment_tool` pair or authenticated host receive binding. GitHub read/write access is not the same as an authenticated CKR2 receiving-agent transport.
 - No CKR6 owner authorization, signed producer receipt, deployment approval, or source-owned real Notion lesson reread is established by these QA workflows.
 
