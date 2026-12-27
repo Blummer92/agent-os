@@ -351,11 +351,18 @@ def _execute(args: argparse.Namespace) -> None:
     # Never print private lesson text or assessment content.
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+def _parse_cli_arguments(argv: list[str] | None) -> argparse.Namespace:
+    """Parse the existing finite CLI without sharing the route script's main block."""
+    parser = argparse.ArgumentParser(
+        description="CKR2 bounded private candidate and owner assessment exchange"
+    )
     parser.add_argument("mode", choices=("prepare", "assess"))
     parser.add_argument("--event", required=True)
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_cli_arguments(argv)
     try:
         _execute(args)
     except (NativeGithubExchangeRefused, AgentLessonProtocolError) as exc:
