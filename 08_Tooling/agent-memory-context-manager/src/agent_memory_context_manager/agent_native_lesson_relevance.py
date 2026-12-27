@@ -1,7 +1,7 @@
 """Agent-native advisory relevance, without a second selector or model client.
 
 This module accepts evidence from an already-authenticated host. It cannot
-authenticate a ChatGPT, Claude or Muse session; that is a separate host boundary.
+authenticate a ChatGPT, Claude, Muse or Instinct session; that is a separate host boundary.
 All outputs are advisory. No provider calls or external writes occur here.
 """
 
@@ -25,7 +25,8 @@ from .lesson_preflight import (
 
 _SCHEMA_PACKET = "agent-os/lesson-candidates/v1"
 _SCHEMA_ASSESSMENT = "agent-os/lesson-assessment/v1"
-_AGENT_IDS = frozenset({"chatgpt", "claude", "muse"})
+SUPPORTED_RECEIVING_AGENTS = frozenset({"chatgpt", "claude", "muse", "instinct"})
+_AGENT_IDS = SUPPORTED_RECEIVING_AGENTS
 _DECISIONS = frozenset({"relevant", "not_relevant", "uncertain"})
 _REASONS = frozenset({
     "task-condition-matches", "task-scope-does-not-match",
@@ -429,7 +430,7 @@ def verify_prepared_agent_lesson_assessment(
 
 
 __all__ = [
-    "AgentLessonProtocolError", "AgentLessonPreview",
+    "AgentLessonProtocolError", "AgentLessonPreview", "SUPPORTED_RECEIVING_AGENTS",
     "AgentLessonCandidatePacket", "AgentLessonPreparation",
     "prepare_agent_lesson_packet", "prepare_agent_lesson_candidates",
     "verify_agent_lesson_assessment", "verify_prepared_agent_lesson_assessment",
