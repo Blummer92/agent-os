@@ -8,7 +8,7 @@
 
 ## 1. Final architectural decision
 
-**The receiving agent decides semantic relevance using its existing model.** ChatGPT assesses lessons for a ChatGPT task, Claude for a Claude task, and Muse for a Muse task. Muse is **not** a centralized lesson judge for other agents. There is no separate model-selector API, model-judge service, vector index, or embedding dependency in this design. Tokens spent by the receiving agent remain part of that agent's ordinary usage; the design does not make inference free.
+**The receiving agent decides semantic relevance using its existing model.** ChatGPT assesses its task, Claude its task, Muse its task, and Instinct its task. Instinct's protocol support is implemented in Draft PR #4491, but its authenticated runtime execution adapter is not yet verified. Muse is **not** a centralized lesson judge for other agents. There is no separate model-selector API, model-judge service, vector index, or embedding dependency in this design. Tokens spent by the receiving agent remain part of that agent's ordinary usage; the design does not make inference free.
 
 **CKR2 performs retrieval, structural eligibility, deterministic validation, bounded selection, and result projection.** **CKR6 remains the independent preflight/admission authority.** A model's `relevant` verdict never grants permission to mutate GitHub, start a coding worker, merge, deploy, or declare a check passed.
 
@@ -31,7 +31,7 @@ NEW: deterministic, neutral candidate-preview packet (0–5)
        |
        v
 Receiving agent's EXISTING model evaluates those previews ONCE
-  ChatGPT -> ChatGPT | Claude -> Claude | Muse -> Muse
+  ChatGPT -> ChatGPT | Claude -> Claude | Muse -> Muse | Instinct -> Instinct
        |
        v
 NEW: verify structured assessment against frozen packet
@@ -172,7 +172,7 @@ Fixed `decision` vocabulary: `relevant`, `not_relevant`, `uncertain` (never acce
 2. **One assessment verifier:** add a pure verifier in the memory/context package for strict schema, task/identity/revision/provenance/evidence binding, source applicability and exclusion checks. Source-owned text never becomes authority or executable instructions.
 3. **Refactor the *single* existing CKR2 selection pipeline:** use an internal match-evidence input sourced either from legacy deterministic matching or the structurally verified agent assessment. Share dedup, five/three budgets, provenance, conflicts, currentness, required-library and stop conditions; do not fork these into a second selector. Keep the public legacy API unchanged. Do not let a semantic judgment synthesize canonical GitHub evidence.
 4. **MCP two-step seam:** in the existing issue-start MCP surface add prepare/submit operations with the same authenticated issue guard and source bindings. Do not add a model API key, agent-specific LLM client, auto-coding subscriber or extra credential path.
-5. **Agent adapters:** give the three supported receiving surfaces (ChatGPT, Claude, Muse) the same short instruction and structured response contract. Their active models evaluate locally in their normal turns. Verify the host can bind actual session/attempt identity; do not assume documentation of an agent implies a working transport. Instinct remains unqualified until its own real adapter exists.
+5. **Agent adapters:** give the four protocol-supported receiving surfaces (ChatGPT, Claude, Muse, Instinct) the same short instruction and structured response contract. Their active models evaluate locally in their normal turns. Verify the host can bind actual session/attempt identity; do not assume documentation of an agent implies a working transport. Instinct's assessment protocol has tests, but its real authenticated session/receive adapter remains unqualified.
 6. **CKR6 integration:** preserve existing prewrite checks, producer attestation, exact head, verified receive event, Scheduler durable claim, read-only preflight and separate publication authority. Unsupported Stage 2 host remains `blocked-needs-protected-execution-binding`; semantic selection does not deploy or unblock it.
 
 **Do not introduce** an embeddings store, an Ollama dependency, an LLM judge microservice, new Notion schema, a persistent assessment database, new governance framework, or a second final handoff projection. `AGENT_OS_CKR11_VECTOR_MODE` is not a prerequisite for this flow; existing optional vector functionality can remain isolated/default-off under its own policy.
@@ -200,7 +200,7 @@ One model judgment per prepared packet. No autonomous extra model/tool loop. Bud
 - Reject extra/missing/duplicate IDs, unknown statuses, stale revisions, false packet digests, wrong task/issue/head/attempt, wrong agent host, unbound/no host receipt, forged source evidence references, bad evidence indices and oversized content.
 - Prompt injection in a lesson cannot cause tool invocations, source overrides, altered output schema, or model-created admission flags.
 - Concurrent tasks cannot reuse packets or assessments; source revision changes before consumption are refused; replayed or partially written evidence is not accepted.
-- All 3 receiving agents, when genuinely connected, produce the same bounded contract from the model already handling the task; missing ChatGPT/Muse transport fails closed rather than being faked by a Claude or Ollama substitute.
+- All 4 receiving agents, when genuinely connected, produce the same bounded contract from the model already handling the task; missing ChatGPT/Muse/Instinct transport fails closed rather than being faked by a Claude or Ollama substitute.
 
 **CKR6 end-to-end tests**
 
@@ -222,7 +222,7 @@ One model judgment per prepared packet. No autonomous extra model/tool loop. Bud
 
 **Stage 2 — Assessment + CKR2 reuse:** implement strict verifier, model-native input path and one shared CKR2 selector safety pipeline. Shadow-evaluate via the receiving model on frozen fixtures, without affecting CKR6 admission.
 
-**Stage 3 — Host adapters + CKR6:** bind existing-session ChatGPT, Claude and Muse tools **only where actually supported**, verify exact task/session receive events, project through the existing issue-start and CKR6 gates, retain compatibility fallback for unsupported hosts.
+**Stage 3 — Host adapters + CKR6:** bind existing-session ChatGPT, Claude, Muse and Instinct tools **only where actually supported**, verify exact task/session receive events, project through the existing issue-start and CKR6 gates, retain compatibility fallback for unsupported hosts.
 
 **Stage 4 — Independent production qualification:** exact-head integration tests; negative/adversarial and mutation evidence; owner-reviewed 20-held-request policy; zero observed unsafe admissions; operational receipt that a real supported host received and assessed the packet; no untested mutants on the new boundary; owner authorization and existing CKR6 prewrite/merge gates still required. Turn on by an explicit reviewed rollout, not by merging design text or PR #4490 alone.
 
@@ -231,7 +231,7 @@ One model judgment per prepared packet. No autonomous extra model/tool loop. Bud
 ## 9. Definition of done
 
 - [x] One agent-native relevance authority model decided: receiving model only; no separate paid judge.
-- [x] Existing source, status, eligibility, provenance, caps, CKR6 authority, and 3 agent surfaces mapped.
+- [x] Existing source, status, eligibility, provenance, caps, CKR6 authority, and 4 agent surfaces mapped.
 - [x] Packet and assessment schema, failure states, explicit IDs, rejection reasons, minimal seams, and security constraints specified.
 - [x] Finite acceptance suite, compute budget, migration and runtime gates defined.
 - [ ] Implemented, tested and independently QA-qualified on an exact repository head.
