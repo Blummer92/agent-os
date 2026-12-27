@@ -378,3 +378,16 @@ def test_incomplete_ckr11_pagination_cannot_issue_native_packet():
             repository=REPO, issue_number=42, source_head_sha=HEAD,
             attempt_binding="run-42-attempt-1", agent_id="chatgpt",
         )
+
+
+def test_trusted_required_identity_is_prioritized_in_five_preview_budget():
+    rows = tuple(lesson(n) for n in range(10, 17))
+    p = packet(rows, required=("LL-16",))
+    assert len(p.candidates) == 5
+    assert p.candidates[0].lesson_id == "LL-16"
+    assert "LL-16" in {item.lesson_id for item in p.candidates}
+
+
+def test_required_identity_missing_from_canonical_source_refuses():
+    with pytest.raises(AgentLessonProtocolError, match="required-agent-lesson-source-missing"):
+        packet((lesson(11),), required=("LL-10",))
