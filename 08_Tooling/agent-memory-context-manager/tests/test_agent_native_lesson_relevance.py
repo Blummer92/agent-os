@@ -10,7 +10,7 @@ from agent_memory_context_manager.agent_native_lesson_relevance import (
     verify_agent_lesson_assessment,
 )
 from agent_memory_context_manager.coding_knowledge_selection import (
-    CodingKnowledgeRequest, KnowledgeCurrentness, select_coding_knowledge,
+    CodingKnowledgeRequest, KnowledgeCurrentness, evaluate_applicability, select_coding_knowledge,
 )
 from agent_memory_context_manager.lesson_preflight import (
     LessonRecordEvidence, LessonRetrievalStatus, _as_selection_candidate,
@@ -709,3 +709,29 @@ def test_unverified_and_unsupported_host_reason_codes_are_exact():
     with pytest.raises(AgentLessonProtocolError) as failure:
         session.prepare(request())
     assert str(failure.value) == "unqualified-agent-host"
+
+
+def test_named_matcher_control_cannot_be_promoted_by_native_positive_judgment():
+    """Integrated #4490 + #4491 guard: the named control hint is not task evidence."""
+    req = request(capability_keywords=("CKR6 mutation boundary",))
+    row = lesson(applicability_cases=("Apply when validating mutation boundary",))
+    assert not evaluate_applicability(
+        req, _as_selection_candidate(row),
+    ).matched
+    p = packet((row,), req)
+    with pytest.raises(AgentLessonProtocolError, match="source-applicability-blocked"):
+        submit(p, (row,), reply(p, {"LL-10"}), req)
+
+
+def test_native_judgment_can_use_a_real_hint_alongside_named_control():
+    """A separate descriptive hint may legitimately satisfy source applicability."""
+    req = request(capability_keywords=("CKR6 mutation boundary", "validating mutation boundary"))
+    row = lesson(applicability_cases=("Apply when validating mutation boundary",))
+    assert evaluate_applicability(
+        req, _as_selection_candidate(row),
+    ).matched
+    p = packet((row,), req)
+    result = submit(p, (row,), reply(p, {"LL-10"}), req)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.authority_created is False
