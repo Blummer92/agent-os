@@ -29,7 +29,7 @@ jobs:
       - name: Read-only checkout (no persisted credentials)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0  # include pinned merge-base for exact-SHA verification
           persist-credentials: false
 
       - name: Verify exact CKR2 source pin and script syntax
