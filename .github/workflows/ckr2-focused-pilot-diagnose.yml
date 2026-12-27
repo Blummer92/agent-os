@@ -39,3 +39,11 @@ jobs:
               for i in sorted(targets):
                   print(f'{i+1:04d}: {lines[i][:350]}')
           PY
+      - name: Preserve exact source ZIP for independent offline inspection
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ckr2-frozen-pilot-exact-zip
+          path: ${{ runner.temp }}/ckr2-frozen-pilot.zip
+          if-no-files-found: warn
+          retention-days: 3
