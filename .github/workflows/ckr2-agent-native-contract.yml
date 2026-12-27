@@ -17,6 +17,10 @@ on:
       - 'docs/architecture/agent-native-relevance/**'
       - '.github/workflows/ckr2-agent-native-contract.yml'
 
+concurrency:
+  group: ckr2-native-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
