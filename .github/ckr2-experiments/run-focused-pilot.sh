@@ -34,8 +34,8 @@ echo "=== CHECK PINNED MERGED SOURCE ==="
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 git cat-file -e '8f69ae4fad1bd3ba997de39d0000a9bb7af12960^{commit}'
 echo "=== VERIFY AND UNPACK FROZEN SYNTHETIC PILOT ==="
-echo 'bfbcd37d00c3823d8daed4558fc13f4b865dbdaca86a7ad0853450f0f5b5e4b1  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v3.zip' | sha256sum -c -
-unzip -q .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v3.zip -d "$RUNNER_TEMP"
+echo 'e2899f95ece01d46a177bfed992491554bf7efd0c62207ee7a756b6704d23f87  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v4.zip' | sha256sum -c -
+unzip -q .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227_v4.zip -d "$RUNNER_TEMP"
 cd "$PILOT_DIR"
 sha256sum -c SOURCE_HASHES.txt
 mkdir -p "$HOME/agent-os-runtime"
