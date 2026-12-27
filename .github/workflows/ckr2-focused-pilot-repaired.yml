@@ -71,10 +71,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --disable-pip-version-check 'mini-swe-agent==2.4.6' \
+          # Preserve package imports when mini's isolated subprocess HOME changes.
+          python3 -m venv "$RUNNER_TEMP/ckr2-mini-venv"
+          "$RUNNER_TEMP/ckr2-mini-venv/bin/python" -m pip install --disable-pip-version-check 'mini-swe-agent==2.4.6' \
             -e "$GITHUB_WORKSPACE/08_Tooling/reusable-capability-registry" \
             -e "$GITHUB_WORKSPACE/08_Tooling/agent-memory-context-manager"
-          mini --help >/dev/null
+          "$RUNNER_TEMP/ckr2-mini-venv/bin/python" -c "import minisweagent; print('PASS import in isolated venv')"
+          echo "$RUNNER_TEMP/ckr2-mini-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ckr2-mini-venv/bin/mini" --help >/dev/null
           docker version --format '{{.Server.Version}}'
           docker pull python:3.12-slim
       - name: Start isolated local Ollama and fetch Qwen 4B
