@@ -1,0 +1,51 @@
+name: CKR2 agent-native contract QA
+
+on:
+  pull_request:
+    paths:
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py'
+      - '.github/workflows/ckr2-agent-native-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Bounded native lesson contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install canonical test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+      - name: Compile changed modules
+        run: |
+          python -m py_compile \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py \
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py
+      - name: Run new contract and established focused CKR2 tests
+        run: |
+          python -m pytest -q -rs \
+            08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py \
+            08_Tooling/agent-memory-context-manager/tests/test_ckr2_applicability_evidence.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_preflight.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_retrieval_orchestrator.py
