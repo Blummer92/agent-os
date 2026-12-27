@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping
 
 from mcp.server import MCPServer
-from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.agent_native_session_adapter import (
     AgentNativeLessonSession, VerifiedReceivingHost,
 )
@@ -39,30 +38,13 @@ def register_agent_native_lesson_tools(
     )
 
     @server.tool()
-    def prepare_agent_lesson_candidates_tool(
-        task_reference: str,
-        ecosystem_hints: tuple[str, ...] = (),
-        language_hints: tuple[str, ...] = (),
-        library_hints: tuple[str, ...] = (),
-        capability_keywords: tuple[str, ...] = (),
-        target_path_hints: tuple[str, ...] = (),
-        canonical_rule_refs: tuple[str, ...] = (),
-        known_knowledge_refs: tuple[str, ...] = (),
-        required_lesson_ids: tuple[str, ...] = (),
-        specialized_knowledge_required: bool = True,
-    ) -> dict[str, Any]:
-        request = CodingKnowledgeRequest(
-            task_reference=task_reference,
-            ecosystem_hints=ecosystem_hints, language_hints=language_hints,
-            library_hints=library_hints, capability_keywords=capability_keywords,
-            target_path_hints=target_path_hints,
-            canonical_rule_refs=canonical_rule_refs,
-            known_knowledge_refs=known_knowledge_refs,
-            specialized_knowledge_required=specialized_knowledge_required,
-        )
-        return session.prepare(
-            request, required_lesson_ids=required_lesson_ids,
-        ).to_dict()
+    def prepare_agent_lesson_candidates_tool() -> dict[str, Any]:
+        """Preview lessons for the task the host has already authenticated.
+
+        No arguments: the task, its optional fields and its required lessons
+        come from the host, so the model can neither omit nor redefine them.
+        """
+        return session.prepare_bound_task().to_dict()
 
     @server.tool()
     def submit_agent_lesson_assessment_tool(

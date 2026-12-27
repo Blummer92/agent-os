@@ -237,13 +237,20 @@ def test_source_eligibility_currentness_and_provenance_fail_closed():
     assert p.candidates == ()
 
 
-def test_source_owned_exclusion_beats_model_positive():
+def assert_only_lesson_rejected(result, reason):
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.selection_reason_codes == ("no-relevant-candidate",)
+    assert result.selected_lesson_ids == () and result.canonical_github_refs == ()
+    assert result.retrieval_diagnostics == {reason: 1}
+
+
+def test_unmet_source_condition_beats_model_positive():
     # A stated source criterion is authoritative; semantic relevance does
     # not override it. Use a missing positive to assert the fail-closed path.
     row = lesson(applicability_cases=("test recovery guardrail activation",))
     p = packet((row,))
-    with pytest.raises(AgentLessonProtocolError, match="source-applicability-blocked"):
-        submit(p, (row,), reply(p, {"LL-10"}))
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-10"})), "source-applicability-blocked")
 
 
 def test_prompt_injection_cannot_create_permissions_or_unknown_fields():
@@ -721,8 +728,8 @@ def test_named_matcher_control_cannot_be_promoted_by_native_positive_judgment():
         req, _as_selection_candidate(row),
     ).matched
     p = packet((row,), req)
-    with pytest.raises(AgentLessonProtocolError, match="source-applicability-blocked"):
-        submit(p, (row,), reply(p, {"LL-10"}), req)
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-10"}), req), "source-applicability-blocked")
 
 
 def test_native_judgment_can_use_a_real_hint_alongside_named_control():
@@ -767,5 +774,433 @@ def test_native_candidates_use_canonical_snapshot_bound():
 def test_native_exact_revision_title_requires_source_owned_evidence():
     row = lesson(title="Verify lesson retrieval evidence against the exact revision executed")
     p = packet((row,))
-    with pytest.raises(AgentLessonProtocolError, match="source-exact-revision-evidence-blocked"):
-        submit(p, (row,), reply(p, {"LL-10"}))
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-10"})), "source-exact-revision-evidence-blocked")
+
+
+# --- D1: candidate recall -------------------------------------------------
+
+
+def ids(p):
+    return [item.lesson_id for item in p.candidates]
+
+
+def test_lesson_ckr2_matches_reaches_the_packet_past_many_earlier_ids():
+    # The legacy selector finds LL-90. Eighty unrelated lessons with earlier
+    # IDs and the requested ecosystem must not push it out of the preview.
+    match = lesson(90, ecosystem="python", keywords=("quarantine sweep",))
+    rows = (*(lesson(n) for n in range(10, 90)), match)
+    req = request(ecosystem_hints=("agent-os", "python"),
+                  capability_keywords=("quarantine sweep",))
+    assert select_coding_knowledge(
+        req, (_as_selection_candidate(match),),
+    ).knowledge_refs == ("LL-90",)
+    p = packet(rows, req)
+    assert ids(p)[0] == "LL-90"
+    assert len(p.candidates) == 5 and p.coverage_truncated
+
+
+def test_recall_breaks_ties_by_lesson_number_not_text():
+    rows = tuple(lesson(n) for n in (100, 20, 9, 11, 2, 1000, 10))
+    assert ids(packet(rows)) == ["LL-2", "LL-9", "LL-10", "LL-11", "LL-20"]
+
+
+def test_task_words_rank_a_paraphrase_the_legacy_matcher_rejects():
+    row = lesson(70, title="Quarantine poisoned messages",
+                 what_to_do_next_time="Move poisoned messages aside.")
+    req = request(task_reference="Queue worker crashes on poisoned messages")
+    assert select_coding_knowledge(req, (_as_selection_candidate(row),)).selected_count == 0
+    assert ids(packet((*(lesson(n) for n in range(10, 30)), row), req))[0] == "LL-70"
+
+
+def test_five_lexical_matches_cannot_exclude_a_task_related_paraphrase():
+    lexical = tuple(lesson(n, keywords=("quarantine sweep",)) for n in range(10, 17))
+    row = lesson(70, title="Quarantine poisoned messages",
+                 what_to_do_next_time="Move poisoned messages aside.")
+    req = request(task_reference="Worker crashes on poisoned messages",
+                  capability_keywords=("quarantine sweep",))
+    assert ids(packet((*lexical, row), req)) == ["LL-10", "LL-11", "LL-12", "LL-70", "LL-13"]
+    # Without task evidence for it, an unrelated lesson takes no such place.
+    assert ids(packet((*lexical, lesson(2)), req)) == [
+        "LL-10", "LL-11", "LL-12", "LL-13", "LL-14"]
+
+
+def test_required_then_mentioned_lessons_outrank_stronger_matches():
+    rows = (*(lesson(n, keywords=("quarantine sweep",)) for n in range(10, 17)),
+            lesson(80), lesson(81))
+    req = request(capability_keywords=("quarantine sweep",),
+                  known_knowledge_refs=("LL-81",))
+    p = packet(rows, req, required=("LL-80",))
+    assert ids(p) == ["LL-80", "LL-81", "LL-10", "LL-11", "LL-12"]
+
+
+def test_recall_is_identical_for_repeated_and_reordered_reads():
+    rows = tuple(lesson(n, title=f"Retry step {n % 4} after execution state check")
+                 for n in range(1, 60))
+    first = packet(rows)
+    for other in (rows, tuple(reversed(rows)), rows[30:] + rows[:30]):
+        assert packet(other) == first
+
+
+def test_truncation_flag_turns_on_only_past_five_distinct_lessons():
+    five = tuple(lesson(n) for n in range(10, 15))
+    assert packet(five).coverage_truncated is False
+    assert packet((*five, five[0])).coverage_truncated is False
+    assert packet((*five, lesson(99))).coverage_truncated is True
+
+
+# --- D2: one source veto rejects one candidate ----------------------------
+
+
+VETO = "test recovery guardrail activation"
+EXACT_REVISION_TITLE = "Verify CKR2 relevance fixes against the exact revision executed"
+
+
+def blocked(number=11, **changes):
+    return lesson(number, applicability_cases=(VETO,), **changes)
+
+
+def test_vetoed_optional_lesson_leaves_an_independent_valid_one():
+    rows = (lesson(10), blocked())
+    p = packet(rows)
+    result = submit(p, rows, reply(p, {"LL-10", "LL-11"}))
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.retrieval_diagnostics == {"source-applicability-blocked": 1}
+
+
+def test_fired_exclusion_is_never_overridden_by_the_agent():
+    excluded = lesson(11, applicability_cases=(
+        "Apply when retrying an interrupted queue worker",
+        "Do not apply when dry-run simulation harness",
+    ))
+    rows = (lesson(10), excluded)
+    req = request(capability_keywords=(
+        "retrying an interrupted queue worker", "dry-run simulation harness"))
+    evaluation = evaluate_applicability(req, _as_selection_candidate(excluded))
+    assert evaluation.exclusions_fired and not evaluation.matched
+    p = packet(rows, req)
+    result = submit(p, rows, reply(p, {"LL-10", "LL-11"}), req)
+    assert result.selected_lesson_ids == ("LL-10",)
+    result = submit(p, rows, reply(p, {"LL-11"}), req)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.selected_count == 0
+
+
+def test_vetoed_required_lesson_blocks_even_beside_a_valid_one():
+    rows = (lesson(10), blocked())
+    p = packet(rows, required=("LL-11",))
+    result = submit(p, rows, reply(p, {"LL-10", "LL-11"}))
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
+    assert result.selection_reason_codes == ("required-agent-lesson-blocked",)
+    assert result.selected_lesson_ids == ()
+
+
+def test_four_judgments_reduced_to_three_valid_are_reevaluated():
+    rows = (*(lesson(n) for n in (10, 11, 12)), blocked(13))
+    p = packet(rows)
+    result = submit(p, rows, reply(p, {row.lesson_id for row in rows}))
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert set(result.selected_lesson_ids) == {"LL-10", "LL-11", "LL-12"}
+
+
+def test_library_coverage_is_recomputed_without_the_vetoed_lesson():
+    rows = (lesson(10), blocked(11, library_name="queue-lib"))
+    req = request(library_hints=("queue-lib",))
+    p = packet(rows, req)
+    result = submit(p, rows, reply(p, {"LL-10", "LL-11"}), req)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.INSUFFICIENT
+    assert result.selection_reason_codes == ("required-library-uncovered",)
+
+
+def test_selector_itself_refuses_a_vetoed_native_match():
+    from agent_memory_context_manager.lesson_preflight import _consume_lesson_preflight
+
+    with pytest.raises(ValueError, match="source-applicability-blocked"):
+        _consume_lesson_preflight(request(), (blocked(),), _agent_match_buckets={
+            "LL-11": (1, ("agent-native-relevance",))})
+
+
+@pytest.mark.parametrize("ecosystem", ("agent-os", "Testing"))
+def test_unproven_exact_revision_rule_is_rejected_in_any_ecosystem(ecosystem):
+    from agent_memory_context_manager import coding_knowledge_selection as cks
+
+    req = request(ecosystem_hints=("agent-os",),
+                  capability_keywords=tuple(sorted(cks._EXECUTED_REVISION_HINTS)))
+    row = lesson(11, ecosystem=ecosystem, title=EXACT_REVISION_TITLE)
+    assert cks._EXECUTED_REVISION_TITLE.fullmatch(cks._reviewed_text(row.title))
+    assert not cks._executed_revision_evidence_match(_as_selection_candidate(row))
+    rows = (lesson(10), row)
+    p = packet(rows, req)
+    result = submit(p, rows, reply(p, {"LL-10", "LL-11"}), req)
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.retrieval_diagnostics == {"source-exact-revision-evidence-blocked": 1}
+
+
+# --- D5: rows outside the packet ------------------------------------------
+
+
+BAD_SOURCE = [
+    {"canonical_github_refs": ()}, {"authority_conflict": True},
+    {"currentness": KnowledgeCurrentness.STALE},
+]
+
+
+@pytest.mark.parametrize("changed", BAD_SOURCE)
+def test_unusable_row_outside_the_packet_does_not_block_the_task(changed):
+    rows = tuple(lesson(n) for n in range(10, 15))
+    p = packet((*rows, lesson(99, **changed)))
+    assert ids(p) == [row.lesson_id for row in rows]
+    assert p.coverage_truncated
+
+
+@pytest.mark.parametrize("changed", BAD_SOURCE)
+def test_unusable_previewed_or_required_row_still_blocks(changed):
+    rows = tuple(lesson(n) for n in range(10, 15))
+    with pytest.raises(AgentLessonProtocolError, match="candidate-"):
+        packet((lesson(2, **changed), *rows))
+    with pytest.raises(AgentLessonProtocolError, match="candidate-"):
+        packet((*rows, lesson(99, **changed)), required=("LL-99",))
+
+
+@pytest.mark.parametrize("revised", (
+    {"source_revision": "2026-12-02T00:00:00.000Z"}, {"archived": True}))
+def test_conflicting_revisions_block_only_when_previewed_or_required(revised):
+    rows = tuple(lesson(n) for n in range(10, 15))
+    other = lesson(99)
+    pool = (*rows, other, replace(other, **revised))
+    assert ids(packet(pool)) == [row.lesson_id for row in rows]
+    with pytest.raises(AgentLessonProtocolError, match="duplicate-identity-conflict"):
+        packet(pool, required=("LL-99",))
+    with pytest.raises(AgentLessonProtocolError, match="duplicate-identity-conflict"):
+        packet((*rows, replace(rows[0], **revised)))
+
+
+# --- D6: a mentioned lesson does not hide the rest of the source ----------
+
+
+def native_read(rows, req, **kwargs):
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        prepare_agent_lesson_candidates,
+    )
+
+    def read(query):
+        # Emulate the provider's identity filter for an exact-ID query.
+        text = str(query.get("filter", {}))
+        named = [row for row in rows if f"'equals': {_number(row)}}}" in text]
+        return {"results": named or rows, "has_more": False}
+    return prepare_agent_lesson_candidates(
+        req, execute_read=read, repository=REPO, issue_number=42,
+        source_head_sha=HEAD, attempt_binding="a", agent_id="chatgpt", **kwargs)
+
+
+def _number(row):
+    return int(row["id"].rsplit("-", 1)[1])
+
+
+def test_required_lesson_is_found_when_another_lesson_is_mentioned():
+    from test_lesson_retrieval_orchestrator import _lesson_row
+
+    rows = [_lesson_row(f"LL-{n}") for n in (42, 43, 44)]
+    req = request(ecosystem_hints=("python",), capability_keywords=("testing",),
+                  known_knowledge_refs=("LL-42",))
+    prepared = native_read(rows, req, required_lesson_ids=("LL-43",))
+    assert ids(prepared.packet) == ["LL-43", "LL-42", "LL-44"]
+    assert {r.lesson_id for r in prepared.source_records} == {"LL-42", "LL-43", "LL-44"}
+    with pytest.raises(AgentLessonProtocolError, match="required-agent-lesson-source-missing"):
+        native_read(rows, req, required_lesson_ids=("LL-45",))
+
+
+# --- D3 and session guards, over the real reader --------------------------
+
+
+class Host:
+    """Real session and canonical reader with changeable host facts."""
+
+    def __init__(self, during_read=None):
+        from agent_memory_context_manager import agent_native_session_adapter as adapter
+        from test_lesson_retrieval_orchestrator import _lesson_row
+
+        self.req = request(capability_keywords=("orchestration execution governance",))
+        self.facts = dict(
+            repository=REPO, issue_number=42, source_head_sha=HEAD,
+            agent_id="chatgpt", attempt_binding="a1", authenticated=True,
+            request=self.req, required_lesson_ids=())
+        self.issue_open, self.hook = True, None
+
+        def read(_query):
+            if self.hook:
+                self.hook(self)
+            return {"results": [_lesson_row("LL-42")], "has_more": False}
+
+        def validate(_repo, _issue):
+            if not self.issue_open:
+                raise AgentLessonProtocolError("issue-closed")
+
+        self.session = adapter.AgentNativeLessonSession(
+            bind_host=lambda: adapter.VerifiedReceivingHost(**self.facts),
+            execute_read=read, validate_issue=validate)
+        self.packet = self.session.prepare(self.req)
+        self.facts["received_packet_id"] = self.packet.packet_id
+
+    def submit(self):
+        return self.session.submit(reply(self.packet, {"LL-42"}))
+
+
+HOST_CHANGES = [
+    ("authenticated", False, "host-unverified"),
+    ("source_head_sha", "b" * 40, "session-binding-mismatch"),
+    ("attempt_binding", "a2", "session-binding-mismatch"),
+    ("agent_id", "claude", "session-binding-mismatch"),
+    ("issue_number", 43, "session-binding-mismatch"),
+    ("repository", "Other/repo", "session-binding-mismatch"),
+    ("received_packet_id", "0" * 64, "session-binding-mismatch"),
+    ("required_lesson_ids", ("LL-7",), "session-binding-mismatch"),
+    ("request", request(task_reference="another task"), "session-binding-mismatch"),
+]
+
+
+def test_unchanged_host_accepts_one_real_reader_round_trip():
+    assert Host().submit().selected_lesson_ids == ("LL-42",)
+
+
+@pytest.mark.parametrize("during_read", (False, True))
+@pytest.mark.parametrize("field,value,code", HOST_CHANGES)
+def test_host_change_before_or_during_the_reread_refuses(field, value, code, during_read):
+    host = Host()
+    if during_read:
+        host.hook = lambda h: h.facts.__setitem__(field, value)
+    else:
+        host.facts[field] = value
+    with pytest.raises(AgentLessonProtocolError, match=code):
+        host.submit()
+
+
+@pytest.mark.parametrize("during_read", (False, True))
+def test_issue_closed_before_or_during_the_reread_refuses(during_read):
+    host = Host()
+    if during_read:
+        host.hook = lambda h: setattr(h, "issue_open", False)
+    else:
+        host.issue_open = False
+    with pytest.raises(AgentLessonProtocolError, match="issue-closed"):
+        host.submit()
+
+
+@pytest.mark.parametrize("during_read", (False, True))
+def test_expiry_before_or_during_the_reread_refuses(monkeypatch, during_read):
+    from agent_memory_context_manager import agent_native_session_adapter as adapter
+
+    host = Host()
+    late = adapter.monotonic() + 301
+
+    def expire(_host=None):
+        monkeypatch.setattr(adapter, "monotonic", lambda: late)
+
+    if during_read:
+        host.hook = expire
+    else:
+        expire()
+    with pytest.raises(AgentLessonProtocolError, match="native-assessment-expired"):
+        host.submit()
+
+
+def test_second_prepare_cannot_replace_a_pending_packet():
+    host = Host()
+    with pytest.raises(AgentLessonProtocolError, match="pending-packet"):
+        host.session.prepare(host.req)
+
+
+# --- Assessment schema guards that no earlier test exercised --------------
+
+
+@pytest.mark.parametrize("changed,code", [
+    ({"source_revision": "older"}, "lesson-revision-mismatch"),
+    ({"decision": "not_relevant", "reason_code": "x" * 5000}, "invalid-assessment-reason"),
+    ({"task_evidence_refs": ["task_reference"] * 500}, "invalid-assessment-evidence-list"),
+    ({"reason_code": "insufficient-evidence"}, "unsupported-positive-relevance"),
+])
+def test_each_assessment_item_guard_refuses(changed, code):
+    row = lesson()
+    p = packet((row,))
+    data = reply(p, {"LL-10"})
+    data["assessments"][0].update(changed)
+    with pytest.raises(AgentLessonProtocolError, match=code):
+        submit(p, (row,), data)
+
+
+def test_uncertain_required_lesson_is_named_as_uncertain():
+    row = lesson()
+    p = packet((row,), required=("LL-10",))
+    data = reply(p)
+    data["assessments"][0].update(decision="uncertain", reason_code="insufficient-evidence")
+    result = submit(p, (row,), data)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
+    assert result.selection_reason_codes == ("required-agent-lesson-uncertain",)
+
+
+@pytest.mark.parametrize("ranked,bucket,code", [
+    (None, (99, ("forged",)), "invalid validated agent match source"),
+    (("LL-10",), (1, ("agent-native-relevance",)), "cannot override ranked order"),
+])
+def test_selector_accepts_only_the_verifiers_own_match_map(ranked, bucket, code):
+    from agent_memory_context_manager.lesson_preflight import _consume_lesson_preflight
+
+    with pytest.raises(ValueError, match=code):
+        _consume_lesson_preflight(request(), (lesson(),), _ranked_order=ranked,
+                                  _agent_match_buckets={"LL-10": bucket})
+
+
+def test_a_stronger_ckr2_match_ranks_before_weaker_ones():
+    rows = (*(lesson(n, keywords=("quarantine sweep",)) for n in range(10, 14)),
+            lesson(80, library_name="queue-lib"))
+    req = request(library_hints=("queue-lib",), capability_keywords=("quarantine sweep",))
+    assert ids(packet(rows, req))[0] == "LL-80"
+
+
+def test_required_lesson_cannot_be_reported_selected_when_nothing_was_needed():
+    row = lesson()
+    req = request(specialized_knowledge_required=False, capability_keywords=())
+    p = packet((row,), req, required=("LL-10",))
+    result = submit(p, (row,), reply(p, {"LL-10"}), req)
+    assert result.selection_reason_codes == ("required-agent-lesson-not-selected",)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.MANUAL_REVIEW
+
+
+def test_nothing_relevant_after_the_full_search_goes_to_a_person():
+    from agent_memory_context_manager.coding_knowledge_selection import RetrievalEscalation
+
+    row = lesson()
+    req = request(attempted_retrieval=(RetrievalEscalation.WORKSPACE_SEARCH,))
+    p = packet((row,), req)
+    result = submit(p, (row,), reply(p), req)
+    assert result.retrieval_escalation is RetrievalEscalation.MANUAL_REVIEW
+
+
+def test_unread_source_wrong_task_digest_and_oversize_text_refuse():
+    from agent_memory_context_manager.agent_native_lesson_relevance import _bound_text
+    from agent_memory_context_manager.coding_knowledge_selection import RetrievalEscalation
+
+    with pytest.raises(AgentLessonProtocolError, match="read-unavailable"):
+        native_read([], request(attempted_retrieval=(RetrievalEscalation.WORKSPACE_SEARCH,)))
+    row = lesson()
+    p = packet((row,))
+    with pytest.raises(AgentLessonProtocolError, match="envelope"):
+        submit(p, (row,), {**reply(p, {"LL-10"}), "task_digest": "0" * 64})
+    assert _bound_text("g" * 2048)
+    with pytest.raises(AgentLessonProtocolError, match="invalid-preview-text"):
+        _bound_text("g" * 2049)
+
+
+def test_source_changed_between_steps_is_named(monkeypatch):
+    from agent_memory_context_manager import agent_native_session_adapter as adapter
+
+    host = Host()
+    real = adapter.prepare_agent_lesson_candidates
+
+    def revised(*args, **kwargs):
+        fresh = real(*args, **kwargs)
+        return replace(fresh, packet=replace(fresh.packet, coverage_truncated=True))
+    monkeypatch.setattr(adapter, "prepare_agent_lesson_candidates", revised)
+    with pytest.raises(AgentLessonProtocolError, match="native-assessment-source-changed"):
+        host.submit()

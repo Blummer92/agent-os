@@ -601,7 +601,10 @@ def orchestrate_lesson_retrieval(
 
     try:
         known_numbers = known_lesson_numbers(request.known_knowledge_refs)
-        if known_numbers and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE:
+        # A native packet needs the whole source: a mentioned lesson may not
+        # hide a required one, so that consumer goes straight to the snapshot.
+        if (known_numbers and _complete_candidate_sink is None
+                and plan.recommended_escalation is RetrievalEscalation.KNOWN_REFERENCE):
             # Explicitly referenced lessons keep their exact identity lookup:
             # bounded by the number of referenced IDs, complete by identity.
             known_query = build_known_reference_query(request.known_knowledge_refs)
@@ -617,10 +620,6 @@ def orchestrate_lesson_retrieval(
                 current_request, bounded, _ranked_order=rank_order
             )
             if result.lesson_retrieval_status is not LessonRetrievalStatus.INSUFFICIENT:
-                # Private consumer sees the FULL completed normalized read,
-                # before lexical relevance filtering. No partial-page capture.
-                if _complete_candidate_sink is not None:
-                    _complete_candidate_sink(current_request, usable)
                 return with_diagnostics(
                     result,
                     describe_selection_basis(

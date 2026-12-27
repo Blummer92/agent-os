@@ -4,6 +4,7 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -263,124 +264,10 @@ def test_source_workflow_reuses_existing_ckr6_not_new_dispatcher():
     assert "agent-os-ckr6-result:v1" not in x.PREPARED_MARKER
 
 
-def test_prepare_cli_reuses_ckr6_event_and_private_publisher_without_public_text(
-    monkeypatch, tmp_path,
-):
-    from argparse import Namespace
-    from types import SimpleNamespace
-
-    mock_preparation(monkeypatch)
-    incoming = event()
-    fixture = tmp_path / "issue-comment.json"
-    fixture.write_text(json.dumps(incoming))
-    monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
-    monkeypatch.setattr(x, "_request_json", lambda _method, path, *_a, **_kw: incoming["comment"] if "/comments/" in path else current_pr())
-    monkeypatch.setattr(
-        x, "resolve_lesson_read_route",
-        lambda: SimpleNamespace(execute_read=lambda _query: {}),
-    )
-    published = []
-    def publish(prepared, request_id, *, repository, token):
-        assert prepared.packet.candidates[0].lesson_id == "LL-10"
-        assert request_id == REQUEST_ID
-        assert repository == "Blummer92/PrivateLessons"
-        assert token == "private-test-token"
-        return {"status": "private-inbox-created-not-received", "packet_id": prepared.packet.packet_id}
-    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/PrivateLessons")
-    monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-test-token")
-    monkeypatch.setattr(x, "publish_private_packet", publish)
-    monkeypatch.setattr(x, "_publish_public", lambda *args: published.append(args))
-    x._execute(Namespace(mode="prepare", event=str(fixture)))
-    assert len(published) == 1
-    thread, marker, public, token = published[0]
-    assert (thread, marker, token) == (THREAD, x.PREPARED_MARKER, "public-test-token")
-    assert public["status"] == "private-inbox-created-not-received"
-    assert "Inspect the original task claim" not in json.dumps(public)
-
-
-def test_assessment_cli_reuses_owner_github_comment_and_canonical_read(
-    monkeypatch, tmp_path,
-):
-    from argparse import Namespace
-    from types import SimpleNamespace
-
-    mock_preparation(monkeypatch)
-    prepared, _ = x._prepare(event(), current_pr(), lambda _query: {})
-    incoming, original = assessment_event(prepared.packet)
-    fixture = tmp_path / "owner-assessment.json"
-    fixture.write_text(json.dumps(incoming))
-    monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
-    paths = []
-    def public_read(method, path, _token, _data=None, **kwargs):
-        assert method == "GET"
-        paths.append(path)
-        if path.endswith(f"/pulls/{THREAD}"):
-            return current_pr()
-        if path.endswith(f"/issues/comments/{REQUEST_ID}"):
-            return original
-        if path.endswith(f"/issues/comments/{incoming['comment']['id']}"):
-            return incoming["comment"]
-        pytest.fail("unexpected public GitHub endpoint")
-    monkeypatch.setattr(x, "_request_json", public_read)
-    monkeypatch.setattr(
-        x, "resolve_lesson_read_route",
-        lambda: SimpleNamespace(execute_read=lambda _query: {}),
-    )
-    published = []
-    monkeypatch.setattr(x, "_publish_public", lambda *args: published.append(args))
-    monkeypatch.setattr(x, "_require_staged", lambda *_: None)
-    x._execute(Namespace(mode="assess", event=str(fixture)))
-    assert paths.count(f"/repos/{REPO}/pulls/{THREAD}") == 2
-    assert paths.count(f"/repos/{REPO}/issues/comments/{REQUEST_ID}") == 2
-    assert len(published) == 1
-    _, marker, result, _token = published[0]
-    assert marker == x.ASSESSED_MARKER
-    assert result["selected_lesson_ids"] == ["LL-10"]
-    assert result["receiving_session_verified"] is False
-    assert result["ckr6_admission_proven"] is False
-
-
 def test_short_unexpected_public_field_is_refused(monkeypatch):
     monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
     with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
         x._publish_public(THREAD, x.PREPARED_MARKER, {"private_text": "short"}, "token")
-
-
-def test_native_assessment_requires_staging_and_rejects_replay(monkeypatch):
-    original = event()["comment"]
-    result = {"request_comment_id": REQUEST_ID, "packet_id": "a" * 64,
-              "task_digest": "b" * 64, "source_head_sha": HEAD}
-    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: [])
-    with pytest.raises(x.NativeGithubExchangeRefused, match="staging-unverified"):
-        x._require_staged(THREAD, result, original, "token")
-    marker = {
-        **result, "schema": "agent-os-ckr2-native-pointer/v1", "repository": REPO,
-        "issue_number": THREAD, "candidate_count": 1,
-        "delivery": "private-inbox-created-not-received",
-        **dict.fromkeys(("receiving_session_verified", "execution_authorized",
-                         "github_writes_authorized", "merge_authorized"), False),
-    }
-    bot = {"login": "github-actions[bot]", "id": 41898282}
-    comments = [{"user": bot, "body": x.PREPARED_MARKER + "\n" + json.dumps(marker)}]
-    monkeypatch.setattr(x, "_request_json", lambda *_a, **_kw: comments)
-    x._require_staged(THREAD, result, original, "token")
-    receipt = {
-        **result, "schema": "agent-os-ckr2-native-assessment-result/v1",
-        "repository": REPO, "issue_number": THREAD,
-        "assessment_comment_id": REQUEST_ID + 1, "selected_lesson_ids": ["LL-10"],
-        "lesson_retrieval_status": "sufficient", "source_authority": "advisory-only",
-        "assessment_source": "owner-github-comment-not-provider-attested",
-        **dict.fromkeys(("receiving_session_verified", "execution_authorized",
-                         "github_writes_authorized", "merge_authorized",
-                         "ckr6_admission_proven", "side_effects_performed"), False),
-    }
-    comments.append({"user": bot, "body": x.ASSESSED_MARKER + "\n" + json.dumps(receipt)})
-    with pytest.raises(x.NativeGithubExchangeRefused, match="assessment-already-posted"):
-        x._require_staged(THREAD, result, original, "token")
-    comments.pop()
-    comments.append(comments[0])
-    with pytest.raises(x.NativeGithubExchangeRefused, match="staging-unverified"):
-        x._require_staged(THREAD, result, original, "token")
 
 
 def test_false_issue_start_materiality_still_reads():
@@ -429,3 +316,409 @@ def test_exchange_main_preserves_modes_and_exit_codes(monkeypatch, capsys, mode)
     with pytest.raises(SystemExit) as error:
         x.main([mode])
     assert error.value.code == 2
+
+
+# --- Whole commands: real validators, only HTTP and the source read faked --
+
+
+BOT = {"login": "github-actions[bot]", "id": 41898282}
+OWNER = {"login": "Blummer92", "id": OWNER_ID}
+PRIVATE_REPO = {
+    "private": True, "archived": False, "full_name": "Blummer92/PrivateLessons",
+    "default_branch": "main", "id": 100, "owner": OWNER,
+}
+
+
+def blob(raw):
+    return hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+
+
+class GitHub:
+    """A PR thread and a private inbox that behave like the two REST APIs."""
+
+    def __init__(self, monkeypatch, tmp_path, lessons=("LL-10",)):
+        self.tmp_path, self.head, self.next_id = tmp_path, HEAD, REQUEST_ID
+        self.rows, self.inbox, self.puts = [], {}, []
+        self.lose_public_post = self.lose_private_reply = False
+        self.on_source_read = lambda: None
+        self.lessons = [replace(record(), lesson_id=name) for name in lessons]
+
+        def prepare(req, *, execute_read, **binding):
+            self.on_source_read()
+            packet = prepare_agent_lesson_packet(
+                req, tuple(self.lessons), retrieval_complete=True, **binding)
+            return AgentLessonPreparation(
+                packet=packet, effective_request=req, source_records=tuple(self.lessons))
+
+        real_publish = x.publish_private_packet
+        monkeypatch.setattr(x, "prepare_agent_lesson_candidates", prepare)
+        monkeypatch.setattr(x, "_request_json", self.rest)
+        monkeypatch.setattr(x, "publish_private_packet",
+                            lambda *a, **k: real_publish(*a, **k, api=self.private_api))
+        monkeypatch.setattr(x, "resolve_lesson_read_route", lambda: SimpleNamespace(
+            execute_read=lambda _query: {}))
+        monkeypatch.setenv("GITHUB_TOKEN", "public-test-token")
+        monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "Blummer92/PrivateLessons")
+        monkeypatch.setenv("AGENT_OS_CKR6_PRIVATE_GITHUB_TOKEN", "private-test-token")
+        self.request = self.comment(event()["comment"]["body"])
+
+    def comment(self, body, user=OWNER):
+        row = {**event()["comment"], "id": self.next_id, "body": body, "user": user}
+        self.next_id += 1
+        self.rows.append(row)
+        return row
+
+    def rest(self, method, path, _token, data=None, *, listing=False):
+        if method == "POST":
+            if self.lose_public_post:
+                x._stop("native-github-http-unavailable")
+            return self.comment(data["body"], BOT)
+        if "/pulls/" in path:
+            return current_pr(head=self.head)
+        if "/issues/comments/" in path:
+            wanted = int(path.rsplit("/", 1)[1])
+            return dict(next(row for row in self.rows if row["id"] == wanted))
+        assert listing
+        return [dict(row) for row in self.rows]
+
+    def private_api(self, method, path, _token, data=None):
+        if method == "GET":
+            return 200, PRIVATE_REPO
+        name, raw = path.split("/contents/", 1)[1], base64.b64decode(data["content"])
+        self.puts.append(raw)
+        old = self.inbox.get(name)
+        # GitHub updates a file only when "sha" names its current content.
+        if data.get("sha") != (None if old is None else blob(old)):
+            raise ValueError("handoff-github-http-error")
+        self.inbox[name] = raw
+        if self.lose_private_reply:
+            self.lose_private_reply = False
+            raise ValueError("handoff-github-unavailable")
+        return (201 if old is None else 200), {
+            "content": {"path": name, "sha": blob(raw)}, "commit": {"sha": HEAD}}
+
+    def run(self, mode, comment, capsys):
+        file = self.tmp_path / "event.json"
+        file.write_text(json.dumps({**event(), "comment": comment}))
+        code = x.main([mode, "--event", str(file)])
+        return code, capsys.readouterr().err.strip()
+
+    def posted(self, marker):
+        return [json.loads(row["body"].split("\n", 1)[1]) for row in self.rows
+                if row["user"] == BOT and row["body"].startswith(marker)]
+
+    def answer(self, *relevant, request=None, **changes):
+        packet = json.loads(next(iter(self.inbox.values())))["packet"]
+        data = {
+            "schema": "agent-os/lesson-assessment/v1", "packet_id": packet["packet_id"],
+            "task_digest": packet["task_digest"],
+            "assessments": [{
+                "lesson_id": item["lesson_id"], "source_revision": item["source_revision"],
+                "decision": "relevant" if item["lesson_id"] in relevant else "not_relevant",
+                "task_evidence_refs": ["task_reference"] if item["lesson_id"] in relevant else [],
+                "lesson_evidence_refs": ["use_when[0]"] if item["lesson_id"] in relevant else [],
+                "reason_code": "task-condition-matches" if item["lesson_id"] in relevant
+                else "task-scope-does-not-match",
+            } for item in packet["candidates"]], **changes}
+        return self.comment(x.ASSESS_COMMAND + json.dumps({
+            "request_comment_id": (request or self.request)["id"], "assessment": data}))
+
+
+@pytest.fixture
+def github(monkeypatch, tmp_path):
+    return GitHub(monkeypatch, tmp_path, lessons=("LL-10", "LL-11"))
+
+
+@pytest.fixture
+def staged(github, capsys):
+    assert github.run("prepare", github.request, capsys) == (0, "")
+    return github
+
+
+def test_whole_exchange_posts_one_pointer_and_one_advisory_result(staged, capsys):
+    pointer, = staged.posted(x.PREPARED_MARKER)
+    assert pointer["candidate_count"] == 2 and pointer["coverage_truncated"] is False
+    assert staged.run("assess", staged.answer("LL-10"), capsys) == (0, "")
+    result, = staged.posted(x.ASSESSED_MARKER)
+    assert result["selected_lesson_ids"] == ["LL-10"]
+    assert result["lesson_retrieval_status"] == "sufficient"
+    assert result["coverage_truncated"] is False
+    assert result["ckr6_admission_proven"] is False
+    public = json.dumps(staged.rows)
+    for private in ("Inspect the original task claim", "Never bypass CKR6."):
+        assert private not in public
+        assert private in next(iter(staged.inbox.values())).decode()
+
+
+def test_public_records_say_when_eligible_lessons_were_left_out(monkeypatch, tmp_path, capsys):
+    github = GitHub(monkeypatch, tmp_path, lessons=[f"LL-{n}" for n in range(10, 17)])
+    assert github.run("prepare", github.request, capsys) == (0, "")
+    assert github.run("assess", github.answer("LL-10"), capsys) == (0, "")
+    for marker in (x.PREPARED_MARKER, x.ASSESSED_MARKER):
+        row, = github.posted(marker)
+        assert row["coverage_truncated"] is True
+
+
+# D4: one judgment per packet, whatever became of it.
+
+
+@pytest.mark.parametrize("erase_reply", (False, True))
+def test_refused_reply_consumes_the_packet(staged, capsys, erase_reply):
+    bad = staged.answer("LL-10", assessments=[])
+    assert staged.run("assess", bad, capsys) == (1, "native-assessment-verification-failed")
+    refusal, = staged.posted(x.REFUSED_MARKER)
+    assert refusal["assessment_comment_id"] == bad["id"]
+    if erase_reply:
+        staged.rows.remove(bad)
+    code, reason = staged.run("assess", staged.answer("LL-11"), capsys)
+    assert (code, reason) == (1, "native-assessment-already-submitted")
+    assert staged.posted(x.ASSESSED_MARKER) == []
+    # Re-running the refused reply neither succeeds nor posts again.
+    if not erase_reply:
+        assert staged.run("assess", bad, capsys)[0] == 1
+    assert len(staged.posted(x.REFUSED_MARKER)) == 1
+
+
+def test_refused_reply_consumes_the_packet_even_if_no_refusal_was_posted(staged, capsys):
+    staged.lose_public_post = True
+    assert staged.run("assess", staged.answer("LL-10", assessments=[]), capsys)[0] == 1
+    staged.lose_public_post = False
+    assert staged.posted(x.REFUSED_MARKER) == []
+    assert staged.run("assess", staged.answer("LL-11"), capsys) == (
+        1, "native-assessment-already-submitted")
+
+
+def test_unreadable_earlier_reply_consumes_the_packet(staged, capsys):
+    staged.comment(x.ASSESS_COMMAND + "{not json")
+    assert staged.run("assess", staged.answer("LL-11"), capsys) == (
+        1, "native-assessment-already-submitted")
+
+
+def test_reply_to_another_request_does_not_consume_this_packet(staged, capsys):
+    staged.answer("LL-11", request={"id": REQUEST_ID - 1})
+    assert staged.run("assess", staged.answer("LL-10"), capsys) == (0, "")
+
+
+def test_first_reply_can_be_verified_again_after_an_outage(staged, capsys):
+    first = staged.answer("LL-10")
+    second = staged.answer("LL-11")
+    staged.on_source_read = lambda: (_ for _ in ()).throw(TimeoutError())
+    assert staged.run("assess", first, capsys) == (1, "native-canonical-preview-unavailable")
+    staged.on_source_read = lambda: None
+    assert staged.run("assess", second, capsys)[0] == 1
+    assert staged.run("assess", first, capsys) == (0, "")
+    result, = staged.posted(x.ASSESSED_MARKER)
+    assert result["selected_lesson_ids"] == ["LL-10"]
+
+
+def test_accepted_reply_cannot_be_followed_by_another(staged, capsys):
+    first = staged.answer("LL-10")
+    assert staged.run("assess", first, capsys)[0] == 0
+    for reply in (first, staged.answer("LL-11")):
+        assert staged.run("assess", reply, capsys) == (1, "native-assessment-already-submitted")
+    assert len(staged.posted(x.ASSESSED_MARKER)) == 1
+
+
+def test_changed_source_consumes_the_packet(staged, capsys):
+    reply = staged.answer("LL-10")
+    staged.lessons[0] = replace(staged.lessons[0], source_revision="2026-12-03T00:00:00.000Z")
+    assert staged.run("assess", reply, capsys) == (1, "native-assessment-verification-failed")
+    assert len(staged.posted(x.REFUSED_MARKER)) == 1
+
+
+# D7: recover an interrupted prepare without ever changing what was stored.
+
+
+def test_prepare_recovers_after_the_public_post_failed(github, capsys):
+    github.lose_public_post = True
+    assert github.run("prepare", github.request, capsys) == (1, "native-github-http-unavailable")
+    stored = dict(github.inbox)
+    assert len(stored) == 1 and github.posted(x.PREPARED_MARKER) == []
+    github.lose_public_post = False
+    assert github.run("prepare", github.request, capsys) == (0, "")
+    assert github.inbox == stored
+    assert len(github.posted(x.PREPARED_MARKER)) == 1
+    assert github.run("assess", github.answer("LL-10"), capsys) == (0, "")
+
+
+def test_prepare_recovers_when_only_the_private_reply_was_lost(github, capsys):
+    github.lose_private_reply = True
+    assert github.run("prepare", github.request, capsys) == (0, "")
+    assert len(github.posted(x.PREPARED_MARKER)) == 1
+
+
+def test_prepare_never_replaces_a_different_stored_packet(github, capsys):
+    github.lose_public_post = True
+    github.run("prepare", github.request, capsys)
+    stored = dict(github.inbox)
+    github.lose_public_post = False
+    github.lessons[0] = replace(github.lessons[0], guardrail="A different rule.")
+    assert github.run("prepare", github.request, capsys) == (
+        1, "native-private-publication-unavailable")
+    assert github.inbox == stored and github.posted(x.PREPARED_MARKER) == []
+
+
+def test_repeated_prepare_does_not_post_a_second_pointer(staged, capsys):
+    assert staged.run("prepare", staged.request, capsys) == (0, "")
+    assert len(staged.posted(x.PREPARED_MARKER)) == 1
+    assert staged.run("assess", staged.answer("LL-10"), capsys) == (0, "")
+    # Nor does it reopen a packet that was already judged.
+    assert staged.run("prepare", staged.request, capsys) == (
+        1, "native-assessment-already-submitted")
+
+
+# Exchange guards that no earlier test exercised.
+
+
+def test_assessment_without_a_staged_packet_is_refused(github, capsys):
+    github.run("prepare", github.request, capsys)
+    github.rows = [row for row in github.rows if row["user"] == OWNER]
+    assert github.run("assess", github.answer("LL-10"), capsys) == (
+        1, "native-staging-unverified")
+
+
+@pytest.mark.parametrize("field", ("packet_id", "task_digest", "source_head_sha"))
+def test_pointer_for_another_packet_is_refused(staged, capsys, field):
+    pointer = staged.rows[1]
+    value = json.loads(pointer["body"].split("\n", 1)[1])
+    value[field] = "c" * len(value[field])
+    pointer["body"] = x.PREPARED_MARKER + "\n" + json.dumps(value)
+    assert staged.run("assess", staged.answer("LL-10"), capsys) == (
+        1, "native-staging-mismatch")
+
+
+def test_forged_duplicate_or_malformed_pointers_are_refused(staged, capsys):
+    pointer = staged.rows[1]
+    reply = staged.answer("LL-10")
+    staged.rows.append({**pointer, "id": 5000})
+    assert staged.run("assess", reply, capsys) == (1, "native-staging-unverified")
+    staged.rows[-1] = {**pointer, "id": 5000, "body": x.PREPARED_MARKER + "\n{bad"}
+    assert staged.run("assess", reply, capsys) == (1, "native-stage-lookup-incomplete")
+    staged.rows.pop()
+    pointer["user"] = {"login": "github-actions[bot]", "id": 7}
+    assert staged.run("assess", reply, capsys) == (1, "native-staging-unverified")
+
+
+def test_newer_request_or_full_listing_is_refused(staged, capsys):
+    reply = staged.answer("LL-10")
+    staged.comment(staged.request["body"])
+    assert staged.run("assess", reply, capsys) == (1, "native-request-superseded")
+    staged.rows.pop()
+    for _ in range(100):
+        staged.comment("unrelated", BOT)
+    assert staged.run("assess", reply, capsys) == (1, "native-stage-lookup-incomplete")
+
+
+@pytest.mark.parametrize("mode", ("prepare", "assess"))
+def test_head_that_moves_during_the_read_is_refused(github, capsys, mode):
+    comment = github.request
+    if mode == "assess":
+        github.run("prepare", comment, capsys)
+        comment = github.answer("LL-10")
+    before = len(github.rows)
+    github.on_source_read = lambda: setattr(github, "head", "b" * 40)
+    assert github.run(mode, comment, capsys) == (1, "native-pr-head-changed")
+    assert len(github.rows) == before
+
+
+def test_comment_that_changes_during_the_read_is_refused(github, capsys):
+    github.on_source_read = lambda: github.rows[0].update(body="edited")
+    assert github.run("prepare", dict(github.request), capsys) == (1, "native-comment-changed")
+    assert github.inbox == {}
+
+
+@pytest.mark.parametrize("changed,code", [
+    ({"updated_at": "2026-12-27T05:00:00Z"}, "native-comment-not-immutable"),
+    ({"issue_url": f"https://api.github.com/repos/{REPO}/issues/1"}, "native-comment-thread-mismatch"),
+])
+def test_edited_or_moved_request_cannot_prepare(changed, code):
+    incoming = event()
+    incoming["comment"].update(changed)
+    with pytest.raises(x.NativeGithubExchangeRefused, match=code):
+        x._prepare(incoming, current_pr(), lambda _query: {})
+
+
+def test_only_issue_start_prepares_and_ids_must_be_publishable(monkeypatch):
+    mock_preparation(monkeypatch)
+    envelope = envelope_from_event(event(), expected_repository=REPO, allowed_actor="Blummer92")
+    with monkeypatch.context() as patch:
+        patch.setattr(x, "envelope_from_event",
+                      lambda *_a, **_k: replace(envelope, operation="failed-repair"))
+        with pytest.raises(x.NativeGithubExchangeRefused, match="only-on-issue-start"):
+            x._prepare(event(), current_pr(), lambda _query: {})
+    long_id = replace(record(), lesson_id="LL-1234567890")
+    monkeypatch.setitem(globals(), "record", lambda: long_id)
+    with pytest.raises(x.NativeGithubExchangeRefused, match="nonpublic-lesson-identity"):
+        x._prepare(event(), current_pr(), lambda _query: {})
+
+
+@pytest.mark.parametrize("status,content", [
+    (202, {}), (201, {"sha": "0" * 40}), (201, {"path": "elsewhere"}),
+])
+def test_unverified_private_write_posts_no_pointer(github, capsys, status, content):
+    real = github.private_api
+
+    def api(method, *args):
+        code, body = real(method, *args)
+        if method == "PUT":
+            code, body = status, {**body, "content": {**body["content"], **content}}
+        return code, body
+    github.private_api = api
+    assert github.run("prepare", github.request, capsys) == (
+        1, "native-private-create-not-verified")
+    assert github.posted(x.PREPARED_MARKER) == []
+
+
+def test_oversize_packet_is_not_written(github, capsys, monkeypatch):
+    monkeypatch.setattr(x, "_MAX_PRIVATE", 100)
+    assert github.run("prepare", github.request, capsys)[0] == 1
+    assert github.puts == []
+
+
+@pytest.mark.parametrize("marker,changed", [
+    ("PREPARED_MARKER", {"merge_authorized": True}),
+    ("PREPARED_MARKER", {"coverage_truncated": "yes"}),
+    ("ASSESSED_MARKER", {"lesson_retrieval_status": "private lesson text"}),
+    ("ASSESSED_MARKER", {"ckr6_admission_proven": True}),
+    ("ASSESSED_MARKER", {"coverage_truncated": 1}),
+    ("REFUSED_MARKER", {"assessment_comment_id": 1}),
+    ("REFUSED_MARKER", {"outcome": "private lesson text"}),
+])
+def test_public_record_with_a_changed_field_is_not_posted(
+    staged, capsys, monkeypatch, marker, changed,
+):
+    marker = getattr(x, marker)
+    if marker == x.ASSESSED_MARKER:
+        staged.run("assess", staged.answer("LL-10"), capsys)
+    elif marker == x.REFUSED_MARKER:
+        staged.run("assess", staged.answer("LL-10", assessments=[]), capsys)
+    value, = staged.posted(marker)
+    x._validate_public(THREAD, marker, value)
+    monkeypatch.setattr(x, "_request_json", lambda *_: pytest.fail("invalid POST"))
+    with pytest.raises(x.NativeGithubExchangeRefused, match="projection-invalid"):
+        x._publish_public(THREAD, marker, {**value, **changed}, "token")
+
+
+def test_both_workflow_steps_need_both_owner_opt_ins():
+    import yaml
+
+    root = Path(__file__).resolve().parents[3]
+    jobs = yaml.safe_load((root / ".github/workflows/agent-os-ckr6.yml").read_text())["jobs"]
+    prepare, = (step for step in jobs["execute"]["steps"] if step.get("id") == "ckr2_native_prepare")
+    for condition in (prepare["if"], jobs["native-assessment"]["if"]):
+        assert "&& vars.AGENT_OS_CKR2_NATIVE_EXCHANGE_ENABLED == 'enabled' " in condition
+        assert "&& vars.AGENT_OS_CKR6_PRIVATE_HANDOFF_ENABLED == 'enabled' " in condition
+        assert "||" not in condition
+
+
+def test_reply_must_be_newer_than_the_request_it_names(staged, capsys):
+    reply = staged.answer("LL-10", request={"id": 10_000})
+    assert staged.run("assess", reply, capsys) == (1, "native-assessment-request-id-invalid")
+
+
+@pytest.mark.parametrize("changed", [{"private": False}, {"id": 0}, {"archived": True}])
+def test_unverified_private_inbox_receives_nothing(github, capsys, monkeypatch, changed):
+    monkeypatch.setitem(globals(), "PRIVATE_REPO", {**PRIVATE_REPO, **changed})
+    assert github.run("prepare", github.request, capsys) == (
+        1, "native-private-inbox-not-verified")
+    assert github.puts == []

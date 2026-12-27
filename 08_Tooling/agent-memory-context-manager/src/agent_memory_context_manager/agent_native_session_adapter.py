@@ -75,12 +75,18 @@ class AgentNativeLessonSession:
             raise AgentLessonProtocolError("unqualified-agent-host")
         return bound
 
+    def prepare_bound_task(self) -> AgentLessonCandidatePacket:
+        """Prepare the host's own task; the caller supplies no task facts."""
+        bound = self._verified_host()
+        return self.prepare(bound.request, required_lesson_ids=bound.required_lesson_ids)
+
     def prepare(
         self, request: CodingKnowledgeRequest,
         *, required_lesson_ids: tuple[str, ...] = (),
     ) -> AgentLessonCandidatePacket:
         bound = self._verified_host()
-        if request != bound.request or required_lesson_ids != bound.required_lesson_ids:
+        if (type(request) is not CodingKnowledgeRequest or request != bound.request
+                or required_lesson_ids != bound.required_lesson_ids):
             raise AgentLessonProtocolError("native-task-binding-mismatch")
         self._validate_issue(bound.repository, bound.issue_number)
         with self._lock:
@@ -106,11 +112,40 @@ class AgentNativeLessonSession:
             self._used = True
         if pending is None:
             raise AgentLessonProtocolError("native-assessment-not-prepared")
-        bound = self._verified_host()
         prepared, original_request, created_at = pending
+        packet = prepared.packet
+        self._require_unchanged_host(packet, original_request, created_at)
+        # Confirm the canonical source still produces the same packet under
+        # the same task and attempt. Incomplete pages, revised rows, or stale
+        # metadata fail closed rather than reusing the pre-read snapshot.
+        fresh = prepare_agent_lesson_candidates(
+            original_request, execute_read=self._read,
+            repository=packet.repository, issue_number=packet.issue_number,
+            source_head_sha=packet.source_head_sha,
+            attempt_binding=packet.attempt_binding,
+            agent_id=packet.agent_id,
+            required_lesson_ids=packet.required_lesson_ids,
+        )
+        if fresh.packet != packet:
+            raise AgentLessonProtocolError("native-assessment-source-changed")
+        # The reread takes time. Host, head, attempt, issue and expiry must
+        # still hold when the result is returned, not only when it started.
+        self._require_unchanged_host(packet, original_request, created_at)
+        return verify_prepared_agent_lesson_assessment(
+            fresh, assessment,
+            repository=packet.repository, issue_number=packet.issue_number,
+            source_head_sha=packet.source_head_sha,
+            attempt_binding=packet.attempt_binding, agent_id=packet.agent_id,
+        )
+
+    def _require_unchanged_host(
+        self, packet: AgentLessonCandidatePacket,
+        original_request: CodingKnowledgeRequest, created_at: float,
+    ) -> None:
+        """Refuse unless the live host still matches the issued packet."""
+        bound = self._verified_host()
         if monotonic() - created_at > _SESSION_TTL_SECONDS:
             raise AgentLessonProtocolError("native-assessment-expired")
-        packet = prepared.packet
         if (
             bound.request != original_request
             or bound.required_lesson_ids != packet.required_lesson_ids
@@ -123,25 +158,6 @@ class AgentNativeLessonSession:
         ):
             raise AgentLessonProtocolError("receiving-session-binding-mismatch")
         self._validate_issue(bound.repository, bound.issue_number)
-        # Confirm the canonical source still produces the same packet under
-        # the same task and attempt. Incomplete pages, revised rows, or stale
-        # metadata fail closed rather than reusing the pre-read snapshot.
-        fresh = prepare_agent_lesson_candidates(
-            original_request, execute_read=self._read,
-            repository=bound.repository, issue_number=bound.issue_number,
-            source_head_sha=bound.source_head_sha,
-            attempt_binding=bound.attempt_binding,
-            agent_id=bound.agent_id,
-            required_lesson_ids=packet.required_lesson_ids,
-        )
-        if fresh.packet != packet:
-            raise AgentLessonProtocolError("native-assessment-source-changed")
-        return verify_prepared_agent_lesson_assessment(
-            fresh, assessment,
-            repository=bound.repository, issue_number=bound.issue_number,
-            source_head_sha=bound.source_head_sha,
-            attempt_binding=bound.attempt_binding, agent_id=bound.agent_id,
-        )
 
 
 __all__ = ["VerifiedReceivingHost", "AgentNativeLessonSession"]

@@ -15,7 +15,7 @@ This extension adds a second, optional **advisory** round trip:
 
 1. On the same owner `issue-start` comment in an **open Draft PR Conversation**, the existing `execute` job may reuse its existing Notion read route and already-minted private-inbox GitHub App token. It obtains at most five neutral CKR2 previews *before* lexical selection.
 2. It writes the full candidate packet, including `use_when`, `avoid_when` and source revisions, to the **same owner-approved private inbox**, at the create-only path `ckr6/v1/native/issues/<PR>/requests/<comment-id>.json`. A private repository visibility check is mandatory. Nothing containing private guidance is stored in a public Actions artifact or public PR comment.
-3. The existing public CKR6 thread receives a separate `<!-- agent-os-ckr2-native-packet:v1 -->` marker, naming the request, exact head, packet ID, task digest and count. It does **not** contain candidate text, private repo credentials or a receiving-session claim.
+3. The existing public CKR6 thread receives a separate `<!-- agent-os-ckr2-native-packet:v1 -->` marker, naming the request, exact head, packet ID, task digest, count and whether eligible lessons were left out of the five previews (`coverage_truncated`). It does **not** contain candidate text, private repo credentials or a receiving-session claim.
 4. In ChatGPT, the receiving agent uses the **existing GitHub connector** (only if it has access to that owner-approved private repo) to read the exact private packet, evaluate its candidates using its own current model, and post a top-level owner-authored reply to the same PR thread:
 
    ```text
@@ -24,6 +24,7 @@ This extension adds a second, optional **advisory** round trip:
 
    Include **exactly one assessment for every preview**, including `not_relevant` or `uncertain` items. The example is a shape illustration; replace every placeholder from the actual packet and never invent a lesson ID or revision. Do not paste private lesson prose into the public comment.
 5. The **same default-branch CKR6 workflow** runs its opt-in `native-assessment` job for that command. It independently re-fetches the original owner CKR6 comment and the PR's current head, repeats the canonical Notion read, recomputes the packet and verifies every assessment through the existing CKR2 verifier and selector. Its bounded public `<!-- agent-os-ckr2-native-assessment:v1 -->` result contains only selected IDs, the status and exact provenance—not private content.
+   **One reply per packet.** The first owner reply that names a request spends that request's packet, whatever becomes of it; a different reply is refused with `native-assessment-already-submitted`. An unreadable reply spends it too. When a reply is judged and refused, the job also posts a content-free `<!-- agent-os-ckr2-native-refusal:v1 -->` record, so deleting the reply does not reopen the packet. After an outage before any verdict, the *same* reply may be verified again. To try again with a new judgment, post a new `/agent-os ckr6` request.
 6. **No coding/admission is authorized by this exchange.** The existing CKR6 producer, prewrite gates, owner authorization, Scheduler claim and protected host remain separate. A GitHub owner-authored comment is not a cryptographically authenticated ChatGPT provider/session receive receipt, so the result explicitly returns `receiving_session_verified=false` and `ckr6_admission_proven=false`. A live receiving-agent binding must independently prove those facts.
 
 ## Activation and privacy boundary
@@ -48,6 +49,15 @@ The `issue_comment` workflow runs the version present on GitHub's
 does not prove the opt-in event will run live. Do not merge this PR solely
 to activate the feature. Production rollout requires separate security,
 source/privacy, host receipt and CKR6 admission review.
+
+## Recovering an interrupted prepare
+
+If the private record was written but the public pointer was not, run the same
+prepare again. GitHub accepts the repeated write only when it names the current
+file content, and it names the bytes this run would store, so the write can
+succeed only on an identical record. If the lessons changed in between, prepare
+refuses and the stored record stays as it was. An existing pointer is not
+posted twice, and a packet that already had a reply is not reopened.
 
 ## Four-agent support
 

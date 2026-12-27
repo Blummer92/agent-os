@@ -7,6 +7,7 @@ All outputs are advisory. No provider calls or external writes occur here.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
@@ -14,11 +15,14 @@ import re
 from typing import Any, Mapping, Sequence
 
 from .coding_knowledge_selection import (
-    CodingKnowledgeRequest, KnowledgeCurrentness, RetrievalEscalation,
+    MAX_SELECTED, CodingKnowledgeCandidate, CodingKnowledgeRequest,
+    KnowledgeCurrentness, RetrievalEscalation,
+    _match_candidate, _rank_tied_candidates, _request_applicability_signals,
+    contextual_tie_scores, native_match_veto,
 )
 from .lesson_preflight import (
     MAX_LESSON_RECORDS, LessonPreflightResult, LessonRecordEvidence,
-    LessonRetrievalStatus, _fallback,
+    LessonRetrievalStatus, _as_selection_candidate, _fallback,
     _lesson_is_eligible, _consume_lesson_preflight,
 )
 
@@ -120,8 +124,7 @@ def _preview(record: LessonRecordEvidence) -> AgentLessonPreview:
 
 
 def _ranking(request: CodingKnowledgeRequest, lesson: LessonRecordEvidence) -> tuple:
-    # Metadata recall only. NEVER use _match_candidate to choose previews.
-    # A lexical negative cannot erase a semantically related candidate here.
+    # Metadata order: the tie-break below CKR2 match strength and task words.
     hints = {value.casefold().strip() for value in request.known_knowledge_refs}
     libraries = {value.casefold().strip() for value in request.library_hints}
     ecosystems = {value.casefold().strip() for value in request.ecosystem_hints}
@@ -131,8 +134,49 @@ def _ranking(request: CodingKnowledgeRequest, lesson: LessonRecordEvidence) -> t
         0 if lesson.library_name and lesson.library_name.casefold().strip() in libraries else 1,
         0 if lesson.ecosystem.casefold().strip() in ecosystems else 1,
         0 if lesson.capability_kind.casefold().strip() in kinds else 1,
-        lesson.lesson_id.casefold(), lesson.lesson_id,
+        # Shorter first makes the text order of these IDs numeric.
+        len(lesson.lesson_id), lesson.lesson_id,
     )
+
+
+def _recall_order(
+    request: CodingKnowledgeRequest, lessons: Sequence[LessonRecordEvidence],
+    required: tuple[str, ...],
+) -> list[str]:
+    """Order every eligible identity; CKR2 match strength ranks, never filters.
+
+    Required and mentioned lessons lead. The strongest MAX_SELECTED matches
+    follow, then lessons CKR2's matcher missed that share words with the task,
+    so a full set of lexical matches cannot keep a paraphrase from the agent.
+    """
+    signals = _request_applicability_signals(request)
+    pool = tuple(
+        _as_selection_candidate(lesson)
+        for lesson in sorted(lessons, key=lambda item: _ranking(request, item))
+    )
+    task_words = {
+        candidate.knowledge_id: score
+        for candidate, score in zip(pool, contextual_tie_scores(request, pool), strict=True)
+    }
+    groups: dict[int, list[CodingKnowledgeCandidate]] = {}
+    for candidate in pool:
+        strength, _ = _match_candidate(request, candidate, _request_signals=signals)
+        groups.setdefault(strength, []).append(candidate)
+    matched: list[str] = []
+    related: list[str] = []
+    rest: list[str] = []
+    for strength in sorted(groups, reverse=True):
+        _, order = _rank_tied_candidates(request, tuple(groups[strength]))
+        for identity in (groups[strength][i].knowledge_id for i in order):
+            (matched if strength else related if task_words[identity] else rest).append(identity)
+    mentioned = {value.casefold().strip() for value in request.known_knowledge_refs}
+    ranked = [
+        *matched[:MAX_SELECTED], *related[:MAX_LESSON_RECORDS - MAX_SELECTED],
+        *matched[MAX_SELECTED:], *related, *rest,
+    ]
+    return list(dict.fromkeys((
+        *required, *(i for i in ranked if i.casefold() in mentioned), *ranked,
+    )))
 
 
 def prepare_agent_lesson_packet(
@@ -176,14 +220,14 @@ def prepare_agent_lesson_packet(
     if not isinstance(records, (tuple, list)) or len(records) > SNAPSHOT_MAX_ROWS:
         _refuse("invalid-source-record-bound")
     by_identity: dict[str, LessonRecordEvidence] = {}
+    conflicting: set[str] = set()
     for record in records:
         if type(record) is not LessonRecordEvidence:
             _refuse("non-normalized-source-record")
-        prior = by_identity.get(record.lesson_id)
-        if prior is not None and prior != record:
-            _refuse("duplicate-identity-conflict")
-        by_identity[record.lesson_id] = record
-    eligible = [r for r in by_identity.values() if _lesson_is_eligible(r)]
+        if by_identity.setdefault(record.lesson_id, record) != record:
+            conflicting.add(record.lesson_id)
+    # Every distinct revision competes, so row order cannot hide a conflict.
+    eligible = [r for r in dict.fromkeys(records) if _lesson_is_eligible(r)]
     # Explicit trusted mandatory IDs outrank ordinary metadata recall.
     # A merely mentioned known_knowledge_ref is not a mandatory identity.
     if not set(required_lesson_ids).issubset(by_identity):
@@ -192,21 +236,20 @@ def prepare_agent_lesson_packet(
         # Never send a "complete" assessment packet that omitted a required
         # lesson merely because the provider row was archived or disallowed.
         _refuse("required-agent-lesson-ineligible")
-    ranked = sorted(
-        eligible,
-        key=lambda r: (
-            0 if r.lesson_id in required_lesson_ids else 1,
-            *_ranking(request, r),
-        ),
-    )
-    # Invalid source metadata cannot be laundered into an apparently healthy
-    # packet merely by leaving that candidate out of the preview.
-    for record in ranked:
+    ranked = _recall_order(request, eligible, required_lesson_ids)
+    chosen = ranked[:MAX_LESSON_RECORDS]
+    if conflicting.intersection(chosen):
+        _refuse("duplicate-identity-conflict")
+    previewed = [by_identity[identity] for identity in chosen]
+    # A lesson that ranked into the packet must be sound: it is refused, not
+    # skipped. Rows outside the packet are never shown, selected or required,
+    # so their defects cannot block an unrelated task.
+    for record in previewed:
         if record.authority_conflict or record.currentness is not KnowledgeCurrentness.CURRENT:
             _refuse("candidate-source-not-current")
         if not record.canonical_github_refs:
             _refuse("candidate-canonical-provenance-missing")
-    previews = tuple(_preview(record) for record in ranked[:MAX_LESSON_RECORDS])
+    previews = tuple(map(_preview, previewed))
     task_digest = _digest(repr(request))
     payload = {
         "schema": _SCHEMA_PACKET, "repository": repository,
@@ -324,6 +367,20 @@ def verify_agent_lesson_assessment(
             LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-uncertain",
             RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
         )
+    # One source veto rejects its own lesson, not the others. Sufficiency is
+    # then decided by CKR2 from the identities that remain.
+    vetoes: Counter[str] = Counter()
+    for identity in tuple(approved):
+        veto = native_match_veto(request, _as_selection_candidate(record_map[identity]))
+        if veto is None:
+            continue
+        if identity in packet.required_lesson_ids:
+            return _fallback(
+                LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-blocked",
+                RetrievalEscalation.MANUAL_REVIEW, candidate_count=len(entries),
+            )
+        del approved[identity]
+        vetoes[veto] += 1
     if not set(packet.required_lesson_ids).issubset(approved):
         return _fallback(
             LessonRetrievalStatus.MANUAL_REVIEW, "required-agent-lesson-not-relevant",
@@ -337,6 +394,7 @@ def verify_agent_lesson_assessment(
         result = _consume_lesson_preflight(request, chosen, _agent_match_buckets=approved)
     except ValueError as exc:
         raise AgentLessonProtocolError(str(exc)) from None
+    result = replace(result, retrieval_diagnostics=dict(vetoes))
     if result.selection_reason_codes == ("agent-relevance-tie",):
         return result
     if not set(packet.required_lesson_ids).issubset(result.selected_lesson_ids):

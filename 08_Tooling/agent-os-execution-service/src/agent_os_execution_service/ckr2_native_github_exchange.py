@@ -46,6 +46,7 @@ from .lesson_reader_composition import resolve_lesson_read_route
 
 PREPARED_MARKER = "<!-- agent-os-ckr2-native-packet:v1 -->"
 ASSESSED_MARKER = "<!-- agent-os-ckr2-native-assessment:v1 -->"
+REFUSED_MARKER = "<!-- agent-os-ckr2-native-refusal:v1 -->"
 ASSESS_COMMAND = "/agent-os ckr2-assess "
 PRIVATE_SCHEMA = "agent-os-ckr2-native-private-packet/v1"
 _ALLOWED_ACTOR = "Blummer92"
@@ -53,6 +54,8 @@ _MAX_BODY = 16 * 1024
 _MAX_PRIVATE = 48 * 1024
 _HEAD = re.compile(r"[0-9a-f]{40}\Z")
 _MAX_PUBLIC_REPLY = 2048
+_REFUSED_OUTCOME = "refused-packet-consumed"
+_PACKET_IDENTITY = ("packet_id", "task_digest", "source_head_sha")
 
 
 class NativeGithubExchangeRefused(ValueError):
@@ -154,7 +157,10 @@ def publish_private_packet(
     prepared: AgentLessonPreparation, request_id: int, *,
     repository: str, token: str, api=github_api,
 ) -> dict[str, Any]:
-    """Create-only record through the EXISTING private CKR6 inbox identity.
+    """Write one immutable record through the EXISTING private CKR6 inbox.
+
+    A repeat succeeds only when the stored bytes are already identical, so an
+    interrupted prepare can finish but can never replace what was delivered.
 
     Source guidance never goes into public GitHub comments or Actions
     artifacts. Private visibility is verified before the first PUT.
@@ -179,15 +185,20 @@ def publish_private_packet(
         "message": "Deliver bounded private CKR2 agent-native lesson previews",
         "branch": branch, "content": base64.b64encode(raw).decode("ascii"),
     }
-    try:
-        status, response = api(
-            "PUT", f"/repos/{repository}/contents/{path}", token, payload,
-        )
-    except ValueError:
-        _stop("native-private-publication-unavailable")
     blob = hashlib.sha1(
         b"blob " + str(len(raw)).encode() + b"\x00" + raw
     ).hexdigest()
+    url = f"/repos/{repository}/contents/{path}"
+    try:
+        status, response = api("PUT", url, token, payload)
+    except ValueError:
+        # The file may already exist from an interrupted run. GitHub accepts
+        # "sha" only when it names the current content, and it names ours.
+        try:
+            status, response = api("PUT", url, token, {**payload, "sha": blob})
+        except ValueError:
+            _stop("native-private-publication-unavailable")
+        status = 201 if status == 200 else status
     body = response.get("content") if isinstance(response, dict) else None
     if (status != 201 or not isinstance(body, dict)
             or body.get("path") != path or body.get("sha") != blob
@@ -195,11 +206,12 @@ def publish_private_packet(
             or not _HEAD.fullmatch(str(response["commit"].get("sha", "")))):
         _stop("native-private-create-not-verified")
     return {
-        "schema": "agent-os-ckr2-native-pointer/v1",
+        "schema": _PUBLIC_SCHEMAS[PREPARED_MARKER],
         "repository": packet.repository, "issue_number": packet.issue_number,
         "request_comment_id": request_id, "source_head_sha": packet.source_head_sha,
         "packet_id": packet.packet_id, "task_digest": packet.task_digest,
         "candidate_count": len(packet.candidates),
+        "coverage_truncated": packet.coverage_truncated,
         "delivery": "private-inbox-created-not-received",
         "receiving_session_verified": False,
         "execution_authorized": False, "github_writes_authorized": False,
@@ -264,13 +276,14 @@ def verify_assessment_event(
     except (TypeError, ValueError, KeyError):
         _stop("native-assessment-verification-failed")
     return {
-        "schema": "agent-os-ckr2-native-assessment-result/v1",
+        "schema": _PUBLIC_SCHEMAS[ASSESSED_MARKER],
         "repository": p.repository, "issue_number": thread,
         "request_comment_id": original_id, "assessment_comment_id": response_id,
         "packet_id": p.packet_id, "task_digest": p.task_digest,
         "source_head_sha": p.source_head_sha,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
+        "coverage_truncated": p.coverage_truncated,
         "source_authority": "advisory-only",
         "assessment_source": "owner-github-comment-not-provider-attested",
         "receiving_session_verified": False,
@@ -316,21 +329,27 @@ _PUBLIC_COMMON = {
     "task_digest", "source_head_sha", "receiving_session_verified",
     "execution_authorized", "github_writes_authorized", "merge_authorized",
 }
+_PUBLIC_SCHEMAS = {
+    PREPARED_MARKER: "agent-os-ckr2-native-pointer/v1",
+    ASSESSED_MARKER: "agent-os-ckr2-native-assessment-result/v1",
+    REFUSED_MARKER: "agent-os-ckr2-native-refusal/v1",
+}
 _PUBLIC_FIELDS = {
-    PREPARED_MARKER: _PUBLIC_COMMON | {"candidate_count", "delivery"},
+    PREPARED_MARKER: _PUBLIC_COMMON | {
+        "candidate_count", "coverage_truncated", "delivery",
+    },
     ASSESSED_MARKER: _PUBLIC_COMMON | {
         "assessment_comment_id", "lesson_retrieval_status", "selected_lesson_ids",
         "source_authority", "assessment_source", "ckr6_admission_proven",
-        "side_effects_performed",
+        "side_effects_performed", "coverage_truncated",
     },
+    REFUSED_MARKER: _PUBLIC_COMMON | {"assessment_comment_id", "outcome"},
 }
 
 
 def _validate_public(thread: int, marker: str, value: dict) -> None:
-    prepared = marker == PREPARED_MARKER
-    expected_schema = "pointer" if prepared else "assessment-result"
     if (set(value) != _PUBLIC_FIELDS.get(marker)
-            or value.get("schema") != f"agent-os-ckr2-native-{expected_schema}/v1"
+            or value.get("schema") != _PUBLIC_SCHEMAS[marker]
             or value.get("repository") != SOURCE_REPOSITORY
             or value.get("issue_number") != thread
             or type(value.get("request_comment_id")) is not int
@@ -343,16 +362,23 @@ def _validate_public(thread: int, marker: str, value: dict) -> None:
                 "receiving_session_verified", "execution_authorized",
                 "github_writes_authorized", "merge_authorized"))):
         _stop("native-public-projection-invalid")
-    if prepared:
+    if marker != REFUSED_MARKER and type(value["coverage_truncated"]) is not bool:
+        _stop("native-public-projection-invalid")
+    if marker == PREPARED_MARKER:
         if (value["delivery"] != "private-inbox-created-not-received"
                 or type(value["candidate_count"]) is not int
                 or not 0 <= value["candidate_count"] <= 5):
             _stop("native-public-projection-invalid")
         return
+    if (type(value["assessment_comment_id"]) is not int
+            or value["assessment_comment_id"] <= value["request_comment_id"]):
+        _stop("native-public-projection-invalid")
+    if marker == REFUSED_MARKER:
+        if value["outcome"] != _REFUSED_OUTCOME:
+            _stop("native-public-projection-invalid")
+        return
     ids = value["selected_lesson_ids"]
     if (type(ids) is not list or len(ids) > 3 or not all(map(_public_lesson_id, ids))
-            or type(value["assessment_comment_id"]) is not int
-            or value["assessment_comment_id"] <= value["request_comment_id"]
             or value["lesson_retrieval_status"] not in (
                 "sufficient", "manual-review", "insufficient", "not-needed",
                 "unavailable-safe-fallback")
@@ -377,7 +403,25 @@ def _fresh_comment(event, comment_id: int, token: str) -> dict:
     return fresh
 
 
-def _require_staged(thread: int, result: dict, original: dict, token: str) -> None:
+def _reply_consumes(body: str, request_id: int) -> bool:
+    """An owner reply spends its packet, and any packet if it is unreadable."""
+    try:
+        data = strict_json_loads(body[len(ASSESS_COMMAND):], max_bytes=_MAX_BODY)
+    except ValueError:
+        return True
+    named = data.get("request_comment_id") if type(data) is dict else None
+    return type(named) is not int or named == request_id
+
+
+def _staged_pointers(
+    thread: int, original: dict, token: str, *, reply_id: int | None = None,
+) -> list[dict]:
+    """Return this request's public pointers, or refuse once it was judged.
+
+    The PR thread itself is the durable record. An owner reply older than
+    ``reply_id`` (any reply when None) or a posted verdict spends the packet,
+    even if the run that handled that reply failed before posting anything.
+    """
     from urllib.parse import urlencode
 
     query = urlencode({"since": original["created_at"], "per_page": 100})
@@ -387,7 +431,7 @@ def _require_staged(thread: int, result: dict, original: dict, token: str) -> No
     )
     if len(comments) >= 100:
         _stop("native-stage-lookup-incomplete")
-    staged = 0
+    pointers: list[dict] = []
     for row in comments:
         if not isinstance(row, dict):
             _stop("native-stage-lookup-incomplete")
@@ -395,28 +439,30 @@ def _require_staged(thread: int, result: dict, original: dict, token: str) -> No
         author = row.get("user")
         if not isinstance(author, dict) or author.get("login") != "github-actions[bot]" or author.get("id") != 41898282:
             if (isinstance(author, dict) and author.get("id") == _OWNER_ID
-                    and row.get("id", 0) > original["id"]
-                    and type(body) is str and body.startswith(COMMAND_PREFIX)):
-                _stop("native-request-superseded")
+                    and row.get("id", 0) > original["id"] and type(body) is str):
+                if body.startswith(COMMAND_PREFIX):
+                    _stop("native-request-superseded")
+                if (body.startswith(ASSESS_COMMAND)
+                        and (reply_id is None or row["id"] < reply_id)
+                        and _reply_consumes(body, original["id"])):
+                    _stop("native-assessment-already-submitted")
             continue
         if type(body) is not str:
             continue
         marker, _, payload = body.partition("\n")
         if marker not in _PUBLIC_FIELDS:
             continue
-        item = strict_json_loads(payload, max_bytes=_MAX_PUBLIC_REPLY)
+        try:
+            item = strict_json_loads(payload, max_bytes=_MAX_PUBLIC_REPLY)
+        except ValueError:
+            _stop("native-stage-lookup-incomplete")
         if not isinstance(item, dict) or item.get("request_comment_id") != original["id"]:
             continue
         _validate_public(thread, marker, item)
-        if marker == ASSESSED_MARKER:
-            _stop("native-assessment-already-posted")
-        if (item["packet_id"], item["task_digest"], item["source_head_sha"]) != (
-            result["packet_id"], result["task_digest"], result["source_head_sha"],
-        ):
-            _stop("native-staging-mismatch")
-        staged += 1
-    if staged != 1:
-        _stop("native-staging-unverified")
+        if marker != PREPARED_MARKER:
+            _stop("native-assessment-already-submitted")
+        pointers.append(item)
+    return pointers
 
 
 def _publish_public(thread: int, marker: str, result: dict, token: str) -> None:
@@ -452,10 +498,15 @@ def _execute(args: argparse.Namespace) -> None:
         private_repo = os.environ.get("AGENT_OS_CKR6_PRIVATE_REPOSITORY", "")
         if _trusted_current_pr(_request_json("GET", pull_path, token), thread) != prepared.packet.source_head_sha:
             _stop("native-pr-head-changed")
-        _fresh_comment(event, comment_id, token)
+        original = _fresh_comment(event, comment_id, token)
+        posted = _staged_pointers(thread, original, token)
         result = publish_private_packet(
             prepared, request_id, repository=private_repo, token=private_token,
         )
+        if posted == [result]:
+            return
+        if posted:
+            _stop("native-staging-mismatch")
         _publish_public(thread, PREPARED_MARKER, result, token)
     else:
         _, _, request_id, _ = _parse_assessment_event(event)
@@ -463,10 +514,27 @@ def _execute(args: argparse.Namespace) -> None:
             "GET", f"/repos/{SOURCE_REPOSITORY}/issues/comments/{request_id}",
             token,
         )
-        result = verify_assessment_event(
-            event, original, pr, route.execute_read,
-        )
-        _require_staged(thread, result, original, token)
+        refusal = None
+        try:
+            result = verify_assessment_event(event, original, pr, route.execute_read)
+        except NativeGithubExchangeRefused as exc:
+            # Only a judged reply is recorded. After an outage the same reply
+            # may be verified again; any other reply stays refused.
+            if str(exc) != "native-assessment-verification-failed":
+                raise
+            refusal = exc
+        pointers = _staged_pointers(thread, original, token, reply_id=comment_id)
+        if len(pointers) != 1:
+            _stop("native-staging-unverified")
+        if refusal is not None:
+            _publish_public(thread, REFUSED_MARKER, {
+                **{key: pointers[0][key] for key in _PUBLIC_COMMON},
+                "schema": _PUBLIC_SCHEMAS[REFUSED_MARKER],
+                "assessment_comment_id": comment_id, "outcome": _REFUSED_OUTCOME,
+            }, token)
+            raise refusal
+        if any(pointers[0][key] != result[key] for key in _PACKET_IDENTITY):
+            _stop("native-staging-mismatch")
         _fresh_comment({**event, "comment": original}, request_id, token)
         _fresh_comment(event, comment_id, token)
         if _trusted_current_pr(_request_json("GET", pull_path, token), thread) != result["source_head_sha"]:

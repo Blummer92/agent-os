@@ -535,8 +535,8 @@ def _select_coding_knowledge(
             )
         else:
             bucket, reasons = _agent_match_buckets.get(candidate.knowledge_id, (0, ()))
-            if bucket:
-                _validate_native_match(request, candidate)
+            if bucket and (veto := native_match_veto(request, candidate)) is not None:
+                raise ValueError(veto)
         if _APPLICABILITY_REASON in reasons:
             traces[candidate.knowledge_id] = tuple(trace)
             match_tokens[candidate.knowledge_id] = tuple(dict.fromkeys(evidence))
@@ -1622,16 +1622,37 @@ def _evaluate_applicability_with_signals(
     return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence, abstained)
 
 
-def _validate_native_match(
+def native_match_veto(
     request: CodingKnowledgeRequest, candidate: CodingKnowledgeCandidate,
-) -> None:
+) -> str | None:
+    """Name the source-owned criterion that overrules an agent's relevance.
+
+    Any stated case that does not hold overrules it: a fired exclusion, a
+    contradiction, or an unmet condition. The agent cannot vouch for one.
+    """
     if candidate.applicability_cases and not evaluate_applicability(request, candidate).matched:
-        raise ValueError("source-applicability-blocked")
-    title = _reviewed_text(candidate.name).removesuffix(".")
-    if (_norm(candidate.ecosystem) == "agent-os"
-            and _EXECUTED_REVISION_TITLE.fullmatch(title)
+        return "source-applicability-blocked"
+    if (_guards_executed_revision(request, candidate)
             and not _executed_revision_evidence_match(candidate)):
-        raise ValueError("source-exact-revision-evidence-blocked")
+        return "source-exact-revision-evidence-blocked"
+    return None
+
+
+def _exact_revision_request(request: CodingKnowledgeRequest) -> bool:
+    return "agent-os" in {
+        _norm(value) for value in request.ecosystem_hints + request.language_hints
+    } and _EXECUTED_REVISION_HINTS <= {_norm(value) for value in request.capability_keywords}
+
+
+def _guards_executed_revision(
+    request: CodingKnowledgeRequest, candidate: CodingKnowledgeCandidate,
+) -> bool:
+    """A lesson claiming the executed-revision rule must prove its wording."""
+    return _EXECUTED_REVISION_TITLE.fullmatch(
+        _reviewed_text(candidate.name).removesuffix(".")
+    ) is not None and (
+        _norm(candidate.ecosystem) == "agent-os" or _exact_revision_request(request)
+    )
 
 
 def _match_candidate(
@@ -1695,9 +1716,8 @@ def _match_candidate(
         candidate_library in _norm(path) for path in request.target_path_hints
     )
 
-    exact_revision_request = "agent-os" in ecosystems and _EXECUTED_REVISION_HINTS <= capability_hints
-    exact_revision_title = _EXECUTED_REVISION_TITLE.fullmatch(_reviewed_text(candidate.name).removesuffix("."))
-    if exact_revision_title and (_norm(candidate.ecosystem) == "agent-os" or exact_revision_request):
+    exact_revision_request = _exact_revision_request(request)
+    if _guards_executed_revision(request, candidate):
         # A claimed rule cannot win on metadata, a caller-supplied hint, or a path alone.
         if (exact_revision_request or (ecosystem_match and capability_overlap)) and _executed_revision_evidence_match(candidate):
             return 2, (_EXECUTED_REVISION_REASON,)
