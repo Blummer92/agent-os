@@ -9,6 +9,8 @@ on:
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py'
       - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py'
       - '08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py'
+      - '08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py'
       - '.github/workflows/ckr2-agent-native-contract.yml'
 
 permissions:
@@ -43,10 +45,12 @@ jobs:
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py \
             08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py \
-            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py
+            08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py \
+            08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py
       - name: Run new contract and established focused CKR2 tests
         run: |
           python -m pytest -q -rs \
+            08_Tooling/agent-os-execution-service/tests/test_ckr2_agent_native_mcp.py \
             08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py \
             08_Tooling/agent-memory-context-manager/tests/test_ckr2_applicability_evidence.py \
             08_Tooling/agent-memory-context-manager/tests/test_lesson_preflight.py \
