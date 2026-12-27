@@ -1,170 +1,35 @@
-name: CKR2 Qwen focused pilot (isolated research)
+name: CKR2 Qwen focused research pilot
 on:
   push:
     branches:
       - experiments/ckr2-focused-qwen-actions-20261227
     paths:
-      - .github/workflows/ckr2-focused-qwen-pilot.yml
-      - .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip
-
+      - '.github/workflows/ckr2-focused-qwen-pilot.yml'
+      - '.github/ckr2-experiments/**'
 permissions:
   contents: read
-
 concurrency:
-  group: ckr2-focused-qwen-pilot-${{ github.ref }}
+  group: ckr2-focused-qwen-pilot
   cancel-in-progress: false
-
 jobs:
-  qwen-focused-pilot:
-    name: Qwen 4B native lesson delivery and coding A/B
+  pilot:
+    name: Strict Qwen verifier and coding-agent A/B
     runs-on: ubuntu-24.04
     timeout-minutes: 165
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-      OLLAMA_HOST: "127.0.0.1:11434"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_KEEP_ALIVE: "1m"
-      PILOT_DIR: "${{ runner.temp }}/CKR2_FOCUSED_RESEARCH_PILOT_20261227"
     steps:
-      - name: Check out exact isolated branch commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Assert pinned merged CKR2 source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git cat-file -e '8f69ae4fad1bd3ba997de39d0000a9bb7af12960^{commit}'
-          test -n "$(git remote get-url origin)"
-      - name: Set up Python 3.11
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.11"
-      - name: Unpack SHA-pinned synthetic pilot
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "c1cfbcdf04e074c575cf1e2705ad993f041e689310025c315614920443c05340  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip" | sha256sum -c -
-          unzip -q .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip -d "$RUNNER_TEMP"
-          cd "$PILOT_DIR"
-          sha256sum -c SOURCE_HASHES.txt
-          mkdir -p "$HOME/agent-os-runtime"
-          ln -s "$GITHUB_WORKSPACE" "$HOME/agent-os-runtime/checkout"
-          df -h .
-          free -h
-      - name: Install CKR2 source dependencies and pinned mini-SWE-agent
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check 'mini-swe-agent==2.4.6' \
-            -e 08_Tooling/reusable-capability-registry \
-            -e 08_Tooling/agent-memory-context-manager
-      - name: Offline protocol and frozen coding fixture gates
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PILOT_DIR"
-          python -m unittest test_offline.py -v
-          python protocol_pilot.py offline
-          python coding_suite/pilot_ab.py verify
-          python protocol_pilot.py preflight
-      - name: Verify mini-SWE-agent and pull isolated Docker image
-        shell: bash
-        run: |
-          set -euo pipefail
-          mini --help > "$RUNNER_TEMP/mini-help.txt"
-          head -50 "$RUNNER_TEMP/mini-help.txt"
-          docker version --format '{{.Server.Version}}'
-          docker pull python:3.12-slim
-      - name: Install and launch local Ollama
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL https://ollama.com/install.sh -o "$RUNNER_TEMP/ollama-install.sh"
-          sh "$RUNNER_TEMP/ollama-install.sh"
-          if ! curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null; then
-            nohup ollama serve >"$RUNNER_TEMP/ollama-serve.log" 2>&1 </dev/null &
-          fi
-          READY=0
-          for I in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:11434/api/version; then READY=1; break; fi
-            sleep 3
-          done
-          test "$READY" -eq 1
-          ollama pull qwen3.5:4b
-          ollama list
-          df -h .
-          free -h
-      - name: Source, Docker and Qwen model runtime preflight
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PILOT_DIR"
-          bash run_pilot.sh check
-      - name: Gate 1 - actual Qwen lesson verification (strict CKR2)
-        shell: bash
-        timeout-minutes: 22
-        run: |
-          set -euo pipefail
-          cd "$PILOT_DIR"
-          bash run_pilot.sh protocol
-      - name: Gate 2 - real mini-SWE-agent Docker and public-test smoke
-        shell: bash
-        timeout-minutes: 15
-        run: |
-          set -euo pipefail
-          cd "$PILOT_DIR"
-          bash run_pilot.sh agent-smoke
-      - name: Gate 3 - two counterbalanced Qwen coding repair A/B pairs
-        shell: bash
-        timeout-minutes: 119
-        run: |
-          set -euo pipefail
-          cd "$PILOT_DIR"
-          bash run_pilot.sh paired
-          bash run_pilot.sh report
-          python - <<'PY'
-          from pathlib import Path
-          import json
-          root=Path('coding_suite/pilot_results')
-          valid={'submitted','step_limit','time_limit'}
-          count=0
-          for case in ('event_deduplication','filesystem_scope'):
-              paths=[root/case/arm/'result.json' for arm in ('control','lesson')]
-              if all(p.is_file() for p in paths):
-                  rows=[json.loads(p.read_text()) for p in paths]
-                  if all(r.get('status') in valid for r in rows): count+=1
-          if count!=2:raise SystemExit(f'BLOCKED: {count}/2 valid paired comparisons; review raw logs, do not claim PASS')
-          print('PASS: two fully graded non-infrastructure coding pairs')
-          PY
-      - name: Persist raw evidence even if a gate fails
+          python-version: '3.11'
+      - name: Execute frozen Qwen research pilot
+        run: bash .github/ckr2-experiments/run-focused-pilot.sh
+      - name: Upload raw evidence even on gate failure
         if: always()
-        shell: bash
-        run: |
-          set -eu
-          mkdir -p "$RUNNER_TEMP/ckr2-evidence"
-          for FILE in SOURCE_HASHES.txt README.md RESEARCH.md; do
-            if test -f "$PILOT_DIR/$FILE"; then cp "$PILOT_DIR/$FILE" "$RUNNER_TEMP/ckr2-evidence/"; fi
-          done
-          for DIR in protocol_results coding_suite/pilot_results; do
-            if test -d "$PILOT_DIR/$DIR"; then
-              mkdir -p "$RUNNER_TEMP/ckr2-evidence/$(dirname "$DIR")"
-              cp -a "$PILOT_DIR/$DIR" "$RUNNER_TEMP/ckr2-evidence/$DIR"
-            fi
-          done
-          if test -f "$PILOT_DIR/deliveries.json"; then cp "$PILOT_DIR/deliveries.json" "$RUNNER_TEMP/ckr2-evidence/"; fi
-          if test -f "$RUNNER_TEMP/ollama-serve.log"; then tail -250 "$RUNNER_TEMP/ollama-serve.log" > "$RUNNER_TEMP/ckr2-evidence/ollama-log-tail.txt"; fi
-          sha256sum "$PILOT_DIR/native_e2e_v4.py" > "$RUNNER_TEMP/ckr2-evidence/runner-hash.txt"
-          df -h > "$RUNNER_TEMP/ckr2-evidence/final-disk.txt"
-          free -h > "$RUNNER_TEMP/ckr2-evidence/final-memory.txt"
-      - name: Upload immutable Qwen pilot results
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ckr2-focused-qwen-pilot-${{ github.run_id }}
-          path: ${{ runner.temp }}/ckr2-evidence/
+          name: ckr2-focused-qwen-results-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr2-evidence
           if-no-files-found: warn
           retention-days: 30
