@@ -39,15 +39,18 @@ See `agent-native-lesson-retrieval.c4` for three isolated views:
 commits, so **source-defined edges are not execution receipts**. New
 agent/session delivery edges are not runtime verified.
 
-## Open owner decision: unmet conditions
+## Native assessment: positive guidance versus hard exclusions
 
-A lesson's stated condition counts as met only when the request repeats enough
-of its words. An unmet condition overrules the receiving agent exactly like a
-fired exclusion does, so a paraphrased task can reach the agent and still have
-its correct judgment rejected. This is the existing fail-closed rule and is
-unchanged. Whether an unmet *wording* match should overrule the agent, while
-exclusions, contradictions and path or definition cases keep doing so, is for
-the owner to decide.
+The existing deterministic CKR2 selector still requires its own positive
+applicability evidence. On the opt-in native route, missing lexical overlap
+with a source-owned positive example is not an observed false condition: the
+authenticated receiving model judges the task against the lesson guidance.
+An exact source-owned file or definition requirement, an active exclusion,
+a source contradiction, malformed applicability evidence, stale/conflicting
+provenance, or a trusted required-lesson failure still blocks the native verdict.
+Both sides of file-path comparison must be valid repository-relative paths.
+This distinction does not authorize model-created policy, CKR6 admission,
+GitHub writes, deployment or merge. The protocol is still not live-qualified.
 
 ## Remaining acceptance boundaries
 

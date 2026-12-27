@@ -244,13 +244,17 @@ def assert_only_lesson_rejected(result, reason):
     assert result.retrieval_diagnostics == {reason: 1}
 
 
-def test_unmet_source_condition_beats_model_positive():
-    # A stated source criterion is authoritative; semantic relevance does
-    # not override it. Use a missing positive to assert the fail-closed path.
+def test_unmatched_positive_wording_does_not_overrule_native_semantics():
+    # The deterministic matcher still abstains, but an authenticated model
+    # can supply paraphrase relevance from the bound task and guidance.
     row = lesson(applicability_cases=("test recovery guardrail activation",))
-    p = packet((row,))
-    assert_only_lesson_rejected(
-        submit(p, (row,), reply(p, {"LL-10"})), "source-applicability-blocked")
+    req = request()
+    assert not evaluate_applicability(req, _as_selection_candidate(row)).matched
+    p = packet((row,), req)
+    result = submit(p, (row,), reply(p, {"LL-10"}), req)
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
+    assert result.authority_created is False
 
 
 def test_prompt_injection_cannot_create_permissions_or_unknown_fields():
@@ -720,16 +724,19 @@ def test_unverified_and_unsupported_host_reason_codes_are_exact():
     assert str(failure.value) == "unqualified-agent-host"
 
 
-def test_named_matcher_control_cannot_be_promoted_by_native_positive_judgment():
-    """Integrated #4490 + #4491 guard: the named control hint is not task evidence."""
+def test_named_matcher_control_stays_lexically_inert_for_native_model():
+    """A named control phrase creates no deterministic evidence or authority."""
     req = request(capability_keywords=("CKR6 mutation boundary",))
     row = lesson(applicability_cases=("Apply when validating mutation boundary",))
     assert not evaluate_applicability(
         req, _as_selection_candidate(row),
     ).matched
     p = packet((row,), req)
-    assert_only_lesson_rejected(
-        submit(p, (row,), reply(p, {"LL-10"}), req), "source-applicability-blocked")
+    result = submit(p, (row,), reply(p, {"LL-10"}), req)
+    assert result.selected_lesson_ids == ("LL-10",)
+    assert result.source_authority == "advisory-only"
+    assert not result.authority_created
+    assert not result.github_write_performed
 
 
 def test_native_judgment_can_use_a_real_hint_alongside_named_control():
@@ -852,7 +859,7 @@ def test_truncation_flag_turns_on_only_past_five_distinct_lessons():
 # --- D2: one source veto rejects one candidate ----------------------------
 
 
-VETO = "test recovery guardrail activation"
+VETO = "src/recovery_gate.py"  # A source-owned hard path condition, not positive prose.
 EXACT_REVISION_TITLE = "Verify CKR2 relevance fixes against the exact revision executed"
 
 
@@ -867,6 +874,56 @@ def test_vetoed_optional_lesson_leaves_an_independent_valid_one():
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert result.selected_lesson_ids == ("LL-10",)
     assert result.retrieval_diagnostics == {"source-applicability-blocked": 1}
+
+
+@pytest.mark.parametrize("bad_path", (
+    "/src/recovery_gate.py",
+    "../src/recovery_gate.py",
+    "src/../recovery_gate.py",
+    "src/recovery_gate.py?source=untrusted",
+    "C:/src/recovery_gate.py",
+))
+def test_native_file_scope_never_accepts_malformed_or_absolute_source(bad_path):
+    row = lesson(11, applicability_cases=(bad_path,))
+    req = request(target_path_hints=("src/recovery_gate.py",))
+    p = packet((row,), req)
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-11"}), req), "source-applicability-blocked")
+
+
+@pytest.mark.parametrize("bad_hint", (
+    "/src/recovery_gate.py",
+    "../src/recovery_gate.py",
+    "src/../recovery_gate.py",
+    "src/recovery_gate.py?source=untrusted",
+))
+def test_native_file_scope_rejects_untrusted_task_paths(bad_hint):
+    row = blocked()
+    req = request(target_path_hints=(bad_hint,))
+    p = packet((row,), req)
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-11"}), req), "source-applicability-blocked")
+
+
+def test_native_valid_file_scope_allows_semantic_positive_paraphrase():
+    row = lesson(11, applicability_cases=(
+        "./src/recovery_gate.py", "Inspect the recovery checkpoints before retrying",
+    ))
+    req = request(target_path_hints=("src/recovery_gate.py",))
+    assert not evaluate_applicability(req, _as_selection_candidate(row)).matched
+    p = packet((row,), req)
+    result = submit(p, (row,), reply(p, {"LL-11"}), req)
+    assert result.selected_lesson_ids == ("LL-11",)
+
+
+def test_native_unmatched_positive_still_blocks_source_owned_contradiction():
+    row = lesson(11, applicability_cases=("Inspect recovery checkpoints before retrying",),
+                 guardrail="Never inspect recovery checkpoints before retrying")
+    req = request(capability_keywords=("restore interrupted job",))
+    assert not evaluate_applicability(req, _as_selection_candidate(row)).matched
+    p = packet((row,), req)
+    assert_only_lesson_rejected(
+        submit(p, (row,), reply(p, {"LL-11"}), req), "source-applicability-blocked")
 
 
 def test_fired_exclusion_is_never_overridden_by_the_agent():

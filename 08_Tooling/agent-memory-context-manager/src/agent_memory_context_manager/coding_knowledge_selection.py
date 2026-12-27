@@ -1371,14 +1371,20 @@ def _case_path_text(case: str) -> str:
     return case.strip().removesuffix(".")
 
 
+def _repository_relative_applicability_path(value: str) -> str | None:
+    """Validate both sides of a file-scope comparison; never resolve traversal."""
+    path = value.strip().removeprefix("./")
+    if not _APPLICABILITY_PATH.fullmatch(path.casefold()):
+        return None
+    if any(part in {"", ".", ".."} for part in path.split("/")):
+        return None
+    return path
+
+
 def _path_case_satisfied(case: str, request: CodingKnowledgeRequest) -> bool:
-    wanted = _case_path_text(case).removeprefix("./")
-    if not _APPLICABILITY_PATH.fullmatch(wanted.casefold()):
-        return False
-    if any(part in {"", ".", ".."} for part in wanted.split("/")):
-        return False
-    return any(
-        hint.strip().removeprefix("./") == wanted
+    wanted = _repository_relative_applicability_path(_case_path_text(case))
+    return wanted is not None and any(
+        _repository_relative_applicability_path(hint) == wanted
         for hint in request.target_path_hints
     )
 
@@ -1432,6 +1438,17 @@ def _approved_criterion_evidence(
         if len(aggregate) <= 12 or 4 * len(positive) >= len(aggregate):
             return matches
     return []
+
+
+def _positive_case_contradicted(
+    candidate: CodingKnowledgeCandidate, case_tokens: frozenset[str],
+) -> bool:
+    """Reuse the existing strong, source-owned contradiction threshold."""
+    return any(
+        _APPLICABILITY_NEGATION.search(_reviewed_text(source))
+        and len(_applicability_tokens(source) & case_tokens) >= max(3, len(case_tokens) - 1)
+        for source in (*candidate.use_when, *candidate.avoid_when)
+    )
 
 
 def _evaluate_applicability_with_signals(
@@ -1602,18 +1619,11 @@ def _evaluate_applicability_with_signals(
     # restatement (all but at most one of the case's distinctive tokens,
     # at least three shared), not a two-token overlap.
     contradicted: list[int] = []
-    contradiction_sources = (*candidate.use_when, *candidate.avoid_when)
     for index in satisfied:
-        if kinds[index] != "positive":
-            continue
-        case_tokens = _applicability_tokens(cases[index])
-        for source in contradiction_sources:
-            if not _APPLICABILITY_NEGATION.search(_reviewed_text(source)):
-                continue
-            shared = _applicability_tokens(source) & case_tokens
-            if len(shared) >= max(3, len(case_tokens) - 1):
-                contradicted.append(index)
-                break
+        if kinds[index] == "positive" and _positive_case_contradicted(
+            candidate, _applicability_tokens(cases[index])
+        ):
+            contradicted.append(index)
     if contradicted:
         return _result(
             False, ("applicability-contradicted-guidance",), satisfied,
@@ -1625,13 +1635,36 @@ def _evaluate_applicability_with_signals(
 def native_match_veto(
     request: CodingKnowledgeRequest, candidate: CodingKnowledgeCandidate,
 ) -> str | None:
-    """Name the source-owned criterion that overrules an agent's relevance.
+    """Keep source-owned hard vetoes independent of lexical positive matching.
 
-    Any stated case that does not hold overrules it: a fired exclusion, a
-    contradiction, or an unmet condition. The agent cannot vouch for one.
+    For the native route only, a missing two-token overlap with explanatory
+    positive guidance is not a verified false condition: the receiving model
+    already judges that semantics. Exclusions, source contradictions, exact
+    file/definition scope and malformed records still veto that judgment.
+    The deterministic public selector keeps its existing fail-closed rules.
     """
-    if candidate.applicability_cases and not evaluate_applicability(request, candidate).matched:
-        return "source-applicability-blocked"
+    if candidate.applicability_cases:
+        evaluation = evaluate_applicability(request, candidate)
+        cases = candidate.applicability_cases
+        if (
+            evaluation.reason_codes == ("oversized-applicability-record",)
+            or evaluation.exclusions_fired
+            or evaluation.contradicted
+            or evaluation.abstained
+            or any(
+                _applicability_case_kind(cases[index]) in {"path", "definition"}
+                for index in evaluation.unsatisfied
+            )
+            or any(
+                case.strip().startswith("definition:") and _parse_definition_case(case) is None
+                for case in cases
+            )
+            or any(
+                _positive_case_contradicted(candidate, _applicability_tokens(case))
+                for case in cases if _applicability_case_kind(case) == "positive"
+            )
+        ):
+            return "source-applicability-blocked"
     if (_guards_executed_revision(request, candidate)
             and not _executed_revision_evidence_match(candidate)):
         return "source-exact-revision-evidence-blocked"
