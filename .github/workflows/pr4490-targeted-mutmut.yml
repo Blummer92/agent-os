@@ -81,9 +81,6 @@ jobs:
                       memory + ".coding_knowledge_selection": [
                           "_approved_criterion_evidence", "_strongest_case_evidence"
                       ],
-                      memory + ".lesson_activation_bridge": [
-                          "describe_selection_basis"
-                      ],
                   },
                   "tests": [
                       common + "test_ckr2_named_hint.py",
@@ -91,7 +88,7 @@ jobs:
                       common + "test_ckr2_negation_hints.py",
                       common + "test_lesson_selection_basis.py",
                   ],
-                  "intent": "named hint group offsets, exact evidence, three-way tie",
+                  "intent": "named hint criterion groups and exact evidence; three-way tie remains baseline-only",
               },
               "negative": {
                   "targets": {
