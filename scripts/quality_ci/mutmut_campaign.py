@@ -1009,6 +1009,40 @@ for _pr_number in sorted(LESSON_DELIVERY_LAYERS):
     CAMPAIGNS[f"ckr6-pr{_pr_number}"] = _lesson_delivery_campaign([_pr_number])
 del _pr_number
 
+# Draft PR #4491 — two bounded CKR2 agent-native protocol mutation lanes.
+# These are real mutants of the new trust boundary; mutation success requires
+# independent replay and full target inventory. Any timeout is incomplete.
+# This does NOT qualify an external ChatGPT, Claude, Muse or Instinct host.
+CAMPAIGNS["ckr2-agent-native"] = {
+    "positive": {
+        "verify_killed": True,
+        "targets": {
+            "agent_memory_context_manager.agent_native_lesson_relevance": [
+                "_preview", "_ranking",
+            ],
+        },
+        "tests": [
+            PR_HISTORY_SERVICE + "/tests/test_agent_native_lesson_relevance.py",
+        ],
+        "intent": "complete source preview, canonical provenance and deterministic recall ordering",
+    },
+    "negative": {
+        "verify_killed": True,
+        "targets": {
+            "agent_memory_context_manager.agent_native_lesson_relevance": [
+                "_evidence_allowed",
+            ],
+            "agent_memory_context_manager.agent_native_session_adapter": [
+                "AgentNativeLessonSession._verified_host",
+            ],
+        },
+        "tests": [
+            PR_HISTORY_SERVICE + "/tests/test_agent_native_lesson_relevance.py",
+        ],
+        "intent": "bad evidence, spoofed host and unsupported provider identities never admit",
+    },
+}
+
 # PR #4374 verified CI debugging re-entry. Registered here (not inline in its
 # workflow) so the campaign stays runnable after merge and shares the harness
 # tests. The two lanes have disjoint function targets.
@@ -1161,6 +1195,8 @@ def _validate_target_manifest(targets: object, label: str) -> dict[str, list[str
                           "agent_memory_context_manager.semantic_lesson_vectors",
                           "agent_memory_context_manager.coding_knowledge_selection",
                           "agent_memory_context_manager.lesson_retrieval_orchestrator",
+                          "agent_memory_context_manager.agent_native_lesson_relevance",
+                          "agent_memory_context_manager.agent_native_session_adapter",
                           "scripts.agent_os_architecture_receipts"}
         )
         and isinstance(functions, list) and functions
