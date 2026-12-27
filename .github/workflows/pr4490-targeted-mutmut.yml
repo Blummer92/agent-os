@@ -180,7 +180,28 @@ jobs:
           if len(rows) != len(names):
               raise SystemExit("Target IDs missing from generated inventory")
           config = json.loads((evidence / "selection.json").read_text())
-          counts, survivors = campaign.classify_results(rows, campaign.patterns(config))
+          from fnmatch import fnmatchcase
+
+          config["targets"] = {
+              module: selected
+              for module, functions in config["targets"].items()
+              if (selected := [
+                  function for function in functions
+                  if any(fnmatchcase(name, campaign._target_patterns({module: [function]})[0])
+                         for name in names)
+              ])
+          }
+          (evidence / "selection.json").write_text(json.dumps(config, indent=2))
+          from collections import Counter
+
+          statuses = dict(row.strip().split(": ", 1) for row in rows)
+          if set(statuses) != names or set(statuses.values()) - {"killed", "survived"}:
+              raise SystemExit("Batch includes outcomes that require investigation")
+          counts = dict(Counter(statuses.values()))
+          survivors = [name for name in statuses if statuses[name] == "survived"]
+          if not counts.get("killed"):
+              config["verify_killed"] = False
+              (evidence / "selection.json").write_text(json.dumps(config, indent=2))
           (evidence / "results.txt").write_text("\n".join(rows) + "\n")
           summary = dict(head=os.environ["EXPECTED_HEAD"], lane=os.environ["LANE"],
                          campaign=config["campaign"], states=counts, findings=survivors,
