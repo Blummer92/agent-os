@@ -123,6 +123,13 @@ jobs:
           timeout --signal=INT --kill-after=15s 120s \
             python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
             --evidence "$EVIDENCE"
+          # Mutmut stats must import only scratch/src, hence the duplicate
+          # editable copy was removed for the mutation step. The canonical
+          # independent replay harness deliberately patches/restores BOTH the
+          # isolated src and the 08_Tooling editable source; restore the
+          # duplicate only AFTER mutation, inside the disposable scratch.
+          mkdir -p "$SCRATCH/$MEMORY/src"
+          cp -a "$SCRATCH/src/agent_memory_context_manager" "$SCRATCH/$MEMORY/src/"
           timeout --signal=INT --kill-after=15s 180s \
             python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay \
             --evidence "$EVIDENCE" --scratch "$SCRATCH"
