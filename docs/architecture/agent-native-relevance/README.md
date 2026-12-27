@@ -2,7 +2,7 @@
 
 **PR:** https://github.com/Blummer92/agent-os/pull/4491  
 **Source baseline:** main@671a5e4e8b717a65103b7b90b70efad12288371b  
-**Related bug fix:** Draft #4490; never mix survivor counts or qualification.
+**Consolidation:** PR #4490's named-matcher correction and tests are included in Draft #4491; historical #4490 mutation evidence retains its original SHA and is not transferable to the combined head.
 
 ## What is implemented on this Draft branch
 
