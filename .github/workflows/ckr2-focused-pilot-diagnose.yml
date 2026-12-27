@@ -1,0 +1,39 @@
+name: CKR2 focused pilot producer inspection
+on:
+  push:
+    branches:
+      - qa/ckr2-qwen-source-exclusion-20261227
+    paths:
+      - .github/workflows/ckr2-focused-pilot-diagnose.yml
+permissions:
+  contents: read
+jobs:
+  inspect-frozen-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify source and inspect synthetic task producer only
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'c1cfbcdf04e074c575cf1e2705ad993f041e689310025c315614920443c05340  .github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import io, zipfile, pathlib, re, hashlib
+          archive=pathlib.Path('.github/ckr2-experiments/CKR2_FOCUSED_RESEARCH_PILOT_20261227.zip')
+          z=zipfile.ZipFile(archive)
+          for p in ('protocol_pilot.py','coding_suite/pilot_ab.py','native_e2e_v4.py','run_pilot.sh'):
+              name='CKR2_FOCUSED_RESEARCH_PILOT_20261227/'+p
+              source=z.read(name).decode('utf-8')
+              lines=source.splitlines()
+              focus=[i for i,s in enumerate(lines) if re.search(r'task_reference|config\\.(yaml|json)|def (preflight|protocol|check|_request|request|run_case)|mini |--config|metadata|Ollama', s,re.I)]
+              targets=set()
+              for i in focus:
+                  targets.update(range(max(0,i-5),min(len(lines),i+7)))
+              print('=== FILE',p,'SHA256',hashlib.sha256(source.encode()).hexdigest(),'LINES',len(lines),'===')
+              if not targets: print('NO_MATCHES')
+              for i in sorted(targets):
+                  print(f'{i+1:04d}: {lines[i][:350]}')
+          PY
