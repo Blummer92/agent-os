@@ -1,0 +1,147 @@
+name: CKR2 Qwen 100 synthetic probes (isolated QA)
+on:
+  push:
+    branches:
+      - qa/ckr2-qwen-schema-20261227
+    paths:
+      - .github/workflows/ckr2-qwen-100-probe.yml
+      - qa/ckr2_native_100_probe_20261227.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr2-qwen-100-isolated-20261227
+  cancel-in-progress: false
+
+jobs:
+  freeze-and-validate:
+    name: Freeze 100 controls and validate reference harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: 08_Tooling/agent-memory-context-manager/src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify pinned main ancestor and script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          git cat-file -e '8f69ae4fad1bd3ba997de39d0000a9bb7af12960^{commit}'
+          git merge-base --is-ancestor 8f69ae4fad1bd3ba997de39d0000a9bb7af12960 HEAD
+          python3 -m py_compile qa/ckr2_native_100_probe_20261227.py
+          python3 -m py_compile qa/ckr2_native_schema_probe_20261227.py
+          python3 qa/ckr2_native_100_probe_20261227.py --check
+      - name: Preserve frozen test inventory and independent controls
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckr2-100-frozen-fixture-manifest
+          path: ckr2-100-preflight/
+          if-no-files-found: warn
+          retention-days: 30
+
+  qwen-100:
+    name: Qwen 4B shard ${{ matrix.shard }} (20 cases)
+    needs: freeze-and-validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    env:
+      PYTHONPATH: 08_Tooling/agent-memory-context-manager/src
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: "2m"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install official Ollama package
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh -o /tmp/ckr2-ollama-install.sh
+          sh /tmp/ckr2-ollama-install.sh
+          ollama --version
+      - name: Start localhost model service and download Qwen
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup ollama serve > /tmp/ckr2-ollama-server.log 2>&1 < /dev/null &
+          for n in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version > /tmp/ollama-version.json 2>/dev/null; then break; fi
+            sleep 2
+          done
+          test -s /tmp/ollama-version.json
+          cat /tmp/ollama-version.json
+          if ! ollama pull qwen3.5:4b > /tmp/ckr2-qwen-pull.log 2>&1; then
+            tail -40 /tmp/ckr2-qwen-pull.log
+            exit 1
+          fi
+          ollama list
+          df -h .
+      - name: Execute all twenty assigned blinded positive and negative cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 qa/ckr2_native_100_probe_20261227.py --shard ${{ matrix.shard }}
+      - name: Upload privacy-safe shard results even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckr2-100-shard-${{ matrix.shard }}
+          path: ckr2-100-shard-evidence/shard-${{ matrix.shard }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    name: Independently score all 100 and fail closed
+    needs: [freeze-and-validate, qwen-100]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: 08_Tooling/agent-memory-context-manager/src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Download all five shard artifacts
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ckr2-100-shard-*
+          path: collected-shards
+          merge-multiple: false
+        continue-on-error: true
+      - name: Score missing, incorrect, refused and unsafe outcomes distinctly
+        id: score
+        shell: bash
+        run: |
+          python3 qa/ckr2_native_100_probe_20261227.py --aggregate collected-shards
+      - name: Publish summary to GitHub Actions job page
+        if: always()
+        shell: bash
+        run: |
+          if test -f ckr2-100-summary/SUMMARY.md; then
+            cat ckr2-100-summary/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload aggregate evidence regardless of score
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckr2-100-aggregate-summary
+          path: ckr2-100-summary/
+          if-no-files-found: warn
+          retention-days: 30
