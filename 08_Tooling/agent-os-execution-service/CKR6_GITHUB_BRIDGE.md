@@ -229,6 +229,14 @@ Case and surrounding whitespace are normalized. Separate tags such as
 `ckr6` and `mutation-boundary` are not joined and do not enable this
 named matcher. The same words in `task_reference` also do not enable it.
 
+The phrase only asks for that matcher. Its words never satisfy a lesson's
+applicability case, so also
+send a `capability_keywords` item that describes the defect. A lesson with
+applicability cases, including one the named matcher picks, is delivered only if
+some other hint satisfies them. A request whose only hint is this phrase can end
+`insufficient`, which does not admit a task that requires a lesson. Stop there and
+send a hint that describes the work.
+
 This hint requests a relevance check; it does not force a lesson ID or
 grant authority. The named matcher still requires the distinctive words
 `ckr6` and `mutation` in the lesson-owned title or guidance, and existing
