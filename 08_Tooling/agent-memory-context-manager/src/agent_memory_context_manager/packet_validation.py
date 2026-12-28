@@ -22,6 +22,20 @@ LIST_PACKET_FIELDS: tuple[str, ...] = (
 )
 
 
+def _append_missing_fields(
+    values: Mapping[str, Any],
+    required_fields: tuple[str, ...] | Mapping[str, Any],
+    errors: list[str],
+    *,
+    prefix: str,
+    suffix: str,
+) -> None:
+    """Append missing-field errors in the original required-field order."""
+    for field in required_fields:
+        if field not in values:
+            errors.append(f"{prefix}{field}{suffix}")
+
+
 def validate_handoff_packet(packet: Mapping[str, Any]) -> list[str]:
     """Return validation errors for a handoff packet."""
     if not isinstance(packet, Mapping):
@@ -29,9 +43,10 @@ def validate_handoff_packet(packet: Mapping[str, Any]) -> list[str]:
 
     errors: list[str] = []
 
-    for field in REQUIRED_PACKET_FIELDS:
-        if field not in packet:
-            errors.append(f"missing required field: {field}")
+    _append_missing_fields(
+        packet, REQUIRED_PACKET_FIELDS, errors,
+        prefix="missing required field: ", suffix="",
+    )
 
     for field in STRING_PACKET_FIELDS:
         if field in packet and not isinstance(packet[field], str):
@@ -83,9 +98,10 @@ def _validate_compute_limits(
     compute_limits: Mapping[str, Any],
     errors: list[str],
 ) -> None:
-    for field in DEFAULT_COMPUTE_LIMITS:
-        if field not in compute_limits:
-            errors.append(f"compute_limits.{field} is missing")
+    _append_missing_fields(
+        compute_limits, DEFAULT_COMPUTE_LIMITS, errors,
+        prefix="compute_limits.", suffix=" is missing",
+    )
 
     max_files_to_inspect = compute_limits.get("max_files_to_inspect")
     if isinstance(max_files_to_inspect, bool) or not isinstance(max_files_to_inspect, int):
