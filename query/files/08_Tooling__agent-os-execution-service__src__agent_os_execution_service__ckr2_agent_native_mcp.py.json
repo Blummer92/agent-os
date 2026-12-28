@@ -1,9 +1,9 @@
 {
- "commit": "8f69ae4fad1bd3ba997de39d0000a9bb7af12960",
+ "commit": "f52801f44ddaecb688f8934780283532afc065ba",
  "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
  "repository": "Blummer92/agent-os",
  "schema": "agent-os-architecture-query/v1",
- "source_url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
+ "source_url": "https://github.com/Blummer92/agent-os/blob/f52801f44ddaecb688f8934780283532afc065ba/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py",
  "symbols": [
   {
    "fields": [],
@@ -22,7 +22,7 @@
     "validate_issue",
     "verified_host"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L23"
+   "url": "https://github.com/Blummer92/agent-os/blob/f52801f44ddaecb688f8934780283532afc065ba/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L23"
   },
   {
    "fields": [],
@@ -36,7 +36,7 @@
    "outgoing": [],
    "outgoing_not_shown": 0,
    "parameters": [],
-   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L41"
+   "url": "https://github.com/Blummer92/agent-os/blob/f52801f44ddaecb688f8934780283532afc065ba/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L41"
   },
   {
    "fields": [],
@@ -52,7 +52,7 @@
    "parameters": [
     "assessment"
    ],
-   "url": "https://github.com/Blummer92/agent-os/blob/8f69ae4fad1bd3ba997de39d0000a9bb7af12960/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L50"
+   "url": "https://github.com/Blummer92/agent-os/blob/f52801f44ddaecb688f8934780283532afc065ba/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr2_agent_native_mcp.py#L50"
   }
  ]
 }
