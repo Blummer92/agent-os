@@ -27,6 +27,15 @@ MAX_GUIDANCE_TEXT_CHARS = 2048
 # refuses instead of truncating.
 MAX_STRUCTURAL_FINDINGS = 100
 
+_CANDIDATE_REQUIRED_TEXT_FIELDS = (
+    "knowledge_id",
+    "source_system",
+    "source_revision",
+    "name",
+    "ecosystem",
+    "capability_kind",
+)
+
 _STRUCTURAL_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SHA1_HEX = re.compile(r"[0-9a-f]{40}")
 _STRUCTURAL_KINDS = frozenset({"function_definition", "class_definition"})
@@ -219,14 +228,7 @@ class CodingKnowledgeCandidate:
     applicability_mode: ApplicabilityMode | None = None
 
     def __post_init__(self) -> None:
-        for name in (
-            "knowledge_id",
-            "source_system",
-            "source_revision",
-            "name",
-            "ecosystem",
-            "capability_kind",
-        ):
+        for name in _CANDIDATE_REQUIRED_TEXT_FIELDS:
             _validate_text(getattr(self, name), name)
         for name in ("library_name", "version_scope", "qualification_ref"):
             value = getattr(self, name)
