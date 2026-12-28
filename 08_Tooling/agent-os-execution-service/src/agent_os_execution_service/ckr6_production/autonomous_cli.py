@@ -411,7 +411,18 @@ def _reconcile_admission(service: Ckr6AutonomyService, env: Mapping[str, str],
             if run.pr_number != pr:
                 raise ValueError
             if (outcome.state, outcome.head_sha) != ("verified-current-head", run.head_sha):
-                recorded = service.read_admission_status(run.head_sha)
+                try:
+                    recorded = service.read_admission_status(run.head_sha)
+                except GitHubTransportError as exc:
+                    # A bounded status read cannot prove historical absence.
+                    # On a verified denial, publish a fresh failure instead of
+                    # silently retaining a possibly obscured earlier success.
+                    # Never issue a success while prior status is unprovable.
+                    if (exc.reason_code == "github-status-history-incomplete"
+                            and run.decision.admitted is False):
+                        code = _publish_verdict(service, env, run) or code
+                        continue
+                    raise
                 if recorded == admission_status(run.decision) or not (recorded or run.decision.admitted):
                     continue
             code = _publish_verdict(service, env, run) or code
