@@ -187,3 +187,130 @@ jobs:
           path: ${{ runner.temp }}/ckr2-native-${{ matrix.lane }}-evidence/
           if-no-files-found: warn
           retention-days: 14
+
+  reconcile-manual-survivors:
+    # QA-only diagnostic, NOT mutmut: all ten historically surviving hand edits
+    # are replayed on immutable source in disposable scratch. No source commits.
+    if: github.repository == 'Blummer92/agent-os' && github.event.pull_request.head.ref == 'qa/ckr2-pr4504-focused-mutmut-20261228'
+    name: Full-suite replay of ten historical CKR2 variants
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: 83bf856c98b324574bee7d1915d6a55e1c4da046
+      MEMORY: 08_Tooling/agent-memory-context-manager
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout source commit without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 83bf856c98b324574bee7d1915d6a55e1c4da046
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Install exact-source contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+      - name: Replay manual survivors against original full contract suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr2-ten-replay"
+          evidence="$RUNNER_TEMP/ckr2-ten-replay-evidence"
+          mkdir -p "$scratch/src" "$evidence"
+          export SCRATCH="$scratch" EVIDENCE="$evidence"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          rm -rf "$scratch/$MEMORY/src/agent_memory_context_manager"
+          python - <<'PY'
+          import hashlib,json,os,subprocess,sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=Path(os.environ["SCRATCH"]).resolve()
+          ev=Path(os.environ["EVIDENCE"]).resolve()
+          target=root/"src/agent_memory_context_manager/agent_native_lesson_relevance.py"
+          initial=target.read_text()
+          hash0=hashlib.sha256(initial.encode()).hexdigest()
+          test="08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py"
+          env=dict(os.environ,PYTHONPATH=f"{root/'src'}:{root}",PYTHONDONTWRITEBYTECODE="1")
+          def run(args,name):
+              try:
+                  p=subprocess.run([sys.executable,*args],cwd=root,env=env,text=True,capture_output=True,timeout=70)
+                  code,out=p.returncode,p.stdout+"\n"+p.stderr
+              except subprocess.TimeoutExpired as e:
+                  code,out=124,str(e)
+              (ev/name).write_text(out)
+              return code
+          verify=("from pathlib import Path; from agent_memory_context_manager import agent_native_lesson_relevance as m; "
+                  f"assert Path(m.__file__).resolve()==Path({str(target)!r}).resolve(),m.__file__")
+          if run(["-c",verify],"import-origin.log"):
+              raise SystemExit("STOP: scratch import origin not verified")
+          if run(["-m","pytest","-q","-x",f"--junitxml={ev/'baseline.xml'}",test],"baseline.log"):
+              raise SystemExit("STOP: unmutated original test suite failed")
+          cases=[
+           ("index_list_instead_of_tuple",'    return tuple(\n        f"{name}[{index}]" for name in fields','    return list(\n        f"{name}[{index}]" for name in fields'),
+           ("omit_target_paths",'    "capability_keywords", "target_path_hints",','    "capability_keywords",'),
+           ("omit_language_hints",'    "ecosystem_hints", "language_hints", "library_hints",','    "ecosystem_hints", "library_hints",'),
+           ("omit_avoid_when",'("use_when", "avoid_when", "applicability_cases")','("use_when", "applicability_cases")'),
+           ("omit_applicability_cases",'("use_when", "avoid_when", "applicability_cases")','("use_when", "avoid_when")'),
+           ("omit_title_scalar",'("title", "ecosystem", "capability_kind")','("ecosystem", "capability_kind")'),
+           ("task_reference_renamed",'return ("task_reference", *_indexed_refs(_TASK_REF_FIELDS, request))','return ("another_reference", *_indexed_refs(_TASK_REF_FIELDS, request))'),
+           ("accept_alphabetic_indexes",r'([a-z_]+)\[([0-9]+)\]',r'([a-z_]+)\[([A-Za-z0-9]+)\]'),
+           ("ref_limit_too_lenient","len(ref) > 90","len(ref) > 900"),
+           ("subclass_str_acceptance","type(ref) is not str or len(ref) > 90","not isinstance(ref, str) or len(ref) > 90"),
+          ]
+          records=[]
+          for ident,old,new in cases:
+              row={"id":ident}
+              if initial.count(old)!=1:
+                  row.update(verdict="INVALID_ANCHOR",matches=initial.count(old))
+                  records.append(row)
+                  continue
+              try:
+                  target.write_text(initial.replace(old,new,1))
+                  for cached in target.parent.glob("__pycache__/agent_native_lesson_relevance*.pyc"):
+                      cached.unlink()
+                  if run(["-m","py_compile",str(target)],f"{ident}.compile.log"):
+                      row.update(verdict="INVALID_COMPILE")
+                  else:
+                      xml=ev/f"{ident}.xml"
+                      code=run(["-m","pytest","-q","-x",f"--junitxml={xml}",test],f"{ident}.pytest.log")
+                      try:
+                          tree=ET.parse(xml)
+                          failures=len(tree.findall(".//failure"))+len(tree.findall(".//error"))
+                      except Exception:
+                          failures=0
+                      verdict=("SURVIVED_FULL_SUITE" if code==0 else
+                               "KILLED_BY_TEST" if code==1 and failures else
+                               "TIMEOUT" if code==124 else "INFRASTRUCTURE")
+                      row.update(verdict=verdict,return_code=code,junit_failures_or_errors=failures)
+              finally:
+                  target.write_text(initial)
+                  for cached in target.parent.glob("__pycache__/agent_native_lesson_relevance*.pyc"):
+                      cached.unlink()
+              assert hashlib.sha256(target.read_bytes()).hexdigest()==hash0
+              print(ident,row["verdict"],flush=True)
+              records.append(row)
+          (ev/"summary.json").write_text(json.dumps({
+              "source_sha":os.environ["EXPECTED_HEAD"],"source_file_sha256":hash0,
+              "baseline":"PASS","historical_manual_variants":records},indent=2)+"\n")
+          if any(row["verdict"].startswith("INVALID") or row["verdict"] in ("TIMEOUT","INFRASTRUCTURE") for row in records):
+              raise SystemExit("Invalid or infrastructure outcomes require review")
+
+          PY
+      - name: Upload per-mutant JUnit and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ckr2-ten-manual-replay
+          path: ${{ runner.temp }}/ckr2-ten-replay-evidence/
+          if-no-files-found: warn
+          retention-days: 14
