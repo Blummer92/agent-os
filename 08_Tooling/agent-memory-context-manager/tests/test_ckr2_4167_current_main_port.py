@@ -157,3 +157,47 @@ def test_new_mode_does_not_overrule_stale_provenance_or_tie():
     assert outcome.sufficiency_status.value == "insufficient"
     assert outcome.reason_codes == ("canonical-reference-missing",)
     assert outcome.authority_created is False
+
+
+# LL-98 / prior #4167 QA: prove the new mode does not resurrect the
+# historically rejected negated hints or assume different case wording
+# cannot be satisfied by one coherent observation.
+from test_ckr2_negation_hints import (
+    POSITIVE as REENTRY_CASE,
+    WITHHOLD as NEGATED_REENTRY_HINTS,
+    SELECT as POSITIVE_REENTRY_HINTS,
+    _candidate as reentry_candidate,
+)
+
+
+@pytest.mark.parametrize("hint", NEGATED_REENTRY_HINTS)
+def test_any_of_does_not_convert_negated_hints_into_positive_evidence(hint):
+    req = replace(LL102_REQUEST, capability_keywords=(hint,), known_knowledge_refs=())
+    candidate = replace(
+        reentry_candidate((REENTRY_CASE, "Inspect durable delivery receipts")),
+        applicability_mode="any-of",
+    )
+    assert not evaluate_applicability(req, candidate).matched
+
+
+@pytest.mark.parametrize("hint", POSITIVE_REENTRY_HINTS)
+def test_any_of_keeps_genuinely_proven_positive_reentry(hint):
+    req = replace(LL102_REQUEST, capability_keywords=(hint,), known_knowledge_refs=())
+    candidate = replace(
+        reentry_candidate((REENTRY_CASE, "Inspect durable delivery receipts")),
+        applicability_mode="any-of",
+    )
+    assert evaluate_applicability(req, candidate).matched
+
+
+def test_one_coherent_hint_can_satisfy_two_overlapping_cases_without_new_authority():
+    cases = ("Review durable run evidence", "Review run evidence for durable artifacts")
+    req = replace(LL102_REQUEST,
+                  capability_keywords=("Review durable run evidence for artifacts",),
+                  known_knowledge_refs=())
+    candidate = ll102_candidate(applicability_cases=cases, applicability_mode="any-of")
+    all_of = replace(candidate, applicability_mode="all-of")
+    # Overlapping vocabulary can legitimately evidence both positives.
+    assert evaluate_applicability(req, all_of).matched
+    assert evaluate_applicability(req, candidate).matched
+    assert not select_coding_knowledge(req, (candidate,)).authority_created
