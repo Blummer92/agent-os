@@ -150,4 +150,10 @@ def test_new_mode_does_not_overrule_stale_provenance_or_tie():
     assert select_coding_knowledge(req, (candidate,)).selected_count == 0
     without_provenance = replace(candidate, currentness=KnowledgeCurrentness.CURRENT,
                                  canonical_github_refs=())
-    assert select_coding_knowledge(req, (without_provenance,)).selected_count == 0
+    outcome = select_coding_knowledge(req, (without_provenance,))
+    # A candidate can remain in the diagnostic shortlist; it must not
+    # convert to SUFFICIENT without its own canonical source reference.
+    assert outcome.selected_count == 1
+    assert outcome.sufficiency_status.value == "insufficient"
+    assert outcome.reason_codes == ("canonical-reference-missing",)
+    assert outcome.authority_created is False
