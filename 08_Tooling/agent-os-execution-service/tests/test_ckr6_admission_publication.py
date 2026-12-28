@@ -412,6 +412,27 @@ def test_revoked_verdict_posts_failure_even_if_status_history_is_incomplete(swee
     assert posts == [(A, DENY)]
 
 
+
+def test_incomplete_history_for_one_target_does_not_skip_later_denials(sweep, posts):
+    """LL-6: regression for the exact mutmut break-vs-continue survivor.
+
+    A denied target whose status history is unprovable must publish a new
+    failure and then continue to independently reconcile the next PR.
+    """
+    host = Host()
+    looked_up = []
+
+    def unknown(head):
+        looked_up.append(head)
+        raise GitHubTransportError("github-status-history-incomplete")
+
+    host.read_admission_status = unknown
+    outcomes = [(PR + 1, "withdrawn", A), (PR, "withdrawn", A)]
+    assert sweep(host, outcomes, DENY) == 1
+    assert looked_up == [A, A]
+    assert posts == [(A, DENY), (A, DENY)]
+
+
 def test_incomplete_status_history_never_publishes_a_success(sweep, posts):
     host = Host()
     def unknown(_head):
