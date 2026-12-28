@@ -9,8 +9,12 @@ a new task, provide a recovery retry, or accept worker assertions as QA.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import partial
+import secrets
 
+from workflow_scheduler.execution.claude_code_executor_adapter import ClaudeLessonLaunch
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.execution.posix_process_adapter import (
     MAX_ARGUMENT_BYTES,
@@ -21,9 +25,16 @@ from workflow_scheduler.execution.posix_process_adapter import (
 from .coding_worker_claude_adapter import (
     build_claude_coding_worker_invocation,
     normalize_claude_coding_worker_result,
+    refused_admission_result,
 )
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
+from .coding_worker_lesson_session import (
+    EVIDENCE_SCHEMA, LessonSession, LessonSessionRefused, LessonTask, lesson_endpoint,
+)
 from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+# A lesson launch prints every event, including the files the worker read.
+_MAX_LESSON_OUTPUT_BYTES = 8 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,24 +121,30 @@ class ProtectedClaudeCodingWorkerHost:
         measure_native_argv(native.argv, native.prompt)
 
     def _build_invocation(self, *, advisory_context: str | None = None,
-                          implementation_packet: Mapping[str, object] | None = None):
+                          implementation_packet: Mapping[str, object] | None = None,
+                          lesson: ClaudeLessonLaunch | None = None):
         settings = dict(self._launch_settings)
         if advisory_context is not None:
             settings["advisory_context"] = advisory_context
         if implementation_packet is not None:
             settings["implementation_packet"] = dict(implementation_packet)
-        invocation = build_claude_coding_worker_invocation(**settings)
+        invocation = build_claude_coding_worker_invocation(**settings, lesson=lesson)
         self._check_native_limits(invocation.native_invocation)
         return invocation
 
     def guided_launcher(self, request: CodingWorkerRequest, carriage: object,
-                        *, failure: object | None = None):
+                        *, failure: object | None = None,
+                        lesson: tuple[Callable[[], LessonTask], Callable] | None = None):
         """The ONE existing Claude guided launcher, also for verified CI REPAIR.
 
         CKR6 Scheduler independently verifies the prompt and records its
         text-free guidance identity before the one-use launch. A trusted
         failed-attempt record may add bounded diagnostic data; it never
         grants scope or execution authority.
+
+        ``lesson`` is the admitted task and the canonical lesson read. With it,
+        the worker must also assess these lessons itself, in the same session,
+        before the host lets it edit.
         """
         from .ckr6_scheduler_dispatch import GuidanceCarriage
         if (request is not self.request or type(carriage) is not GuidanceCarriage
@@ -163,22 +180,40 @@ class ProtectedClaudeCodingWorkerHost:
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ValueError("coding-worker-checkout-not-clean")
+        session = launch = None
+        if lesson is not None:
+            read_task, execute_read = lesson
+            try:
+                task = read_task()
+            except Exception:
+                raise ValueError("guided-Claude-lesson-task-unavailable") from None
+            session = LessonSession(task=task, guidance=carriage.guidance, attempt=request.request_id,
+                                    execute_read=execute_read)
+            launch = ClaudeLessonLaunch(
+                session_id=session.session_id, model=(self._environment or {}).get("ANTHROPIC_MODEL", ""),
+                socket_path=f"/tmp/agent-os-lesson-{secrets.token_hex(8)}/s")
         native = self._build_invocation(
             advisory_context=carriage.context,
-            implementation_packet=packet,
+            implementation_packet=packet, lesson=launch,
         ).native_invocation
         from .coding_worker_handoff_budget import verify_guided_native_handoff
         verify_guided_native_handoff(
             native.argv, native.prompt, verified_advisory_context=carriage.context,
         )
-        return native.prompt, lambda: self._invoke_native(request, native)
+        if session is None:
+            return native.prompt, lambda: self._invoke_native(request, native)
+        return native.prompt, lambda: self._invoke_native(request, native, launch, session)
 
-    def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
+    def trusted_scheduler_ports(self, lesson_reader: object, *,
+                                lesson_task: Callable[[], LessonTask] | None = None) -> dict[str, object]:
         """Install already-canonical host reads into either existing Scheduler route.
 
         This returns callbacks, not a worker dispatch or any new authority.
         No provider execution occurs until the Scheduler reserves a single-use
         claim and independently verifies the generated prompt.
+
+        ``lesson_task`` makes every guided launch a locked lesson session. A
+        signed ``not-needed`` still starts through ``provider_invoke``.
         """
         from .lesson_reader_composition import SelectedLessonRowReader
         if type(lesson_reader) is not SelectedLessonRowReader:
@@ -188,7 +223,8 @@ class ProtectedClaudeCodingWorkerHost:
             "verify_result": self._verify,
             "read_result": self._receipt_reader,
             "guidance_reader": lesson_reader,
-            "guided_launcher": self.guided_launcher,
+            "guided_launcher": self.guided_launcher if lesson_task is None else partial(
+                self.guided_launcher, lesson=(lesson_task, lesson_reader.execute_read)),
         }
 
     def _readback_identity(self, observation: object) -> bool:
@@ -208,7 +244,9 @@ class ProtectedClaudeCodingWorkerHost:
     def _invoke(self, request: CodingWorkerRequest) -> CodingWorkerResult:
         return self._invoke_native(request, self.invocation.native_invocation)
 
-    def _invoke_native(self, request: CodingWorkerRequest, native) -> CodingWorkerResult:
+    def _invoke_native(self, request: CodingWorkerRequest, native,
+                       launch: ClaudeLessonLaunch | None = None,
+                       session: LessonSession | None = None) -> CodingWorkerResult:
         if request is not self.request:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-request-mismatch")
         # This read is after the Scheduler's durable dispatch reservation.
@@ -217,14 +255,15 @@ class ProtectedClaudeCodingWorkerHost:
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-preflight-unconfirmed")
         try:
-            outcome = run_bounded_posix_process(
-                native.argv,
-                cwd=native.working_directory,
-                env=self._environment,
-                timeout_seconds=self._timeout_seconds,
-                max_output_bytes=65_536,
-                stdin_bytes=native.prompt.encode("utf-8"),
-            )
+            with nullcontext() if session is None else lesson_endpoint(session, launch.socket_path):
+                outcome = run_bounded_posix_process(
+                    native.argv,
+                    cwd=native.working_directory,
+                    env=self._environment,
+                    timeout_seconds=self._timeout_seconds,
+                    max_output_bytes=65_536 if session is None else _MAX_LESSON_OUTPUT_BYTES,
+                    stdin_bytes=native.prompt.encode("utf-8"),
+                )
         except Exception:
             # An error after attempted spawn can conceal live side effects.
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-outcome-uncertain") from None
@@ -247,18 +286,37 @@ class ProtectedClaudeCodingWorkerHost:
         # answer to this request, yet it may have edited files.
         if outcome.return_code == 0 and outcome.stdin_delivered is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-prompt-undelivered")
+        stdout, evidence, refused = outcome.stdout_text.encode("utf-8"), (), None
+        if session is not None and outcome.return_code != 0:
+            stdout = b""  # events, not a result; the exit status alone classifies this failure
+        elif session is not None:
+            try:
+                stdout, delivered = session.verify_stream(
+                    stdout, model=launch.model, version=native.observed_version)
+                evidence = (delivered,)
+            except LessonSessionRefused as refusal:
+                refused = str(refusal)
+                evidence = ({"schema": EVIDENCE_SCHEMA, "outcome": "refused", "reason": refused,
+                             "session_id": session.session_id},)
+                # Only an untouched checkout proves that the refusal held. Files
+                # changed without a verified admission keep the original claim.
+                observed = self._workspace_reader(request)
+                if not self._readback_identity(observed) or observed.changed_paths:
+                    raise ExternalExecutionOutcomeUncertain("coding-worker-unadmitted-changes") from None
         try:
-            result = normalize_claude_coding_worker_result(
+            result = refused_admission_result(
+                request=request, invocation_id=native.invocation_id, reason=refused,
+            ) if refused is not None else normalize_claude_coding_worker_result(
                 request=request,
                 invocation_id=native.invocation_id,
                 exit_code=outcome.return_code,
-                stdout=outcome.stdout_text.encode("utf-8"),
+                stdout=stdout,
                 stderr=outcome.stderr_text.encode("utf-8"),
                 timed_out=outcome.timeout_observed,
             )
             # The host receipt is committed BEFORE Scheduler stage settlement.
             # Losing its acknowledgment leaves the original claim held.
-            self._receipt_writer(request, result)
+            self._receipt_writer(request, result, *evidence)
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
         return result

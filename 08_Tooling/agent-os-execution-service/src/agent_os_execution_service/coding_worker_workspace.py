@@ -111,7 +111,8 @@ class WorkerOutputReceipts:
         self._journal = journal
         self._workspace = workspace
 
-    def write(self, request: CodingWorkerRequest, result: CodingWorkerResult) -> None:
+    def write(self, request: CodingWorkerRequest, result: CodingWorkerResult,
+              lesson_session: Mapping[str, object] | None = None) -> None:
         files: dict[str, list[str]] | None = None
         if result.status is CodingWorkerStatus.COMPLETED:
             from scripts.agent_os_github_git_objects.transport import git_blob_sha
@@ -127,7 +128,8 @@ class WorkerOutputReceipts:
                     break
                 files[path] = [mode, git_blob_sha(data)]
         self._journal.record_worker_output_once(
-            request.request_id, {"result": result.to_dict(), "files": files})
+            request.request_id, {"result": result.to_dict(), "files": files,
+                                 **({} if lesson_session is None else {"lesson_session": dict(lesson_session)})})
 
     def read(self, request: CodingWorkerRequest) -> CodingWorkerResult | None:
         saved = self._journal.read_worker_output(request.request_id)

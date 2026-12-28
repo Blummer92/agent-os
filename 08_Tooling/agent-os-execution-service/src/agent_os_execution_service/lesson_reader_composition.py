@@ -393,6 +393,11 @@ class SelectedLessonRowReader:
         if not callable(self._execute_read):
             raise TypeError("selected lesson reader requires a bound read executor")
 
+    @property
+    def execute_read(self) -> ReadExecutor:
+        """The same canonical read, for the complete catalogue a lesson session previews."""
+        return self._execute_read
+
     def __call__(self, lesson_id: str) -> tuple[Mapping[str, Any], ...]:
         if type(lesson_id) is not str or not _SELECTED_LESSON_ID.fullmatch(lesson_id):
             raise LessonReadUnavailableError("selected-lesson-id-invalid")

@@ -14,6 +14,7 @@ from dataclasses import replace
 from datetime import timedelta
 import io
 import json
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -40,7 +41,7 @@ from test_ckr6_production_connection import protected, repo  # noqa: F401
 
 PACKET = {"implementation_packet": {"objective": "bounded implementation"},
           "packet_source_fingerprint": "1" * 64, "source_identity_fingerprint": "2" * 64,
-          "task_reference": "Implement the owner-approved stage", "worker_version": "2.1.233"}
+          "task_reference": "Implement the owner-approved stage", "worker_version": "2.1.358"}
 SLICE = "system.slice"
 UNIT = "agent-os-ckr6-reconcile.service"
 
@@ -77,7 +78,8 @@ class Installed(Connected):
         monkeypatch.setattr(installed, "WORKER_LAUNCHER", self.binary)
         monkeypatch.setattr(installed, "git_objects", lambda token: self.git)
         monkeypatch.setattr(installed, "build_production_ckr6_service", self._learning)
-        for name, value in {**self.env, "ANTHROPIC_API_KEY": "model-key"}.items():
+        for name, value in {**self.env, "ANTHROPIC_API_KEY": "model-key",
+                            "ANTHROPIC_MODEL": "claude-test-1"}.items():
             monkeypatch.setenv(name, value)
         module = tmp_path / "worker" / "bindings" / "ckr6_host_bindings.py"
         module.write_text(
@@ -170,7 +172,7 @@ def test_the_shipped_composition_carries_one_assignment_to_retirement(host):
     run = host()
     run.code_at_a()
     (launch,) = run.launches()
-    assert set(launch["env"]) - {"LC_CTYPE"} == {"ANTHROPIC_API_KEY"}, "only what the sandbox passes on"
+    assert set(launch["env"]) - {"LC_CTYPE"} == {"ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"}, "only what the sandbox passes on"
     assert run.publish_result() == (1, "ckr6-publish-owner-grant-missing")
     run.owner_grants()
     assert run.git.writes == []
@@ -211,6 +213,47 @@ def test_an_edited_lesson_never_reaches_the_worker(later):  # noqa: F811
     run.page["last_edited_time"] = "2027-01-01T00:00:00.000Z"
     assert run.reconcile()[0] == "coding-continuation-pending"
     assert run.launches() == []
+
+
+def test_a_refused_lesson_attempt_leaves_room_for_a_fresh_admission(later):  # noqa: F811
+    """A refusal ends one attempt. The issue, approval and signed admission stay usable."""
+    run = later(decision="uncertain")
+    run.reconcile()
+    assert run.task().status is TaskStatus.GOVERNANCE_BLOCKED and len(run.launches()) == 1
+
+    binary = Path(run.binary)
+    binary.write_text(binary.read_text().replace("cli.assess('uncertain')", "cli.assess('relevant')"))
+    refused = run.request
+    run.log.write_text("")
+    # The refused request itself stays ended, however often it is prepared or swept.
+    assert run.prepare()[1]["task_status"] == "governance_blocked"
+    run.world.tick()
+    run.reconcile()
+    assert run.launches() == []
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+    run.request = replace(run.request, request_id="", task_id="stage-b-2")
+    run.world.tick()
+    run.reconcile()
+    assert len(run.launches()) == 1 and run.task().status is TaskStatus.COMPLETED
+    assert run.request.request_id != refused.request_id
+
+
+@pytest.mark.parametrize("change", ["lesson-revised", "approval-revoked", "head-moved"])
+def test_a_fresh_attempt_cannot_use_an_authorization_that_is_no_longer_current(later, change):  # noqa: F811
+    run = later(decision="uncertain")
+    run.reconcile()
+    run.log.write_text("")
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+    run.request = replace(run.request, request_id="", task_id="stage-b-2")
+    if change == "lesson-revised":
+        run.page["last_edited_time"] = "2027-01-01T00:00:00.000Z"
+    elif change == "approval-revoked":
+        run.world.authorize(run.world.proposal(), active=False)
+    else:
+        run.world.gh.head = "c" * 40
+    run.world.tick()
+    run.reconcile()
+    assert run.launches() == [] and run.task().status is TaskStatus.DRAFT
 
 
 def test_without_the_lesson_reader_nothing_starts(host, monkeypatch):

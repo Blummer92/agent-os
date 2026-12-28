@@ -25,12 +25,17 @@ def register_agent_native_lesson_tools(
     verified_host: Callable[[], VerifiedReceivingHost],
     execute_read: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     validate_issue: Callable[[str, int], None],
+    observer: Any = None,
 ) -> AgentNativeLessonSession:
     """Register exactly two read-only tools on an explicitly qualified host.
 
     The host must guarantee its context callback is authenticated, that the
     receive receipt is real, and that no concurrent task shares this instance.
     Nothing here authorizes code, GitHub writes, deployment or merge.
+
+    A host that gates its worker passes ``observer``. It sees each verified
+    packet and result, returns what the tool answers, and is told of every
+    refusal. It cannot change a verdict that the session did not reach.
     """
     session = AgentNativeLessonSession(
         bind_host=verified_host, execute_read=execute_read,
@@ -44,13 +49,25 @@ def register_agent_native_lesson_tools(
         No arguments: the task, its optional fields and its required lessons
         come from the host, so the model can neither omit nor redefine them.
         """
-        return session.prepare_bound_task().to_dict()
+        if observer is None:
+            return session.prepare_bound_task().to_dict()
+        try:
+            return observer.prepared(session.prepare_bound_task())
+        except Exception as error:
+            observer.refused(error)
+            raise
 
     @server.tool()
     def submit_agent_lesson_assessment_tool(
         assessment: dict[str, Any],
     ) -> dict[str, Any]:
-        return session.submit(assessment).to_dict()
+        if observer is None:
+            return session.submit(assessment).to_dict()
+        try:
+            return observer.assessed(session.submit(assessment))
+        except Exception as error:
+            observer.refused(error)
+            raise
 
     return session
 
