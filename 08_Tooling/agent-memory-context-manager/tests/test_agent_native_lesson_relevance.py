@@ -1,5 +1,6 @@
 """Contract tests: native models assess data; CKR2/CKR6 retain authority."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -1261,3 +1262,120 @@ def test_source_changed_between_steps_is_named(monkeypatch):
     monkeypatch.setattr(adapter, "prepare_agent_lesson_candidates", revised)
     with pytest.raises(AgentLessonProtocolError, match="native-assessment-source-changed"):
         host.submit()
+
+
+# --- #4492: the packet enumerates the exact evidence identifiers it accepts ---
+
+def _enumeration_fixture():
+    req = request(capability_keywords=("test retry diagnostics", "ci evidence"),
+                  target_path_hints=("qa/ckr2_focused_pilot_overlay.py",))
+    rows = (
+        lesson(10, applicability_cases=(
+            "Apply when a CI retry needs evidence.", "Apply when tests fail after repair.")),
+        lesson(11),
+    )
+    return req, rows, packet(rows, req=req)
+
+
+def test_packet_enumerates_exact_allowed_reference_identifiers():
+    req, rows, p = _enumeration_fixture()
+    assert p.allowed_task_refs == (
+        "task_reference", "capability_keywords[0]", "capability_keywords[1]",
+        "target_path_hints[0]",
+    )
+    by_id = {c.lesson_id: c for c in p.candidates}
+    assert by_id["LL-10"].allowed_lesson_refs == (
+        "title", "ecosystem", "capability_kind", "use_when[0]", "avoid_when[0]",
+        "applicability_cases[0]", "applicability_cases[1]",
+    )
+    assert by_id["LL-11"].allowed_lesson_refs == (
+        "title", "ecosystem", "capability_kind", "use_when[0]", "avoid_when[0]",
+    )
+    wire = p.to_dict()
+    assert tuple(wire["allowed_task_refs"]) == p.allowed_task_refs
+    assert [tuple(item["allowed_lesson_refs"]) for item in wire["candidates"]] == [
+        c.allowed_lesson_refs for c in p.candidates]
+
+
+def test_enumeration_publishes_identifiers_never_task_or_hint_text():
+    req, rows, p = _enumeration_fixture()
+    text = json.dumps(p.to_dict())
+    for secret in (req.task_reference, *req.capability_keywords, *req.target_path_hints):
+        assert secret not in text
+
+
+def test_enumeration_keeps_v1_packet_identity_byte_stable():
+    # Golden values recorded on main 8f69ae4f before this change: the new
+    # fields are derived from already-bound content and are not identity.
+    _, _, p = _enumeration_fixture()
+    assert p.schema == "agent-os/lesson-candidates/v1"
+    assert p.packet_id == "cde508fd0ca887e47a4cbaf03e7b8a46f6a05bc19cabec72cae14eb612a769eb"
+    assert [c.preview_digest for c in p.candidates] == [
+        "5e59d4b64afa649c9de377aeb137be93bc1c56cda8edc5699a0f80e9743d50a9",
+        "238999d30fc2891c297f0fa2eba6fe9679deee54fe83dd2770c0d673ae74f382",
+    ]
+
+
+def test_every_enumerated_reference_is_accepted_by_the_verifier():
+    req, rows, p = _enumeration_fixture()
+    data = reply(p, {"LL-10"})
+    target = next(i for i in data["assessments"] if i["lesson_id"] == "LL-10")
+    target["task_evidence_refs"] = list(p.allowed_task_refs)
+    target["lesson_evidence_refs"] = list(
+        next(c for c in p.candidates if c.lesson_id == "LL-10").allowed_lesson_refs)
+    assert len(target["lesson_evidence_refs"]) <= 8
+    result = submit(p, rows, data, req=req)
+    assert result.selected_lesson_ids == ("LL-10",)
+
+
+@pytest.mark.parametrize("field,ref", [
+    ("task_evidence_refs", "issue:#42: recover safe CI failures"),  # forged: task prose
+    ("task_evidence_refs", "capability_keywords[2]"),               # out of range
+    ("task_evidence_refs", "library_hints[0]"),                     # empty field
+    ("task_evidence_refs", "capability_keywords[02]"),              # padded, out of range
+    ("task_evidence_refs", "capability_keywords[0] "),              # malformed
+    ("task_evidence_refs", "title"),                                # lesson ref on task side
+    ("lesson_evidence_refs", "applicability_cases[2]"),             # out of range
+    ("lesson_evidence_refs", "avoid_when[1]"),                      # out of range
+    ("lesson_evidence_refs", "use_when"),                           # bare field
+    ("lesson_evidence_refs", "use_when[-1]"),                       # malformed
+    ("lesson_evidence_refs", "task_reference"),                     # task ref on lesson side
+    ("lesson_evidence_refs", "candidates"),                         # not a field
+    ("lesson_evidence_refs", "allowed_lesson_refs"),                # the list itself
+])
+def test_references_outside_the_enumeration_are_still_refused(field, ref):
+    req, rows, p = _enumeration_fixture()
+    data = reply(p, {"LL-10"})
+    next(i for i in data["assessments"] if i["lesson_id"] == "LL-10")[field] = [ref]
+    with pytest.raises(AgentLessonProtocolError, match="untrusted-evidence-reference"):
+        submit(p, rows, data, req=req)
+
+
+def test_cross_candidate_reference_is_refused():
+    # applicability_cases[0] exists for LL-10 only; citing it for LL-11 fails.
+    req, rows, p = _enumeration_fixture()
+    data = reply(p, {"LL-11"})
+    next(i for i in data["assessments"] if i["lesson_id"] == "LL-11")[
+        "lesson_evidence_refs"] = ["applicability_cases[0]"]
+    with pytest.raises(AgentLessonProtocolError, match="untrusted-evidence-reference"):
+        submit(p, rows, data, req=req)
+
+
+def test_tampered_published_enumeration_cannot_widen_acceptance():
+    req, rows, p = _enumeration_fixture()
+    forged = replace(p, allowed_task_refs=p.allowed_task_refs + ("capability_keywords[9]",))
+    data = reply(forged, {"LL-10"})
+    with pytest.raises(AgentLessonProtocolError, match="candidate-packet-binding-mismatch"):
+        submit(forged, rows, data, req=req)
+
+
+def test_cross_packet_and_stale_revision_assessments_are_refused():
+    req, rows, p = _enumeration_fixture()
+    other = packet(rows, req=request(capability_keywords=("unrelated",)))
+    data = reply(other, {"LL-10"})
+    with pytest.raises(AgentLessonProtocolError, match="invalid-agent-assessment-envelope"):
+        submit(p, rows, data, req=req)
+    stale = reply(p, {"LL-10"})
+    stale["assessments"][0]["source_revision"] = "2026-01-01T00:00:00.000Z"
+    with pytest.raises(AgentLessonProtocolError, match="lesson-revision-mismatch"):
+        submit(p, rows, stale, req=req)

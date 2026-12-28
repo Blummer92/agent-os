@@ -74,6 +74,11 @@ class AgentLessonPreview:
     canonical_github_refs: tuple[str, ...]
     currentness: str
 
+    @property
+    def allowed_lesson_refs(self) -> tuple[str, ...]:
+        """Derived from bound fields; never part of preview or packet identity."""
+        return _allowed_lesson_refs(self)
+
 
 @dataclass(frozen=True, slots=True)
 class AgentLessonCandidatePacket:
@@ -92,11 +97,44 @@ class AgentLessonCandidatePacket:
     source_authority: str = "advisory-only"
     execution_authorized: bool = False
     github_writes_authorized: bool = False
+    # Derived from the bound request; not part of packet identity.
+    allowed_task_refs: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
-        result["candidates"] = [asdict(item) for item in self.candidates]
+        result["candidates"] = [
+            {**asdict(item), "allowed_lesson_refs": item.allowed_lesson_refs}
+            for item in self.candidates
+        ]
         return result
+
+
+# The exact evidence identifiers a receiving agent may cite (#4492). One
+# generator feeds both the packet the agent reads and the verifier, so the
+# agent can copy identifiers instead of guessing them, and the published
+# list can never accept more than the verifier does. Identifiers only: no
+# task or hint text is ever published.
+_TASK_REF_FIELDS = (
+    "ecosystem_hints", "language_hints", "library_hints",
+    "capability_keywords", "target_path_hints",
+)
+_LESSON_SCALAR_REFS = ("title", "ecosystem", "capability_kind")
+_LESSON_LIST_REFS = ("use_when", "avoid_when", "applicability_cases")
+_INDEXED_REF = re.compile(r"([a-z_]+)\[([0-9]+)\]")
+
+
+def _indexed_refs(fields: tuple[str, ...], source: Any) -> tuple[str, ...]:
+    return tuple(
+        f"{name}[{index}]" for name in fields for index in range(len(getattr(source, name)))
+    )
+
+
+def _allowed_task_refs(request: CodingKnowledgeRequest) -> tuple[str, ...]:
+    return ("task_reference", *_indexed_refs(_TASK_REF_FIELDS, request))
+
+
+def _allowed_lesson_refs(preview: AgentLessonPreview) -> tuple[str, ...]:
+    return (*_LESSON_SCALAR_REFS, *_indexed_refs(_LESSON_LIST_REFS, preview))
 
 
 def _preview(record: LessonRecordEvidence) -> AgentLessonPreview:
@@ -268,25 +306,19 @@ def prepare_agent_lesson_packet(
         task_digest=task_digest, source_head_sha=source_head_sha,
         attempt_binding=attempt_binding, agent_id=agent_id,
         retrieval_complete=True, required_lesson_ids=required_lesson_ids,
+        allowed_task_refs=_allowed_task_refs(request),
     )
 
 
 def _evidence_allowed(ref: str, *, request: CodingKnowledgeRequest,
                       preview: AgentLessonPreview, task: bool) -> bool:
+    # Membership in the same enumeration the packet publishes. A zero-padded
+    # index names the same element and stays accepted, as it was before.
     if type(ref) is not str or len(ref) > 90:
         return False
-    if task:
-        if ref == "task_reference":
-            return True
-        match = re.fullmatch(
-            r"(ecosystem_hints|language_hints|library_hints|capability_keywords|target_path_hints)\[([0-9]+)\]",
-            ref,
-        )
-        return bool(match) and int(match[2]) < len(getattr(request, match[1]))
-    if ref in {"title", "ecosystem", "capability_kind"}:
-        return True
-    match = re.fullmatch(r"(use_when|avoid_when|applicability_cases)\[([0-9]+)\]", ref)
-    return bool(match) and int(match[2]) < len(getattr(preview, match[1]))
+    allowed = _allowed_task_refs(request) if task else _allowed_lesson_refs(preview)
+    match = _INDEXED_REF.fullmatch(ref)
+    return (f"{match[1]}[{int(match[2])}]" if match else ref) in allowed
 
 
 def verify_agent_lesson_assessment(
