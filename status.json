@@ -4,12 +4,12 @@
   "last_attempt": {
     "result": "published",
     "attempted_commit": "ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f",
-    "at": "2026-12-28T17:28:13Z",
+    "at": "2026-12-28T22:48:54Z",
     "producer": {
       "workflow": ".github/workflows/agent-os-architecture-live.yml",
-      "run_id": 52347226334,
+      "run_id": 52402072103,
       "run_attempt": 1,
-      "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52347226334"
+      "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52402072103"
     }
   },
   "meaning": "When result is not published, manifest.json still describes the last valid snapshot, which is stale relative to attempted_commit."

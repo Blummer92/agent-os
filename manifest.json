@@ -17,7 +17,7 @@
  "files": {
   "README.md": {
    "bytes": 2681,
-   "sha256": "2d23ef629b59cfb80d12422077d452e16c9c987bcfa1ae26c2e777f9dc70a2cf"
+   "sha256": "86aa354035092e428bdaf0ab0f76a2aea04cdbd16d8bae86f933ef8b0e5b6f85"
   },
   "architecture.c4": {
    "bytes": 122440,
@@ -977,7 +977,7 @@
   },
   "query/index.json": {
    "bytes": 63978,
-   "sha256": "2f7d7fea864c939bfdee11f2386ab0780475297c8780b8da8d61bd1b6c728a71"
+   "sha256": "1e2a25aba1f572c114a2ed40008f8d1b7cb698ac613675bc07d0c73aa2a3b4b5"
   },
   "query/paths/ci-to-pr-update.json": {
    "bytes": 8549,
@@ -989,11 +989,11 @@
   },
   "query/paths/ckr6-lesson-retrieval-and-delivery.json": {
    "bytes": 10083,
-   "sha256": "72cc9c6d152fe3d5c067f0872d806df440e9e25c46e246fae88f541eae17c4ee"
+   "sha256": "171b82cb2876218a0806db0d70ad9ba3c79b4a2817cd58fd96e168bb9d14ff04"
   },
   "query/paths/issue-to-coding-task.json": {
    "bytes": 17243,
-   "sha256": "57e9ecb79d2fe57bc435814b11a0718283b381bf12f75a365467f6eed13934fd"
+   "sha256": "d2713d237505470b1c332c1e3256e999bae85ebebacb4cb375f1efb91dc20000"
   },
   "query/paths/lesson-publishing.json": {
    "bytes": 3079,
@@ -1012,16 +1012,16 @@
    "sha256": "af5b53f24bad00e5537d2594caab76673a66a0cad878862d166a8457600a34ea"
   },
   "query/runtime-receipts.json": {
-   "bytes": 53463,
-   "sha256": "683ec2415dabce4863ac556d6176f0ff4c86ea7c10110329880976a7a3efefe8"
+   "bytes": 55675,
+   "sha256": "67a46f329a599cc9d83ee8ceebdc6a91aa35c12a78a01e12b073a30425312450"
   },
   "query/symbols.json": {
    "bytes": 809430,
    "sha256": "b4d6e5babe9ee6d7ba832e33afaee999874f360b96390aa7feaa3568defedfc2"
   },
   "query/workflow-observations.json": {
-   "bytes": 44056,
-   "sha256": "161c2b14db215ff0edc38c7d326da48bcd4b21583d161de138ddcb4ac36b395b"
+   "bytes": 40972,
+   "sha256": "1721d1fb38208512d89cf377280b763e7bef02a8c05bf62cfff1f6136edc83fa"
   },
   "query/workflows.json": {
    "bytes": 66208,
@@ -1033,7 +1033,7 @@
   "current_when": "source_commit equals the current commit of refs/heads/main",
   "max_age_hours": 30
  },
- "generated_at": "2026-12-28T17:27:51Z",
+ "generated_at": "2026-12-28T22:48:29Z",
  "graph_schema": "agent-os-linked-architecture/v1",
  "likec4": {
   "compiler": "likec4@1.61.1",
@@ -1041,15 +1041,15 @@
  },
  "producer": {
   "run_attempt": 1,
-  "run_id": 52347226334,
-  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52347226334",
+  "run_id": 52402072103,
+  "run_url": "https://github.com/Blummer92/agent-os/actions/runs/52402072103",
   "workflow": ".github/workflows/agent-os-architecture-live.yml"
  },
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 48,
+  "count": 50,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-28T07:02:54Z",
+  "latest_verified_at": "2026-12-28T22:47:57Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
