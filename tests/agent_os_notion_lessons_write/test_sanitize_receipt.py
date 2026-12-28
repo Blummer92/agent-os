@@ -96,6 +96,8 @@ DIAGNOSTIC_PRODUCERS = frozenset((
 NON_DIAGNOSTIC_CODES = {
     "__init__.py": frozenset(),
     "activation_intent.py": frozenset(),
+    # Prints to the owner's terminal; never part of the sanitized receipt.
+    "activation_witness.py": frozenset(("activation-reader-unavailable",)),
     "auto_publish.py": frozenset((
         "auto-context-untrusted", "auto-create-digest-unverified",
         "auto-draft-defaults-unverified", "auto-enrollment-invalid",

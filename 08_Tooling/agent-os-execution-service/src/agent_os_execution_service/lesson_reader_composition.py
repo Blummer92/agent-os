@@ -43,6 +43,8 @@ from workflow_scheduler.adapters.notion_readonly_adapter import (
 )
 from workflow_scheduler.models import Task
 
+from .lesson_activation_barrier import ActivationRecordsUnavailable, hold_unwitnessed_lessons
+
 LESSONS_LEARNED_DATA_SOURCE_ENV = "AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID"
 
 ReadExecutor = Callable[[Mapping[str, Any]], Mapping[str, Any]]
@@ -64,7 +66,7 @@ _NOTION_READER_FAILURE_CODES = frozenset({
     "notion-malformed-output", "notion-adapter-contract-error",
     "notion-timeout", "notion-connection-error", "notion-read-failure",
     "lesson-read-runtime-error", "notion-response-byte-budget-exceeded",
-    "notion-snapshot-incomplete",
+    "notion-snapshot-incomplete", "lesson-activation-records-unavailable",
 })
 
 class LessonReadUnavailableError(RuntimeError):
@@ -248,7 +250,11 @@ def resolve_lesson_read_route(
             idempotency_key=identity,
             payload=payload,
         )
-        return _read_notion_output(notion, task)
+        output = _read_notion_output(notion, task)
+        try:
+            return hold_unwitnessed_lessons(output)
+        except ActivationRecordsUnavailable as exc:
+            raise LessonReadUnavailableError(str(exc)) from None
 
     return LessonReadRouteResolution(
         status=LessonReadRouteStatus.CONFIGURED_CANONICAL_READER,

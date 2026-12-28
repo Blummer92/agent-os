@@ -12,6 +12,10 @@ model {
   observer = component 'Independent live page observer (opt-in exact active readback)'
   checks = component 'CKR11 normalizer + CKR2 reviewed cases (existing owners)'
   gated = component 'Activation writer (blocked: no standing authority)'
+  owner = component 'Owner ticks Surface Before Work by hand'
+  witness = component 'Activation witness command (read-only; not deployed)'
+  activations = component 'Owner-installed activations file (not deployed)'
+  barrier = component 'Shared lesson read route: unwitnessed managed rows read as dormant'
   task = component 'Later Coder task discovery and use (not proved)'
   host -> outcome 'independent authenticated source required'
   host -> candidate 'exact session and source binding; no worker prose'
@@ -21,13 +25,20 @@ model {
   writer -> notion 'governed dormant publication'
   observer -> notion 'read-only exact page witness'
   observer -> checks 'actual row, inside verified receipt and catalog bounds'
+  owner -> notion 'manual activation; new revision'
+  witness -> notion 'read-only exact active page'
+  witness -> checks 'reviewed positive and hard-negative cases'
+  owner -> activations 'installs or removes the printed witness'
+  barrier -> activations 'read on every query; unreadable means blocked'
+  barrier -> notion 'canonical read'
+  task -> barrier 'every selection, session and launch read'
 }
 views {
   view activationBoundary {
     include *
     title 'Governed learning: verified source edges only'
     style gated { color red }
-    style outcome, host, staged, intent, task { color amber }
-    style observer { color green }
+    style outcome, host, staged, intent, task, witness, activations { color amber }
+    style observer, barrier { color green }
   }
 }

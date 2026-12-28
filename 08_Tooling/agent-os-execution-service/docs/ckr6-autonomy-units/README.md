@@ -31,11 +31,12 @@ The composition itself is `installed_assignment.py`, reviewed and tested here. F
 - **Prompt.** The worker gets its whole prompt on standard input, at most 262,144 bytes of UTF-8. Of these, 98,304 are kept free for the largest valid lesson selection, so `prepare-assignment` refuses a packet whose own prompt is over 163,840 bytes. Lessons are never shortened: a launch that does not fit is refused before the claim, with its byte counts.
 - **Coding and recovery.** One launch through the sandbox, limited to 300 seconds, and settlement from the host's own receipt.
 - **Learning.** The signed QA outcome of the published head goes to the existing learning intake, which compares it with the existing lessons and at most stages a proposal in the private journal. Publishing a lesson stays with the separate publisher.
+- **Activated lessons.** With `AGENT_OS_LESSON_ACTIVATIONS_FILE` set, a lesson the publisher wrote is selectable only while the owner's file holds its exact witness. See [activation](../../../../scripts/agent_os_notion_lessons_write/ACTIVATION_BOUNDARY.md#manual-activation-and-its-witness).
 - **Publication.** `publish-result` reads the owner's record and grant ref live before each write.
 
 The worker's credential comes from the environment of the `reconcile` unit. `assignment.json` never holds one.
 
-`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. It is read only while publishing is switched on.
+`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. The publisher reads it only while publishing is switched on; the read-only `activation_witness` command also reads it.
 
 `/opt/agent-os/worker/claude`, owned by root, mode 0755. Put the real Claude Code program in `/opt/agent-os/worker/bin/claude`:
 

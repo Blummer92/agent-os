@@ -402,3 +402,11 @@ def qualify_active_readback(request_id: str, page: Mapping[str, object]) -> bool
     return _qualify_readback(
         lambda: page, *requests, reviewed_metadata_complete=True, require_explicit_applicability=True,
     ).qualified
+
+
+def qualify_active_novel(page: Mapping[str, object], positive: tuple, hard_negative: tuple) -> bool:
+    """The same check for a lesson that has reviewed cases but no catalog entry."""
+    return _qualify_readback(
+        lambda: page, positive, hard_negative, reviewed_metadata_complete=True,
+        require_explicit_applicability=True, require_no_known_ids=True,
+    ).qualified

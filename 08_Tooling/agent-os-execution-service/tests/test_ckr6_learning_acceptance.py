@@ -73,7 +73,7 @@ def witness():
     return dict(receipt=receipt, observation=observation, draft=draft, rows=[row],
                 selection=decision, output=output, task=task)
 
-def verify(state):
+def verify(state, **ports):
     return verify_published_lesson_reuse(
         event_key=EVENT,
         read_private_publication_receipt=lambda _: copy.deepcopy(state["receipt"]),
@@ -83,6 +83,7 @@ def verify(state):
         read_verified_future_ckr6=lambda: copy.deepcopy(state["selection"]),
         read_future_scheduler_output=lambda: copy.deepcopy(state["output"]),
         read_future_execution=lambda: copy.deepcopy(state["task"]),
+        **ports,
     )
 
 def test_independently_bound_publication_and_future_launch_are_only_launch_bound():
@@ -149,3 +150,104 @@ def test_acceptance_source_subproofs_are_independently_valid():
         state["task"], state["selection"], state["output"],
         accept._timestamp(PUBLISHED),
     )
+
+
+# ------------------------------------------ the owner activated the page later
+ACTIVE = "2026-11-20T12:00:00.000Z"
+WITNESSED = "2026-11-20T12:05:00+00:00"
+
+
+def activated():
+    """The same lesson, published dormant at REV and then activated by hand."""
+    from agent_os_execution_service.lesson_activation_barrier import lesson_content_sha256
+
+    state = witness()
+    page, props = state["rows"][0], state["draft"]["properties"]
+    page["last_edited_time"] = ACTIVE
+    page["properties"]["Status"]["select"]["name"] = "New"
+    page["properties"]["Surface Before Work?"]["checkbox"] = True
+    digest = guidance_digest(LESSON, ACTIVE, props["What To Do Next Time"], props["Guardrail"])
+    state["selection"]["selected_lessons"][0].update(source_revision=ACTIVE, guidance_sha256=digest)
+    state["output"]["guidance_delivery"]["guidance_identity_sha256"] = guidance_identity_sha256(
+        [(LESSON, ACTIVE, digest)])
+    state["activation"] = {
+        "event_key": EVENT, "source_id": SOURCE, "page_id": page["id"], "lesson_id": LESSON,
+        "content_digest": state["receipt"]["content_digest"], "dormant_revision": REV,
+        "active_revision": ACTIVE, "content_sha256": lesson_content_sha256(page), "observed_at": WITNESSED}
+    return state
+
+
+def verify_activated(state):
+    return verify(state, read_activation_witness=lambda _: copy.deepcopy(state["activation"]))
+
+
+def test_a_witnessed_activation_links_the_publication_to_its_later_use():
+    result = verify_activated(activated())
+    assert (result.status, result.lesson_id) == ("verified-launch-bound", LESSON), result
+
+
+def test_an_activated_page_without_its_witness_is_not_the_published_lesson():
+    assert verify(activated()).reason_code == "notion-current-lesson-unverified"
+
+
+@pytest.mark.parametrize("change", [
+    {"event_key": "ckr6-learning-v1:" + "b" * 64}, {"source_id": "f" * 32}, {"page_id": "f" * 32},
+    {"lesson_id": "LL-6"}, {"content_digest": "f" * 64}, {"dormant_revision": "2026-11-20T09:00:00.000Z"},
+    {"active_revision": "2026-11-20T13:00:00.000Z"}, {"content_sha256": "f" * 64}, {"observed_at": "soon"},
+], ids=lambda change: next(iter(change)))
+def test_a_witness_for_anything_else_is_refused(change):
+    state = activated()
+    state["activation"].update(change)
+    assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+@pytest.mark.parametrize("value", [None, {}, "active"])
+def test_a_missing_or_malformed_witness_is_refused(value):
+    state = activated()
+    state["activation"] = value
+    assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+def test_a_page_switched_off_again_is_refused():
+    state = activated()
+    state["rows"][0]["properties"]["Surface Before Work?"]["checkbox"] = False
+    assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+def test_a_task_that_started_before_the_witness_is_not_later_use():
+    state = activated()
+    state["task"]["started_at"] = "2026-11-20T12:04:00+00:00"  # after publication, before the witness
+    assert verify_activated(state).reason_code == "future-task-identity-unverified"
+
+
+def test_a_selection_of_the_dormant_revision_is_refused():
+    state = activated()
+    state["selection"]["selected_lessons"][0]["source_revision"] = REV
+    assert verify_activated(state).reason_code == "future-lesson-not-selected"
+
+
+def test_a_witness_withdrawn_during_the_check_is_refused():
+    state = activated()
+    answers = iter([state["activation"], None])
+    result = verify(state, read_activation_witness=lambda _: next(answers))
+    assert result.reason_code == "acceptance-evidence-changed"
+
+
+def test_a_witness_of_a_page_that_is_off_is_refused():
+    from agent_os_execution_service.lesson_activation_barrier import lesson_content_sha256
+
+    state = activated()
+    page = state["rows"][0]
+    page["properties"]["Surface Before Work?"]["checkbox"] = False
+    state["activation"]["content_sha256"] = lesson_content_sha256(page)
+    assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+def test_the_dormant_revision_is_not_its_own_activation():
+    from agent_os_execution_service.lesson_activation_barrier import lesson_content_sha256
+
+    state = activated()
+    page = state["rows"][0]
+    page["last_edited_time"] = REV
+    state["activation"].update(active_revision=REV, content_sha256=lesson_content_sha256(page))
+    assert verify_activated(state).reason_code == "activation-witness-unverified"

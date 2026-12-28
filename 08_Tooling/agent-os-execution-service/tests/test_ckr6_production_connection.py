@@ -951,6 +951,7 @@ def later(connected, tmp_path, monkeypatch):
         world.tick()
         return run
 
+    start.page = page
     return start
 
 
@@ -991,6 +992,57 @@ def test_stage_1_a_dormant_or_irrelevant_lesson_is_not_selected(later, criterion
     assert proof.status == "not-needed" and proof.selected_lesson_ids == ()
     (launch,) = run.launches()
     assert replay.LESSON["Guardrail"] not in launch["prompt"]
+
+
+@pytest.fixture
+def activations(tmp_path, monkeypatch):
+    """The owner-installed activations file every lesson reader consults."""
+    from agent_os_execution_service import lesson_activation_barrier as barrier
+    folder = tmp_path / "owner"
+    folder.mkdir(mode=0o700)
+    path = folder / "activations.json"
+
+    def write(page=None):
+        path.write_text(json.dumps({
+            "schema": barrier.SCHEMA, "publisher_user_id": "a" * 32, "managed_since": "2026-01-01T00:00:00Z",
+            "active": [] if page is None else [{
+                "event_key": "ckr6-learning-v1:" + "1" * 64, "source_id": "f" * 32, "content_digest": "e" * 64,
+                "observed_at": "2026-12-28T00:00:00Z", "page_id": page["id"], "lesson_id": _expected(page)[0],
+                "dormant_revision": "2020-01-01T00:00:00Z", "active_revision": page["last_edited_time"],
+                "content_sha256": barrier.lesson_content_sha256(page)}]}))
+        path.chmod(0o600)
+
+    write()
+    monkeypatch.setenv(barrier.ACTIVATIONS_ENV, str(path))
+    return write
+
+
+def test_stage_1_a_ticked_box_alone_does_not_make_a_published_lesson_selectable(later, activations):
+    run = later(active=True)
+    assert run.reconcile()[0] == "verified-current-head"
+    proof = _selection(run)
+    assert proof.status == "not-needed" and proof.selected_lesson_ids == ()
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] not in launch["prompt"]
+
+
+def test_stage_1_a_witnessed_lesson_is_selected_and_delivered(later, activations):
+    later.page["properties"]["Surface Before Work?"]["checkbox"] = True
+    activations(later.page)
+    run = later(active=True)
+    assert run.reconcile()[0] == "verified-current-head"
+    assert _selection(run).selected_lesson_ids == (_expected(run.page)[0],)
+    (launch,) = run.launches()
+    assert replay.LESSON["Guardrail"] in launch["prompt"]
+
+
+def test_stage_1_a_lesson_withdrawn_after_admission_is_never_delivered(later, activations):
+    later.page["properties"]["Surface Before Work?"]["checkbox"] = True
+    activations(later.page)
+    run = later(active=True)
+    activations()  # the owner removes the record; the signed admission still names the lesson
+    run.reconcile()
+    assert run.launches() == []
 
 
 def test_stage_1_long_criteria_are_read_whole_or_not_at_all():
