@@ -1,0 +1,189 @@
+# Bounded, advisory exact-head mutation QA for QA-only Draft PR against #4504 base (source SHA pinned).
+# No host/provider call, no execution authorization or installation.
+name: CKR2 PR4504 isolated focused mutmut CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [agent/4492-ckr2-packet-allowed-refs]
+    paths:
+      - '.github/workflows/ckr2-4504-focused-mutmut-ci.yml'
+      - 'scripts/quality_ci/mutmut_campaign.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_lesson_relevance.py'
+      - '08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/agent_native_session_adapter.py'
+      - '08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr2-native-mutation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: >-
+      ${{ github.repository == 'Blummer92/agent-os' &&
+          github.event.pull_request.head.ref == 'qa/ckr2-pr4504-focused-mutmut-20261228' &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+    name: Verified native mutmut ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: 83bf856c98b324574bee7d1915d6a55e1c4da046
+      LANE: ${{ matrix.lane }}
+      MEMORY: 08_Tooling/agent-memory-context-manager
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout source head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install established mutation harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Freeze isolated source and verify both canonical baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr2-native-$LANE"
+          evidence="$RUNNER_TEMP/ckr2-native-$LANE-evidence"
+          mkdir -p "$scratch/src" "$evidence"
+          export SCRATCH="$scratch" EVIDENCE="$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/head.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$MEMORY/src/agent_memory_context_manager" "$scratch/src/"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          # A second editable source copy under 08_Tooling makes pytest import
+          # mutants/08_Tooling/... instead of mutants/src/... during mutmut
+          # statistics collection. Remove ONLY that duplicate in this disposable
+          # scratch checkout; never relax the instrumented-import guard.
+          rm -rf "$scratch/$MEMORY/src/agent_memory_context_manager"
+          # Register a QA-only mutation selection in this job's Python memory.
+          # The canonical source SHA remains unchanged and no repo file is edited.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.quality_ci import mutmut_campaign as m
+
+          module = "agent_memory_context_manager.agent_native_lesson_relevance"
+          targets = {
+              "positive": ["_indexed_refs", "_allowed_task_refs", "_allowed_lesson_refs"],
+              "negative": ["_evidence_allowed", "AgentLessonCandidatePacket.to_dict"],
+          }
+          for lane, functions in targets.items():
+              lane_config = m.CAMPAIGNS["ckr2-agent-native"][lane]
+              lane_config["targets"] = {module: functions}
+              lane_config["tests"] = [
+                  "08_Tooling/agent-memory-context-manager/tests/test_agent_native_lesson_relevance.py"
+              ]
+              lane_config["verify_killed"] = True
+              lane_config["intent"] = "PR4504 canonical evidence identifiers and verifier consistency"
+          m.prepare(
+              os.environ["LANE"],
+              Path(os.environ["SCRATCH"]),
+              Path(os.environ["EVIDENCE"]),
+              campaign="ckr2-agent-native",
+          )
+          PY
+          printf '\ndebug = true\n' >> "$scratch/pyproject.toml"
+          mapfile -t selected < "$evidence/tests.txt"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" \
+            "${selected[@]}" > "$evidence/canonical.log" 2>&1 || {
+              tail -n 65 "$evidence/canonical.log"; exit 1;
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" \
+              "${selected[@]}" > "$evidence/isolated.log" 2>&1
+          ) || {
+            tail -n 65 "$evidence/isolated.log"; exit 1;
+          }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$evidence"
+      - name: Mutate exact configured functions with one worker and bounded CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=20s 720s \
+            mutmut run --max-children 1 "${targets[@]}" \
+            > "$EVIDENCE/mutation.log" 2>&1 || {
+              echo 'Mutation budget or infrastructure ended the run: not a kill.'
+              tail -n 75 "$EVIDENCE/mutation.log"
+              exit 1
+            }
+      - name: Strict inventory and independently replay tool-reported kills
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/head.txt")" = "$EXPECTED_HEAD"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH:$GITHUB_WORKSPACE"
+          timeout --signal=INT --kill-after=15s 240s \
+            python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report \
+            --evidence "$EVIDENCE"
+          # Mutmut stats must import only scratch/src, hence the duplicate
+          # editable copy was removed for the mutation step. The canonical
+          # independent replay harness deliberately patches/restores BOTH the
+          # isolated src and the 08_Tooling editable source; restore the
+          # duplicate only AFTER mutation, inside the disposable scratch.
+          mkdir -p "$SCRATCH/$MEMORY/src"
+          cp -a "$SCRATCH/src/agent_memory_context_manager" "$SCRATCH/$MEMORY/src/"
+          timeout --signal=INT --kill-after=15s 660s \
+            python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay \
+            --evidence "$EVIDENCE" --scratch "$SCRATCH"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          d = Path(os.environ["EVIDENCE"])
+          summary = json.loads((d / "summary.json").read_text())
+          assert summary["head"] == os.environ["EXPECTED_HEAD"]
+          assert summary["lane"] == os.environ["LANE"]
+          assert summary["campaign"] == "ckr2-agent-native"
+          assert summary["states"].get("survived", 0) == 0
+          assert summary["independently_verified_assertion_kills"] == summary["states"]["killed"]
+          print("INDEPENDENTLY REPLAYED:", json.dumps(summary["states"], sort_keys=True))
+          PY
+      - name: Preserve partial or completed evidence
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${EVIDENCE:-}" && -d "$EVIDENCE" ]]; then
+            if [[ -d "${SCRATCH:-}/mutants" ]]; then
+              (cd "$SCRATCH" && mutmut results --all true > "$EVIDENCE/raw-mutmut-results.txt" 2>&1) || true
+            fi
+            printf 'TARGET_PR=4504\nSOURCE_SHA=%s\nLANE=%s\n' "$EXPECTED_HEAD" "$LANE" > "$EVIDENCE/identity.txt"
+          fi
+      - name: Upload all results including missing or untested mutants
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr2-native-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ckr2-native-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 14
