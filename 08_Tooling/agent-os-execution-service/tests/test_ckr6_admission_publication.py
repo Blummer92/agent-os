@@ -350,3 +350,72 @@ def test_command_line_requires_event_and_repository_and_documents_them(monkeypat
         "linked issue is required. --allowed-actor",
     ):
         assert expected in text
+
+
+# Independent MStack/pstack regression: the GitHub status endpoint returns
+# up to 100 rows per page. Absence in the first page is not complete absence.
+def test_status_history_walks_past_first_page_before_revocation(sweep, posts):
+    from agent_os_execution_service.ckr6_production.github_transport import GitHubRestTransport
+    head = A
+    later = [
+        {"id": 1000 - n, "context": "unrelated-check",
+         "state": "success", "description": "unrelated",
+         "creator": {"login": WRITER, "type": "Bot", "id": 42}}
+        for n in range(101)
+    ]
+    old = {"id": 1, "context": CONTEXT, "state": "success",
+           "description": ADMITTED_ROW[1],
+           "creator": {"login": WRITER, "type": "Bot", "id": 42}}
+    pages = later + [old]
+    client = GitHubRestTransport.__new__(GitHubRestTransport)
+    client._repository = REPO
+    calls = []
+    def fetch(method, path):
+        assert method == "GET" and f"/commits/{head}/statuses?" in path
+        assert "per_page=100&page=" in path
+        page = int(path.rsplit("page=", 1)[1])
+        calls.append(page)
+        return pages[(page - 1) * 100:page * 100]
+    client._call = fetch
+    read = GitHubRestTransport.list_commit_statuses(client, A)
+    assert read[-1] == old and calls == [1, 2]
+    service = SimpleNamespace(_writer_id=42, _writer=WRITER, _transport=client)
+    observed = Ckr6AutonomyService._newest_written_status(service, A, CONTEXT)
+    assert observed == ADMITTED_ROW
+    assert sweep(Host(recorded=observed), [(PR, "withdrawn", A)], DENY) == 1
+    assert posts == [(A, DENY)]
+
+
+def test_full_status_history_bound_refuses_unprovable_absence():
+    from agent_os_execution_service.ckr6_production.github_transport import (
+        GitHubRestTransport, GitHubTransportError,
+    )
+    client = GitHubRestTransport.__new__(GitHubRestTransport)
+    client._repository = REPO
+    calls = []
+    def fetch(method, path):
+        page = int(path.rsplit("page=", 1)[1])
+        calls.append(page)
+        return [{"id": page * 100 + i, "context": "other"} for i in range(100)]
+    client._call = fetch
+    with pytest.raises(GitHubTransportError, match="github-status-history-incomplete"):
+        GitHubRestTransport.list_commit_statuses(client, A)
+    assert calls == list(range(1, 21))
+
+
+def test_revoked_verdict_posts_failure_even_if_status_history_is_incomplete(sweep, posts):
+    host = Host()
+    def unknown(_head):
+        raise GitHubTransportError("github-status-history-incomplete")
+    host.read_admission_status = unknown
+    assert sweep(host, [(PR, "withdrawn", A)], DENY) == 1
+    assert posts == [(A, DENY)]
+
+
+def test_incomplete_status_history_never_publishes_a_success(sweep, posts):
+    host = Host()
+    def unknown(_head):
+        raise GitHubTransportError("github-status-history-incomplete")
+    host.read_admission_status = unknown
+    assert sweep(host, [(PR, "idle", None)], ADMIT) == 1
+    assert posts == []
