@@ -8,6 +8,7 @@ from typing import Any
 
 from .coding_knowledge_selection import KnowledgeCurrentness
 from .lesson_preflight import LessonRecordEvidence
+from .learning_reference_union import bounded_reference_union
 
 MAX_RELATED_EVIDENCE = 8
 MAX_CONSOLIDATION_LESSONS = 5
@@ -296,8 +297,7 @@ def _compatible(left: CurrentLessonEvidence, right: CurrentLessonEvidence) -> bo
 
 
 def _union(*groups: tuple[str, ...]) -> tuple[str, ...] | None:
-    values = tuple(sorted({item for group in groups for item in group}))
-    return values if len(values) <= MAX_REFS else None
+    return bounded_reference_union(*groups, max_items=MAX_REFS)
 
 
 def _text(value: object, name: str) -> None:
