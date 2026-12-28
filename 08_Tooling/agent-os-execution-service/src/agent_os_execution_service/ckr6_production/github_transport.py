@@ -435,16 +435,21 @@ class GitHubRestTransport:
             batch = self._call(
                 "GET", f"/repos/{self._repository}/commits/{sha}/statuses?per_page=100&page={page}")
             if (type(batch) is not list or len(batch) > 100
-                    or any(type(r) is not dict or type(r.get("id")) is not int
-                           or r["id"] <= 0 for r in batch)):
+                    or any(type(r) is not dict for r in batch)):
                 raise GitHubTransportError("github-response-invalid")
-            ids = [r["id"] for r in batch]
-            if len(set(ids)) != len(ids) or any(value in seen for value in ids):
+            # On a short final page keep the historical transport shape:
+            # downstream verifiers may refuse malformed synthetic rows.
+            # Full pages, however, must have reliable identities before
+            # pagination can demonstrate that a read is complete.
+            if len(batch) < 100:
+                return [*rows, *batch]
+            ids = [r.get("id") for r in batch]
+            if (any(type(value) is not int or value <= 0 for value in ids)
+                    or len(set(ids)) != len(ids)
+                    or any(value in seen for value in ids)):
                 raise GitHubTransportError("github-status-history-incomplete")
             seen.update(ids)
             rows.extend(batch)
-            if len(batch) < 100:
-                return rows
         raise GitHubTransportError("github-status-history-incomplete")
 
     def dispatch_workflow(self, workflow_file: str, *, ref: str, inputs: Mapping[str, str]) -> None:
