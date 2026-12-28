@@ -32,6 +32,19 @@ This reuses the existing finite-mission cursor and the #2826 continuation archit
 
 ### CKR6 before GitHub MCP coding (no separate host)
 
+**No-match request construction (#2425):** Do not assert
+`specialized_knowledge_required=true` merely because CKR6 must run. That field
+means an applicable specialized lesson is REQUIRED; when no lesson matches,
+CKR6 correctly returns `insufficient`. Likewise, `known_knowledge_refs` and
+`library_hints` are concrete requirements, not optional suggestions. For a
+new task with no specific required lesson/library, OMIT these fields and use
+the existing independent, complete-snapshot issue-start assessment. A valid
+`not-needed` is possible only after canonical retrieval and verification.
+Do not delete a genuinely required lesson constraint to force admission.
+The canonical CLI supports `--independent-assessment` to refuse accidental
+requirements rather than silently rewrite the request. Neither mode grants
+GitHub write authority; direct connector writes remain an external host gap.
+
 When the mission involves Agent OS implementation and the connected GitHub
 MCP is the only coding route, invoke the existing owner-authored CKR6
 `/agent-os ckr6` GitHub Actions bridge **before** the first implementation
