@@ -545,15 +545,15 @@ def test_preview_direct_source_validation_has_stable_refusal_code(changed, code)
 
 def test_preview_preserves_exact_guardrail_and_source_bound_digest():
     from agent_memory_context_manager.agent_native_lesson_relevance import (
-        _digest, _preview,
+        _digest, _preview, _preview_wire,
     )
-    from dataclasses import asdict
 
     first = _preview(lesson())
     assert first.avoid_when == ("Do not bypass CKR6 admission.",)
     assert first.use_when == ("Compare the failing check with the prior attempt.",)
-    payload = asdict(first)
+    payload = _preview_wire(first)
     digest = payload.pop("preview_digest")
+    assert "applicability_mode" not in payload  # legacy canonical wire shape
     assert digest == _digest(payload)
     revised = _preview(lesson(guardrail="Never retry a blocked task without a new gate."))
     assert revised.preview_digest != digest

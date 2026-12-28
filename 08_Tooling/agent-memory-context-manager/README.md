@@ -93,6 +93,32 @@ The result exposes finite sufficiency (`not-needed`, `sufficient`, `insufficient
 
 `CodingKnowledgeSelectionResult.to_handoff_projection()` maps only into existing Memory Manager concepts: `known_facts`, `prior_decisions`, `allowed_inspect_first`, and `stop_conditions`. It does not create or modify the canonical handoff-packet schema. Benchmark counters are available through the result (`candidate_count`, `selected_count`, knowledge/canonical refs, sufficiency, and recommended escalation) for #1146; unit tests do not establish compute savings.
 
+### CKR2 Supporting Cases: explicit positive alternatives (#4167 port)
+
+A source-authored Notion `Supporting Cases` rich-text field may begin with an
+**exact standalone first line** of `@applicability any-of` or `@applicability all-of`.
+Without a directive, the legacy all-of rule and serialized packet shape are unchanged.
+
+```text
+@applicability any-of
+Review the durable repair receipt;
+Inspect matching delivery evidence
+```
+
+The opt-in `any-of` mode requires at least one independently evidenced **positive
+topic condition**. Every exact file-path and verified definition case remains
+mandatory when applicable; excluded, contradicted, unverified, stale, invalid,
+provenance-free and ambiguous candidates are still refused. Structural
+definitions without observations retain the existing abstention semantics.
+The selector's named-hint suppression, approved-criterion specificity,
+five-candidate and three-selection limits still apply.
+
+A valid authored mode is included in agent-native preview/packet identity and
+in explicit selected-lesson serialization. Malformed, repeated, misplaced or
+unknown directives cause identity-scoped normalization refusal; display-only
+Notion `plain_text` is not a directive. This feature does **not** authorize a
+Notion write, lesson activation, host session or code mutation.
+
 ## CKR10 — Decision / ADR Retrieval Preflight
 `decision_preflight.plan_decision_preflight(...)` and `consume_decision_preflight(...)` extend the existing CKR2/CKR6 preflight pattern to already-read Decision Log / ADR evidence. Decision-sensitive tasks use bounded retrieval; routine mechanical work returns `not-needed` with zero Decision Log lookup. The adapter accepts at most five records and CKR2 retains at most three.
 

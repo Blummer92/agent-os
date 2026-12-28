@@ -7,11 +7,12 @@ from enum import Enum
 from itertools import combinations
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 MAX_CANDIDATES = 5
 MAX_SELECTED = 3
 MAX_SIGNAL_ITEMS = 20
+ApplicabilityMode = Literal["all-of", "any-of"]
 MAX_TEXT_CHARS = 512
 # Advisory narrative text (candidate use_when / avoid_when guidance) is bounded
 # separately from structured identity text. This approved 2048-character limit
@@ -25,6 +26,15 @@ MAX_GUIDANCE_TEXT_CHARS = 2048
 # the advisory's per-file finding cap. Oversize requests raise; the producer
 # refuses instead of truncating.
 MAX_STRUCTURAL_FINDINGS = 100
+
+_CANDIDATE_REQUIRED_TEXT_FIELDS = (
+    "knowledge_id",
+    "source_system",
+    "source_revision",
+    "name",
+    "ecosystem",
+    "capability_kind",
+)
 
 _STRUCTURAL_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SHA1_HEX = re.compile(r"[0-9a-f]{40}")
@@ -214,16 +224,11 @@ class CodingKnowledgeCandidate:
     # and the existing matcher decides exactly as before. Cases are
     # lesson-owned text, never matcher configuration keyed to an ID.
     applicability_cases: tuple[str, ...] = ()
+    # None preserves the existing all-of contract and legacy wire format.
+    applicability_mode: ApplicabilityMode | None = None
 
     def __post_init__(self) -> None:
-        for name in (
-            "knowledge_id",
-            "source_system",
-            "source_revision",
-            "name",
-            "ecosystem",
-            "capability_kind",
-        ):
+        for name in _CANDIDATE_REQUIRED_TEXT_FIELDS:
             _validate_text(getattr(self, name), name)
         for name in ("library_name", "version_scope", "qualification_ref"):
             value = getattr(self, name)
@@ -236,6 +241,7 @@ class CodingKnowledgeCandidate:
                 getattr(self, name), name, max_chars=MAX_GUIDANCE_TEXT_CHARS
             )
         _validate_text_tuple(self.applicability_cases, "applicability_cases")
+        _validate_applicability_mode(self.applicability_mode, self.applicability_cases)
         if type(self.currentness) is not KnowledgeCurrentness:
             raise TypeError("currentness must be a KnowledgeCurrentness value")
         if type(self.authority_conflict) is not bool:
@@ -272,6 +278,8 @@ class SelectedKnowledge:
             "canonical_github_refs": list(candidate.canonical_github_refs),
             "evidence_refs": list(candidate.evidence_refs),
             "applicability_cases": list(candidate.applicability_cases),
+            **({"applicability_mode": candidate.applicability_mode}
+               if candidate.applicability_mode is not None else {}),
             "reason_codes": list(self.reason_codes),
         }
 
@@ -1572,7 +1580,8 @@ def _evaluate_applicability_with_signals(
             scoped_evidence = []
             positive_indexes = [index for index in satisfied if kinds[index] == "positive"]
             if (request.approved_criterion_groups and positive_indexes and not fired
-                    and all(kinds[index] != "positive" for index in unsatisfied)):
+                    and (candidate.applicability_mode == "any-of"
+                         or all(kinds[index] != "positive" for index in unsatisfied))):
                 scoped_evidence = _approved_criterion_evidence(
                     request, task_signals, evidence_signals, cases, positive_indexes,
                 )
@@ -1604,7 +1613,17 @@ def _evaluate_applicability_with_signals(
             False, ("applicability-positive-case-missing",), satisfied,
             unsatisfied, (), (), evidence, abstained,
         )
-    if unsatisfied:
+    if candidate.applicability_mode == "any-of":
+        # Only authored positive topic cases are alternatives. Path and
+        # verified definition cases retain their mandatory scope semantics;
+        # an absent definition observation retains its existing abstention.
+        missing_required = (
+            any(kinds[index] in ("path", "definition") for index in unsatisfied)
+            or not any(kinds[index] == "positive" for index in satisfied)
+        )
+    else:
+        missing_required = bool(unsatisfied)
+    if missing_required:
         return _result(
             False, ("applicability-conditions-unsatisfied",), satisfied,
             unsatisfied, (), (), evidence, abstained,
@@ -1629,7 +1648,7 @@ def _evaluate_applicability_with_signals(
             False, ("applicability-contradicted-guidance",), satisfied,
             unsatisfied, (), contradicted, evidence, abstained,
         )
-    return _result(True, (_APPLICABILITY_REASON,), satisfied, (), (), (), evidence, abstained)
+    return _result(True, (_APPLICABILITY_REASON,), satisfied, unsatisfied, (), (), evidence, abstained)
 
 
 def native_match_veto(
@@ -1994,6 +2013,15 @@ def _result(
         candidate_count=candidate_count,
         selected_count=len(selected),
     )
+
+
+def _validate_applicability_mode(mode: object, cases: tuple[str, ...]) -> None:
+    if mode is None:
+        return
+    if type(mode) is not str or mode not in ("all-of", "any-of"):
+        raise ValueError("applicability_mode must be all-of or any-of")
+    if not cases:
+        raise ValueError("explicit applicability_mode requires cases")
 
 
 def _validate_text(value: object, field: str, *, max_chars: int = MAX_TEXT_CHARS) -> None:

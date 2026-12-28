@@ -15,7 +15,7 @@ import re
 from typing import Any, Mapping, Sequence
 
 from .coding_knowledge_selection import (
-    MAX_SELECTED, CodingKnowledgeCandidate, CodingKnowledgeRequest,
+    MAX_SELECTED, ApplicabilityMode, CodingKnowledgeCandidate, CodingKnowledgeRequest,
     KnowledgeCurrentness, RetrievalEscalation,
     _match_candidate, _rank_tied_candidates, _request_applicability_signals,
     contextual_tie_scores, native_match_veto,
@@ -73,6 +73,7 @@ class AgentLessonPreview:
     applicability_cases: tuple[str, ...]
     canonical_github_refs: tuple[str, ...]
     currentness: str
+    applicability_mode: ApplicabilityMode | None = None
 
     @property
     def allowed_lesson_refs(self) -> tuple[str, ...]:
@@ -103,7 +104,7 @@ class AgentLessonCandidatePacket:
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
         result["candidates"] = [
-            {**asdict(item), "allowed_lesson_refs": item.allowed_lesson_refs}
+            {**_preview_wire(item), "allowed_lesson_refs": item.allowed_lesson_refs}
             for item in self.candidates
         ]
         return result
@@ -137,6 +138,14 @@ def _allowed_lesson_refs(preview: AgentLessonPreview) -> tuple[str, ...]:
     return (*_LESSON_SCALAR_REFS, *_indexed_refs(_LESSON_LIST_REFS, preview))
 
 
+def _preview_wire(item: AgentLessonPreview) -> dict[str, Any]:
+    """Legacy packet wire shape is unchanged; authored mode binds its digest."""
+    result = asdict(item)
+    if item.applicability_mode is None:
+        result.pop("applicability_mode")
+    return result
+
+
 def _preview(record: LessonRecordEvidence) -> AgentLessonPreview:
     if record.currentness is not KnowledgeCurrentness.CURRENT:
         _refuse("candidate-currentness-unverified")
@@ -158,6 +167,8 @@ def _preview(record: LessonRecordEvidence) -> AgentLessonPreview:
         "canonical_github_refs": tuple(record.canonical_github_refs),
         "currentness": record.currentness.value,
     }
+    if record.applicability_mode is not None:
+        data["applicability_mode"] = record.applicability_mode
     return AgentLessonPreview(preview_digest=_digest(data), **data)
 
 
@@ -295,7 +306,7 @@ def prepare_agent_lesson_packet(
         "source_head_sha": source_head_sha, "attempt_binding": attempt_binding,
         "agent_id": agent_id, "retrieval_complete": True,
         "required_lesson_ids": required_lesson_ids,
-        "candidates": [asdict(p) for p in previews],
+        "candidates": [_preview_wire(p) for p in previews],
         "coverage_truncated": len(ranked) > MAX_LESSON_RECORDS,
         "source_authority": "advisory-only",
     }
