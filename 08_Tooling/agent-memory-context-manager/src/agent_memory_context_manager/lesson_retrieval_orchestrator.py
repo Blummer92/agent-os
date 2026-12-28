@@ -31,6 +31,7 @@ from .lesson_activation_bridge import (
     SelectionBasis,
     _applicability_refused_identity,
     _continuation_cursor,
+    _extract_bounded_rows,
     _bound_relevant_lessons_with_order,
     _require_known_identity,
     _without_refused_applicability,
@@ -559,16 +560,9 @@ def orchestrate_lesson_retrieval(
                 raise LessonActivationError("repeated pagination cursor")
             seen_cursors.add(cursor)
             raw = read_page(query, cursor, route=route, page_size=page_size)
-            if not isinstance(raw, Mapping):
-                raise LessonActivationError("read executor must return a mapping")
-            results = raw.get("results")
-            if not isinstance(results, list):
-                raise LessonActivationError("read executor result is missing 'results'")
-            if not all(isinstance(item, Mapping) for item in results):
-                raise LessonActivationError("read executor result contains non-mapping items")
-            if len(results) > min(page_size, row_limit - len(rows)):
-                raise LessonActivationError(_ROW_BOUND_MESSAGE)
-            rows.extend(results)
+            rows.extend(_extract_bounded_rows(
+                raw, max_rows=min(page_size, row_limit - len(rows)),
+            ))
             cursor = _continuation_cursor(raw, at_row_bound=len(rows) >= row_limit)
             if cursor is None:
                 return rows
