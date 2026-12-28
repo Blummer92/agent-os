@@ -1242,9 +1242,9 @@
  "reachability": "query/reachability.json",
  "repository": "Blummer92/agent-os",
  "runtime_receipts": {
-  "count": 47,
+  "count": 48,
   "file": "query/runtime-receipts.json",
-  "latest_verified_at": "2026-12-27T22:36:46Z",
+  "latest_verified_at": "2026-12-28T07:02:54Z",
   "proven_stages": {
    "ckr6-lesson-retrieval-and-delivery": [
     "CKR6 bridge",
