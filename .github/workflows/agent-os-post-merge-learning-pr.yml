@@ -1,0 +1,30 @@
+name: Agent OS Post-Merge Learning PR Tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/agent_os_post_merge_learning/**"
+      - "tests/agent_os_post_merge_learning/**"
+      - ".github/workflows/agent-os-post-merge-learning*.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  premerge_tests:
+    name: Post-merge learning positive and negative tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install existing workflow-test YAML parser
+        run: python -m pip install "PyYAML==6.0.3"
+      - name: Run exact PR revision regression suite
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/08_Tooling/agent-memory-context-manager/src
+        run: python tests/agent_os_post_merge_learning/run_suite.py
