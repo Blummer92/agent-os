@@ -4,7 +4,8 @@ Regression evidence says that a test fails on the base source and passes on the
 head. It cannot say whether that teaches a reusable rule. A separate reviewer,
 chosen by the host's owner and never by the coding worker or the pull request,
 may state one. The host accepts the statement only for a test in the signed
-evidence. No model is asked while ``INDEPENDENT_REGRESSION_EVIDENCE`` is false.
+evidence. No reviewer, manual or model, is asked while
+``INDEPENDENT_REGRESSION_EVIDENCE`` is false.
 
 A review is evidence for the existing learning intake. It publishes nothing,
 activates nothing and authorizes nothing.
@@ -83,7 +84,16 @@ Use plain text without line breaks, links, names of people or secrets.
 
 
 class ReviewUnavailable(RuntimeError):
-    """No review now. ``args[0]`` is a finite reason and the only content."""
+    """No review now. ``args[0]`` is a finite reason and the only content.
+
+    A bare or non-finite reason is normalised here so no caller can crash on
+    ``args[0]`` or leak provider text through the status string.
+    """
+
+    def __init__(self, reason: object = "review-unavailable") -> None:
+        if type(reason) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", reason) is None:
+            reason = "review-unavailable"
+        super().__init__(reason)
 
 
 class ReviewerNotConfigured(ReviewUnavailable):
@@ -240,16 +250,42 @@ def _parse(text: object, tests: Mapping[str, str], areas: tuple[str, ...]) -> tu
     return ref, value
 
 
+_SCOPE_LINE = re.compile(r"^(\s*)(?:async\s+)?(class|def)\s+(\w+)")
+_HUNK_CLASS = re.compile(r"@@[^@]*@@\s*class\s+(\w+)")
+
+
 def _tests_in(files: list[dict], head_ref: str, proven: frozenset[str]) -> dict[str, str]:
-    """Proven tests that this change itself shows, by name. QA's record holds only digests."""
+    """Proven tests that this change itself shows, by name. QA's record holds only digests.
+
+    A test counts only under the class scopes its own indentation places it
+    in; a class elsewhere in the patch never cross-products with a
+    module-level def of the same name.
+    """
     found = {}
     for item in files:
-        kept = "\n".join(line for line in item["patch"].splitlines() if not line.startswith("-"))
-        classes = re.findall(r"\bclass (\w+)", kept)
-        for name in re.findall(r"\bdef (test_\w+)", kept):
-            for test in (f"{item['filename']}::{name}", *(f"{item['filename']}::{c}::{name}" for c in classes)):
+        stack: list[tuple[int, str, str]] = []  # (indent, kind, name)
+        for line in item["patch"].splitlines():
+            if line.startswith("@@"):
+                stack = []
+                context = _HUNK_CLASS.match(line)
+                if context:  # hunk context names the enclosing class
+                    stack.append((-1, "class", context.group(1)))
+                continue
+            if line.startswith("-") or line.startswith("\\"):
+                continue
+            content = line[1:] if line[:1] in (" ", "+") else line
+            match = _SCOPE_LINE.match(content.expandtabs())
+            if match is None:
+                continue
+            indent, kind, name = len(match.group(1)), match.group(2), match.group(3)
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            if kind == "def" and name.startswith("test_"):
+                classes = [scope for _, scope_kind, scope in stack if scope_kind == "class"]
+                test = "::".join([item["filename"], *classes, name])
                 if regression_ref(head_ref, test) in proven:
                     found[test] = regression_ref(head_ref, test)
+            stack.append((indent, kind, name))
     return found
 
 
@@ -271,17 +307,27 @@ class RuleReview:
             return {"state": "held", "reason": absent.args[0]}
         if reviewer is None:
             return None
-        if reviewer.identity != "manual" and not INDEPENDENT_REGRESSION_EVIDENCE:
+        if not INDEPENDENT_REGRESSION_EVIDENCE:
+            # Manual is not an exemption: the evidence, not the reviewer, is
+            # what is not independent yet (docs: a manual reviewer is not
+            # asked either).
             return {"state": "held", "reason": "regression-evidence-not-independent"}
         try:
             base = self._transport.read_pull(outcome.pr_number)["base"]["sha"]
+            if type(base) is not str or re.fullmatch(r"[0-9a-f]{40}", base) is None:
+                raise ValueError("base-invalid")
+            if outcome.base_sha is not None and base != outcome.base_sha:
+                # The diff QA proved was against another base; a retarget or
+                # advance must not silently substitute a different diff.
+                return {"state": "held", "reason": "review-base-changed", "base_sha": base}
             files = self._transport.read_base_comparison(base, outcome.head_sha)["files"]
             complete = (0 < len(files) < _MAX_CHANGE_FILES
                         and all(type(item.get("patch")) is str for item in files)
                         and sum(len(item["patch"]) for item in files) <= _MAX_CHANGE_CHARS)
             tests = _tests_in(files, _head_ref(outcome), proven) if complete else {}
             if not tests:
-                return {"state": "held", "reason": "review-evidence-insufficient"}
+                return {"state": "held", "reason": "review-evidence-insufficient",
+                        "base_sha": base}
             attempt = self._claim(event_key) if reviewer.metered else "claimed"
         except Exception:
             raise ReviewUnavailable("review-evidence-unavailable") from None
@@ -301,7 +347,15 @@ class RuleReview:
             answer = _parse(text, tests, reviewer.areas)
         except (ValueError, TypeError, RecursionError):
             raise ReviewUnavailable("review-answer-invalid") from None
+        try:
+            current_base = self._transport.read_pull(outcome.pr_number)["base"]["sha"]
+        except Exception:
+            raise ReviewUnavailable("review-evidence-unavailable") from None
+        if current_base != base:
+            return {"state": "held", "reason": "review-base-changed", "base_sha": current_base
+                    if type(current_base) is str else base}
         record: dict[str, Any] = {"state": "declined", "reviewer": reviewer.identity,
+                                  "base_sha": base,
                                   "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
         if answer is not None:
             record.update(state="accepted", regression_ref=answer[0], statement=answer[1])
@@ -311,8 +365,13 @@ class RuleReview:
 def reviewed_candidate(outcome: VerifiedEngineeringOutcome, review: Mapping[str, Any]) -> dict[str, Any]:
     """The signed QA finding plus the accepted statement, checked again against that same finding."""
     ref, statement = review.get("regression_ref"), review.get("statement")
+    recorded_base = review.get("base_sha")
     if (review.get("state") != "accepted" or outcome.qa_verdict != "pass" or ref not in _proven(outcome)
-            or not _valid_statement(statement)):
+            or not _valid_statement(statement)
+            or (recorded_base is not None
+                and (type(recorded_base) is not str
+                     or re.fullmatch(r"[0-9a-f]{40}", recorded_base) is None))
+            or (outcome.base_sha is not None and recorded_base != outcome.base_sha)):
         raise ValueError("rule-review-invalid")
     return {
         **outcome.candidate, "signal": "substantive-review-finding", "capability_kind": "reviewed-regression",

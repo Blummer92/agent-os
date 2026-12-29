@@ -132,7 +132,7 @@ def test_without_regression_evidence_nobody_is_asked(subject):
 def test_insufficient_evidence_is_held_without_asking(change):
     fake = Fake()
     assert reviewing(fake, change=change)(outcome(), KEY) == {
-        "state": "held", "reason": "review-evidence-insufficient"}
+        "state": "held", "reason": "review-evidence-insufficient", "base_sha": BASE}
     assert fake.prompts == []
 
 

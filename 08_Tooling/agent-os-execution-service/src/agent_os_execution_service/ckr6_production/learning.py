@@ -93,6 +93,10 @@ class VerifiedEngineeringOutcome:
     # evidence locator. None only for sources predating QA attestation v2.
     qa_verdict: str | None = None
     qa_evidence_id: str | None = None
+    # The base the QA evidence was proven against, when the protected source
+    # binds one. The reviewer diff must be read against this exact base; a
+    # retargeted or advanced base is held, never silently substituted.
+    base_sha: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,9 +137,11 @@ class EngineeringLearningIntake:
         if self.review_rule is None:
             return None
         previous = self.read_staged(event_key) if self.read_staged is not None else None
-        if previous is not None:
+        if type(previous) is dict and previous.get("rule_review") is not None:
             # A reviewer never answers twice about one event; a replay must match.
-            return deepcopy(previous.get("rule_review"))
+            return deepcopy(previous["rule_review"])
+        # No stored review (including a record staged before review existed):
+        # ask now rather than re-entering the unreviewed-candidate path.
         return self.review_rule(deepcopy(outcome), event_key)
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
@@ -168,6 +174,9 @@ class EngineeringLearningIntake:
                 or type(outcome.head_sha) is not str or _SHA.fullmatch(outcome.head_sha) is None
                 or type(outcome.event_id) is not str or _EVENT_ID.fullmatch(outcome.event_id) is None
                 or type(outcome.candidate) is not dict
+                or (outcome.base_sha is not None
+                    and (type(outcome.base_sha) is not str
+                         or _SHA.fullmatch(outcome.base_sha) is None))
             ):
                 return "learning-evidence-binding-invalid"
             knowledge_gap = None
@@ -261,7 +270,7 @@ class EngineeringLearningIntake:
             event_key = f"ckr6-learning-v1:{digest}"
             review = self._rule_review(outcome, event_key)
             finding = outcome.candidate
-            if review is not None and review.get("state") == "accepted":
+            if type(review) is dict and review.get("state") == "accepted":
                 finding = reviewed_candidate(outcome, review)
             # Route from independently bound identity, never task or worker prose.
             candidate = {**finding, "source_reference": exact_head,
@@ -273,10 +282,28 @@ class EngineeringLearningIntake:
             candidate.pop("existing_lessons", None)
             candidate.pop("existing_set_complete", None)
             qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
-            if review is not None and review.get("state") == "held":
+            review_state = review.get("state") if type(review) is dict else None
+            if review_state == "held":
                 # Nobody judged it, so it is not "no lesson".
-                qualified = {"status": "insufficient-evidence", "reason_codes": [review["reason"]],
+                reason = review.get("reason")
+                qualified = {"status": "insufficient-evidence",
+                             "reason_codes": [reason if type(reason) is str else "rule-review-held"],
                              "lesson_proposal": None}
+            elif self.review_rule is not None and review_state != "accepted" \
+                    and qualified.get("lesson_proposal") is not None:
+                # An installed reviewer that declined, was absent (mode none /
+                # no proven evidence), or answered unrecognisably vetoes the
+                # standalone candidate: one rule for one proven test, or no
+                # lesson. Declined is a judgement of no reusable rule; absent
+                # is nobody judged it, so it holds rather than discards.
+                if review_state == "declined":
+                    qualified = {"status": "non-reusable",
+                                 "reason_codes": ["rule-review-declined"],
+                                 "lesson_proposal": None}
+                else:
+                    qualified = {"status": "insufficient-evidence",
+                                 "reason_codes": ["rule-review-absent"],
+                                 "lesson_proposal": None}
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")
@@ -286,7 +313,7 @@ class EngineeringLearningIntake:
                       "publication_authorized": False, "activation_authorized": False}
             # Informational: a publisher recomputes this label from the outcome.
             report["decision"] = lesson_decision(qualified)
-            if review is not None:
+            if type(review) is dict:
                 report["rule_review"] = review
             if knowledge_gap is not None:
                 report["knowledge_gap"] = knowledge_gap
@@ -335,6 +362,11 @@ class EngineeringLearningIntake:
             return "learning-proposal-staged" if proposal is not None else "learning-outcome-recorded"
         except ReviewUnavailable as exc:
             # Nothing is staged, so a later pass can still review this event.
-            return f"learning-review-unavailable:{exc.args[0]}"
+            # Only a finite kebab-case reason may cross this seam; a bare or
+            # provider-text reason becomes the generic finite code.
+            reason = exc.args[0] if exc.args else None
+            if type(reason) is not str or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", reason) is None:
+                reason = "review-unavailable"
+            return f"learning-review-unavailable:{reason}"
         except Exception:
             return "learning-handoff-unavailable"

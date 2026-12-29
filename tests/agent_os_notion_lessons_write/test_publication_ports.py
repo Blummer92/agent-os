@@ -167,14 +167,18 @@ def test_a_record_without_its_own_accepted_review_is_neither_qualified_nor_grant
     assert grant(owner, digest=digest) is False
 
 
-def test_without_a_trusted_collector_only_a_persons_review_can_be_granted(owner, monkeypatch):
+def test_without_a_trusted_collector_no_review_can_be_granted(owner, monkeypatch):
+    # F-05: manual is not an exemption while the regression evidence itself
+    # is not independent; the docs say a manual reviewer is not asked either.
     monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", False)
     assert grant(owner) is False
     with pytest.raises(Exception, match="staged-review-unverified"):
         ports.read_novel_qualification(EVENT)
     owner(reviewers=["manual"])
     owner.state["stage"]["rule_review"]["reviewer"] = "manual"
-    assert grant(owner) is True
+    assert grant(owner) is False
+    with pytest.raises(Exception, match="staged-review-unverified"):
+        ports.read_novel_qualification(EVENT)
 
 
 def test_the_owner_installs_them_with_one_line(owner, tmp_path, monkeypatch):

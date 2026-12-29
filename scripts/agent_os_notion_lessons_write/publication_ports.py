@@ -80,7 +80,7 @@ def _reviewed(stage, policy):
     head = (f"https://github.com/{stage['repository']}/pull/{stage['pr_number']}"
             f"/commits/{stage['head_sha']}#regression-")
     if (review["state"] != "accepted" or review["reviewer"] not in policy["reviewers"]
-            or (review["reviewer"] != "manual" and not lesson_review.INDEPENDENT_REGRESSION_EVIDENCE)
+            or not lesson_review.INDEPENDENT_REGRESSION_EVIDENCE
             or not review["regression_ref"].startswith(head)
             or review["regression_ref"] not in stage["outcome"]["lesson_proposal"]["evidence_refs"]
             or draft["Lesson Learned"] != statement["lesson_summary"]
