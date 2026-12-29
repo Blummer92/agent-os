@@ -268,17 +268,24 @@ class FileTaskRequestJournal:
             raise JournalUnavailable("worker-output-oversized")
         return self._stage_once(slot, entry, "worker-output-conflict")
 
-    def read_worker_output(self, request_id: str) -> dict | None:
-        slot = self._worker_slot(request_id)
+    def _read_state_payload(self, slot: str, expected_state: str) -> dict | None:
+        """Read a canonical journal envelope; callers retain their own payload guards.
+
+        The common storage read does not grant worker publication, CI repair,
+        replay permission, or lesson acceptance. Those states remain separate.
+        """
         with self._locked():
             saved = self._read_json(slot, canonical=True)
         if saved is None:
             return None
         if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
-                or saved["key"] != slot or saved["state"] != "observed"
+                or saved["key"] != slot or saved["state"] != expected_state
                 or type(saved["payload"]) is not dict):
             raise JournalUnavailable("journal-entry-corrupt")
         return saved["payload"]
+
+    def read_worker_output(self, request_id: str) -> dict | None:
+        return self._read_state_payload(self._worker_slot(request_id), "observed")
 
     def record_worker_publication_once(self, request_id: str) -> None:
         """Remember that this request's output reached its branch. It grants nothing."""
@@ -320,18 +327,12 @@ class FileTaskRequestJournal:
         return self._stage_once(slot, entry, "ci-repair-record-conflict")
 
     def read_ci_repair(self, attempt_id: str) -> dict | None:
-        slot = self._ci_repair_slot(attempt_id)
-        with self._locked():
-            saved = self._read_json(slot, canonical=True)
-        if saved is None:
+        payload = self._read_state_payload(self._ci_repair_slot(attempt_id), "executed")
+        if payload is None:
             return None
-        if (set(saved) != {"version", "key", "state", "payload"} or saved["version"] != _VERSION
-                or saved["key"] != slot or saved["state"] != "executed"
-                or type(saved["payload"]) is not dict
-                or set(saved["payload"]) != _CI_REPAIR_KEYS
-                or saved["payload"]["attempt_id"] != attempt_id):
+        if set(payload) != _CI_REPAIR_KEYS or payload["attempt_id"] != attempt_id:
             raise JournalUnavailable("journal-entry-corrupt")
-        return saved["payload"]
+        return payload
 
     def staged_learning_page(self, after: str | None = None, *,
                              limit: int = 128) -> tuple[tuple[str, ...], bool]:
