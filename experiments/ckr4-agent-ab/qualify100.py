@@ -118,6 +118,8 @@ def pytest_report(test_file: str, junit: Path, *, timeout: int) -> tuple:
         "08_Tooling/reusable-capability-registry/src",
         "08_Tooling/agent-memory-context-manager/src",
         "08_Tooling/agent-os-execution-service/src",
+        "08_Tooling/workflow-scheduler/src",
+        "08_Tooling/notion-navigation-client/src",
     ))
     if junit.exists():
         junit.unlink()
@@ -169,7 +171,9 @@ def qualify(report_path: Path, expected_sha: str) -> int:
             source_dir = package_root / "src" / module
             test_dir = package_root / "tests"
             for path in sorted(source_dir.glob("*.py")):
-                if len(tasks) >= 100 or time.monotonic() - t0 > MAX_QUALIFICATION_SECONDS:
+                if (len(tasks) >= 100 or time.monotonic() - t0 > MAX_QUALIFICATION_SECONDS
+                        or (category == "lesson-memory" and
+                            sum(t["category"] == category for t in tasks) >= 50)):
                     break
                 if path.stat().st_size > MAX_MODULE_BYTES or path.name.startswith("_"):
                     continue
