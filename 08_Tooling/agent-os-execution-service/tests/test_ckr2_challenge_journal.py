@@ -131,6 +131,41 @@ def test_review_conflict_and_wrong_digest_never_write(tmp_path, monkeypatch):
     with pytest.raises(JournalUnavailable, match="lesson-challenge-decision-conflict"):
         j.decide_lesson_challenge(slot, expected_proposal_sha256="0" * 64,
                                   decision="approved", reviewer="owner")
-    with pytest.raises(JournalUnavailable, match="lesson-challenge-decision-conflict"):
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-conflict"):
         j.stage_lesson_challenges(REQUEST, (proposal(concern="Changed"),))
     assert writes == []
+
+def test_revocation_is_terminal_and_exact_replay_still_readable(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert j.decide_lesson_challenge(
+        slot, expected_proposal_sha256=digest,
+        decision="approved", reviewer="owner",
+    ) == "decided"
+    assert j.decide_lesson_challenge(
+        slot, expected_proposal_sha256=digest,
+        decision="revoked", reviewer="owner",
+    ) == "decided"
+    assert j.read_lesson_challenge(slot)["review_status"] == "revoked"
+    assert j.stage_lesson_challenges(REQUEST, (p,)) == ("verified-existing",)
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-decision-conflict"):
+        j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                                  decision="approved", reviewer="owner")
+
+def test_claim_stays_uncertain_after_acknowledgement_loss(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                              decision="approved", reviewer="owner")
+    args = dict(comment_id=123, request_id="test-scope", original_revision=p["source_revision"])
+    assert j.claim_challenge_update_once(slot, **args) == "claimed"
+    assert j.claim_challenge_update_once(slot, **args) == "uncertain"
+    with pytest.raises(JournalUnavailable, match="challenge-update-conflict"):
+        j.claim_challenge_update_once(slot, **{**args, "comment_id": 124})
+    assert j.read_challenge_update(slot)["state"] == "claimed"
