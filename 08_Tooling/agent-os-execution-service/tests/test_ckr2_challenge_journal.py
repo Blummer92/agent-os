@@ -54,7 +54,6 @@ def test_conflicting_replay_is_not_a_new_write(tmp_path, monkeypatch):
     {"review_required": False}, {"notion_write_authorized": True},
     {"activation_authorized": True}, {"canonical_github_refs": None},
     {"source_authority": None}, {"repository": "wrong/repo"},
-    {"issue_number": 2},
 ])
 def test_invalid_challenge_never_writes(tmp_path, change):
     j = journal(tmp_path)
@@ -87,6 +86,12 @@ def test_restarted_host_and_concurrent_identical_replays(tmp_path):
     assert results.count(("staged",)) == 1
     assert results.count(("verified-existing",)) == 19
     assert journal(tmp_path).stage_lesson_challenges(REQUEST, (p,)) == ("verified-existing",)
+
+def test_different_issue_is_a_different_challenge_identity(tmp_path):
+    j = journal(tmp_path)
+    assert j.stage_lesson_challenges(REQUEST, (proposal(),)) == ("staged",)
+    assert j.stage_lesson_challenges(REQUEST, (proposal(issue_number=2),)) == ("staged",)
+    assert len(j.lesson_challenge_page()[0]) == 2
 
 def test_private_permissions(tmp_path):
     j = journal(tmp_path)
