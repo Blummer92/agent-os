@@ -1,7 +1,8 @@
 """Descriptive Coder1/Coder2 interface diagnostics; NEVER CKR6 efficacy."""
 from __future__ import annotations
 
-import argparse
+from diagnostic_cli import required_paths
+
 from collections import Counter
 import json
 from pathlib import Path
@@ -105,11 +106,7 @@ def summarize(manifest: dict, graded: list[dict]) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--manifest", type=Path, required=True)
-    p.add_argument("--graded-dir", type=Path, required=True)
-    p.add_argument("--report", type=Path, required=True)
-    a = p.parse_args()
+    a = required_paths("manifest", "graded-dir", "report")
     files = sorted(a.graded_dir.rglob("graded-task-*.json"))
     report = summarize(
         json.loads(a.manifest.read_text()),
