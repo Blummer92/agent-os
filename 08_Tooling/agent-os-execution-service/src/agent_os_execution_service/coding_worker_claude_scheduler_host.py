@@ -92,7 +92,7 @@ class ProtectedClaudeCodingWorkerHost:
         # An explicit owner-installed *durable private review* port is required
         # to retain agent critiques. This is not a Notion write credential;
         # model content can never select the mode or install the port.
-        if lesson_challenge_mode not in ("off", "request-review") or type(lesson_challenge_mode) is not str:
+        if type(lesson_challenge_mode) is not str or lesson_challenge_mode not in ("off", "request-review"):
             raise ValueError("lesson-challenge-mode-unsupported")
         if lesson_challenge_mode == "request-review" and not callable(lesson_challenge_review_sink):
             raise ValueError("lesson-challenge-review-sink-required")
