@@ -1,0 +1,100 @@
+name: CKR-Bench authentic lesson-effectiveness readiness (NO model dispatch)
+
+# Public-PR contract qualification only. This workflow is incapable of
+# receiving or supplying private Notion lessons to Qwen. Never call it a
+# lesson-effectiveness experiment or infer a treatment score from green CI.
+on:
+  pull_request:
+    paths:
+      - 'experiments/ckr4-agent-ab/CKR_BENCH_READINESS_DRAFT.json'
+      - 'experiments/ckr4-agent-ab/ckr_bench_readiness.py'
+      - 'experiments/ckr4-agent-ab/test_ckr_bench_readiness.py'
+      - 'experiments/ckr4-agent-ab/CKR_BENCH_CI_DESIGN.md'
+      - '.github/workflows/ckr-bench-readiness.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ckr-bench-readiness-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    name: Readiness BLOCKED/READY audit only (zero model calls)
+    if: github.event.pull_request.head.ref == 'experiment/ckr-bench-ci-readiness-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head with no persisted credential
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+      - name: Test fail-closed readiness and no-private-content contracts
+        run: |
+          python3 -m unittest discover -s experiments/ckr4-agent-ab -p test_ckr_bench_readiness.py -v
+      - name: Produce public, text-free canonical readiness report
+        run: |
+          python3 experiments/ckr4-agent-ab/ckr_bench_readiness.py \
+            --manifest experiments/ckr4-agent-ab/CKR_BENCH_READINESS_DRAFT.json \
+            --source-sha 6be0f670900cb84aeb73e4d087f93bfb967e7cd6 \
+            --output "$RUNNER_TEMP/ckr-bench-readiness.json"
+      - name: Explicitly disclose blocked state (never interpret green CI as a trial)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "ckr-bench-readiness.json"
+          s = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with s.open("a", encoding="utf-8") as f:
+              f.write("## CKR-Bench — readiness audit, NOT an effectiveness result\n\n")
+              if not p.is_file():
+                  f.write("Audit artifact missing; NO trial authorized or dispatched.\n")
+              else:
+                  r = json.loads(p.read_text())
+                  f.write(f"**Canonical status: {r['status']}**\n\n")
+                  f.write("Zero local model calls. Zero paid APIs. Zero source-bound lesson deliveries.\n\n")
+                  for code in r["reason_codes"]:
+                      f.write(f"- `{code}`\n")
+          PY
+      - name: Upload independently inspectable readiness receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr-bench-readiness-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr-bench-readiness.json
+          if-no-files-found: warn
+          retention-days: 90
+  trusted_boundary_contracts:
+    name: CKR6 private handoff source contract tests (NO host activation)
+    if: github.event.pull_request.head.ref == 'experiment/ckr-bench-ci-readiness-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact head with no persisted token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install source-owned dependencies, no credentials
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e . -e src \
+            -e 08_Tooling/workflow-scheduler \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Verify private A/B and MCP fail-closed source contracts
+        run: |
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_private_ab_experiment.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_agent_guidance_mcp.py
