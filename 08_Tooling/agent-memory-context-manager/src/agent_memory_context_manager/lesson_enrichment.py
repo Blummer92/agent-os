@@ -275,7 +275,8 @@ def _proposal(lesson, evidence, compatible, disposition, reasons):
         surface = lesson.surface_before_work
         supersedes = ()
     consolidated = tuple(sorted(x.lesson_id for x in compatible))
-    source_revision = supporting[-1] if supporting else lesson.source_revision
+    # Supporting GitHub references are not source-owned revision identifiers.
+    source_revision = lesson.source_revision
     return LessonRevisionProposal(
         disposition=disposition, lesson_id=lesson.lesson_id, source_revision=source_revision,
         title=title, ecosystem=lesson.ecosystem, capability_kind=lesson.capability_kind,
