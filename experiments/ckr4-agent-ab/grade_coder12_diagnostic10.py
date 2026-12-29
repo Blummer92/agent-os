@@ -5,7 +5,8 @@ It never accepts the model's public-probe success as final correctness.
 """
 from __future__ import annotations
 
-import argparse
+from diagnostic_cli import required_paths
+
 import json
 from pathlib import Path
 import subprocess
@@ -78,11 +79,7 @@ def grade(manifest: dict, session: dict, patch_dir: Path) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--manifest", type=Path, required=True)
-    p.add_argument("--model-dir", type=Path, required=True)
-    p.add_argument("--output", type=Path, required=True)
-    a = p.parse_args()
+    a = required_paths("manifest", "model-dir", "output")
     result = grade(json.loads(a.manifest.read_text()),
                    json.loads((a.model_dir / "runs.json").read_text()),
                    a.model_dir)
