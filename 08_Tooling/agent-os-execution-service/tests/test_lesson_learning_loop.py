@@ -415,12 +415,14 @@ def test_metrics_count_only_valid_deduplicated_receipts_and_expose_signals():
     ]}
     metrics = derive_lesson_metrics(comments)
     receipts = metrics["receipts"]
-    assert receipts["valid"] == 1
-    assert receipts["applied"] == {"guided-decision": 1}
+    # The applied/skipped pair for one receipt key conflicts, so the key is
+    # quarantined: neither side counts, in either arrival order (F-03).
+    assert receipts["valid"] == 0
+    assert receipts["applied"] == {}
     assert receipts["duplicates_ignored"] == 1
     assert receipts["conflicting"] == 1
     assert receipts["invalid"] == {"receipt-lesson-not-returned-by-ckr6": 1, "receipt-result-not-found": 1}
-    assert metrics["lessons_selected"] == 1 and metrics["selected_without_receipt"] == []
+    assert metrics["lessons_selected"] == 1 and len(metrics["selected_without_receipt"]) == 1
     assert metrics["lesson_candidates"] == {"reusable-new": 2}
     assert metrics["candidate_recurrences"] == 1
     assert metrics["malformed_markers"] == {"receipt": 1}
