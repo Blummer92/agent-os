@@ -1414,6 +1414,16 @@ def test_valid_model_challenge_preserves_ckr2_verdict_and_binds_review_request()
         row.lesson_id, row.source_revision)
     assert proposal["packet_id"] == p.packet_id
     assert proposal["source_head_sha"] == HEAD
+    # LL-37: these are copied from the trusted *bound candidate packet*,
+    # never from the model-authored challenge body.
+    assert proposal["canonical_github_refs"] == list(p.candidates[0].canonical_github_refs)
+    assert proposal["source_preview_digest"] == p.candidates[0].preview_digest
+    assert proposal["currentness"] == KnowledgeCurrentness.CURRENT.value
+    assert proposal["source_authority"] == "advisory-only"
+    assert proposal["coverage_truncated"] is p.coverage_truncated
+    assert proposal["required_by_host"] is False
+    assert proposal["execution_authorized"] is False
+    assert proposal["github_writes_authorized"] is False
     assert proposal["task_evidence_refs"] == ["task_reference"]
     assert proposal["lesson_evidence_refs"] == ["use_when[0]"]
     assert proposal["review_required"] is True
@@ -1436,6 +1446,11 @@ def test_agent_can_suggest_another_visible_lesson_but_cannot_override_selection(
 
 @pytest.mark.parametrize("change,reason", [
     (lambda c: c.update(approved=True), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(source_authority="publication-authorized"), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(canonical_github_refs=["https://github.com/foreign/project/issues/1"]), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(currentness="future"), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(source_preview_digest="0" * 64), "invalid-agent-lesson-challenge"),
+    (lambda c: c.update(execution_authorized=True), "invalid-agent-lesson-challenge"),
     (lambda c: c.update(reason_code=["outdated"]), "invalid-agent-lesson-challenge-reason"),
     (lambda c: c.update(reason_code="publish-now"), "invalid-agent-lesson-challenge-reason"),
     (lambda c: c.update(concern=" " * 9), "invalid-agent-lesson-challenge-text"),
@@ -1508,3 +1523,32 @@ def test_unreceived_assessment_cannot_leave_a_challenge_proposal():
     with pytest.raises(AgentLessonProtocolError, match="receiving-session-binding-mismatch"):
         host.session.submit(data)
     assert host.session.challenge_proposals == ()
+
+
+def test_two_challenged_candidates_keep_separate_canonical_source_provenance():
+    """A flat packet-wide provenance value would misattribute one lesson to another."""
+    from agent_memory_context_manager.agent_native_lesson_relevance import (
+        agent_lesson_challenge_proposals,
+    )
+
+    one = lesson(10, canonical_github_refs=(
+        "https://github.com/Blummer92/agent-os/issues/42",))
+    two = lesson(11, canonical_github_refs=(
+        "https://github.com/Blummer92/agent-os/pull/4514",))
+    p = packet((one, two), required=("LL-10",))
+    data = reply(p, {"LL-10", "LL-11"})
+    for item in data["assessments"]:
+        item["challenge"] = challenge()
+    submit(p, (one, two), data)
+    proposals = agent_lesson_challenge_proposals(p, data)
+    by_id = {proposal["lesson_id"]: proposal for proposal in proposals}
+    assert len(by_id) == 2
+    assert by_id["LL-10"]["canonical_github_refs"] == list(one.canonical_github_refs)
+    assert by_id["LL-11"]["canonical_github_refs"] == list(two.canonical_github_refs)
+    assert by_id["LL-10"]["source_preview_digest"] != by_id["LL-11"]["source_preview_digest"]
+    assert by_id["LL-10"]["required_by_host"] is True
+    assert by_id["LL-11"]["required_by_host"] is False
+    for proposal in by_id.values():
+        assert proposal["source_authority"] == "advisory-only"
+        assert proposal["notion_write_authorized"] is False
+        assert proposal["activation_authorized"] is False
