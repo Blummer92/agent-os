@@ -501,3 +501,49 @@ def test_startup_worker_release_refuses_non_object_entry(tmp_path):
     with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
         j.release_startup_worker(82)
     assert slot.read_bytes() == b'["task-1"]' 
+
+
+@pytest.mark.parametrize("kind", ["worker", "repair"])
+def test_worker_and_repair_envelopes_keep_independent_replay_contracts(tmp_path, kind):
+    """Reuse shared journal IO without merging two distinct state machines."""
+    j = journal(tmp_path)
+    request_id = "coding-worker-request:" + "a" * 64
+    attempt_id = "ci-9001-attempt-1"
+    worker_payload = {"result": {"status": "pass"}}
+    repair_payload = {
+        "attempt_id": attempt_id, "prompt_sha256": "b" * 64,
+        "reason": "repair-stage-executed", "output": "pass",
+    }
+    if kind == "worker":
+        slot, state, payload = j._worker_slot(request_id), "observed", worker_payload
+        read = lambda: j.read_worker_output(request_id)
+        assert read() is None
+        assert j.record_worker_output_once(request_id, payload) is True
+    else:
+        slot, state, payload = j._ci_repair_slot(attempt_id), "executed", repair_payload
+        read = lambda: j.read_ci_repair(attempt_id)
+        assert read() is None
+        assert j.record_ci_repair_once(attempt_id, payload) is True
+
+    assert read() == payload
+    saved = {"version": 1, "key": slot, "state": state, "payload": payload}
+    corruptions = [
+        {**saved, "version": 2},
+        {**saved, "key": "unrelated-slot"},
+        {**saved, "state": "executed" if kind == "worker" else "observed"},
+        {**saved, "payload": []},
+        {**saved, "untrusted": True},
+    ]
+    if kind == "repair":
+        corruptions += [
+            {**saved, "payload": {**payload, "attempt_id": "ci-9001-attempt-2"}},
+            {**saved, "payload": {**payload, "extra": True}},
+        ]
+    for malformed in corruptions:
+        with j._locked():
+            j._write(slot, malformed)
+        with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+            read()
+    with j._locked():
+        j._write(slot, saved)
+    assert read() == payload
