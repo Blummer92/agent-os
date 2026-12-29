@@ -668,7 +668,8 @@ def _routine_properties_unchanged(before: Mapping, after: Mapping, lesson: Mappi
     return True
 
 
-def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_approval=None) -> dict:
+def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_approval=None,
+            recheck_update_approval=None) -> dict:
     """Consume owner admission under the existing policy, never infer authority.
 
     ``approved_draft`` is the exact text the owner approved on a merged PR. The
@@ -684,13 +685,14 @@ def execute(request: AdmittedRequest, client, *, approved_draft=None, recheck_ap
     return _execute_entry(
         client, request_id=request.request_id, comment_id=request.comment_id,
         expected_lesson_id=request.expected_lesson_id, expected_revision=request.expected_revision,
+        before_update=recheck_update_approval,
     )
 
 
 def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=None,
                    expected_revision=None, draft_lesson=None, reserve_draft=None,
                    require_reader_contract=False, before_draft_create=None,
-                   require_new_status=True) -> dict:
+                   require_new_status=True, before_update=None) -> dict:
     """Shared guarded writer; the optional protected draft routes are create-only.
 
     ``require_reader_contract`` is the caller's policy: only a route whose
@@ -755,6 +757,9 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             added_supporting_refs = _check_evidence_append(existing, lesson)
             _check_legacy_links_kept(existing, lesson)
             if _values(existing, lesson, allow_old_cases=True) == lesson:
+                if before_update is not None and expected_revision != existing["last_edited_time"]:
+                    result.update(status="conflict", reason_code="stale-revision-refused")
+                    return result
                 result.update(status="unchanged", reason_code="identical-canonical-content", readback_verified=True,
                               activation_prerequisites=activation_prerequisites(existing))
                 return result
@@ -796,6 +801,15 @@ def _execute_entry(client, *, request_id, comment_id=None, expected_lesson_id=No
             # and outside the block that reports an attempted write.
             if before_draft_create is not None:
                 before_draft_create(source_id)
+        if page_id is not None and before_update is not None:
+            # Protected challenge-updates alone must reread the owner grant
+            # adjacent to PATCH. A revoked/edited owner comment fails closed.
+            before_update()
+            newest = client.get_page(page_id)
+            _page(newest, source_id, page_id)
+            if _page_state(newest) != _page_state(current):
+                result.update(status="conflict", reason_code="page-changed-before-write")
+                return result
         # No automatic retry, including timeout/429/provider errors. Once a
         # write is attempted, uncertainty must never be reported as zero writes.
         result.update(write_attempts=1, status="uncertain", reason_code="write-or-readback-unconfirmed")
