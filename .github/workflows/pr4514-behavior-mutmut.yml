@@ -161,6 +161,24 @@ jobs:
           export PYTHONPATH="$PWD"
           python "$QA_DEFINITIONS" prepare --campaign "$CAMPAIGN" --lane "$LANE" \
             --scratch "$scratch" --evidence "$evidence"
+          # The real Claude Code integration test creates a subprocess with
+          # stderr=sys.stderr. Mutmut runs pytest with a captured stream that
+          # cannot provide fileno(); no-capture restores a real fd without
+          # removing the integration test from the mutation suite.
+          if [ "$CAMPAIGN" = pr4514-delivery ]; then
+            python - "$scratch/pyproject.toml" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          raw = p.read_text()
+          before = 'pytest_add_cli_args = ["-q", "-p", "qa_mutation_import_guard"]'
+          after = 'pytest_add_cli_args = ["-q", "-s", "-p", "qa_mutation_import_guard"]'
+          if raw.count(before) != 1:
+              raise SystemExit("Expected mutmut pytest arguments not found; refusing silent skip")
+          p.write_text(raw.replace(before, after))
+          PY
+            cp "$scratch/pyproject.toml" "$evidence/mutmut-pyproject.toml"
+          fi
           mapfile -t selected < "$evidence/tests.txt"
           python -m pytest -q -rs --junitxml="$evidence/canonical.xml" "${selected[@]}" \
             > "$evidence/canonical.log" 2>&1 || {
