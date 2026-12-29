@@ -40,9 +40,6 @@ def prepare(tmp_path, monkeypatch, *, review="approved", guidance=GUIDANCE,
     digest = hashlib.sha256(json.dumps(
         proposal, sort_keys=True, separators=(",", ":")
     ).encode()).hexdigest()
-    if review != "pending":
-        journal.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
-                                        decision=review, reviewer="owner")
     binding = MappingProxyType({
         "target_lesson_id": "LL-93",
         "properties": MappingProxyType({"What To Do Next Time": guidance}),
@@ -54,14 +51,26 @@ def prepare(tmp_path, monkeypatch, *, review="approved", guidance=GUIDANCE,
     ev["comment"]["created_at"] = NOW.isoformat().replace("+00:00", "Z")
     ev["comment"]["updated_at"] = ev["comment"]["created_at"]
     original = deepcopy(ev)
+    review_comment = {
+        **original["comment"], "id": 101,
+        "body": f"/agent-os lesson-review {slot} {digest} {review}",
+    }
     def get(path):
         if path == "/issues/4518":
             return dict(original["issue"])
         if path == "/issues/comments/100":
             return {**original["comment"],
                     "issue_url": "https://api.github.com/repos/" + REPO + "/issues/4518"}
+        if path == "/issues/comments/101":
+            return {**review_comment,
+                    "issue_url": "https://api.github.com/repos/" + REPO + "/issues/4518"}
         raise AssertionError("unexpected GitHub URL")
     monkeypatch.setattr(admission, "_get", get)
+    monkeypatch.setattr(challenge_revision, "_get", get)
+    if review != "pending":
+        assert challenge_revision.decide_from_owner_review_comment(
+            journal, slot, comment_id=101, decision=review, now=NOW
+        ) == "decided"
     existing = page(metadata={"Source Link": source})
     existing["properties"]["Supporting Source Links"] = {
         "type": "rich_text", "rich_text": []
@@ -182,3 +191,24 @@ def test_two_publisher_races_share_one_permanent_claim(tmp_path, monkeypatch):
     assert client.calls.count("write") <= 1, results
     assert any(result["status"] in ("verified-write", "verified-existing", "uncertain")
                for result in results)
+
+def test_unverified_reviewer_string_cannot_grant_write(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
+    p = j.read_lesson_challenge(slot)["proposal"]
+    digest = hashlib.sha256(json.dumps(p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                              decision="approved", reviewer="model-says-owner")
+    assert run(j, slot, ev, client)["status"] == "blocked"
+    assert client.calls.count("write") == 0
+
+def test_approval_comment_deleted_before_publication(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    original = challenge_revision._get
+    def gone(path):
+        if path == "/issues/comments/101":
+            raise FileNotFoundError("deleted")
+        return original(path)
+    monkeypatch.setattr(challenge_revision, "_get", gone)
+    result = run(j, slot, ev, client)
+    assert result["status"] == "blocked"
+    assert client.calls.count("write") == 0
