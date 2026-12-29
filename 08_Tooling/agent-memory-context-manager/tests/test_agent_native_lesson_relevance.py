@@ -1490,6 +1490,12 @@ def test_verified_host_retains_only_current_one_use_challenge_proposals():
     assert result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
     assert len(host.session.challenge_proposals) == 1
     assert host.session.challenge_proposals[0]["review_required"] is True
+
+    returned = host.session.challenge_proposals
+    returned[0]["concern"] = "tampered in caller"
+    returned[0]["task_evidence_refs"].clear()
+    assert host.session.challenge_proposals[0]["concern"] == challenge()["concern"]
+    assert host.session.challenge_proposals[0]["task_evidence_refs"] == ["task_reference"]
     with pytest.raises(AgentLessonProtocolError, match="not-prepared"):
         host.session.submit(data)
 
