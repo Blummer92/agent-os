@@ -23,6 +23,7 @@ independent receipt from the provider.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
+from copy import deepcopy
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
@@ -118,7 +119,7 @@ class LessonSession:
     @property
     def challenge_proposals(self) -> tuple[dict[str, Any], ...]:
         """Advisory model critiques for the owner, with no writing authority."""
-        return self._challenge_proposals
+        return tuple(deepcopy(item) for item in self._challenge_proposals)
 
     def _host(self) -> VerifiedReceivingHost:
         return VerifiedReceivingHost(
@@ -159,7 +160,7 @@ class LessonSession:
             # unlock editing or modify the read-only Notion source.
             answer["lesson_challenges"] = [dict(item) for item in challenge_proposals]
         with self._lock:
-            self._challenge_proposals = tuple(dict(item) for item in challenge_proposals)
+            self._challenge_proposals = tuple(deepcopy(item) for item in challenge_proposals)
             if admitted:
                 answer["advisory_context"] = self._context
                 self._selected = tuple(sorted(result.selected_lesson_ids))
