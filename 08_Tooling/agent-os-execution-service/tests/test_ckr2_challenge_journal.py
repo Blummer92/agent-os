@@ -1,0 +1,95 @@
+"""LL-132: private challenge journal replay and exact-readback contract."""
+import json
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+import pytest
+
+from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
+
+REPO = "Blummer92/agent-os"
+REQUEST = SimpleNamespace(repository=REPO, issue_number=4518)
+
+def proposal(**changes):
+    value = dict(
+        repository=REPO, issue_number=4518, packet_id="packet-1",
+        lesson_id="LL-132", source_revision="2026-12-28T01:02:03Z",
+        attempt_binding="attempt-1", source_authority="advisory",
+        canonical_github_refs=["https://github.com/Blummer92/agent-os/issues/4518"],
+        concern="Review prior behavior", proposed_guidance="Confirm exact page",
+        review_required=True, notion_write_authorized=False, activation_authorized=False,
+    )
+    value.update(changes)
+    return value
+
+def journal(tmp_path):
+    return FileTaskRequestJournal(str(tmp_path / "private"), task_id="owner-review")
+
+def test_first_stage_and_verified_replay_have_one_write(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    writes = []
+    original = j._write
+    def counted(*args):
+        writes.append(args)
+        return original(*args)
+    monkeypatch.setattr(j, "_write", counted)
+    p = proposal()
+    assert j.stage_lesson_challenges(REQUEST, (p,)) == ("staged",)
+    assert j.stage_lesson_challenges(REQUEST, (p,)) == ("verified-existing",)
+    assert len(writes) == 1
+    (keys, more) = j.lesson_challenge_page()
+    assert len(keys) == 1 and not more
+    assert j.read_lesson_challenge(keys[0])["proposal"] == p
+
+def test_conflicting_replay_is_not_a_new_write(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    writes = []
+    monkeypatch.setattr(j, "_write", lambda *a: writes.append(a))
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-conflict"):
+        j.stage_lesson_challenges(REQUEST, (proposal(proposed_guidance="Different"),))
+    assert writes == []
+
+@pytest.mark.parametrize("change", [
+    {"review_required": False}, {"notion_write_authorized": True},
+    {"activation_authorized": True}, {"canonical_github_refs": None},
+    {"source_authority": None}, {"repository": "wrong/repo"},
+    {"issue_number": 2},
+])
+def test_invalid_challenge_never_writes(tmp_path, change):
+    j = journal(tmp_path)
+    with pytest.raises(JournalUnavailable):
+        j.stage_lesson_challenges(REQUEST, (proposal(**change),))
+    assert j.lesson_challenge_page() == ((), False)
+
+def test_corrupt_existing_record_cannot_verify_replay(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    path, = (tmp_path / "private").glob("lesson-challenge-*.json")
+    entry = json.loads(path.read_text())
+    entry["review_status"] = "approved"
+    path.write_text(json.dumps(entry))
+    with pytest.raises(JournalUnavailable):
+        j.stage_lesson_challenges(REQUEST, (p,))
+
+def test_readback_failure_cannot_claim_success(tmp_path, monkeypatch):
+    j = journal(tmp_path)
+    monkeypatch.setattr(j, "read_lesson_challenge", lambda _: None)
+    with pytest.raises(JournalUnavailable, match="lesson-challenge-readback-unconfirmed"):
+        j.stage_lesson_challenges(REQUEST, (proposal(),))
+
+def test_restarted_host_and_concurrent_identical_replays(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: j.stage_lesson_challenges(REQUEST, (p,)), range(20)))
+    assert results.count(("staged",)) == 1
+    assert results.count(("verified-existing",)) == 19
+    assert journal(tmp_path).stage_lesson_challenges(REQUEST, (p,)) == ("verified-existing",)
+
+def test_private_permissions(tmp_path):
+    j = journal(tmp_path)
+    j.stage_lesson_challenges(REQUEST, (proposal(),))
+    path, = (tmp_path / "private").glob("lesson-challenge-*.json")
+    assert path.stat().st_mode & 0o077 == 0
