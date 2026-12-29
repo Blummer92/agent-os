@@ -219,15 +219,16 @@ def execute(task: dict, arm: str, root: Path, outdir: Path,
             "run_visible_tests. There is no automatic repair; you must issue the "
             "actual edit tool call to change the Python file."
         )
-        messages = [{"role": "system", "content": prompt},
-                    {"role": "user", "content": task_prompt}]
+        core = [{"role": "system", "content": prompt},
+                {"role": "user", "content": task_prompt}]
+        dialogue: list[dict] = []
         for index in range(MAX_STEPS):
             if time.monotonic() - start >= MAX_ARM_SECONDS:
                 errors.append("arm-time-budget-exceeded")
                 break
             stats["calls"] += 1
             try:
-                message, usage = inference(messages[-10:])
+                message, usage = inference(core + dialogue[-8:])
             except (OSError, ValueError, TypeError) as exc:
                 errors.append("model-transport:" + type(exc).__name__)
                 break
@@ -252,15 +253,29 @@ def execute(task: dict, arm: str, root: Path, outdir: Path,
                 "reason": reason if action is None else "ok",
                 "status": result.splitlines()[0][:140],
             })
-            # Use simple user result feedback for the one-action-at-a-time
-            # protocol. Never publish full prompts, visible tests or model text.
-            messages.extend([
-                {"role": "assistant", "content": (
-                    json.dumps(action, sort_keys=True) if action else "(invalid tool call)")},
-                {"role": "user", "content": "Tool result: " + result[-2800:] +
-                 "\nUse one native tool call next. If you have not edited yet, "
-                 "attempt a minimal change rather than rereading the same excerpt."},
-            ])
+            # Preserve Ollama's native assistant/tool message exchange for
+            # tool-conditioned follow-up. Fallbacks use plain user feedback.
+            # Never persist full prompts or unbounded model text in artifacts.
+            if mode == "native" and action is not None:
+                dialogue.extend([
+                    {"role": "assistant", "content": "", "tool_calls": [{
+                        "type": "function", "function": {
+                            "name": action["name"],
+                            "arguments": action["arguments"],
+                        },
+                    }]},
+                    {"role": "tool", "tool_name": action["name"],
+                     "content": result[-2800:]},
+                ])
+            else:
+                dialogue.extend([
+                    {"role": "assistant", "content": (
+                        json.dumps(action, sort_keys=True)
+                        if action else "(invalid tool call)")},
+                    {"role": "user", "content": "Tool result: " + result[-2800:] +
+                     "\nUse one native tool call next. If you have not edited, "
+                     "attempt a minimal repair rather than rereading."},
+                ])
             if done:
                 break
             if stats["invalid"] >= MAX_PROTOCOL_ERRORS and state["edits"] == 0:
