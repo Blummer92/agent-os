@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+import os
 import re
 from typing import Callable
 from urllib.request import Request, urlopen
@@ -217,6 +218,29 @@ def send_to_local_ollama(payload: dict) -> dict:
         return json.loads(answer)
     except (TypeError, ValueError, UnicodeError):
         _stop("qwen-response-invalid")
+
+
+def claim_with_owner_pinned_ckr6_fence(identity: str) -> bool:
+    """Reuse the existing protected CKR6 O_EXCL+fsync one-use dispatch fence.
+
+    The stable private directory path comes ONLY from owner-installed service
+    environment, never a PR file, task manifest or model response. A missing,
+    unsafe or previously claimed fence fails without dispatch.
+    """
+    from agent_os_execution_service.ckr6_private_coder_delivery import (
+        PrivateCoderDeliveryRefused, _claim_dispatch_fence,
+        _open_dispatch_fence_dir,
+    )
+    fd = None
+    try:
+        fd = _open_dispatch_fence_dir(os.environ)
+        _claim_dispatch_fence(fd, identity)
+        return True
+    except (PrivateCoderDeliveryRefused, OSError, ValueError):
+        return False
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def _apply_one(source: str, answer: dict) -> str | None:
