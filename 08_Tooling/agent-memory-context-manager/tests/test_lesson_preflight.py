@@ -438,3 +438,42 @@ def test_consumer_rejects_lookalike_frozen_rank_before_skipping_retrieval(order)
 def test_invalid_request_cannot_reach_the_early_rank_plan_fallback():
     with pytest.raises(TypeError, match="request must be a CodingKnowledgeRequest"):
         consume_lesson_preflight(None, (lesson(),), _ranked_order=())
+
+
+def test_shared_preflight_text_guards_and_exact_boundaries():
+    from agent_memory_context_manager._preflight_validation import _text
+
+    class StringSubclass(str):
+        pass
+
+    _text("x" * 512, "field")
+    _text("ab", "field", max_chars=2)
+    for bad in (None, 4, StringSubclass("x")):
+        with pytest.raises(TypeError, match="field must be a string"):
+            _text(bad, "field")
+    for bad in ("", " \t "):
+        with pytest.raises(ValueError, match="field must be non-empty"):
+            _text(bad, "field")
+    for value, bound in (("x" * 513, 512), ("abc", 2)):
+        with pytest.raises(ValueError, match="field is oversized"):
+            _text(value, "field", max_chars=bound)
+
+
+def test_shared_preflight_collection_guards_and_exact_boundaries():
+    from agent_memory_context_manager._preflight_validation import _items
+
+    class StringSubclass(str):
+        pass
+
+    _items((), "refs")
+    _items(("x",) * 20, "refs")
+    with pytest.raises(TypeError, match="refs must be a tuple"):
+        _items(["x"], "refs")
+    with pytest.raises(ValueError, match="refs is oversized"):
+        _items(("x",) * 21, "refs")
+    with pytest.raises(ValueError, match="refs must be non-empty"):
+        _items(("",), "refs")
+    with pytest.raises(TypeError, match="refs must be a string"):
+        _items((StringSubclass("x"),), "refs")
+    with pytest.raises(ValueError, match="refs is oversized"):
+        _items(("x" * 513,), "refs")
