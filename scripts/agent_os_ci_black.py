@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-VERSION = "26.10.0"
+VERSION = "26.10.1"
 PACKAGE = "08_Tooling/visual-asset-intake"
 SCOPE = f"{PACKAGE}/src/visual_asset_intake"
 CONFIG = f"{PACKAGE}/pyproject.toml"
