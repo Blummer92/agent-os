@@ -376,7 +376,27 @@ def agent_lesson_challenge_proposals(
     Call only after verify_agent_lesson_assessment succeeds for this packet.
     This never creates a receipt, approval, Notion write or new authority.
     """
+    # The receiving model can question a source, but its critique cannot
+    # supply provenance or authority. Copy those only from the same bound,
+    # source-reread packet that the assessment verifier accepted (LL-37).
+    previews = {p.lesson_id: p for p in packet.candidates}
+
+    def alternative_source(item: Mapping[str, Any]) -> dict[str, Any] | None:
+        identity = item["challenge"]["alternative_lesson_id"]
+        if identity is None:
+            return None
+        preview = previews[identity]
+        return {
+            "lesson_id": preview.lesson_id,
+            "source_revision": preview.source_revision,
+            "canonical_github_refs": list(preview.canonical_github_refs),
+            "source_preview_digest": preview.preview_digest,
+            "currentness": preview.currentness,
+            "source_authority": packet.source_authority,
+        }
+
     return tuple({
+        **item["challenge"],
         "lesson_id": item["lesson_id"],
         "source_revision": item["source_revision"],
         "packet_id": packet.packet_id,
@@ -387,7 +407,15 @@ def agent_lesson_challenge_proposals(
         "agent_id": packet.agent_id,
         "task_evidence_refs": list(item["task_evidence_refs"]),
         "lesson_evidence_refs": list(item["lesson_evidence_refs"]),
-        **item["challenge"],
+        "canonical_github_refs": list(previews[item["lesson_id"]].canonical_github_refs),
+        "source_preview_digest": previews[item["lesson_id"]].preview_digest,
+        "currentness": previews[item["lesson_id"]].currentness,
+        "source_authority": packet.source_authority,
+        "coverage_truncated": packet.coverage_truncated,
+        "required_by_host": item["lesson_id"] in packet.required_lesson_ids,
+        "alternative_source": alternative_source(item),
+        "execution_authorized": packet.execution_authorized,
+        "github_writes_authorized": packet.github_writes_authorized,
         "review_required": True,
         "notion_write_authorized": False,
         "activation_authorized": False,
