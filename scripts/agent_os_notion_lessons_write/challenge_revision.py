@@ -13,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from typing import Any
+import re
 
-from .admission import WriteBlocked, admit, verify_current_request
+from .admission import WriteBlocked, admit, verify_current_request, is_owner, _get, REPOSITORY
 from .catalog import LESSON_ID, entry_for
 from .live import LiveLessonsClient
 from .verify_live_write import verify_persisted_write
@@ -78,6 +79,69 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
     return page_id, source_id, original
 
 
+def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
+                          decision: str, now: datetime) -> str:
+    """Live GitHub owner attestation for the exact private challenge digest."""
+    match = re.fullmatch("github-comment:([1-9][0-9]*)", reviewer) if type(reviewer) is str else None
+    if match is None:
+        raise WriteBlocked("challenge-owner-review-unverified")
+    comment_id = int(match.group(1))
+    body = ("/agent-os lesson-review " + slot + " " + _digest(proposal)
+            + " " + decision)
+    try:
+        comment = _get("/issues/comments/" + str(comment_id))
+        issue_url = comment.get("issue_url")
+        if (type(issue_url) is not str
+                or not issue_url.startswith("https://api.github.com/repos/" + REPOSITORY + "/issues/")):
+            raise ValueError("wrong review issue")
+        issue_number = issue_url.rsplit("/", 1)[1]
+        if re.fullmatch("[1-9][0-9]*", issue_number) is None:
+            raise ValueError("bad issue identity")
+        issue = _get("/issues/" + issue_number)
+        created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+        valid = (comment.get("id") == comment_id
+                 and comment.get("body") == body
+                 and is_owner(comment.get("user", {}))
+                 and comment.get("created_at") == comment.get("updated_at")
+                 and issue.get("number") == int(issue_number)
+                 and "pull_request" not in issue
+                 and created.tzinfo is not None
+                 and created <= now + timedelta(minutes=1)
+                 and now <= created + GRANT_LIFETIME)
+    except Exception:
+        raise WriteBlocked("challenge-owner-review-unverified") from None
+    if not valid:
+        raise WriteBlocked("challenge-owner-review-unverified")
+    return reviewer
+
+
+def decide_from_owner_review_comment(
+    journal, slot: str, *, comment_id: int, decision: str,
+    now: datetime | None = None,
+) -> str:
+    """Authenticated, revocable review-only approval/rejection.
+
+    Owner comments are private *references*: never copy the challenge text to
+    public GitHub. This function is called only by a protected review consumer.
+    """
+    if decision not in ("approved", "rejected", "revoked"):
+        raise WriteBlocked("challenge-review-command-invalid")
+    review = journal.read_lesson_challenge(slot)
+    if review is None:
+        raise WriteBlocked("challenge-review-missing")
+    reviewer = "github-comment:" + str(comment_id)
+    now = datetime.now(timezone.utc) if now is None else now
+    verify_review_comment(slot, review["proposal"], reviewer,
+                          decision=decision, now=now)
+    try:
+        return journal.decide_lesson_challenge(
+            slot, expected_proposal_sha256=_digest(review["proposal"]),
+            decision=decision, reviewer=reviewer,
+        )
+    except Exception:
+        raise WriteBlocked("challenge-review-write-unconfirmed") from None
+
+
 def publish_approved_challenge(
     journal, slot: str, event: dict, *, context: dict,
     policy: str = "off", client_factory=None, independent_factory=None,
@@ -99,6 +163,8 @@ def publish_approved_challenge(
         if review is None or review.get("review_status") != "approved":
             raise WriteBlocked("challenge-review-not-approved")
         proposal = review["proposal"]
+        verify_review_comment(slot, proposal, review.get("reviewer"),
+                              decision="approved", now=now)
         if (proposal.get("review_required") is not True
                 or proposal.get("notion_write_authorized") is not False
                 or proposal.get("activation_authorized") is not False
@@ -173,6 +239,8 @@ def publish_approved_challenge(
             if (updated is None or updated.get("review_status") != "approved"
                     or _digest(updated.get("proposal")) != _digest(proposal)):
                 raise WriteBlocked("challenge-review-revoked")
+            verify_review_comment(slot, proposal, updated.get("reviewer"),
+                                  decision="approved", now=datetime.now(timezone.utc))
             current_grant = _owner_grant(event, context=context, now=datetime.now(timezone.utc))
             if current_grant != request:
                 raise WriteBlocked("challenge-owner-grant-changed")
