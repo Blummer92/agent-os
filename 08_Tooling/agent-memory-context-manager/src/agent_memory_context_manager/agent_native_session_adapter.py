@@ -18,7 +18,7 @@ from .agent_native_lesson_relevance import (
     AgentLessonCandidatePacket,
     AgentLessonPreparation,
     AgentLessonProtocolError,
-    SUPPORTED_RECEIVING_AGENTS,
+    SUPPORTED_RECEIVING_AGENTS, agent_lesson_challenge_proposals,
     prepare_agent_lesson_candidates,
     verify_prepared_agent_lesson_assessment,
 )
@@ -64,6 +64,12 @@ class AgentNativeLessonSession:
         self._lock = RLock()
         self._used = False
         self._pending: tuple[AgentLessonPreparation, CodingKnowledgeRequest, float] | None = None
+        self._challenge_proposals: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def challenge_proposals(self) -> tuple[dict[str, Any], ...]:
+        """Reviewable feedback from the verified one-use assessment, never approval."""
+        return self._challenge_proposals
 
     def _verified_host(self) -> VerifiedReceivingHost:
         bound = self._host()
@@ -131,12 +137,16 @@ class AgentNativeLessonSession:
         # The reread takes time. Host, head, attempt, issue and expiry must
         # still hold when the result is returned, not only when it started.
         self._require_unchanged_host(packet, original_request, created_at)
-        return verify_prepared_agent_lesson_assessment(
+        result = verify_prepared_agent_lesson_assessment(
             fresh, assessment,
             repository=packet.repository, issue_number=packet.issue_number,
             source_head_sha=packet.source_head_sha,
             attempt_binding=packet.attempt_binding, agent_id=packet.agent_id,
         )
+        # Publish nothing: retain a revision-bound advisory proposal so the
+        # owner can later offer a human review/approval workflow.
+        self._challenge_proposals = agent_lesson_challenge_proposals(packet, assessment)
+        return result
 
     def _require_unchanged_host(
         self, packet: AgentLessonCandidatePacket,
