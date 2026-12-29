@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from ..lesson_learning_loop import capture_lesson_candidate
 from ..ckr6_task_start import TaskStartObservation
 from .autonomous_aggregate import AggregateReceipt
+from .lesson_review import ReviewUnavailable, reviewed_candidate
 
 if TYPE_CHECKING:
     from .host import TrustedTaskMetadata
@@ -116,6 +117,9 @@ class EngineeringLearningIntake:
     # re-verifies owner grant, exact live head, and signed producer evidence.
     # A caller-supplied AggregateReceipt alone never establishes provenance.
     read_verified_head: Callable[[int, str], AggregateReceipt] | None = None
+    # The host owner's independent reviewer. It alone may turn QA's regression
+    # evidence into a rule. None means no review: QA itself never proves one.
+    review_rule: Callable[[VerifiedEngineeringOutcome, str], dict | None] | None = None
 
     def _trusted_existing(self) -> tuple[list[dict], bool]:
         if self.read_existing_lessons is None:
@@ -124,6 +128,15 @@ class EngineeringLearningIntake:
         if type(existing) is not list or type(complete) is not bool:
             return [], False
         return deepcopy(existing), complete
+
+    def _rule_review(self, outcome: VerifiedEngineeringOutcome, event_key: str) -> dict | None:
+        if self.review_rule is None:
+            return None
+        previous = self.read_staged(event_key) if self.read_staged is not None else None
+        if previous is not None:
+            # A reviewer never answers twice about one event; a replay must match.
+            return deepcopy(previous.get("rule_review"))
+        return self.review_rule(deepcopy(outcome), event_key)
 
     def after_task(self, metadata: TrustedTaskMetadata, *,
                    trusted_no_match: TaskStartObservation | None = None,
@@ -241,8 +254,17 @@ class EngineeringLearningIntake:
             pr = f"{repo}/pull/{outcome.pr_number}"
             issue = f"{repo}/issues/{outcome.issue_number}"
             exact_head = f"{pr}/commits/{outcome.head_sha}"
+            # The event identity can be replayed after restart; mutable payload,
+            # revision/currentness drift and uncertainty do not get a second key.
+            identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
+            digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+            event_key = f"ckr6-learning-v1:{digest}"
+            review = self._rule_review(outcome, event_key)
+            finding = outcome.candidate
+            if review is not None and review.get("state") == "accepted":
+                finding = reviewed_candidate(outcome, review)
             # Route from independently bound identity, never task or worker prose.
-            candidate = {**outcome.candidate, "source_reference": exact_head,
+            candidate = {**finding, "source_reference": exact_head,
                          "canonical_github_refs": [issue, pr]}
             if exact_head not in candidate.get("evidence_refs", ()):
                 return "learning-head-evidence-missing"
@@ -251,6 +273,10 @@ class EngineeringLearningIntake:
             candidate.pop("existing_lessons", None)
             candidate.pop("existing_set_complete", None)
             qualified = capture_lesson_candidate(candidate, read_trusted_existing=self._trusted_existing)
+            if review is not None and review.get("state") == "held":
+                # Nobody judged it, so it is not "no lesson".
+                qualified = {"status": "insufficient-evidence", "reason_codes": [review["reason"]],
+                             "lesson_proposal": None}
             if self.read_verified(metadata.task_id) != outcome:
                 return "learning-evidence-changed"
             proposal = qualified.get("lesson_proposal")
@@ -260,13 +286,10 @@ class EngineeringLearningIntake:
                       "publication_authorized": False, "activation_authorized": False}
             # Informational: a publisher recomputes this label from the outcome.
             report["decision"] = lesson_decision(qualified)
+            if review is not None:
+                report["rule_review"] = review
             if knowledge_gap is not None:
                 report["knowledge_gap"] = knowledge_gap
-            # The event identity can be replayed after restart; mutable payload,
-            # revision/currentness drift and uncertainty do not get a second key.
-            identity = (outcome.repository, outcome.assignment_id, outcome.event_id)
-            digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
-            event_key = f"ckr6-learning-v1:{digest}"
             if trusted_head_proof is None and self.read_staged is not None:
                 # Terminal reconciliation may occur after the PR has merged,
                 # when the original current-head proof is no longer live.
@@ -310,5 +333,8 @@ class EngineeringLearningIntake:
             if staged is False:
                 return "learning-event-already-staged"
             return "learning-proposal-staged" if proposal is not None else "learning-outcome-recorded"
+        except ReviewUnavailable as exc:
+            # Nothing is staged, so a later pass can still review this event.
+            return f"learning-review-unavailable:{exc.args[0]}"
         except Exception:
             return "learning-handoff-unavailable"

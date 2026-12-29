@@ -1011,3 +1011,61 @@ def test_a_replaced_approval_leaves_nothing_to_publish(settled):
     with pytest.raises(installed.AssignmentRefused, match="^ckr6-assignment-approval-conflict$"):
         installed._publication_scope(
             settled.world.make_service(), replace(assignment_now, task_approval_id="other"))
+
+
+# ------------------------------------------------------------------ the host owner's lesson reviewer
+def _proven_fix(run, tmp_path, monkeypatch):
+    """QA proves one regression test; GitHub shows it in the change."""
+    from agent_os_execution_service.ckr6_production import lesson_review
+    from test_ckr6_reviewed_lesson_publication import ORDINARY_PASS, STATEMENT, TEST
+
+    head = f"https://github.com/{REPO}/pull/{PR}/commits/{B}"
+    run.qa["assessment"]["finding_candidate"] = {
+        **ORDINARY_PASS, "source_reference": head,
+        "evidence_refs": [head, lesson_review.regression_ref(head, TEST)]}
+    owner = tmp_path / "worker" / "reviewer"
+    owner.mkdir(mode=0o700)
+    (owner / "credential").write_text("review-key")
+    (owner / "credential").chmod(0o600)
+    (owner / "reviewer.json").write_text(json.dumps({
+        "schema": lesson_review.SCHEMA, "areas": ["Testing"], "credential_file": str(owner / "credential"),
+        "provider": {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model"}}))
+    (owner / "reviewer.json").chmod(0o600)
+    asked = []
+
+    class Backend:
+        def __init__(self, settings, credential):
+            asked.append((settings.model, credential))
+
+        def complete(self, prompt):
+            return json.dumps({"reusable": True, "test": TEST, **STATEMENT})
+
+    transport = type(run.world.host._transport)
+    compare = transport.read_base_comparison
+    monkeypatch.setattr(transport, "read_base_comparison", lambda view, base, sha: {
+        **compare(view, base, sha), **({"files": [{
+            "filename": "tests/test_lease.py", "status": "added", "patch": "+def test_later_check():\n+    pass\n"}]}
+            if sys._getframe(1).f_globals["__name__"] == lesson_review.__name__ else {})})
+    monkeypatch.setattr("agent_os_execution_service.ckr6_production.factory.http_provider_backend", Backend)
+    return owner / "reviewer.json", asked
+
+
+def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_path, monkeypatch):
+    run = host()
+    config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    # Not configured: coding and QA are unaffected, and the lesson waits instead of being lost.
+    assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-configured")
+    assert run.staged() == {} and asked == []
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    monkeypatch.setenv("ANTHROPIC_MODEL", "review-model")
+    assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-independent")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-test-1")
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
+    (record,) = run.staged().values()
+    assert record["rule_review"]["reviewer"] == "automatic:review-model"
+    assert record["decision"]["label"] == "new-lesson-candidate" and run.writes() == (0, 0)
+    (launch,) = run.launches()
+    assert "review-key" not in json.dumps(launch) and "AGENT_OS_LESSON_REVIEWER_FILE" not in launch["env"]

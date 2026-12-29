@@ -17,6 +17,7 @@ import os
 import re
 from pathlib import Path
 import sys
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -28,6 +29,7 @@ from agent_os_execution_service.ckr6_production.github_transport import (  # noq
     GitHubRestTransport, env_token_source,
 )
 from agent_os_execution_service.ckr6_production.http import UrllibHttpClient  # noqa: E402
+from agent_os_execution_service.ckr6_production.lesson_review import regression_ref  # noqa: E402
 from agent_os_execution_service.ckr6_production.owner_authorization import (  # noqa: E402
     CKR6_COMMAND_PLAN, CKR6_TASK_OPERATION, strict_owner_read_json,
 )
@@ -36,6 +38,7 @@ from agent_os_execution_service.execution_authorization_source import (  # noqa:
 )
 from agent_os_execution_service.host_github_read_transport import HostGitHubReadTransport  # noqa: E402
 from scripts.agent_os_ci_junit_diff import _testcases  # noqa: E402
+from scripts.agent_os_independent_qa_regression import MAX_FILES, TEST_FILE  # noqa: E402
 from scripts.agent_os_issue_labels.pr_branch_refresh_provider import (  # noqa: E402
     project_github_changed_paths,
 )
@@ -43,6 +46,7 @@ from scripts.agent_os_trusted_status_publisher import touches_authority  # noqa:
 
 JOB_NAME = "Independent QA"
 _MAX_REPORT_BYTES = 32 * 1024 * 1024
+_MAX_REGRESSIONS = 16
 
 
 class NotEligible(Exception):
@@ -138,6 +142,15 @@ def admit(event: Mapping[str, object], transport: object, *, now: datetime,
             "base_sha": diff["merge_base_commit"]["sha"]}
 
 
+def _report(path: Path) -> bytes:
+    if path.stat().st_size > _MAX_REPORT_BYTES:
+        raise ValueError("test-report-too-large")
+    data = path.read_bytes()
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        raise ValueError("test-report-declaration-refused")
+    return data
+
+
 def _executed(directory: Path) -> tuple[dict[str, set[str]], bool]:
     """Tests that really ran, by suite, and whether every suite and check passed."""
     with (directory / "manifest.tsv").open(encoding="utf-8", newline="") as stream:
@@ -156,12 +169,7 @@ def _executed(directory: Path) -> tuple[dict[str, set[str]], bool]:
             raise ValueError("test-report-path-invalid")
         ran: set[str] = set()
         if report.is_file():
-            if report.stat().st_size > _MAX_REPORT_BYTES:
-                raise ValueError("test-report-too-large")
-            data = report.read_bytes()
-            if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-                raise ValueError("test-report-declaration-refused")
-            ran = {test for test, skipped in _testcases(data) if not skipped}
+            ran = {test for test, skipped in _testcases(_report(report)) if not skipped}
         suites[row["suite_name"]] = ran
     return suites, all(row["status"] == "PASS" for row in rows)
 
@@ -183,23 +191,67 @@ def judge(base: Path, head: Path, *, base_exit: int, head_exit: int) -> tuple[st
     return ("pass" if head_exit == 0 and green and lost == 0 else "fail"), counts
 
 
+def _head_ref(admission: Mapping[str, object]) -> str:
+    return f"https://github.com/{GITHUB_REPOSITORY}/pull/{admission['pr_number']}/commits/{admission['head_sha']}"
+
+
+def _functions(path: str, report: Path) -> dict[str, set[str]]:
+    """Every result of each test function in one report, its parameters merged."""
+    if report.is_symlink():
+        raise ValueError("test-report-path-invalid")
+    data = _report(report)
+    _testcases(data)  # The strict shape checks.
+    results: dict[str, set[str]] = {}
+    for case in ElementTree.fromstring(data).iter("testcase"):
+        module = case.attrib.get("classname", "").split(".")
+        if Path(path).stem not in module:
+            continue
+        classes = module[module.index(Path(path).stem) + 1:]
+        test = "::".join([path, *classes, case.attrib["name"].split("[", 1)[0]])
+        kinds = {child.tag for child in case} & {"failure", "error", "skipped"}
+        results.setdefault(test, set()).update(kinds or {"passed"})
+    return results
+
+
+def regression_refs(head: Path, *, base_sha: str, head_ref: str) -> tuple[str, ...]:
+    """Tests that fail on the base source and pass on the head, as digests bound to that head.
+
+    The pull request's own tests produced this, so it proves no rule. Anything
+    missing or unreadable is simply no evidence.
+    """
+    directory, found = head / "regression", []
+    try:
+        if (directory / "base-sha").read_text(encoding="ascii").strip() != base_sha:
+            return ()
+        files = (directory / "files.txt").read_text(encoding="utf-8").splitlines()
+        if len(files) > MAX_FILES or not all(TEST_FILE.fullmatch(name) for name in files):
+            return ()
+        for number, path in enumerate(files):
+            before, after = (_functions(path, directory / f"{side}-{number}.xml") for side in ("base", "head"))
+            found += [test for test, kinds in after.items()
+                      if kinds == {"passed"} and "failure" in before.get(test, ())]
+    except (OSError, ValueError):
+        return ()
+    return tuple(regression_ref(head_ref, test) for test in sorted(found)[:_MAX_REGRESSIONS])
+
+
 def assessment(admission: Mapping[str, object], verdict: str, counts: Mapping[str, int], *,
-               run_id: int, job_id: int) -> dict[str, object]:
+               run_id: int, job_id: int, regressions: tuple[str, ...] = ()) -> dict[str, object]:
     """The exact object ``qa_attestation.sign_independent_qa_result`` accepts.
 
     The finding holds numbers only. Test names and messages come from the pull
     request and are never copied. Running tests cannot prove a reusable rule,
-    so this lane never claims one.
+    so this lane never claims one. ``regressions`` only lets a separate review
+    on the host prove one.
     """
-    pr, head = admission["pr_number"], admission["head_sha"]
-    ref = f"https://github.com/{GITHUB_REPOSITORY}/pull/{pr}/commits/{head}"
+    pr, head, ref = admission["pr_number"], admission["head_sha"], _head_ref(admission)
     passed = verdict == "pass"
     return {
         "assignment_id": admission["assignment_id"], "repository": GITHUB_REPOSITORY,
         "issue_number": admission["issue_number"], "pr_number": pr, "head_sha": head,
         "qa_run_id": run_id, "qa_job_id": job_id, "qualified": True, "verdict": verdict,
         "finding_candidate": {
-            "source_reference": ref, "evidence_refs": [ref],
+            "source_reference": ref, "evidence_refs": [ref, *(regressions if passed else ())],
             "signal": "ordinary-pass" if passed else "substantive-review-finding",
             "failure_signature": f"independent-qa-{verdict}",
             "ecosystem": "python", "capability_kind": "full-test-suite",
@@ -265,7 +317,8 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None,
         raise ValueError("qa-job-not-unique")
     verdict, counts = judge(args.base, args.head, base_exit=_exit_code(args.base),
                             head_exit=_exit_code(args.head))
-    result = assessment(admission, verdict, counts, run_id=run_id, job_id=jobs[0])
+    regressions = regression_refs(args.head, base_sha=admission["base_sha"], head_ref=_head_ref(admission))
+    result = assessment(admission, verdict, counts, run_id=run_id, job_id=jobs[0], regressions=regressions)
     args.output.write_text(json.dumps(result, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"verdict": verdict, **counts}, sort_keys=True))
     return 0

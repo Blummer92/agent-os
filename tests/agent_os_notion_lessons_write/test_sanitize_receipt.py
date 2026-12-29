@@ -118,6 +118,9 @@ NON_DIAGNOSTIC_CODES = {
         "learning-qualification-metadata-invalid",
         "learning-qualification-shape-invalid", "learning-stage-invalid",
     )),
+    # Answers the publisher only; its reasons never leave the ports.
+    "publication_ports.py": frozenset((
+        "staged-review-unverified", "standing-policy-expired", "standing-policy-invalid")),
     "learning_journal_ipc.py": frozenset((
         "learning-journal-key-invalid", "learning-journal-keys-unverified",
         "learning-journal-message-invalid",

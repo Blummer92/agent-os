@@ -31,12 +31,27 @@ The composition itself is `installed_assignment.py`, reviewed and tested here. F
 - **Prompt.** The worker gets its whole prompt on standard input, at most 262,144 bytes of UTF-8. Of these, 98,304 are kept free for the largest valid lesson selection, so `prepare-assignment` refuses a packet whose own prompt is over 163,840 bytes. Lessons are never shortened: a launch that does not fit is refused before the claim, with its byte counts.
 - **Coding and recovery.** One launch through the sandbox, limited to 300 seconds, and settlement from the host's own receipt.
 - **Learning.** The signed QA outcome of the published head goes to the existing learning intake, which compares it with the existing lessons and at most stages a proposal in the private journal. Publishing a lesson stays with the separate publisher.
+- **Lesson review.** Independent QA lists, by digest, the tests that fail on the base source and pass on the head. It never claims a rule. The reviewer in `AGENT_OS_LESSON_REVIEWER_FILE` may state one, and only for such a test. See [the lesson reviewer](#the-lesson-reviewer).
 - **Activated lessons.** With `AGENT_OS_LESSON_ACTIVATIONS_FILE` set, a lesson the publisher wrote is selectable only while the owner's file holds its exact witness. See [activation](../../../../scripts/agent_os_notion_lessons_write/ACTIVATION_BOUNDARY.md#manual-activation-and-its-witness).
 - **Publication.** `publish-result` reads the owner's record and grant ref live before each write.
 
 The worker's credential comes from the environment of the `reconcile` unit. `assignment.json` never holds one.
 
-`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. The publisher reads it only while publishing is switched on; the read-only `activation_witness` command also reads it.
+`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. The publisher reads it only while publishing is switched on; the read-only `activation_witness` command also reads it. The repository's own ports need one line:
+
+```python
+from scripts.agent_os_notion_lessons_write.publication_ports import load_publication_ports
+```
+
+They read the owner's standing policy from `AGENT_OS_LESSON_STANDING_POLICY_FILE`, which must belong to root or the publisher's user and must not be writable by group or others:
+
+```json
+{"schema": "agent-os/lesson-standing-policy/v1", "policy_revision": "<the approved revision>",
+ "source_id": "<Notion data source ID>", "expires_at": "<time with offset>",
+ "reviewers": ["automatic:<review model>"]}
+```
+
+The policy lets the publisher create one inactive lesson from each staged review by a listed reviewer, without asking again. It is read for every answer, so removing, changing or expiring it withdraws that permission at once. It does not permit activation.
 
 `/opt/agent-os/worker/claude`, owned by root, mode 0755. Put the real Claude Code program in `/opt/agent-os/worker/bin/claude`:
 
@@ -52,6 +67,28 @@ sys.exit(main(
 ```
 
 The service user can read the signing keys, so the worker must never run without this wrapper. Copy it exactly: `reconcile` compares the installed file with `coding_worker_sandbox.LAUNCHER` each time it starts, and refuses with a `coding-worker-sandbox-…` reason, before using the claim, if the file differs, if it or the program can be changed by another user, or if the sandbox could not work. The wrapper gives the worker its checkout and a new private home (read and write), the system programs and libraries (read), and outgoing TCP to port 443. Of its environment, only `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_MODEL` are passed on. It needs Linux 6.7 or later with Landlock switched on, and no root or host setup. Without that, or from any directory that is not inside `workspaces`, it exits with 126 and starts nothing.
+
+## The lesson reviewer
+
+`AGENT_OS_LESSON_REVIEWER_FILE`, in the environment of the `reconcile` unit, names a JSON file that belongs to root or the service user and is not writable by group or others. The pull request, its repository settings and the worker cannot choose or change the reviewer.
+
+```json
+{"schema": "agent-os/lesson-reviewer/v1", "mode": "automatic", "areas": ["Testing"],
+ "provider": {"base_url": "https://…", "wire": "anthropic-messages", "model": "<review model>"},
+ "credential_file": "/etc/agent-os/lesson-reviewer.key"}
+```
+
+| `mode` | Reviewer | Other fields |
+| --- | --- | --- |
+| `automatic` (default) | A model, over the existing provider client. It makes real, paid calls, so it needs its own owner decision and credential | `areas`, `provider`, `credential_file` (private to its owner) |
+| `manual` | A person, who writes the same JSON answer to `pr-<number>-<head>.json` | `areas`, `reviews_dir` |
+| `none` | Nobody. No lessons are proposed from proven tests | none |
+
+- **Independence.** An automatic reviewer is refused if it uses the worker's model or one of the worker's credentials, or if `ANTHROPIC_MODEL` is unset.
+- **Evidence.** The reviewer must name one test that QA proved for this exact head. Without such a test it is not asked. If the change is too large to show whole, or the answers stay unusable, the event is held as `insufficient-evidence`.
+- **Failure.** A missing, refused or failing reviewer gives `learning-pending` with a `learning-review-unavailable:…` reason. Nothing is staged and a later `reconcile` tries again. Coding and QA results are unaffected.
+- **Limits.** At most five model calls for one event, at least an hour apart, counted in the private journal before each call. An accepted answer is stored with the staged record and never asked for again.
+- **What it cannot prove.** The tests come from the pull request itself, and a test for a new feature also fails on the base. The same reviewer writes the rule and its test cases. It also reads text from the pull request, which could try to mislead it. Published lessons therefore stay inactive until the owner activates them.
 
 ## Before switching anything on
 

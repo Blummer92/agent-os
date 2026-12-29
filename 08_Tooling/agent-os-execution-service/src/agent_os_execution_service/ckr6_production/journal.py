@@ -38,6 +38,8 @@ from uuid import uuid4
 
 _LOCK_NAME = ".journal.lock"
 _VERSION = 1
+_MAX_RULE_REVIEWS = 5
+_RULE_REVIEW_SPACING = timedelta(hours=1)
 _LEARNING_KEY = re.compile(r"ckr6-learning-v1:([0-9a-f]{64})")
 _WORKER_REQUEST = re.compile(r"coding-worker-request:([0-9a-f]{64})")
 _CI_ATTEMPT = re.compile(r"ci-[1-9][0-9]{0,18}-attempt-[1-9][0-9]*")
@@ -206,6 +208,33 @@ class FileTaskRequestJournal:
         """Persist an advisory outcome atomically. Neither this nor replay admits a write."""
         slot = self._learning_slot(key)
         return self._stage_once(slot, self._learning_entry(slot, payload), "learning-stage-conflict")
+
+    def claim_rule_review(self, key: str) -> str:
+        """Count one lesson-reviewer call before it is made.
+
+        ``claimed`` allows one call, ``wait`` means the last one was under an
+        hour ago, and ``exhausted`` means the limit for this event is used up.
+        """
+        digest = self._learning_slot(key)[len("learning-"):]
+        now, previous = self._clock(), None
+        with self._locked():
+            for number in range(1, _MAX_RULE_REVIEWS + 1):
+                slot = f"rule-review-{digest}-{number}"
+                saved = self._read_json(slot, canonical=True)
+                if saved is None:
+                    if previous is not None and now - previous < _RULE_REVIEW_SPACING:
+                        return "wait"
+                    self._write(slot, {"version": _VERSION, "key": slot, "claimed_at": now.isoformat()})
+                    return "claimed"
+                try:
+                    if set(saved) != {"version", "key", "claimed_at"} or saved["key"] != slot:
+                        raise ValueError
+                    previous = datetime.fromisoformat(saved["claimed_at"])
+                    if previous.tzinfo is None:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    raise JournalUnavailable("journal-entry-corrupt") from None
+        return "exhausted"
 
     def _stage_once(self, slot: str, intended: dict, conflict: str) -> bool:
         with self._locked():

@@ -43,6 +43,7 @@ from .continuation import AssignmentConnection, ResultPublication, git_objects
 from .factory import build_production_ckr6_service
 from .host import TrustedTaskMetadata
 from .journal import FileTaskRequestJournal
+from .lesson_review import load_reviewer
 from .observability import AuditLog
 from .owner_authorization import ResultPublicationScope, publication_authorization_comment
 from .protected_state import ProtectedStateBlocked
@@ -489,7 +490,8 @@ def load_autonomous_continuation(service: Any) -> None:
 
     Coding: the launch looks up lessons for this exact head through the canonical
     reader and records what the worker received. Completion: the signed QA
-    outcome of the verified head goes to the governed learning intake, which
+    outcome of the verified head goes to the governed learning intake. The owner's
+    independent reviewer may state a rule for a test that QA proved; the intake
     compares it with the existing lessons and at most stages a proposal.
     """
     from .autonomous_cli import independent_qa_reader
@@ -505,7 +507,9 @@ def load_autonomous_continuation(service: Any) -> None:
         trusted_coder_host=learning.host(
             read_verified_learning_outcome=read_qa,
             read_verified_learning_head=lambda pr, head: service.verify_coding_head(pr, head)[0],
-            read_existing_lessons=learning.existing_lesson_catalogue),
+            read_existing_lessons=learning.existing_lesson_catalogue,
+            # Read for each review: a missing reviewer delays a lesson, never the coding.
+            load_lesson_reviewer=lambda: load_reviewer(os.environ)),
         read_verified_qa=read_qa, read_transport=learning.transport,
         git_reader=git_objects(os.environ.get("GITHUB_TOKEN", "")),
         audit_log=AuditLog(str(ROOT / "audit" / "terminal.jsonl")))
