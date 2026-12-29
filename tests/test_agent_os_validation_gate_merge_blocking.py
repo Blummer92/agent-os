@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from tests.ci_aggregate_contract import assert_single_hosted_aggregate
@@ -423,3 +424,17 @@ def test_withdrawal_job_can_only_close_the_gate_and_runs_trusted_code() -> None:
     for name, other in document["jobs"].items():
         if name != "linkage-withdrawal":
             assert "write" not in (other.get("permissions") or {}).values(), name
+
+
+def test_withdrawal_check_runs_with_only_its_installed_dependency(tmp_path: Path) -> None:
+    """An undeclared import would crash the check and withdraw correctly linked PRs."""
+    installs = [s["run"] for s in _withdrawal_job()["steps"] if "pip install" in s.get("run", "")]
+    assert installs == ['python -m pip install "PyYAML==6.0.3"']
+    (tmp_path / "yaml").symlink_to(Path(yaml.__file__).parent)
+    done = subprocess.run(
+        [sys.executable, "-S", "-m", "scripts.agent_os_issue_acceptance.primary_pr_creation_admission",
+         "--repository", "other/repo", "--pr-number", "1"],
+        cwd=ROOT, capture_output=True, text=True,
+        env={"PATH": os.environ["PATH"], "PYTHONPATH": str(tmp_path)})
+    assert done.returncode == 1, done.stderr
+    assert json.loads(done.stdout)["reason_code"] == "repository-not-allowed"
