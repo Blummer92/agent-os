@@ -95,6 +95,7 @@ class LessonSession:
         self._answers: dict[str, object] = {}
         self._uses: dict[str, str] = {}
         self._selected: tuple[str, ...] = ()
+        self._challenge_proposals: tuple[dict[str, Any], ...] = ()
         self._unlocked_by: str | None = None
         self.reason = "assessment-not-completed"
         self.server = MCPServer(LESSON_SERVER)
@@ -113,6 +114,11 @@ class LessonSession:
     @property
     def unlocked(self) -> bool:
         return self._unlocked_by is not None
+
+    @property
+    def challenge_proposals(self) -> tuple[dict[str, Any], ...]:
+        """Advisory model critiques for the owner, with no writing authority."""
+        return self._challenge_proposals
 
     def _host(self) -> VerifiedReceivingHost:
         return VerifiedReceivingHost(
@@ -140,12 +146,20 @@ class LessonSession:
             self.reason = "assessment-not-completed"
             return self._answers[_PREPARE]
 
-    def assessed(self, result: LessonPreflightResult) -> dict[str, Any]:
+    def assessed(
+        self, result: LessonPreflightResult, *,
+        challenge_proposals: tuple[dict[str, Any], ...] = (),
+    ) -> dict[str, Any]:
         required = {item.lesson_id for item in self._guidance}
         admitted = (result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT
                     and required <= set(result.selected_lesson_ids))
         answer: dict[str, Any] = {"result": result.to_dict(), "editing_admitted": admitted}
+        if challenge_proposals:
+            # The submitting agent may question a rule; never let that question
+            # unlock editing or modify the read-only Notion source.
+            answer["lesson_challenges"] = [dict(item) for item in challenge_proposals]
         with self._lock:
+            self._challenge_proposals = tuple(dict(item) for item in challenge_proposals)
             if admitted:
                 answer["advisory_context"] = self._context
                 self._selected = tuple(sorted(result.selected_lesson_ids))
