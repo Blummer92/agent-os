@@ -224,3 +224,47 @@ test-safe publisher credentials, demonstrate one mutation and its two GET
 readbacks, verify no second lesson changed, and attach independently audited
 exact-head evidence to #4518. Do not move this implementation out of Draft
 before those checks and the existing merge protections admit it.
+
+### Private host invocation (not an installed service)
+
+The protected owner may create the preview **inside the existing private journal
+directory**, with canonical Notion read-only permissions and no mutation token:
+
+```sh
+python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+  --action inspect --slot "lesson-challenge-<64-hex-slot>" \
+  --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/owner-preview.json"
+```
+
+The private `owner-preview.json` contains the exact current original and proposed
+`What To Do Next Time`, lesson identity and revision, source references and the
+approval digest. Never upload this preview to a PR or public workflow artifact.
+
+After inspecting the diff and posting the exact `/agent-os lesson-review`
+comment as the canonical GitHub owner, the protected host may record its ID:
+
+```sh
+python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+  --action approve --slot "lesson-challenge-<64-hex-slot>" \
+  --owner-comment-id <numeric-comment-id> \
+  --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/review-outcome.json"
+```
+
+For a reviewed catalog update, the protected publisher consumes an independently
+validated GitHub `issue_comment` event for the distinct
+`lesson-challenge-write` command (not the original `notion-write` workflow):
+
+```sh
+python -m scripts.agent_os_notion_lessons_write.challenge_review_runner \
+  --action publish --slot "lesson-challenge-<64-hex-slot>" \
+  --owner-event "$PRIVATE_OWNER_EVENT_PATH" \
+  --output "$AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR/update-outcome.json"
+```
+
+The publisher's protected environment must already supply the canonical
+Notion read binding, `NOTION_TOKEN`, `AGENT_OS_LESSONS_LEARNED_DATA_SOURCE_ID`,
+`GITHUB_EVENT_NAME=issue_comment` and `GITHUB_REF=refs/heads/main`.
+Only the credential-bearing protected publisher may run the last command.
+The receiving worker must never inherit these variables, files, or the
+journal directory. This is a callable host adapter, **not** a deployed timer,
+owner UI, GitHub Actions routing change, or live test success.
