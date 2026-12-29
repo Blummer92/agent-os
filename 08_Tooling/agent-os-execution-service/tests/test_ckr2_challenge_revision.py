@@ -47,7 +47,10 @@ def prepare(tmp_path, monkeypatch, *, review="approved", guidance=GUIDANCE,
     monkeypatch.setattr(catalog, "LESSONS", MappingProxyType({
         **catalog.LESSONS, REQUEST_ID: binding,
     }))
-    ev = event(f"/agent-os notion-write {REQUEST_ID} LL-93 {REVISION}", number=4518)
+    ev = event(
+        f"/agent-os lesson-challenge-write {slot} {digest} {REQUEST_ID} LL-93 {REVISION}",
+        number=4518,
+    )
     ev["comment"]["created_at"] = NOW.isoformat().replace("+00:00", "Z")
     ev["comment"]["updated_at"] = ev["comment"]["created_at"]
     original = deepcopy(ev)
