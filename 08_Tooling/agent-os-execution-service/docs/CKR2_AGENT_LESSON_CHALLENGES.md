@@ -27,7 +27,27 @@ This is illustrative only: the agent **must copy the actual lesson revision, evi
 
 Valid challenge reasons: `overly-restrictive`, `outdated`, `ineffective`, `conflicting-evidence`, `better-alternative`. Concern and optional proposed guidance are nonblank and capped at 512 characters; the alternative, if present, must be a **different lesson already in the same signed preview packet**. `better-alternative` requires that alternative ID. Task and lesson evidence refs must both be present and pass the existing canonical reference verifier. Unknown keys, stale revisions and unverified alternatives fail closed.
 
-On verified submission, the host returns `lesson_challenges` with the bound repository, issue, source head, attempt, packet, lesson ID, revision, cited fields and model-authored critique. Every result declares `review_required: true`, `notion_write_authorized: false`, and `activation_authorized: false`. The authenticated receiving session retains the same review-only proposals in memory for a future operator workflow.
+On verified submission, the host returns `lesson_challenges` with the bound repository, issue, source head, attempt, packet, lesson ID, revision, cited fields and model-authored critique. Every result declares `review_required: true`, `notion_write_authorized: false`, and `activation_authorized: false`.
+
+**LL-37 provenance propagation (implemented on this branch):** The host copies
+`canonical_github_refs`, `source_preview_digest`, `currentness`, `source_authority`,
+`coverage_truncated`, `required_by_host`, and the explicit no-write/no-execution
+authority flags from the **verified and source-reread CKR2 packet**, not from
+the receiving model's challenge. When the model recommends a different lesson,
+`alternative_source` carries that already-previewed candidate's ID, exact
+source revision, canonical GitHub references, preview digest, currentness and
+advisory authority (or `null` if no alternative). Two different lesson IDs
+must never inherit each other's references. This adds no new source-read,
+permission, model call, credential, storage mechanism or publication path.
+
+**Not a complete source-of-truth grant:** The bounded preview does not
+contain all original Notion page fields, origin evidence, access policy or
+a durable owner approval. Do not invent those fields. The eventual trusted
+review consumer must **re-read and authenticate** the canonical source
+record, including original evidence references, applicable guardrails and
+current revision, before an approved change. Model-authored text, forwarded
+URLs, and preview digests cannot grant Notion writes. Keep private lesson
+body text out of public receipts and CI output. The authenticated receiving session retains the same review-only proposals in memory for a future operator workflow.
 
 **Critique is not selection or execution authority.** The exact same CKR2 relevance verdict and source-owned vetoes still apply. Mandatory lessons cannot be replaced by a suggestion; uncertainty or rejection keeps the host editing lock closed. The receiving AI may reason critically but cannot rewrite Notion, admit CKR6, add a usage receipt, or activate a lesson.
 
