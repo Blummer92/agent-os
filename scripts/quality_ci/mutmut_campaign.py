@@ -162,6 +162,7 @@ LESSON_DELIVERY_LAYERS = {
                 PACKAGE + ".coding_worker_claude_adapter": [
                     "_validate_result_field_spec", "_path_within",
                     "_scope_violations", "_failure_result",
+                    "refused_admission_result",
                     "_outside_fence_has_result_object",
                     "_validate_result_payload_shape",
                     "_extract_provider_result",

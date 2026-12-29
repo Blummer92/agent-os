@@ -69,3 +69,52 @@ consumer for staged learning has been verified. The journal does not
 claim exactly-once Notion effects, source authentication, or rollback protection
 for a restored host volume. A later verified QA result needs its own protected
 wake or reconciliation; the host does not rerun engineering work to find it.
+
+## Manual activation and its witness
+
+The owner activates a lesson by ticking `Surface Before Work?` in Notion. Nothing
+here does it for them. A ticked box alone does not show which text it activated,
+so lesson readers can require an exact witness.
+
+1. Install the owner's activations file, for example
+   `/etc/agent-os/lesson-activations.json`. It must be a regular file owned by
+   root or by the reading user, and neither it nor its folder may be writable by
+   group or others:
+
+   ```json
+   {"schema": "agent-os/lesson-activations/v1",
+    "publisher_user_id": "<Notion user ID of the publisher's integration>",
+    "managed_since": "<UTC time before its first automatic lesson>",
+    "active": []}
+   ```
+
+2. Set `AGENT_OS_LESSON_ACTIVATIONS_FILE` to its absolute path for **every**
+   process that reads lessons: the CKR6 host, the producer and the GitHub routes.
+   A process without this setting has no barrier.
+3. After ticking the box, run this as the publisher's user and append the printed
+   record to `active`:
+
+   ```sh
+   python -m scripts.agent_os_notion_lessons_write.activation_witness <event key>
+   ```
+
+   It checks the publisher's receipt, the reviewed text, the later revision, `New`
+   and ticked, and the reviewed positive and hard-negative cases. It only reads,
+   and it cannot tell who ticked the box.
+
+Until its witness is present, a managed lesson is read as dormant on every route:
+not selected, not deliverable, but still seen by duplicate review. The same holds
+after any edit. Remove the record to withdraw a lesson at once, then untick the
+box. If the file is configured but missing, unsafe or malformed, every lesson
+read fails and coding stays blocked.
+
+"Managed" means created by `publisher_user_id`, whenever it was created:
+`managed_since` records when the owner installed the barrier, but a
+publisher-created lesson from before that date still needs its witness, so a
+mis-set date cannot exempt unwitnessed lessons. Give the automatic publisher
+its own Notion integration: a reviewed-catalog lesson created by the same one
+would be held too, and has no witness command. A witness whose fields are
+malformed (event key, source, digests, timestamps) makes the whole records
+file unreadable, and every lesson read fails until it is fixed; a well-formed
+witness observed before the activation it claims to witness simply does not
+admit its lesson.

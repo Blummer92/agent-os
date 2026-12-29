@@ -5,7 +5,8 @@ the owner's module only imports ``installed_assignment``, the task comes from
 ``prepare-assignment``, and the grant is a real owner record plus a grant ref.
 
 Simulated as there: GitHub, Notion, the ``claude`` executable, the systemd
-readback and the holder's cgroup. This is not evidence about a deployed host.
+readback, the holder's cgroup and the owner's lesson-reviewer model. This is
+not evidence about a deployed host.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from dataclasses import replace
 from datetime import timedelta
 import io
 import json
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -40,7 +42,7 @@ from test_ckr6_production_connection import protected, repo  # noqa: F401
 
 PACKET = {"implementation_packet": {"objective": "bounded implementation"},
           "packet_source_fingerprint": "1" * 64, "source_identity_fingerprint": "2" * 64,
-          "task_reference": "Implement the owner-approved stage", "worker_version": "2.1.233"}
+          "task_reference": "Implement the owner-approved stage", "worker_version": "2.1.358"}
 SLICE = "system.slice"
 UNIT = "agent-os-ckr6-reconcile.service"
 
@@ -77,8 +79,21 @@ class Installed(Connected):
         monkeypatch.setattr(installed, "WORKER_LAUNCHER", self.binary)
         monkeypatch.setattr(installed, "git_objects", lambda token: self.git)
         monkeypatch.setattr(installed, "build_production_ckr6_service", self._learning)
-        for name, value in {**self.env, "ANTHROPIC_API_KEY": "model-key"}.items():
+        for name, value in {**self.env, "ANTHROPIC_API_KEY": "model-key",
+                            "ANTHROPIC_MODEL": "claude-test-1"}.items():
             monkeypatch.setenv(name, value)
+        # The shipped composition wires the owner's reviewer in, and a declined
+        # or absent review vetoes staging. So the rig's owner has configured a
+        # proving reviewer and QA proved a regression test: staging-expecting
+        # tests exercise the reviewed path, never an unreviewed bypass. Tests
+        # for the held/absent/declined cases override this explicitly.
+        # Independent regression evidence ships switched off; these tests
+        # cover the route as it works once a trusted collector exists.
+        from agent_os_execution_service.ckr6_production import lesson_review
+
+        config, _asked = _proven_fix(self, tmp_path, monkeypatch)
+        monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+        monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", True)
         module = tmp_path / "worker" / "bindings" / "ckr6_host_bindings.py"
         module.write_text(
             "from agent_os_execution_service.ckr6_production.installed_assignment import (\n"
@@ -170,7 +185,7 @@ def test_the_shipped_composition_carries_one_assignment_to_retirement(host):
     run = host()
     run.code_at_a()
     (launch,) = run.launches()
-    assert set(launch["env"]) - {"LC_CTYPE"} == {"ANTHROPIC_API_KEY"}, "only what the sandbox passes on"
+    assert set(launch["env"]) - {"LC_CTYPE"} == {"ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"}, "only what the sandbox passes on"
     assert run.publish_result() == (1, "ckr6-publish-owner-grant-missing")
     run.owner_grants()
     assert run.git.writes == []
@@ -180,8 +195,11 @@ def test_the_shipped_composition_carries_one_assignment_to_retirement(host):
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
     # The signed outcome reaches the governed intake, which stages and never publishes.
+    # Staging came through the owner's reviewer, not around it.
     assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
     (record,) = run.staged().values()
+    assert record["rule_review"]["state"] == "accepted"
+    assert record["rule_review"]["reviewer"] == "automatic:review-model-2"
     assert record["publication_authorized"] is False and record["activation_authorized"] is False
     assert run.writes() == (0, 0)
     run.world.gh.pr_state, run.world.gh.merge_commit = "closed", MAIN
@@ -211,6 +229,47 @@ def test_an_edited_lesson_never_reaches_the_worker(later):  # noqa: F811
     run.page["last_edited_time"] = "2027-01-01T00:00:00.000Z"
     assert run.reconcile()[0] == "coding-continuation-pending"
     assert run.launches() == []
+
+
+def test_a_refused_lesson_attempt_leaves_room_for_a_fresh_admission(later):  # noqa: F811
+    """A refusal ends one attempt. The issue, approval and signed admission stay usable."""
+    run = later(decision="uncertain")
+    run.reconcile()
+    assert run.task().status is TaskStatus.GOVERNANCE_BLOCKED and len(run.launches()) == 1
+
+    binary = Path(run.binary)
+    binary.write_text(binary.read_text().replace("cli.assess('uncertain')", "cli.assess('relevant')"))
+    refused = run.request
+    run.log.write_text("")
+    # The refused request itself stays ended, however often it is prepared or swept.
+    assert run.prepare()[1]["task_status"] == "governance_blocked"
+    run.world.tick()
+    run.reconcile()
+    assert run.launches() == []
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+    run.request = replace(run.request, request_id="", task_id="stage-b-2")
+    run.world.tick()
+    run.reconcile()
+    assert len(run.launches()) == 1 and run.task().status is TaskStatus.COMPLETED
+    assert run.request.request_id != refused.request_id
+
+
+@pytest.mark.parametrize("change", ["lesson-revised", "approval-revoked", "head-moved"])
+def test_a_fresh_attempt_cannot_use_an_authorization_that_is_no_longer_current(later, change):  # noqa: F811
+    run = later(decision="uncertain")
+    run.reconcile()
+    run.log.write_text("")
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+    run.request = replace(run.request, request_id="", task_id="stage-b-2")
+    if change == "lesson-revised":
+        run.page["last_edited_time"] = "2027-01-01T00:00:00.000Z"
+    elif change == "approval-revoked":
+        run.world.authorize(run.world.proposal(), active=False)
+    else:
+        run.world.gh.head = "c" * 40
+    run.world.tick()
+    run.reconcile()
+    assert run.launches() == [] and run.task().status is TaskStatus.DRAFT
 
 
 def test_without_the_lesson_reader_nothing_starts(host, monkeypatch):
@@ -968,3 +1027,171 @@ def test_a_replaced_approval_leaves_nothing_to_publish(settled):
     with pytest.raises(installed.AssignmentRefused, match="^ckr6-assignment-approval-conflict$"):
         installed._publication_scope(
             settled.world.make_service(), replace(assignment_now, task_approval_id="other"))
+
+
+# ------------------------------------------------------------------ the host owner's lesson reviewer
+def _proven_fix(run, tmp_path, monkeypatch, *, answer=None):
+    """QA proves one regression test; GitHub shows it in the change."""
+    from agent_os_execution_service.ckr6_production import lesson_review
+    from test_ckr6_reviewed_lesson_publication import ORDINARY_PASS, STATEMENT, TEST
+
+    head = f"https://github.com/{REPO}/pull/{PR}/commits/{B}"
+    run.qa["assessment"]["finding_candidate"] = {
+        **ORDINARY_PASS, "source_reference": head,
+        "evidence_refs": [head, lesson_review.regression_ref(head, TEST)]}
+    owner = tmp_path / "worker" / "reviewer"
+    owner.mkdir(mode=0o700, exist_ok=True)
+    (owner / "credential").write_text("review-key")
+    (owner / "credential").chmod(0o600)
+    (owner / "reviewer.json").write_text(json.dumps({
+        "schema": lesson_review.SCHEMA, "areas": ["Testing"], "credential_file": str(owner / "credential"),
+        "provider": {"base_url": "https://reviewer.example", "wire": "anthropic-messages", "model": "review-model-2"}}))
+    (owner / "reviewer.json").chmod(0o600)
+    asked = []
+
+    class Backend:
+        def __init__(self, settings, credential):
+            asked.append((settings.model, credential))
+
+        def complete(self, prompt):
+            return json.dumps(answer if answer is not None
+                              else {"reusable": True, "test": TEST, **STATEMENT})
+
+    transport = type(run.world.host._transport)
+    compare = transport.read_base_comparison
+    monkeypatch.setattr(transport, "read_base_comparison", lambda view, base, sha: {
+        **compare(view, base, sha), **({"files": [{
+            "filename": "tests/test_lease.py", "status": "added", "patch": "+def test_later_check():\n+    pass\n"}]}
+            if sys._getframe(1).f_globals["__name__"] == lesson_review.__name__ else {})})
+    monkeypatch.setattr("agent_os_execution_service.ckr6_production.factory.http_provider_backend", Backend)
+    return owner / "reviewer.json", asked
+
+
+def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import lesson_review
+
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", True)  # it ships switched off
+    run = host()
+    config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    monkeypatch.setenv("ANTHROPIC_MODEL", "review-model-2")
+    assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-independent")
+    assert run.staged() == {} and asked == [("review-model-2", "review-key")], "built, never asked"
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-test-1")
+    assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
+    (record,) = run.staged().values()
+    assert record["rule_review"]["reviewer"] == "automatic:review-model-2"
+    assert record["decision"]["label"] == "new-lesson-candidate" and run.writes() == (0, 0)
+    (launch,) = run.launches()
+    assert "review-key" not in json.dumps(launch) and "AGENT_OS_LESSON_REVIEWER_FILE" not in launch["env"]
+
+
+def _merged(run):
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    before = run.reconcile()
+    run.world.gh.pr_state, run.world.gh.merge_commit = "closed", MAIN
+    run.world.gh.issue_state, run.world.gh.issue_state_reason = "closed", "completed"
+    return before, run.reconcile()
+
+
+def test_a_host_without_a_reviewer_retires_a_proven_fix_and_admits_the_next_assignment(host, tmp_path, monkeypatch):
+    run = host()
+    _config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.delenv("AGENT_OS_LESSON_REVIEWER_FILE", raising=False)
+    before, after = _merged(run)
+    assert before == ("awaiting-governed-merge", "learning-outcome-recorded")
+    assert after[0] == "terminal-completed"
+    (record,) = run.staged().values()
+    assert record["rule_review"] == {"state": "held", "reason": "reviewer-not-configured"}
+    assert record["outcome"]["lesson_proposal"] is None and record["decision"]["label"] == "hold"
+    assert record["publication_authorized"] is False and asked == [] and run.writes() == (0, 0)
+    # The next assignment starts from its own approved head, open PR and clean checkout.
+    run.world.gh.pr_state, run.world.gh.merge_commit, run.world.gh.head = "open", None, A
+    run.world.gh.issue_state, run.world.gh.issue_state_reason = "open", None
+    (run.tree / "src/b.py").write_text("b = 1\n")
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+
+
+def test_a_declined_review_vetoes_staging_on_the_shipped_host(host, tmp_path, monkeypatch):
+    """The reviewer's no is a judgement of no reusable rule: outcome recorded, nothing staged."""
+    from agent_os_execution_service.ckr6_production import lesson_review
+    from test_ckr6_assignment_learning_replay import FINDING
+    from test_ckr6_reviewed_lesson_publication import TEST
+
+    run = host()
+    config, _asked = _proven_fix(run, tmp_path, monkeypatch, answer={"reusable": False})
+    # A candidate that would stage on its own, so the decline is what stops it.
+    head = f"https://github.com/{REPO}/pull/{PR}/commits/{B}"
+    run.qa["assessment"]["finding_candidate"] = {
+        **FINDING, "source_reference": head,
+        "evidence_refs": [head, lesson_review.regression_ref(head, TEST)]}
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    before, after = _merged(run)
+    assert before == ("awaiting-governed-merge", "learning-outcome-recorded")
+    assert after[0] == "terminal-completed"
+    (record,) = run.staged().values()
+    assert record["rule_review"]["state"] == "declined"
+    assert record["rule_review"]["reviewer"] == "automatic:review-model-2"
+    assert record["outcome"]["lesson_proposal"] is None
+    assert record["outcome"]["reason_codes"] == ["rule-review-declined"]
+    assert record["decision"]["label"] == "no-lesson-warranted"
+    assert record["publication_authorized"] is False and run.writes() == (0, 0)
+
+
+@pytest.mark.parametrize("damage, reason", [
+    (lambda path, _: path.unlink(), "reviewer-configuration-invalid"),
+    (lambda path, _: path.write_text("{"), "reviewer-configuration-invalid"),
+    (lambda path, patch: patch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", ""), "reviewer-configuration-invalid"),
+    (lambda path, patch: patch.setenv("ANTHROPIC_MODEL", "review-model-2"), "reviewer-not-independent"),
+], ids=["missing", "malformed", "empty-setting", "not-independent"])
+def test_a_configured_reviewer_that_fails_still_holds_the_assignment(host, tmp_path, monkeypatch, damage, reason):
+    run = host()
+    config, _asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    damage(config, monkeypatch)
+    waiting = ("learning-pending", f"learning-review-unavailable:{reason}")
+    assert _merged(run) == (waiting, waiting) and run.staged() == {}
+    assert run.refused(request=_later_request(run)) == "ckr6-assignment-other-active"
+
+
+def test_the_shipped_host_asks_no_model_about_evidence_the_pull_request_made(host, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import factory, lesson_review
+
+    run = host()
+    # As shipped: independent regression evidence is switched off, so even a
+    # configured reviewer is never asked and nothing stages.
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", False)
+    config, _asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    monkeypatch.setattr(factory.http_provider_backend, "complete", lambda *_: pytest.fail("a model was asked"))
+    before, after = _merged(run)
+    assert before == ("awaiting-governed-merge", "learning-outcome-recorded") and after[0] == "terminal-completed"
+    (record,) = run.staged().values()
+    assert record["rule_review"] == {"state": "held", "reason": "regression-evidence-not-independent"}
+    assert record["outcome"]["lesson_proposal"] is None and run.writes() == (0, 0)
+
+
+def test_a_person_can_still_review_on_the_shipped_host(host, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import lesson_review
+    from test_ckr6_reviewed_lesson_publication import STATEMENT, TEST
+
+    # Once independent evidence exists, a manual reviewer is asked like a model.
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", True)
+    run = host()
+    config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    reviews = config.parent / "reviews"
+    reviews.mkdir(mode=0o700)
+    (reviews / f"pr-{PR}-{B}.json").write_text(json.dumps({"reusable": True, "test": TEST, **STATEMENT}))
+    (reviews / f"pr-{PR}-{B}.json").chmod(0o600)
+    config.write_text(json.dumps({"schema": "agent-os/lesson-reviewer/v1", "mode": "manual", "areas": ["Testing"],
+                                  "reviews_dir": str(reviews)}))
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    assert _merged(run)[0] == ("awaiting-governed-merge", "learning-proposal-staged")
+    (record,) = run.staged().values()
+    assert record["rule_review"]["reviewer"] == "manual" and record["publication_authorized"] is False
+    assert asked == []

@@ -129,6 +129,30 @@ def _criterion_hint_groups(criteria: tuple) -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
+def approved_lesson_request(
+    metadata: Any, criteria: tuple, *, pr_number: int, head_sha: str,
+) -> tuple[Any, tuple[tuple[str, ...], ...]]:
+    """(envelope, criterion groups) for one approved task at one head.
+
+    The producer and the worker's own lesson session must ask the same question,
+    so both build it here.
+    """
+    hints = {name: list(values) for name, values in metadata.hints.items() if values}
+    # The owner's approval pins the issue body by digest, so its criteria are
+    # approved text. Without them the selector sees only a task number and
+    # can neither match a lesson nor establish that none applies.
+    groups = _criterion_hint_groups(criteria)
+    hints["capability_keywords"] = [
+        *hints.get("capability_keywords", ()),
+        *(hint for group in groups for hint in group),
+    ]
+    return bridge.parse_envelope(dict(
+        operation="issue-start", repository=metadata.repository,
+        issue_number=metadata.linked_issue_numbers[0],
+        task_reference=f"PR #{pr_number}, exact head {head_sha}. {metadata.task_reference}",
+        **hints)), groups
+
+
 def produce_direct_head(
     *, store: Any, transport: Any, approval_key: bytes, receipt_key: bytes,
     original_metadata: Any, pr_number: int, event_head: str,
@@ -168,21 +192,9 @@ def produce_direct_head(
 
     # Do not derive authority, flags, or task metadata from the PR body/event.
     # The result is computed by the SAME canonical engine as the comment bridge.
-    task_ref = f"PR #{pr_number}, exact head {event_head}. {original_metadata.task_reference}"
     try:
-        hints = {name: list(values) for name, values in original_metadata.hints.items() if values}
-        # The owner's approval pins the issue body by digest, so its criteria are
-        # approved text. Without them the selector sees only a task number and
-        # can neither match a lesson nor establish that none applies.
-        criterion_groups = _criterion_hint_groups(before.criteria)
-        hints["capability_keywords"] = [
-            *hints.get("capability_keywords", ()),
-            *(hint for group in criterion_groups for hint in group),
-        ]
-        payload = dict(
-            operation="issue-start", repository=repository,
-            issue_number=issue, task_reference=task_ref, **hints)
-        envelope = bridge.parse_envelope(payload)
+        envelope, criterion_groups = approved_lesson_request(
+            original_metadata, before.criteria, pr_number=pr_number, head_sha=event_head)
         plan = bridge.classify_envelope(envelope)
         if type(plan.get("retrieval_required")) is not bool:
             raise ValueError("materiality")

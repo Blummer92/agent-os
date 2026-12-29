@@ -26,14 +26,32 @@ from agent_os_execution_service.ckr6_production.installed_assignment import (
 The composition itself is `installed_assignment.py`, reviewed and tested here. For the assignment in `/var/lib/agent-os/assignment.json` it connects:
 
 - **Lesson retrieval.** The producer workflow selects lessons for the exact verified head, so it needs the Notion configuration too. The launch reads the selected lessons again through the canonical Notion reader and records which revisions the worker was given. Without that reader nothing starts.
+- **Lesson session.** When the signed admission selected lessons, the worker must also assess them itself, through two read-only tools, before the host lets it edit. The host answers on a private socket in the unit's own `/tmp`. An attempt that is not admitted and changed nothing ends as `governance_blocked` with a `ckr6-lesson-…` reason; prepare a new worker request to try again. If files changed anyway, the claim is held for recovery. A signed `not-needed` starts the worker normally, without this session. A lesson session needs `ANTHROPIC_MODEL` in the unit's environment file, Claude Code 2.1.295 or later as `worker_version`, and Python 3.8 or later at `/usr/bin/python3`. Without the first two, the launch is refused before the claim is used. `host-preflight` does not check these three.
+- **Failed lesson search.** A producer run whose evaluation failed or was refused signs nothing. `reconcile` dispatches a new run after a delay, at most ten for one head.
 - **Prompt.** The worker gets its whole prompt on standard input, at most 262,144 bytes of UTF-8. Of these, 98,304 are kept free for the largest valid lesson selection, so `prepare-assignment` refuses a packet whose own prompt is over 163,840 bytes. Lessons are never shortened: a launch that does not fit is refused before the claim, with its byte counts.
 - **Coding and recovery.** One launch through the sandbox, limited to 300 seconds, and settlement from the host's own receipt.
 - **Learning.** The signed QA outcome of the published head goes to the existing learning intake, which compares it with the existing lessons and at most stages a proposal in the private journal. Publishing a lesson stays with the separate publisher.
+- **Lesson review.** **Model review is switched off.** A pull request's own tests can forge which of them fail on the base, so independent QA sends no such evidence and never claims a rule. See [the lesson reviewer](#the-lesson-reviewer).
+- **Activated lessons.** With `AGENT_OS_LESSON_ACTIVATIONS_FILE` set, a lesson the publisher wrote is selectable only while the owner's file holds its exact witness. See [activation](../../../../scripts/agent_os_notion_lessons_write/ACTIVATION_BOUNDARY.md#manual-activation-and-its-witness).
 - **Publication.** `publish-result` reads the owner's record and grant ref live before each write.
 
 The worker's credential comes from the environment of the `reconcile` unit. `assignment.json` never holds one.
 
-`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. It is read only while publishing is switched on.
+`/opt/agent-os/learning_publisher_bindings.py`, for the separate publisher user, must define `load_publication_ports()` returning exactly `policy_is_current`, `novel_policy_is_current`, `novel_grant_is_current` and `read_novel_qualification`. The publisher reads it only while publishing is switched on; the read-only `activation_witness` command also reads it. The repository's own ports need one line:
+
+```python
+from scripts.agent_os_notion_lessons_write.publication_ports import load_publication_ports
+```
+
+They read the owner's standing policy from `AGENT_OS_LESSON_STANDING_POLICY_FILE`, which must belong to root or the publisher's user and must not be writable by group or others:
+
+```json
+{"schema": "agent-os/lesson-standing-policy/v1", "policy_revision": "<the approved revision>",
+ "source_id": "<Notion data source ID>", "expires_at": "<time with offset>",
+ "reviewers": ["automatic:<review model>"]}
+```
+
+The policy lets the publisher create one inactive lesson from each staged review by a listed reviewer, without asking again. It is read for every answer, so removing, changing or expiring it withdraws that permission at once. It does not permit activation.
 
 `/opt/agent-os/worker/claude`, owned by root, mode 0755. Put the real Claude Code program in `/opt/agent-os/worker/bin/claude`:
 
@@ -49,6 +67,30 @@ sys.exit(main(
 ```
 
 The service user can read the signing keys, so the worker must never run without this wrapper. Copy it exactly: `reconcile` compares the installed file with `coding_worker_sandbox.LAUNCHER` each time it starts, and refuses with a `coding-worker-sandbox-…` reason, before using the claim, if the file differs, if it or the program can be changed by another user, or if the sandbox could not work. The wrapper gives the worker its checkout and a new private home (read and write), the system programs and libraries (read), and outgoing TCP to port 443. Of its environment, only `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_MODEL` are passed on. It needs Linux 6.7 or later with Landlock switched on, and no root or host setup. Without that, or from any directory that is not inside `workspaces`, it exits with 126 and starts nothing.
+
+## The lesson reviewer
+
+`AGENT_OS_LESSON_REVIEWER_FILE`, in the environment of the `reconcile` unit, names a JSON file that belongs to root or the service user and is not writable by group or others. The pull request, its repository settings and the worker cannot choose or change the reviewer.
+
+```json
+{"schema": "agent-os/lesson-reviewer/v1", "mode": "automatic", "areas": ["Testing"],
+ "provider": {"base_url": "https://…", "wire": "anthropic-messages", "model": "<review model>"},
+ "credential_file": "/etc/agent-os/lesson-reviewer.key"}
+```
+
+| `mode` | Reviewer | Other fields |
+| --- | --- | --- |
+| `automatic` (default) | **Switched off: held as `regression-evidence-not-independent`, no call is made.** A model, over the existing provider client. It makes real, paid calls, so it needs its own owner decision and credential | `areas`, `provider`, `credential_file` (private to its owner) |
+| `manual` | A person, who writes the same JSON answer to `pr-<number>-<head>.json` | `areas`, `reviews_dir` |
+| `none` | Nobody. No lessons are proposed from regression tests | none |
+
+- **Switched off for now.** The source constant `INDEPENDENT_REGRESSION_EVIDENCE` is false, and no setting changes it. It may become true only with a collector that runs in separate jobs, records from outside the test process, uses a test that the author of the pull request did not control, and fails closed. Until then the QA lane sends no regression evidence, so a `manual` reviewer is not asked either, and the publisher refuses a model review. Lessons can still be written through the reviewed catalogue.
+- **Independence.** An automatic reviewer is refused if it uses the worker's model or one of the worker's credentials, or if `ANTHROPIC_MODEL` is unset. Both model names are compared without provider, region, date and context decoration. An alias such as `opus`, or a name that contains the other, is refused: give full names on both sides. A gateway can still map any name to any model, so you vouch for what the provider serves.
+- **Evidence.** The reviewer must name one test from the signed evidence for this exact head. Without such a test it is not asked. If the change is too large to show whole, or the answers stay unusable, the event is held as `insufficient-evidence`.
+- **No reviewer.** With the variable unset, the event is recorded once as held (`reviewer-not-configured`) and the assignment finishes. A reviewer installed later does not reopen it.
+- **Failure.** A configured reviewer that is missing, invalid, not independent or failing gives `learning-pending` with a `learning-review-unavailable:…` reason. Nothing is staged and a later `reconcile` tries again. The coding and QA results stand, but the assignment keeps the only slot until the review succeeds, its calls run out or you correct the file. An empty variable counts as configured.
+- **Limits.** At most five model calls for one event, at least an hour apart, counted in the private journal before each call. An accepted answer is stored with the staged record and never asked for again.
+- **What it cannot prove.** The tests come from the pull request itself, and a test for a new feature also fails on the base. The same reviewer writes the rule and its test cases. It also reads text from the pull request, which could try to mislead it. Published lessons therefore stay inactive until the owner activates them.
 
 ## Before switching anything on
 
@@ -109,7 +151,7 @@ If `reconcile` keeps reporting that it cannot settle that receipt (the PR head m
 - When the lookup finds no matching lesson, the Scheduler task records nothing about it. The producer's receipt is the evidence.
 - The QA record uses a shared-key signature, so the process that checks it could also forge it. `reconcile` and `qa-sweep` are separate processes with separate environments, but the stores require one user for both.
 - The QA workflow passes a head only if the full suite is green and every test that ran on the base still runs, so renaming or skipping a test fails it. It gives no verdict, and nothing is signed, without a current owner record on the linked issue, if the PR changes test or CI configuration or any path in `touches_authority`, or if a suite did not finish. The tests run the PR's own code, so a worker that set out to forge test results could: this is evidence about honest mistakes, not proof against a hostile author.
-- That workflow never claims a reusable rule, because running tests cannot prove one. Its outcome is journaled once as `learning-outcome-recorded` with the label `no-lesson-warranted`. Staging a lesson draft (`learning-proposal-staged`) needs a reviewer that can state and support a rule, and none exists yet.
+- That workflow never claims a reusable rule, because running tests cannot prove one. Its outcome is journaled once as `learning-outcome-recorded` with the label `no-lesson-warranted`. Staging a lesson draft (`learning-proposal-staged`) needs [a reviewer](#the-lesson-reviewer) and independent evidence, and no such evidence exists yet.
 - One assignment at a time. See "Making room for the next assignment".
 - A launch without selected lessons finds a dirty checkout only after it has taken the claim, so that claim then needs recovery. With lessons, it is refused before.
 - A deleted file cannot be published. The existing Git writer supports only added and changed regular files.
