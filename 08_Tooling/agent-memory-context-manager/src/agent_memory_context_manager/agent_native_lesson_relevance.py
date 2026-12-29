@@ -35,6 +35,20 @@ _REASONS = frozenset({
     "task-condition-matches", "task-scope-does-not-match",
     "insufficient-evidence",
 })
+# A receiving model may dispute guidance, but cannot grant a lesson update.
+_CHALLENGE_REASONS = frozenset({
+    "overly-restrictive", "outdated", "ineffective",
+    "conflicting-evidence", "better-alternative",
+})
+_CHALLENGE_FIELDS = frozenset({
+    "reason_code", "concern", "proposed_guidance", "alternative_lesson_id",
+})
+_ASSESSMENT_ITEM_FIELDS = frozenset({
+    "lesson_id", "source_revision", "decision",
+    "task_evidence_refs", "lesson_evidence_refs", "reason_code",
+})
+_MAX_CHALLENGE_TEXT = 512
+
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _LESSON_ID = re.compile(r"LL-[1-9][0-9]*\Z")
 _MAX_PREVIEW_TEXT = 2048
@@ -321,6 +335,65 @@ def _evidence_allowed(ref: str, *, request: CodingKnowledgeRequest,
     return (f"{match[1]}[{int(match[2])}]" if match else ref) in allowed
 
 
+def _validate_agent_lesson_challenge(
+    challenge: object, *, identity: str,
+    candidate_map: Mapping[str, AgentLessonPreview],
+    task_refs: list[str], lesson_refs: list[str],
+) -> None:
+    """Validate an evidence-bound, *non-authorizing* model critique.
+
+    A challenge is not an applicability override or a Notion update. Its
+    original assessment still goes through the canonical CKR2 verifier.
+    """
+    if type(challenge) is not dict or set(challenge) != _CHALLENGE_FIELDS:
+        _refuse("invalid-agent-lesson-challenge")
+    if challenge["reason_code"] not in _CHALLENGE_REASONS or type(challenge["reason_code"]) is not str:
+        _refuse("invalid-agent-lesson-challenge-reason")
+    for key in ("concern", "proposed_guidance"):
+        value = challenge[key]
+        if key == "proposed_guidance" and value is None:
+            continue
+        if type(value) is not str or not value.strip() or len(value) > _MAX_CHALLENGE_TEXT:
+            _refuse("invalid-agent-lesson-challenge-text")
+    alternative = challenge["alternative_lesson_id"]
+    if alternative is not None and (
+        type(alternative) is not str
+        or alternative not in candidate_map
+        or alternative == identity
+    ):
+        _refuse("unverified-alternative-lesson")
+    if challenge["reason_code"] == "better-alternative" and alternative is None:
+        _refuse("unverified-alternative-lesson")
+    if not task_refs or not lesson_refs:
+        _refuse("unsupported-lesson-challenge-evidence")
+
+
+def agent_lesson_challenge_proposals(
+    packet: AgentLessonCandidatePacket, assessment: Mapping[str, Any],
+) -> tuple[dict[str, Any], ...]:
+    """Project *verified* per-item challenges into review-only proposals.
+
+    Call only after verify_agent_lesson_assessment succeeds for this packet.
+    This never creates a receipt, approval, Notion write or new authority.
+    """
+    return tuple({
+        "lesson_id": item["lesson_id"],
+        "source_revision": item["source_revision"],
+        "packet_id": packet.packet_id,
+        "source_head_sha": packet.source_head_sha,
+        "repository": packet.repository,
+        "issue_number": packet.issue_number,
+        "attempt_binding": packet.attempt_binding,
+        "agent_id": packet.agent_id,
+        "task_evidence_refs": list(item["task_evidence_refs"]),
+        "lesson_evidence_refs": list(item["lesson_evidence_refs"]),
+        **item["challenge"],
+        "review_required": True,
+        "notion_write_authorized": False,
+        "activation_authorized": False,
+    } for item in assessment["assessments"] if "challenge" in item)
+
+
 def verify_agent_lesson_assessment(
     request: CodingKnowledgeRequest,
     records: Sequence[LessonRecordEvidence],
@@ -361,10 +434,10 @@ def verify_agent_lesson_assessment(
     approved: dict[str, tuple[int, tuple[str, ...]]] = {}
     uncertain: set[str] = set()
     for item in entries:
-        if type(item) is not dict or set(item) != {
-            "lesson_id", "source_revision", "decision",
-            "task_evidence_refs", "lesson_evidence_refs", "reason_code",
-        }:
+        if type(item) is not dict or set(item) not in (
+            _ASSESSMENT_ITEM_FIELDS,
+            _ASSESSMENT_ITEM_FIELDS | {"challenge"},
+        ):
             _refuse("invalid-agent-assessment-item")
         identity = item["lesson_id"]
         if type(identity) is not str or identity not in candidate_map or identity in observed:
@@ -388,6 +461,11 @@ def verify_agent_lesson_assessment(
             for ref in lesson_refs
         ):
             _refuse("untrusted-evidence-reference")
+        if "challenge" in item:
+            _validate_agent_lesson_challenge(
+                item["challenge"], identity=identity, candidate_map=candidate_map,
+                task_refs=task_refs, lesson_refs=lesson_refs,
+            )
         if decision == "uncertain":
             uncertain.add(identity)
         elif decision == "relevant":
@@ -523,4 +601,5 @@ __all__ = [
     "AgentLessonCandidatePacket", "AgentLessonPreparation",
     "prepare_agent_lesson_packet", "prepare_agent_lesson_candidates",
     "verify_agent_lesson_assessment", "verify_prepared_agent_lesson_assessment",
+    "agent_lesson_challenge_proposals",
 ]
