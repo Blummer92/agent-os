@@ -1,0 +1,242 @@
+name: CKR4 Coder 1-2 native-tool vs JSON vs direct 10-bug diagnostic
+
+# Harness calibration only. 10 NEW red/green source regressions from the
+# Coder 1-2 domains. 3 inference protocols x10 bugs =30 attempts. No
+# provider accounts, private Notion delivery, CKR6 efficacy or paid API.
+on:
+  pull_request:
+    paths:
+      - 'experiments/ckr4-agent-ab/select_coder12_diagnostic10.py'
+      - 'experiments/ckr4-agent-ab/coder12_public_probes.py'
+      - 'experiments/ckr4-agent-ab/qualify_coder12_public_probes.py'
+      - 'experiments/ckr4-agent-ab/run_coder12_diagnostic10.py'
+      - 'experiments/ckr4-agent-ab/grade_coder12_diagnostic10.py'
+      - 'experiments/ckr4-agent-ab/summarize_coder12_diagnostic10.py'
+      - 'experiments/ckr4-agent-ab/test_coder12_diagnostic10.py'
+      - '.github/workflows/ckr4-coder12-interface-diagnostic10.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr4-coder12-interface-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.event.pull_request.head.ref == 'experiment/ckr4-coder12-native-interface-diagnostics-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout exact immutable source and full module tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install repository-owned isolated test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e . -e src \
+            -e 08_Tooling/workflow-scheduler \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Preflight protocol and allowlist contract tests
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+          python -m py_compile experiments/ckr4-agent-ab/{select_coder12_diagnostic10,coder12_public_probes,qualify_coder12_public_probes,run_coder12_diagnostic10,grade_coder12_diagnostic10,summarize_coder12_diagnostic10,test_coder12_diagnostic10}.py
+          python -m unittest discover -s experiments/ckr4-agent-ab -p 'test_coder12_diagnostic10.py' -v
+      - name: Freeze ten source-owned failures and ten distinct public test signals
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/qualify100.py \
+            --expected-sha "$EXPECTED" --report "$RUNNER_TEMP/100-source-owned.json"
+          python experiments/ckr4-agent-ab/select_coder12_diagnostic10.py \
+            --qualification "$RUNNER_TEMP/100-source-owned.json" \
+            --expected-sha "$EXPECTED" --output "$RUNNER_TEMP/coder12-diagnostic10.json"
+          python experiments/ckr4-agent-ab/qualify_coder12_public_probes.py \
+            --manifest "$RUNNER_TEMP/coder12-diagnostic10.json" \
+            --report "$RUNNER_TEMP/coder12-public-probe-qualification.json"
+          git diff --exit-code
+      - name: Preserve all qualified cases and public probe receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-coder12-source-corpus-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/100-source-owned.json
+            ${{ runner.temp }}/coder12-diagnostic10.json
+            ${{ runner.temp }}/coder12-public-probe-qualification.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  coding:
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 160
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        task_index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Exact head source-only checkout without saved token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install only source-owned test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e . -e src \
+            -e 08_Tooling/workflow-scheduler \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Download exact-head development cases
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-coder12-source-corpus-${{ github.run_id }}
+          path: ${{ runner.temp }}/qualification
+      - name: Install verified Ollama local inference only
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ollama-install.sh" \
+            https://github.com/ollama/ollama/releases/download/v0.40.26/install.sh
+          echo "7ff5d54b5291233de8b689500e1b4507b489abf5878f349211bbe2e0210f4ca7  $RUNNER_TEMP/ollama-install.sh" | sha256sum -c -
+          sudo sh "$RUNNER_TEMP/ollama-install.sh"
+      - name: Start exact Qwen3.5-9B locally and retain model digest
+        env:
+          OLLAMA_NUM_PARALLEL: '1'
+          OLLAMA_MAX_LOADED_MODELS: '1'
+          OLLAMA_NUM_CTX: '8192'
+        run: |
+          set -euo pipefail
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull qwen3.5:9b
+          ollama list
+      - name: Compare direct repair, restricted JSON, and true native function tools
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/run_coder12_diagnostic10.py \
+            --manifest "$RUNNER_TEMP/qualification/coder12-diagnostic10.json" \
+            --task-index "${{ matrix.task_index }}" \
+            --out "$RUNNER_TEMP/coder12-patches"
+      - name: Archive actual source patches and protocol behavior receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-coder12-model-${{ github.run_id }}-${{ matrix.task_index }}
+          path: ${{ runner.temp }}/coder12-patches/
+          if-no-files-found: warn
+          retention-days: 30
+
+  grade:
+    needs: [qualify, coding]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        task_index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Independent credential-free grader without local model
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install heldout original module test environment
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e . -e src \
+            -e 08_Tooling/workflow-scheduler \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Download exact-head manifest
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-coder12-source-corpus-${{ github.run_id }}
+          path: ${{ runner.temp }}/qualification
+      - name: Download three candidate Python sources for matched task
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-coder12-model-${{ github.run_id }}-${{ matrix.task_index }}
+          path: ${{ runner.temp }}/model
+      - name: Grade complete hidden original pytest module independently
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/grade_coder12_diagnostic10.py \
+            --manifest "$RUNNER_TEMP/qualification/coder12-diagnostic10.json" \
+            --model-dir "$RUNNER_TEMP/model" \
+            --output "$RUNNER_TEMP/graded-task-${{ matrix.task_index }}.json"
+      - name: Preserve independent result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-coder12-grade-${{ github.run_id }}-${{ matrix.task_index }}
+          path: ${{ runner.temp }}/graded-task-${{ matrix.task_index }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  summary:
+    needs: [qualify, coding, grade]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download frozen ten-task cases
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-coder12-source-corpus-${{ github.run_id }}
+          path: ${{ runner.temp }}/qualification
+      - name: Download all independently graded results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ckr4-coder12-grade-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/grades
+      - name: Summarize protocol wins, edits, real repair scores and resource costs
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/summarize_coder12_diagnostic10.py \
+            --manifest "$RUNNER_TEMP/qualification/coder12-diagnostic10.json" \
+            --graded-dir "$RUNNER_TEMP/grades" \
+            --report "$RUNNER_TEMP/coder12-protocol-diagnostic-summary.json"
+      - name: Save protocol diagnostic only, no CKR6 effectiveness claim
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-coder12-summary-${{ github.run_id }}
+          path: ${{ runner.temp }}/coder12-protocol-diagnostic-summary.json
+          if-no-files-found: warn
+          retention-days: 30
