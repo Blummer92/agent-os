@@ -24,12 +24,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {lane: positive, shard: 0, shards: 2}
-          - {lane: positive, shard: 1, shards: 2}
-          - {lane: negative, shard: 0, shards: 4}
-          - {lane: negative, shard: 1, shards: 4}
-          - {lane: negative, shard: 2, shards: 4}
-          - {lane: negative, shard: 3, shards: 4}
+          - {lane: positive, shard: 0, shards: 4}
+          - {lane: positive, shard: 1, shards: 4}
+          - {lane: positive, shard: 2, shards: 4}
+          - {lane: positive, shard: 3, shards: 4}
+          - {lane: negative, shard: 0, shards: 6}
+          - {lane: negative, shard: 1, shards: 6}
+          - {lane: negative, shard: 2, shards: 6}
+          - {lane: negative, shard: 3, shards: 6}
+          - {lane: negative, shard: 4, shards: 6}
+          - {lane: negative, shard: 5, shards: 6}
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       CAMPAIGN: ckr6-pr4519
@@ -165,8 +169,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {lane: positive, shards: 2}
-          - {lane: negative, shards: 4}
+          - {lane: positive, shards: 4}
+          - {lane: negative, shards: 6}
     env:
       EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
       CAMPAIGN: ckr6-pr4519
