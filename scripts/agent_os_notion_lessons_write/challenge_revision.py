@@ -102,7 +102,7 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
                 or canonical.get("updated_at") != comment["updated_at"]
                 or not is_owner(canonical.get("user", {}))):
             raise WriteBlocked("challenge-grant-owner-comment-changed")
-        created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+        created = datetime.fromisoformat(comment["created_at"])
         if (created.tzinfo is None or now.tzinfo is None
                 or created > now + timedelta(minutes=1)
                 or now > created + GRANT_LIFETIME):
@@ -200,7 +200,7 @@ def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
                 or int(issue_number) != proposal.get("issue_number")):
             raise WriteBlocked("challenge-review-bad-issue-identity")
         issue = _get("/issues/" + issue_number)
-        created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+        created = datetime.fromisoformat(comment["created_at"])
         valid = (comment.get("id") == comment_id
                  and comment.get("body") == body
                  and is_owner(comment.get("user", {}))
@@ -320,7 +320,7 @@ def _recorded_replay(journal, slot: str, proposal: dict, prior: dict, *,
             or audit.get("proposal_sha256") != _digest(proposal)
             or audit.get("lesson_id") != proposal["lesson_id"]
             or audit.get("original_revision") != proposal["source_revision"]
-            or audit.get("source_preview_digest", proposal["source_preview_digest"])
+            or audit.get("source_preview_digest")
                 != proposal["source_preview_digest"]
             or audit.get("page_id") != receipt.get("page_id")
             or type(audit.get("source_id")) is not str
