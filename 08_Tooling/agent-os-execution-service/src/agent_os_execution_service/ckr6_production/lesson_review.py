@@ -1,9 +1,10 @@
-"""Independent review of one QA-proven fix, on the trusted host only.
+"""Independent review of one fix with regression evidence, on the trusted host only.
 
-Independent QA proves that a test fails on the base source and passes on the
+Regression evidence says that a test fails on the base source and passes on the
 head. It cannot say whether that teaches a reusable rule. A separate reviewer,
 chosen by the host's owner and never by the coding worker or the pull request,
-may state one. The host accepts the statement only for a test that QA proved.
+may state one. The host accepts the statement only for a test in the signed
+evidence. No model is asked while ``INDEPENDENT_REGRESSION_EVIDENCE`` is false.
 
 A review is evidence for the existing learning intake. It publishes nothing,
 activates nothing and authorizes nothing.
@@ -25,6 +26,13 @@ from ..request_validation import contains_secret_marker
 
 if TYPE_CHECKING:
     from .learning import VerifiedEngineeringOutcome
+
+# A pull request's tests can write or rewrite any result made on the machine they ran
+# on, and can detect the base. So such evidence proves nothing, the QA lane sends none,
+# and no model review may rest on it. Change this only together with a collector that
+# runs in separate jobs, records from outside the test process, uses a test the author
+# did not control, and fails closed. Deliberately not a setting.
+INDEPENDENT_REGRESSION_EVIDENCE = False
 
 REVIEWER_ENV = "AGENT_OS_LESSON_REVIEWER_FILE"
 SCHEMA = "agent-os/lesson-reviewer/v1"
@@ -269,6 +277,8 @@ class RuleReview:
             return {"state": "held", "reason": absent.args[0]}
         if reviewer is None:
             return None
+        if reviewer.identity != "manual" and not INDEPENDENT_REGRESSION_EVIDENCE:
+            return {"state": "held", "reason": "regression-evidence-not-independent"}
         try:
             base = self._transport.read_pull(outcome.pr_number)["base"]["sha"]
             files = self._transport.read_base_comparison(base, outcome.head_sha)["files"]
@@ -319,5 +329,5 @@ def reviewed_candidate(outcome: VerifiedEngineeringOutcome, review: Mapping[str,
     }
 
 
-__all__ = ["LessonReviewer", "REVIEWER_ENV", "ReviewUnavailable", "RuleReview", "SCHEMA", "load_reviewer",
-           "regression_ref", "reviewed_candidate"]
+__all__ = ["INDEPENDENT_REGRESSION_EVIDENCE", "LessonReviewer", "REVIEWER_ENV", "ReviewUnavailable", "RuleReview",
+           "SCHEMA", "load_reviewer", "regression_ref", "reviewed_candidate"]

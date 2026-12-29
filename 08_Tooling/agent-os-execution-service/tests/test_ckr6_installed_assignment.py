@@ -1051,6 +1051,9 @@ def _proven_fix(run, tmp_path, monkeypatch):
 
 
 def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import lesson_review
+
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", True)  # it ships switched off
     run = host()
     config, asked = _proven_fix(run, tmp_path, monkeypatch)
     run.publish_b()
@@ -1111,3 +1114,35 @@ def test_a_configured_reviewer_that_fails_still_holds_the_assignment(host, tmp_p
     waiting = ("learning-pending", f"learning-review-unavailable:{reason}")
     assert _merged(run) == (waiting, waiting) and run.staged() == {}
     assert run.refused(request=_later_request(run)) == "ckr6-assignment-other-active"
+
+
+def test_the_shipped_host_asks_no_model_about_evidence_the_pull_request_made(host, tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import factory
+
+    run = host()
+    config, _asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    monkeypatch.setattr(factory.http_provider_backend, "complete", lambda *_: pytest.fail("a model was asked"))
+    before, after = _merged(run)
+    assert before == ("awaiting-governed-merge", "learning-outcome-recorded") and after[0] == "terminal-completed"
+    (record,) = run.staged().values()
+    assert record["rule_review"] == {"state": "held", "reason": "regression-evidence-not-independent"}
+    assert record["outcome"]["lesson_proposal"] is None and run.writes() == (0, 0)
+
+
+def test_a_person_can_still_review_on_the_shipped_host(host, tmp_path, monkeypatch):
+    from test_ckr6_reviewed_lesson_publication import STATEMENT, TEST
+
+    run = host()
+    config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    reviews = config.parent / "reviews"
+    reviews.mkdir(mode=0o700)
+    (reviews / f"pr-{PR}-{B}.json").write_text(json.dumps({"reusable": True, "test": TEST, **STATEMENT}))
+    (reviews / f"pr-{PR}-{B}.json").chmod(0o600)
+    config.write_text(json.dumps({"schema": "agent-os/lesson-reviewer/v1", "mode": "manual", "areas": ["Testing"],
+                                  "reviews_dir": str(reviews)}))
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    assert _merged(run)[0] == ("awaiting-governed-merge", "learning-proposal-staged")
+    (record,) = run.staged().values()
+    assert record["rule_review"]["reviewer"] == "manual" and record["publication_authorized"] is False
+    assert asked == []

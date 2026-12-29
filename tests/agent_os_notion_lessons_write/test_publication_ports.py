@@ -7,12 +7,19 @@ import json
 
 import pytest
 
+from agent_os_execution_service.ckr6_production import lesson_review
 from scripts.agent_os_notion_lessons_write import protected_publisher, publication_ports as ports, publisher_service
 from scripts.agent_os_notion_lessons_write.auto_publish import reviewed_entry_digest
 from tests.agent_os_notion_lessons_write.test_learning_connection import EVENT, stage
 
 SOURCE = "a" * 8 + "-aaaa-aaaa-aaaa-" + "a" * 12
 MAIN = "f" * 40
+
+
+@pytest.fixture(autouse=True)
+def independent_collector(monkeypatch):
+    """These tests cover the route as it works once a trusted collector exists. It ships switched off."""
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", True)
 
 
 def reviewed_stage():
@@ -158,6 +165,16 @@ def test_a_record_without_its_own_accepted_review_is_neither_qualified_nor_grant
     except KeyError:
         digest = "0" * 64
     assert grant(owner, digest=digest) is False
+
+
+def test_without_a_trusted_collector_only_a_persons_review_can_be_granted(owner, monkeypatch):
+    monkeypatch.setattr(lesson_review, "INDEPENDENT_REGRESSION_EVIDENCE", False)
+    assert grant(owner) is False
+    with pytest.raises(Exception, match="staged-review-unverified"):
+        ports.read_novel_qualification(EVENT)
+    owner(reviewers=["manual"])
+    owner.state["stage"]["rule_review"]["reviewer"] = "manual"
+    assert grant(owner) is True
 
 
 def test_the_owner_installs_them_with_one_line(owner, tmp_path, monkeypatch):

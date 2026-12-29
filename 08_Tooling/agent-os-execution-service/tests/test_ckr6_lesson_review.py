@@ -44,6 +44,12 @@ PATCH = ("@@ -1,2 +1,2 @@ class TestAdd:\n def test_old(self):\n     assert add(
          "+    def test_adds(self):\n+        assert add(2, 3) == 5\n-    def test_removed(self):\n")
 
 
+@pytest.fixture(autouse=True)
+def independent_collector(monkeypatch):
+    """These tests cover the route as it works once a trusted collector exists. It ships switched off."""
+    monkeypatch.setattr(review, "INDEPENDENT_REGRESSION_EVIDENCE", True)
+
+
 def outcome(*tests, verdict="pass", refs=None):
     refs = [review.regression_ref(HEAD_REF, test) for test in (tests or (TEST,))] if refs is None else refs
     return VerifiedEngineeringOutcome("task-1", REPO, ISSUE, PR, HEAD, "independent-qa:1.1:2", {

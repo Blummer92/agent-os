@@ -55,6 +55,8 @@ def _staged(event_key):
 
 def _reviewed(stage, policy):
     """The staged draft and the accepted statement behind it, checked against each other."""
+    from agent_os_execution_service.ckr6_production import lesson_review
+
     from .learning_connection import staged_create_entry
 
     entry, review = staged_create_entry(stage), stage["rule_review"]
@@ -62,6 +64,7 @@ def _reviewed(stage, policy):
     head = (f"https://github.com/{stage['repository']}/pull/{stage['pr_number']}"
             f"/commits/{stage['head_sha']}#regression-")
     if (review["state"] != "accepted" or review["reviewer"] not in policy["reviewers"]
+            or (review["reviewer"] != "manual" and not lesson_review.INDEPENDENT_REGRESSION_EVIDENCE)
             or not review["regression_ref"].startswith(head)
             or review["regression_ref"] not in stage["outcome"]["lesson_proposal"]["evidence_refs"]
             or draft["Lesson Learned"] != statement["lesson_summary"]

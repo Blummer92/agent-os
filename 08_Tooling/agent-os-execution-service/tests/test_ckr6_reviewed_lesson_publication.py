@@ -96,6 +96,12 @@ class Reviewed(replay.Assignment):
         return self.reconcile()
 
 
+@pytest.fixture(autouse=True)
+def independent_collector(monkeypatch):
+    """These tests cover the route as it works once a trusted collector exists. It ships switched off."""
+    monkeypatch.setattr(review, "INDEPENDENT_REGRESSION_EVIDENCE", True)
+
+
 @pytest.fixture
 def reviewed(assignment, monkeypatch):  # noqa: F811
     return lambda **changes: assignment(Reviewed, monkeypatch=monkeypatch, **changes)
@@ -143,5 +149,14 @@ def test_reviewed_cases_that_do_not_discriminate_are_refused(reviewed):
     answer["hard_negative_tasks"][0]["keywords"] = ["dispatch lease readback is checked twice around a claim"]
     run = reviewed(answer=answer)
     run.complete()
+    run.publish()
+    assert run.writes() == (0, 0)
+
+
+def test_a_model_review_of_unproven_evidence_is_never_published(reviewed, monkeypatch):
+    """Even a record staged earlier: the publisher checks for itself."""
+    run = reviewed()
+    assert run.complete() == ("awaiting-governed-merge", "learning-proposal-staged")
+    monkeypatch.setattr(review, "INDEPENDENT_REGRESSION_EVIDENCE", False)
     run.publish()
     assert run.writes() == (0, 0)

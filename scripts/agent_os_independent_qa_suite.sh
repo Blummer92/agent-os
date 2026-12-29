@@ -3,7 +3,6 @@
 # usage: agent_os_independent_qa_suite.sh CHECKOUT EXPECTED_SHA OUTPUT_DIR
 # A red suite is a result, not an error: the verdict is made in a later job.
 set -euo pipefail
-scripts="$(cd "$(dirname "$0")" && pwd)"
 cd "$1"
 test "$(git rev-parse HEAD)" = "$2"
 out="$3"
@@ -30,8 +29,3 @@ export CI_JUNIT_RUN_ID="$GITHUB_RUN_ID" CI_JUNIT_RUN_ATTEMPT="$GITHUB_RUN_ATTEMP
 code=0
 bash ./scripts/ci-local.sh --hosted || code=$?
 printf '%s\n' "$code" > "$out/exit-code"
-
-# Evidence for a later lesson review, never part of the result above: a failure
-# here is ignored. This moves the checkout to the base commit.
-python "$scripts/agent_os_independent_qa_regression.py" . "$out" \
-  || echo 'No regression evidence was collected.' >&2
