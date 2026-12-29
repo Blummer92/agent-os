@@ -83,7 +83,7 @@ _LESSON_INSTRUCTIONS = (
     "and alternative_lesson_id (another candidate ID or null). Cite nonempty allowed "
     "task_evidence_refs and lesson_evidence_refs. A challenge is for review only: it "
     "never overrides a required lesson, opens the edit lock or updates Notion. "
-    "If editing is not admitted, change nothing and report status blocked.\\n"
+    "If editing is not admitted, change nothing and report status blocked.\n"
 )
 _SECRET_MARKERS = (
     "sk-ant-",
