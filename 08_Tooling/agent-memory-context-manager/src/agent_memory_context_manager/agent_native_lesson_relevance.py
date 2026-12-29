@@ -347,7 +347,7 @@ def _validate_agent_lesson_challenge(
     """
     if type(challenge) is not dict or set(challenge) != _CHALLENGE_FIELDS:
         _refuse("invalid-agent-lesson-challenge")
-    if challenge["reason_code"] not in _CHALLENGE_REASONS or type(challenge["reason_code"]) is not str:
+    if type(challenge["reason_code"]) is not str or challenge["reason_code"] not in _CHALLENGE_REASONS:
         _refuse("invalid-agent-lesson-challenge-reason")
     for key in ("concern", "proposed_guidance"):
         value = challenge[key]
