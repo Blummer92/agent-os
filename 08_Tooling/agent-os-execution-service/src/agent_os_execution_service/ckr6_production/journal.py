@@ -258,9 +258,19 @@ class FileTaskRequestJournal:
             # An authenticated host must bind to its original task before storage.
             if proposal.get("repository") != getattr(request, "repository", None):
                 raise JournalUnavailable("lesson-challenge-request-mismatch")
-            created = self._stage_once(slot, intended, "lesson-challenge-conflict")
+            with self._locked():
+                existing = self._read_json(slot, canonical=True)
+                if existing is None:
+                    self._write(slot, intended)
+                    created = True
+                else:
+                    if (existing.get("proposal") != intended["proposal"]
+                            or existing.get("key") != slot):
+                        raise JournalUnavailable("lesson-challenge-conflict")
+                    created = False
             verified = self.read_lesson_challenge(slot)
-            if verified != intended:
+            if (verified is None or verified["proposal"] != intended["proposal"]
+                    or verified["key"] != slot):
                 raise JournalUnavailable("lesson-challenge-readback-unconfirmed")
             statuses.append("staged" if created else "verified-existing")
         return tuple(statuses)
@@ -275,12 +285,51 @@ class FileTaskRequestJournal:
                 return None
             if (set(saved) != {"version", "key", "state", "proposal", "review_status"}
                     or saved["version"] != _VERSION or saved["key"] != slot
-                    or saved["state"] != "pending" or saved["review_status"] != "pending"
+                    or saved["state"] != "pending"
+                    or saved["review_status"] not in ("pending", "approved", "rejected")
                     or self._challenge_slot(saved["proposal"]) != slot
-                    or self._challenge_entry(slot, saved["proposal"]) != saved):
+                    or (saved["review_status"] == "pending" and
+                        self._challenge_entry(slot, saved["proposal"]) != saved)
+                    or (saved["review_status"] != "pending" and
+                        (set(saved) != {"version", "key", "state", "proposal", "review_status", "reviewer"}
+                         or type(saved["reviewer"]) is not str or not saved["reviewer"]))):
                 raise JournalUnavailable("lesson-challenge-corrupt")
             self._sync_directory()
             return saved
+
+    def decide_lesson_challenge(self, slot: str, *, expected_proposal_sha256: str,
+                                decision: str, reviewer: str) -> str:
+        """Owner-only transition. Approval is review evidence, NOT Notion authority.
+
+        The caller must authenticate the owner before invoking this method.
+        No worker RPC exposes it. Immutable proposal and digest remain bound.
+        """
+        if (type(expected_proposal_sha256) is not str
+                or re.fullmatch(r"[0-9a-f]{64}", expected_proposal_sha256) is None
+                or decision not in ("approved", "rejected")
+                or type(reviewer) is not str or not reviewer or len(reviewer) > 128):
+            raise JournalUnavailable("lesson-challenge-decision-invalid")
+        with self._locked():
+            saved = self._read_json(slot, canonical=True)
+            if saved is None:
+                raise JournalUnavailable("lesson-challenge-missing")
+            if (saved.get("key") != slot or saved.get("version") != _VERSION
+                    or self._challenge_slot(saved.get("proposal")) != slot
+                    or saved.get("state") != "pending"
+                    or saved.get("review_status") not in ("pending", "approved", "rejected")
+                    or hashlib.sha256(_json_bytes(saved["proposal"])).hexdigest() != expected_proposal_sha256):
+                raise JournalUnavailable("lesson-challenge-decision-conflict")
+            if saved["review_status"] != "pending":
+                if saved["review_status"] != decision or saved.get("reviewer") != reviewer:
+                    raise JournalUnavailable("lesson-challenge-decision-conflict")
+                self._sync_directory()
+                return "verified-existing"
+            updated = {**saved, "review_status": decision, "reviewer": reviewer}
+            self._write(slot, updated)
+            reread = self._read_json(slot, canonical=True)
+            if reread != updated:
+                raise JournalUnavailable("lesson-challenge-readback-unconfirmed")
+            return "decided"
 
     def lesson_challenge_page(self, *, limit: int = 128) -> tuple[tuple[str, ...], bool]:
         """Bounded, private owner discovery; never grants review or publish rights."""
