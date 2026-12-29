@@ -370,9 +370,13 @@ def run_private_three_arm_attempt(
     if os.environ.get("AGENT_OS_CKR_BENCH_QWEN_TRIAL_ENABLED") != "enabled":
         _stop("owner-qwen-trial-not-enabled")
     pinned = os.environ.get("AGENT_OS_CKR_BENCH_APPROVED_MANIFEST_SHA256")
-    encoded = (json.dumps(spec, sort_keys=True, separators=(",", ":"))
-               if type(spec) is dict else "")
-    if not _valid_sha(pinned, _SHA256) or _hash(encoded) != pinned:
+    try:
+        encoded = (json.dumps(spec, sort_keys=True, separators=(",", ":"),
+                              allow_nan=False) if type(spec) is dict else "")
+    except (ValueError, TypeError, OverflowError):
+        _stop("owner-manifest-pin-invalid")
+    if (len(encoded.encode("utf-8")) > 256 * 1024
+            or not _valid_sha(pinned, _SHA256) or _hash(encoded) != pinned):
         _stop("owner-manifest-pin-invalid")
     return _run_private_three_arm_attempt(
         spec=spec, source=source, host_instructions=host_instructions,
