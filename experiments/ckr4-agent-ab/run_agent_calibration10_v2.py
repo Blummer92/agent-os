@@ -21,7 +21,7 @@ from run_agent_calibration10 import (
     tool_result, visible_test_source,
 )
 
-MAX_STEPS = 9
+MAX_STEPS = 8
 MAX_ARM_SECONDS = 1500
 MAX_PROTOCOL_ERRORS = 3
 MODEL_SEED = 20261229
@@ -203,7 +203,7 @@ def execute(task: dict, arm: str, root: Path, outdir: Path,
             "finish. To inspect, pass a line number; NEVER pass a file path. You "
             "cannot change or see withheld test expectations, run arbitrary shell "
             "commands or access outside files. Try a minimal source edit, run visible "
-            "controls, refine if necessary, and finish. You have a 9-step budget. "
+            "controls, refine if necessary, and finish. You have a 8-step budget. "
             "Avoid repeatedly inspecting the same lines instead of attempting a repair."
         )
         task_prompt = (
