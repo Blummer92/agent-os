@@ -224,6 +224,11 @@ def publish_approved_challenge(
                 or proposal.get("activation_authorized") is not False
                 or proposal.get("repository") != "Blummer92/agent-os"
                 or proposal.get("source_authority") != "advisory-only"
+                or proposal.get("currentness") != "current"
+                or type(proposal.get("source_preview_digest")) is not str
+                or re.fullmatch("[0-9a-f]{64}", proposal["source_preview_digest"]) is None
+                or proposal.get("execution_authorized") is not False
+                or proposal.get("github_writes_authorized") is not False
                 or type(proposal.get("canonical_github_refs")) is not list
                 or not proposal["canonical_github_refs"]
                 or not all(type(ref) is str for ref in proposal["canonical_github_refs"])
