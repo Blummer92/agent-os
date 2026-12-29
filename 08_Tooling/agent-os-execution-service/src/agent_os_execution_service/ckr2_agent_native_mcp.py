@@ -62,9 +62,14 @@ def register_agent_native_lesson_tools(
         assessment: dict[str, Any],
     ) -> dict[str, Any]:
         if observer is None:
-            return session.submit(assessment).to_dict()
+            result = session.submit(assessment).to_dict()
+            if session.challenge_proposals:
+                result["lesson_challenges"] = list(session.challenge_proposals)
+            return result
         try:
-            return observer.assessed(session.submit(assessment))
+            return observer.assessed(
+                session.submit(assessment), challenge_proposals=session.challenge_proposals,
+            )
         except Exception as error:
             observer.refused(error)
             raise
