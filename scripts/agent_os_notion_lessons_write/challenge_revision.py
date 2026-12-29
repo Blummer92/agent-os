@@ -15,7 +15,8 @@ import json
 from typing import Any
 import re
 
-from .admission import WriteBlocked, admit, verify_current_request, is_owner, _get, REPOSITORY
+from .admission import (AdmittedRequest, WriteBlocked, is_owner, _get,
+                        REPOSITORY, REPOSITORY_ID)
 from .catalog import LESSON_ID, entry_for
 from .live import LiveLessonsClient
 from .verify_live_write import verify_persisted_write
@@ -41,17 +42,67 @@ def _digest(value: object) -> str:
     ).encode("utf-8")).hexdigest()
 
 
-def _owner_grant(event: dict, *, context: dict, now: datetime):
-    """Reopen the exact owner comment; a deleted, edited or expired grant fails."""
-    request = admit(event, **context)
-    verify_current_request(event, request, context=context)
-    comment = event["comment"]
-    created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
-    if (created.tzinfo is None or now.tzinfo is None
-            or created > now + timedelta(minutes=1)
-            or now > created + GRANT_LIFETIME):
-        raise WriteBlocked("challenge-owner-grant-expired")
-    return request
+CHALLENGE_WRITE_COMMAND = "/agent-os lesson-challenge-write "
+
+
+def _owner_grant(event: dict, *, context: dict, now: datetime,
+                 slot: str, proposal: dict) -> AdmittedRequest:
+    """Live authenticated owner comment, distinct from the #3305 workflow trigger.
+
+    This special command is NOT accepted by the existing 'notion-write'
+    Actions job. It authorizes only the private-host bridge, with a complete
+    source-owned catalog entry and the same guarded writer underneath.
+    """
+    try:
+        if (type(event) is not dict or event.get("action") != "created"
+                or context.get("event_name") != "issue_comment"
+                or context.get("ref") != "refs/heads/main"
+                or (event.get("repository", {}).get("full_name"),
+                    event.get("repository", {}).get("id")) != (REPOSITORY, REPOSITORY_ID)):
+            raise ValueError("invalid transport")
+        issue = event["issue"]
+        comment = event["comment"]
+        if (type(issue.get("number")) is not int or issue["number"] < 1
+                or "pull_request" in issue
+                or type(comment.get("id")) is not int or comment["id"] < 1
+                or not is_owner(comment.get("user", {}))
+                or comment.get("created_at") != comment.get("updated_at")):
+            raise ValueError("invalid owner comment")
+        body = comment.get("body")
+        if type(body) is not str or not body.startswith(CHALLENGE_WRITE_COMMAND) or len(body) > 512:
+            raise ValueError("invalid owner command")
+        parts = body[len(CHALLENGE_WRITE_COMMAND):].split(" ")
+        if len(parts) != 5 or parts[0] != slot or parts[1] != _digest(proposal):
+            raise ValueError("challenge binding invalid")
+        request_id, lesson_id, revision = parts[2:]
+        if (re.fullmatch("[a-z0-9][a-z0-9-]{0,79}", request_id) is None
+                or LESSON_ID.fullmatch(lesson_id) is None
+                or revision != proposal.get("source_revision")):
+            raise ValueError("reviewed scope invalid")
+        # Use the canonical GitHub account and exact immutable comment, not an
+        # actor, body, source URL or approval asserted by the model.
+        canonical_issue = _get("/issues/" + str(issue["number"]))
+        canonical = _get("/issues/comments/" + str(comment["id"]))
+        if (canonical_issue.get("number") != issue["number"]
+                or "pull_request" in canonical_issue
+                or canonical.get("issue_url") != (
+                    "https://api.github.com/repos/" + REPOSITORY
+                    + "/issues/" + str(issue["number"]))
+                or canonical.get("body") != body
+                or canonical.get("id") != comment["id"]
+                or canonical.get("created_at") != comment["created_at"]
+                or canonical.get("updated_at") != comment["updated_at"]
+                or not is_owner(canonical.get("user", {}))):
+            raise ValueError("owner comment changed")
+        created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+        if (created.tzinfo is None or now.tzinfo is None
+                or created > now + timedelta(minutes=1)
+                or now > created + GRANT_LIFETIME):
+            raise ValueError("grant expired")
+    except Exception:
+        raise WriteBlocked("challenge-owner-grant-unverified") from None
+    return AdmittedRequest(comment["id"], lesson_id, revision,
+                           request_id, issue["number"])
 
 
 def _source(client: Any, *, lesson_id: str, source_revision: str,
@@ -177,7 +228,8 @@ def publish_approved_challenge(
                 or not proposal["proposed_guidance"].strip()):
             raise WriteBlocked("challenge-source-unverified")
         refs = tuple(proposal["canonical_github_refs"])
-        request = _owner_grant(event, context=context, now=now)
+        request = _owner_grant(event, context=context, now=now,
+                               slot=slot, proposal=proposal)
         entry = entry_for(request.request_id)
         proposed = entry["properties"]
         if (entry["target_lesson_id"] != proposal["lesson_id"]
@@ -241,7 +293,10 @@ def publish_approved_challenge(
                 raise WriteBlocked("challenge-review-revoked")
             verify_review_comment(slot, proposal, updated.get("reviewer"),
                                   decision="approved", now=datetime.now(timezone.utc))
-            current_grant = _owner_grant(event, context=context, now=datetime.now(timezone.utc))
+            current_grant = _owner_grant(
+                event, context=context, now=datetime.now(timezone.utc),
+                slot=slot, proposal=proposal,
+            )
             if current_grant != request:
                 raise WriteBlocked("challenge-owner-grant-changed")
 
