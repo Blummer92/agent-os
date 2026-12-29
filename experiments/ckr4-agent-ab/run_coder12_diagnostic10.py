@@ -7,7 +7,8 @@ regressions remain on separate runners. Zero paid model APIs.
 """
 from __future__ import annotations
 
-import argparse
+from diagnostic_cli import required_options
+
 from hashlib import sha256
 import json
 import os
@@ -355,11 +356,7 @@ def run_one(task: dict, protocol: str, out: Path,
 
 
 def main() -> int:
-    p = argparse.ArgumentParser()
-    p.add_argument("--manifest", type=Path, required=True)
-    p.add_argument("--task-index", type=int, required=True)
-    p.add_argument("--out", type=Path, required=True)
-    a = p.parse_args()
+    a = required_options(paths=("manifest", "out"), integers=("task-index",))
     assert_clean_environment()
     if not 0 <= a.task_index < 10:
         raise ValueError("index-outside-ten-task-pool")
