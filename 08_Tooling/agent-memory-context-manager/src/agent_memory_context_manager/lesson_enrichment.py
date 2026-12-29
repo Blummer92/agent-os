@@ -202,6 +202,12 @@ def evaluate_lesson_enrichment(
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("base-lesson-not-current",), lesson, None)
     if any(x.currentness is not KnowledgeCurrentness.CURRENT for x in compatible_lessons):
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("consolidation-candidate-not-current",), lesson, None)
+    # One source identity cannot be counted twice or silently choose a revision.
+    seen_ids = {lesson.lesson_id}
+    for candidate in compatible_lessons:
+        if candidate.lesson_id in seen_ids:
+            return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("consolidation-identity-conflict",), lesson, None)
+        seen_ids.add(candidate.lesson_id)
 
     material = tuple(x for x in related_evidence if x.effect is not EvidenceEffect.INCIDENTAL)
     if not material and not compatible_lessons:
@@ -216,6 +222,13 @@ def evaluate_lesson_enrichment(
     effects = {x.effect for x in material}
     if EvidenceEffect.SUPERSEDES in effects and len(effects - {EvidenceEffect.CONFIRMS, EvidenceEffect.SUPERSEDES}) > 0:
         return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("mixed-supersession-evidence",), lesson, None)
+    # Without source-owned ordering authority, competing rewrites cannot use
+    # tuple iteration order to decide which advice survives.
+    if any(
+        len({getattr(item, name) for item in material if getattr(item, name) is not None}) > 1
+        for name in ("revised_title", "revised_what_happened", "revised_next_time", "revised_guardrail")
+    ):
+        return _result(LessonEnrichmentDisposition.MANUAL_REVIEW, ("conflicting-evidence-revisions",), lesson, None)
 
     if compatible_lessons:
         if material and effects - {EvidenceEffect.CONFIRMS}:
