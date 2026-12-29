@@ -251,3 +251,221 @@ def test_the_dormant_revision_is_not_its_own_activation():
     page["last_edited_time"] = REV
     state["activation"].update(active_revision=REV, content_sha256=lesson_content_sha256(page))
     assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+# Mutation follow-up: PR #4515 independently replayed single-check guard mutants.
+# Direct predicates isolate each proof; whole-flow tests alone may reject an
+# invalid packet at a later check and miss a broken earlier guard.
+@pytest.mark.parametrize("field,bad", [
+    ("event_key", "ckr6-learning-v1:" + "f" * 64),
+    ("page_id", "unrelated-page"),
+    ("lesson_id", "LL-6"),
+    ("request_id", "another-request"),
+    ("runtime_head", "f" * 40),
+    ("content_digest", "f" * 64),
+    ("source_id", "f" * 32),
+    ("publication_disposition", "reviewed-only"),
+    ("observed_at", "not-a-timestamp"),
+])
+def test_mutation_single_field_publication_observation(field, bad):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    state["observation"][field] = bad
+    assert accept._publication_matches(EVENT, state["receipt"], state["observation"]) is False
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("request_id", ""),
+    ("request_id", 77),
+    ("source_id", ""),
+    ("source_id", 77),
+    ("publication_disposition", "some-other-claim"),
+])
+def test_mutation_individual_receipt_field_must_remain_valid(field, bad):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    state["receipt"][field] = bad
+    state["observation"][field] = bad
+    assert accept._publication_matches(EVENT, state["receipt"], state["observation"]) is False
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("task_id", ""),
+    ("repository", 9),
+    ("head_sha", "not-an-exact-sha"),
+    ("approval_id", ""),
+    ("workflow_id", ""),
+    ("claim_id", ""),
+    ("pr_number", 0),
+    ("pr_number", True),
+    ("issue_number", 0),
+    ("issue_number", True),
+    ("authorization_current", False),
+    ("claim_verified", False),
+])
+def test_mutation_individual_future_execution_guards(field, bad):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    state["task"][field] = bad
+    for name in ("selection", "output"):
+        if field in state[name]:
+            state[name][field] = bad
+    assert accept._future_execution_matches(
+        state["task"], state["selection"], state["output"],
+        accept._timestamp(PUBLISHED),
+    ) is False
+
+
+@pytest.mark.parametrize("field", [
+    "task_id", "repository", "pr_number", "head_sha", "issue_number",
+    "approval_id", "workflow_id", "claim_id", "started_at",
+])
+def test_mutation_missing_required_future_field_is_refused(field):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    state["task"].pop(field)
+    assert accept._future_execution_matches(
+        state["task"], state["selection"], state["output"],
+        accept._timestamp(PUBLISHED),
+    ) is False
+
+
+@pytest.mark.parametrize("field", ["pr_number", "issue_number"])
+def test_mutation_first_positive_issue_and_pr_numbers_are_accepted(field):
+    from agent_os_execution_service.ckr6_production import learning_acceptance as accept
+
+    state = witness()
+    for name in ("task", "selection", "output"):
+        state[name][field] = 1
+    assert accept._future_execution_matches(
+        state["task"], state["selection"], state["output"],
+        accept._timestamp(PUBLISHED),
+    ) is True
+
+
+@pytest.mark.parametrize("field", [
+    "request_id", "page_id", "lesson_id", "runtime_head",
+    "revision", "content_digest",
+])
+def test_mutation_invalid_single_publication_receipt_is_refused(field):
+    state = witness()
+    state["receipt"][field] = ""
+    assert verify(state).reason_code == "publisher-receipt-unverified" or (
+        # A structurally valid but contradicted string must still fail closed.
+        verify(state).status == "blocked"
+    )
+
+
+@pytest.mark.parametrize("field,expected", [
+    ("receipt", EVENT),
+    ("observation", EVENT),
+    ("rows", LESSON),
+    ("draft", "reviewed-request"),
+])
+def test_mutation_readers_receive_bound_evidence_identifiers(field, expected):
+    from agent_os_execution_service.ckr6_production.learning_acceptance import (
+        verify_published_lesson_reuse as run,
+    )
+
+    state = witness()
+    def exact(value):
+        def read(key):
+            if key != expected:
+                raise ValueError("unbound-read")
+            return copy.deepcopy(state[value])
+        return read
+    reads = {
+        "receipt": exact("receipt") if field == "receipt" else lambda _: copy.deepcopy(state["receipt"]),
+        "observation": exact("observation") if field == "observation" else lambda _: copy.deepcopy(state["observation"]),
+        "rows": exact("rows") if field == "rows" else lambda _: copy.deepcopy(state["rows"]),
+        "draft": exact("draft") if field == "draft" else lambda _: copy.deepcopy(state["draft"]),
+    }
+    result = run(
+        event_key=EVENT,
+        read_private_publication_receipt=reads["receipt"],
+        read_publication_observation=reads["observation"],
+        read_reviewed_publication_entry=reads["draft"],
+        read_canonical_lesson=reads["rows"],
+        read_verified_future_ckr6=lambda: copy.deepcopy(state["selection"]),
+        read_future_scheduler_output=lambda: copy.deepcopy(state["output"]),
+        read_future_execution=lambda: copy.deepcopy(state["task"]),
+    )
+    assert result.status == "verified-launch-bound", result
+
+
+@pytest.mark.parametrize("field,bad,reason", [
+    ("source_event_key", EVENT, "future-task-identity-unverified"),
+    ("repository", "another/repository", "future-task-identity-unverified"),
+])
+def test_mutation_future_source_and_repository_guards(field, bad, reason):
+    state = witness()
+    state["task"][field] = bad
+    if field == "repository":
+        state["selection"]["repository"] = bad
+        state["output"]["repository"] = bad
+    assert verify(state).reason_code == reason
+
+
+@pytest.mark.parametrize("field,bad", [
+    ("classification", "completed-by-provider"),
+    ("launch_context_sha256", ""),
+    ("launch_context_sha256", 123),
+])
+def test_mutation_invalid_launch_receipt_is_refused_before_claim(field, bad):
+    state = witness()
+    state["output"]["guidance_delivery"][field] = bad
+    assert verify(state).reason_code == "future-launch-unverified"
+
+
+@pytest.mark.parametrize("field", ["receipt", "observation", "task"])
+def test_mutation_each_independent_read_must_match_on_recheck(field):
+    from agent_os_execution_service.ckr6_production.learning_acceptance import (
+        verify_published_lesson_reuse as run,
+    )
+
+    state = witness()
+    counts = {"receipt": 0, "observation": 0, "task": 0}
+    def read(name):
+        def again(*_):
+            counts[name] += 1
+            data = copy.deepcopy(state[name])
+            if name == field and counts[name] == 2:
+                data["identity-moved"] = True
+            return data
+        return again
+    result = run(
+        event_key=EVENT,
+        read_private_publication_receipt=read("receipt"),
+        read_publication_observation=read("observation"),
+        read_reviewed_publication_entry=lambda _: copy.deepcopy(state["draft"]),
+        read_canonical_lesson=lambda _: copy.deepcopy(state["rows"]),
+        read_verified_future_ckr6=lambda: copy.deepcopy(state["selection"]),
+        read_future_scheduler_output=lambda: copy.deepcopy(state["output"]),
+        read_future_execution=read("task"),
+    )
+    assert result.reason_code == "acceptance-evidence-changed", result
+
+
+@pytest.mark.parametrize("bad", [False, 0, [], "invalid"])
+def test_mutation_bad_optional_activation_reader_is_not_silently_ignored(bad):
+    from agent_os_execution_service.ckr6_production.learning_acceptance import (
+        verify_published_lesson_reuse as run,
+    )
+
+    state = witness()
+    result = run(
+        event_key=EVENT,
+        read_private_publication_receipt=lambda _: copy.deepcopy(state["receipt"]),
+        read_publication_observation=lambda _: copy.deepcopy(state["observation"]),
+        read_reviewed_publication_entry=lambda _: copy.deepcopy(state["draft"]),
+        read_canonical_lesson=lambda _: copy.deepcopy(state["rows"]),
+        read_verified_future_ckr6=lambda: copy.deepcopy(state["selection"]),
+        read_future_scheduler_output=lambda: copy.deepcopy(state["output"]),
+        read_future_execution=lambda: copy.deepcopy(state["task"]),
+        read_activation_witness=bad,
+    )
+    assert result.reason_code == "acceptance-ports-unbound"
