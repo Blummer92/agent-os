@@ -1,0 +1,210 @@
+name: CKR4 100 distinct coding repairs x matched lesson proxy (0 API cost)
+
+# EXPERIMENTAL. This measures a PUBLIC guidance proxy, not qualified CKR2
+# retrieval or authenticated CKR6 private lesson delivery. Do not claim CKR6
+# causal effectiveness, nor put private lessons/secrets on any model worker.
+on:
+  pull_request:
+    paths:
+      - 'experiments/ckr4-agent-ab/qualify100.py'
+      - 'experiments/ckr4-agent-ab/run100.py'
+      - 'experiments/ckr4-agent-ab/grade100.py'
+      - 'experiments/ckr4-agent-ab/aggregate100.py'
+      - '.github/workflows/ckr4-100-public-guidance-campaign.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ckr4-100-distinct-proxy-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.event.pull_request.head.ref == 'experiment/ckr4-100-distinct-repairs-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - name: Checkout exact frozen campaign head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install focused pytest package dependencies
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Syntax and exact SHA check
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED" = "$(git rev-parse HEAD)"
+          python -m py_compile experiments/ckr4-agent-ab/{qualify100,run100,grade100,aggregate100}.py
+      - name: Freeze 100 DISTINCT red/green source-regression tests
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/qualify100.py \
+            --expected-sha "$EXPECTED" --report "$RUNNER_TEMP/ckr4-100-qualified.json"
+      - name: Upload qualification evidence even if under target
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-100-qualified-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-100-qualified.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  model:
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Checkout identical exact campaign head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Download authenticated upstream qualification artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-100-qualified-${{ github.run_id }}
+          path: ${{ runner.temp }}/qual
+      - name: Install pinned Ollama runtime from verified SHA-256 installer
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ollama-install.sh" \
+            https://github.com/ollama/ollama/releases/download/v0.40.26/install.sh
+          echo "7ff5d54b5291233de8b689500e1b4507b489abf5878f349211bbe2e0210f4ca7  $RUNNER_TEMP/ollama-install.sh" | sha256sum -c -
+          sudo sh "$RUNNER_TEMP/ollama-install.sh"
+      - name: Start credential-free Qwen coding model
+        run: |
+          set -euo pipefail
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull qwen2.5-coder:3b
+          ollama list
+      - name: Actually repair 10 different bugs with 20 matched model arms
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/run100.py \
+            --qualification "$RUNNER_TEMP/qual/ckr4-100-qualified.json" \
+            --shard "${{ matrix.shard }}" \
+            --output "$RUNNER_TEMP/model-shard"
+      - name: Preserve model-written code and token/time receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-100-model-${{ github.run_id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/model-shard/
+          if-no-files-found: warn
+          retention-days: 30
+
+  grade:
+    needs: [qualify, model]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Checkout exact source for independent held-out grading
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install independent grader dependencies (never on model worker)
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Download original qualification
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-100-qualified-${{ github.run_id }}
+          path: ${{ runner.temp }}/qual
+      - name: Download selected shard model patches
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-100-model-${{ github.run_id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/model-shard
+      - name: Independently run all affected original regression tests
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/grade100.py \
+            --qualification "$RUNNER_TEMP/qual/ckr4-100-qualified.json" \
+            --models "$RUNNER_TEMP/model-shard" \
+            --shard "${{ matrix.shard }}" \
+            --output "$RUNNER_TEMP/graded-shard-${{ matrix.shard }}.json"
+      - name: Preserve source-bound independent grading
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-100-grade-${{ github.run_id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/graded-shard-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  summary:
+    needs: [qualify, model, grade]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact evaluation code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download qualification
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ckr4-100-qualified-${{ github.run_id }}
+          path: ${{ runner.temp }}/qual
+      - name: Download all ten fresh independent grader shards
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ckr4-100-grade-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/grades
+      - name: Calculate matched effect, confidence interval and exact McNemar
+        run: |
+          set -euo pipefail
+          python experiments/ckr4-agent-ab/aggregate100.py \
+            --qualification "$RUNNER_TEMP/qual/ckr4-100-qualified.json" \
+            --grade-dir "$RUNNER_TEMP/grades" \
+            --report "$RUNNER_TEMP/ckr4-100-outcomes.json"
+      - name: Preserve quantitative effect and limitations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4-100-measured-public-proxy-${{ github.run_id }}
+          path: ${{ runner.temp }}/ckr4-100-outcomes.json
+          if-no-files-found: warn
+          retention-days: 30
