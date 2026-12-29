@@ -928,3 +928,12 @@ def test_result_never_leaks_guidance_or_original(h):
                            "usage_count_authorized"}
     assert result["activation_authorized"] is False
     assert result["usage_count_authorized"] is False
+
+
+def test_publish_policy_default_is_exactly_off():
+    # "XXoffXX"/"OFF" defaults also block, so pin the signature default.
+    sig = inspect.signature(challenge_revision.publish_approved_challenge)
+    assert sig.parameters["policy"].default == "off"
+    assert sig.parameters["client_factory"].default is None
+    assert sig.parameters["independent_factory"].default is None
+    assert sig.parameters["now"].default is None

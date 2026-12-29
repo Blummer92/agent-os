@@ -1134,3 +1134,16 @@ def test_verified_write_then_verified_existing_replay_exact(
         "write_attempts": 0, "readback_verified": True,
         "activation_authorized": False, "usage_count_authorized": False}
     assert client.calls.count("write") == 1
+
+
+def test_page_discovery_bound_is_exactly_limit_plus_one(tmp_path, monkeypatch):
+    # limit+2 returns identical pages; pin the bounded-discovery argument.
+    j = journal(tmp_path)
+    calls = []
+    real = journal_module.heapq.nsmallest
+    def recording(n, iterable):
+        calls.append(n)
+        return real(n, iterable)
+    monkeypatch.setattr(journal_module.heapq, "nsmallest", recording)
+    assert j.lesson_challenge_page(limit=7) == ((), False)
+    assert calls == [8]
