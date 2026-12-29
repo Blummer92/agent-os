@@ -72,8 +72,12 @@ All 10 public probes are separately developed non-hidden inputs and must
 pass on pristine source and fail on the exact corresponding mutant *before*
 the first model call. Qualification must fail closed when any probe lacks a
 real red result, when a case ID or target regression is duplicated, or when
-the branch head or source digests do not match. The remaining 90 tasks in the
-100-case corpus are not used to tune this development diagnosis.
+the branch head or source digests do not match. Seven cases (indices 5, 6, 8, 9, 11, 13, 14) are explicitly removed
+from the former 90-case future evaluation pool and reclassified as
+DEVELOPMENT DATA. They must never be reused as confirmatory holdouts.
+Only 83 of the original 100-case corpus remain untouched for subsequent
+holdout evaluation; the first 10 calibration cases were already used.
+The 3 custom Coder 1 cases are new and not part of that 100-case corpus.
 
 ## Repair protocol and safeguards
 
