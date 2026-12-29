@@ -311,3 +311,21 @@ def test_mutation_activation_records_accept_exact_byte_limit(records):
 def test_mutation_invalid_lesson_row_reports_exact_refusal():
     with pytest.raises(ValueError, match="^lesson-row-unusable$"):
         lesson_content_sha256({})
+
+
+def test_mutation_activation_content_hash_uses_canonical_sorted_json():
+    """The owner witness digest is independent of dict field insertion order.
+
+    This guards the serialized identity, not only equality between two calls
+    to the implementation that might both have the same broken algorithm.
+    """
+    import hashlib
+    from dataclasses import asdict
+
+    row = managed()
+    evidence = normalize_lesson_row(row)
+    payload = asdict(evidence)
+    sorted_serialization = json.dumps(payload, sort_keys=True, default=str).encode()
+    unsorted_serialization = json.dumps(payload, sort_keys=False, default=str).encode()
+    assert sorted_serialization != unsorted_serialization, "fixture must detect removed sorting"
+    assert lesson_content_sha256(row) == hashlib.sha256(sorted_serialization).hexdigest()
