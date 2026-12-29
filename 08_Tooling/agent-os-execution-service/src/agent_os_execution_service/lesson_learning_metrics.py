@@ -155,6 +155,37 @@ def _verify_receipts(
     return valid, invalid, duplicates, conflicting
 
 
+
+def verified_lesson_application_events(
+    comments_by_issue: Mapping[int, Iterable[Mapping[str, object]]],
+) -> tuple[dict[str, object], ...]:
+    """Receipt-backed lesson applications, deduplicated once per lesson/task.
+
+    Reuse the existing trusted GitHub author, exact CKR6 result and source-
+    revision verifier. An application is not merely a retrieval, selection,
+    unsupported model claim, or duplicate comment. This read-only output is a
+    safe input to a separately authorized counter reconciler; it grants no
+    Notion write and cannot prove causal improvement.
+    """
+    results, receipts, _malformed = _collect_results_and_receipts(comments_by_issue)
+    valid, _invalid, _duplicates, _conflicting = _verify_receipts(results, receipts)
+    events: dict[tuple[str, str], dict[str, object]] = {}
+    for receipt in valid.values():
+        if receipt["disposition"] != "applied":
+            continue
+        lesson_id, task_ref = receipt["lesson_id"], receipt["task_ref"]
+        mission_key = (lesson_id, task_ref)
+        if mission_key not in events:
+            events[mission_key] = {
+                "lesson_id": lesson_id,
+                "task_ref": task_ref,
+                "source_revision": receipt["source_revision"],
+                "ckr6_result_comment_id": receipt["ckr6_result_comment_id"],
+                "reason_code": receipt["reason_code"],
+            }
+    return tuple(events[key] for key in sorted(events))
+
+
 def project_applied_prs(
     lesson_id: str,
     source_revision: str,
