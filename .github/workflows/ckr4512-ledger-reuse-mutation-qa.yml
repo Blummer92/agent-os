@@ -1,0 +1,197 @@
+# QA-only exact-source mutation and duplication campaign for Draft PR #4512.
+# Committed on a separate QA branch; the original PR head stays unchanged.
+name: CKR4512 ledger reuse mutation QA
+on:
+  push:
+    branches: [qa/ckr4512-ledger-mutation-20261228]
+permissions:
+  contents: read
+concurrency:
+  group: ckr4512-ledger-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    name: CKR4512 ${{ matrix.lane }} mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        lane: [packet, preflight, page, learning]
+    env:
+      SOURCE_SHA: 5c411eb5bfa4f79582fc86cc270b5904942d5403
+      LANE: ${{ matrix.lane }}
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - name: Checkout QA-only branch and verify immutable source parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing test dependency graph and pinned mutmut
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_SHA"
+          python -m pip install --disable-pip-version-check 'pytest==9.2.0' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e "$MEMORY" -e 08_Tooling/workflow-scheduler \
+            -e src -e . -e 08_Tooling/agent-os-execution-service
+          mutmut --version
+      - name: Freeze exact source and select focused tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/ckr4512-$LANE"
+          evidence="$RUNNER_TEMP/ckr4512-$LANE-evidence"
+          mkdir -p "$scratch" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          git archive "$SOURCE_SHA" | tar -x -C "$scratch"
+          printf '%s\n' "$SOURCE_SHA" > "$evidence/source-sha.txt"
+          printf '%s\n' "$LANE" > "$evidence/lane.txt"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          lane = os.environ['LANE']
+          scratch = Path(os.environ['RUNNER_TEMP']) / ('ckr4512-' + lane)
+          evidence = Path(os.environ['RUNNER_TEMP']) / ('ckr4512-' + lane + '-evidence')
+          package = scratch / '08_Tooling/agent-memory-context-manager'
+          config = {
+              'packet': (['packet_validation.py'], ['test_packet_validation.py', 'test_handoff_packet.py']),
+              'preflight': (['_preflight_validation.py', 'lesson_preflight.py', 'decision_preflight.py'], ['test_lesson_preflight.py', 'test_decision_preflight.py']),
+              'page': (['lesson_activation_bridge.py', 'lesson_retrieval_orchestrator.py'], ['test_ckr11_shared_page_validation.py', 'test_lesson_activation_bridge.py', 'test_lesson_retrieval_orchestrator.py', 'test_3973_pagination_exhaustion.py', 'test_agent_native_lesson_relevance.py']),
+              'learning': (['learning_reference_union.py', 'coding_failure_learning.py', 'ci_review_learning.py', 'lesson_enrichment.py'], ['test_ckr5_shared_reference_union.py', 'test_coding_failure_learning.py', 'test_ci_review_learning.py', 'test_lesson_enrichment.py']),
+          }
+          source, tests = config[lane]
+          sources = ['src/agent_memory_context_manager/' + name for name in source]
+          testfiles = ['tests/' + name for name in tests]
+          pyproject = package / 'pyproject.toml'
+          original = pyproject.read_text()
+          assert '[tool.mutmut]' not in original, 'Refuse to override existing mutmut config'
+          with pyproject.open('a') as f:
+              f.write('\n[tool.mutmut]\nsource_paths = ["src/"]\n')
+              f.write('only_mutate = ' + json.dumps(sources) + '\n')
+              f.write('pytest_add_cli_args_test_selection = ' + json.dumps(testfiles) + '\n')
+              f.write('mutants_dir = "mutants"\nuse_setproctitle = false\n')
+          (evidence/'selection.json').write_text(json.dumps({
+              'head': os.environ['SOURCE_SHA'], 'lane': lane, 'source_files': sources,
+              'tests': testfiles, 'mutmut_version': '3.10.0', 'worker_limit': 1,
+              'time_cap_seconds': 1080,
+          }, indent=2) + '\n')
+          print('Selected:', sources, testfiles)
+          PY
+      - name: Verify canonical and isolated clean baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < <(python -c 'import json,os;print("\n".join(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["tests"]))')
+          (
+            cd "$GITHUB_WORKSPACE/$MEMORY"
+            PYTHONPATH=src python -m pytest -q "${tests[@]}"
+          ) > "$EVIDENCE/canonical.log" 2>&1 || { tail -n 80 "$EVIDENCE/canonical.log"; exit 1; }
+          (
+            cd "$SCRATCH/$MEMORY"
+            PYTHONPATH="$SCRATCH/$MEMORY/src:$SCRATCH" python -m pytest -q "${tests[@]}"
+          ) > "$EVIDENCE/isolated.log" 2>&1 || { tail -n 80 "$EVIDENCE/isolated.log"; exit 1; }
+          tail -n 3 "$EVIDENCE/canonical.log"
+          tail -n 3 "$EVIDENCE/isolated.log"
+      - name: Run bounded actual mutations and record every state
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH/$MEMORY"
+          export PYTHONPATH="$SCRATCH/$MEMORY/src:$SCRATCH"
+          set +e
+          timeout --signal=INT --kill-after=20s 1080s \
+            mutmut run --max-children 1 > "$EVIDENCE/mutation.log" 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$EVIDENCE/mutmut-exit-code.txt"
+          tail -n 50 "$EVIDENCE/mutation.log"
+          if test -d mutants; then
+            mutmut export-cicd-stats > "$EVIDENCE/stats-export.log" 2>&1 || true
+            if test -f mutants/mutmut-cicd-stats.json; then
+              cp mutants/mutmut-cicd-stats.json "$EVIDENCE/mutmut-stats.json"
+              python -m json.tool "$EVIDENCE/mutmut-stats.json"
+            fi
+            mutmut results --all true > "$EVIDENCE/all-mutant-ids.txt" 2>&1 || true
+          fi
+          if test "$rc" -ne 0; then
+            echo "Mutation run unfinished/failed (exit $rc); NO full kill claim."
+            exit 1
+          fi
+          test -s "$EVIDENCE/mutmut-stats.json" || { echo 'No mutant statistics produced.'; exit 1; }
+      - name: Archive full and incomplete evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-${{ matrix.lane }}-source-5c411eb5
+          path: ${{ runner.temp }}/ckr4512-${{ matrix.lane }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
+  reuse_scan:
+    if: ${{ github.repository == 'Blummer92/agent-os' }}
+    name: CKR4512 duplication and deletion candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      SOURCE_SHA: 5c411eb5bfa4f79582fc86cc270b5904942d5403
+      BASE_SHA: ffeff7591a2cad2ca1dd51e76f9f17b4a7cfe77f
+      MEMORY: 08_Tooling/agent-memory-context-manager
+    steps:
+      - name: Checkout QA-only branch without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Pin source and derive precise addition/deletion inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_SHA"
+          evidence="$RUNNER_TEMP/ckr4512-reuse-evidence"
+          scratch="$RUNNER_TEMP/ckr4512-reuse-source"
+          mkdir -p "$evidence" "$scratch"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          git archive "$SOURCE_SHA" | tar -x -C "$scratch"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git diff --numstat "$BASE_SHA" "$SOURCE_SHA" -- "$MEMORY/src" > "$evidence/production-numstat.txt"
+          git diff --stat "$BASE_SHA" "$SOURCE_SHA" -- "$MEMORY" > "$evidence/whole-patch-stat.txt"
+          git diff "$BASE_SHA" "$SOURCE_SHA" -- "$MEMORY/src" > "$evidence/production.diff"
+          printf '%s\n' "head=$SOURCE_SHA" "base=$BASE_SHA" > "$evidence/identity.txt"
+      - name: Run coherent-package mechanical duplication scan, advisory only
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'desloppify[full]==1.0'
+          (
+            cd "$SCRATCH/$MEMORY"
+            timeout --signal=INT --kill-after=20s 900s \
+              desloppify scan --path . --profile ci --no-badge > "$EVIDENCE/scan.log" 2>&1
+            desloppify status --json > "$EVIDENCE/status.json"
+          ) || {
+            echo 'Mechanical scan incomplete; do not infer deletion safety.'
+            tail -n 70 "$EVIDENCE/scan.log" || true
+            exit 1
+          }
+          python -m json.tool "$EVIDENCE/status.json" > "$EVIDENCE/status-readable.json"
+      - name: Preserve duplication evidence even if scanner errors
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckr4512-reuse-advisory-source-5c411eb5
+          path: ${{ runner.temp }}/ckr4512-reuse-evidence/
+          if-no-files-found: warn
+          retention-days: 21
