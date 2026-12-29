@@ -22,6 +22,7 @@ import stat
 from typing import TYPE_CHECKING, Any
 
 from ..coding_worker_sandbox import _PASSED_ON
+from ..owner_file_inputs import require_absolute_path, unique_json_object
 from ..request_validation import contains_secret_marker
 
 if TYPE_CHECKING:
@@ -116,17 +117,10 @@ class LessonReviewer:
     metered: bool  # Every question costs a model call, so they are counted.
 
 
-def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    if len(dict(pairs)) != len(pairs):
-        raise ValueError("duplicate-field")
-    return dict(pairs)
-
-
 def _owner_text(path: str, *, private: bool = False) -> str:
     from .config import _open_trusted_regular
 
-    if not os.path.isabs(path):
-        raise ValueError("path-not-absolute")
+    require_absolute_path(path)
     fd = _open_trusted_regular(path)
     try:
         if private and stat.S_IMODE(os.fstat(fd).st_mode) & 0o077:
@@ -168,7 +162,7 @@ def load_reviewer(env: Mapping[str, str], *, backend: Callable[..., Any] | None 
     if path is None:
         raise ReviewerNotConfigured("reviewer-not-configured")
     try:
-        raw = json.loads(_owner_text(path), object_pairs_hook=_unique)
+        raw = json.loads(_owner_text(path), object_pairs_hook=unique_json_object)
         mode = raw.pop("mode", "automatic")
         if raw.pop("schema") != SCHEMA or set(raw) != _MODE_KEYS[mode]:
             raise ValueError("fields-invalid")
@@ -234,7 +228,7 @@ def _parse(text: object, tests: Mapping[str, str], areas: tuple[str, ...]) -> tu
     """The proven test's reference and the statement; None if there is no reusable rule."""
     if type(text) is not str or len(text) > _MAX_FILE_BYTES:
         raise ValueError("answer-invalid")
-    value = json.loads(text, object_pairs_hook=_unique)
+    value = json.loads(text, object_pairs_hook=unique_json_object)
     if type(value) is not dict:
         raise ValueError("answer-invalid")
     reusable = value.pop("reusable", None)

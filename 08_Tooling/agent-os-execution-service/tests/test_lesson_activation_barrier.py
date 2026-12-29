@@ -15,7 +15,8 @@ from agent_memory_context_manager.lesson_activation_bridge import (
     build_filtered_query, build_known_reference_query, normalize_lesson_row,
 )
 from agent_os_execution_service.lesson_activation_barrier import (
-    ACTIVATIONS_ENV, SCHEMA, lesson_content_sha256,
+    ACTIVATIONS_ENV, SCHEMA, ActivationRecordsUnavailable, hold_unwitnessed_lessons,
+    lesson_content_sha256,
 )
 from agent_os_execution_service.lesson_reader_composition import (
     LessonReadUnavailableError, bind_existing_lesson_catalogue, bind_selected_lesson_row_reader,
@@ -149,13 +150,19 @@ def test_the_launch_read_refuses_a_lesson_withdrawn_after_selection(records):
         resolve_guidance((chosen,), reader)
 
 
-@pytest.mark.parametrize("change", [
-    {"created_by": {"object": "user", "id": "d" * 32}},
-    {"created_time": "2026-10-31T23:59:00.000Z"},
-], ids=["written-by-a-person", "older-than-the-publisher"])
-def test_lessons_the_publisher_did_not_write_need_no_witness(records, change):
+def test_lessons_the_publisher_did_not_write_need_no_witness(records):
     records()
-    assert surfaced(managed(**change)) == [True]
+    assert surfaced(managed(created_by={"object": "user", "id": "d" * 32})) == [True]
+
+
+def test_a_publisher_lesson_from_before_managed_since_still_needs_its_witness(records):
+    # managed_since is owner configuration, not proof: a publisher-created
+    # row escapes nothing by predating it, but its witness still admits it.
+    row = managed(created_time="2026-10-31T23:59:00.000Z")
+    records()
+    assert surfaced(row) == [False]
+    records(witness(row))
+    assert surfaced(row) == [True]
 
 
 @pytest.mark.parametrize("missing", ["created_by", "created_time"])
@@ -329,3 +336,46 @@ def test_mutation_activation_content_hash_uses_canonical_sorted_json():
     unsorted_serialization = json.dumps(payload, sort_keys=False, default=str).encode()
     assert sorted_serialization != unsorted_serialization, "fixture must detect removed sorting"
     assert lesson_content_sha256(row) == hashlib.sha256(sorted_serialization).hexdigest()
+
+
+# F-06 repair regressions (PR #4514 QA): witness-format parity with
+# acceptance, and non-list results fail closed once the barrier is on.
+@pytest.mark.parametrize("change", [
+    {"event_key": "garbage"},
+    {"event_key": "ckr6-learning-v1:" + "z" * 64},
+    {"source_id": "not-a-notion-id"},
+    {"content_digest": "zz"},
+    {"content_sha256": "zz"},
+    {"lesson_id": "not a lesson"},
+    {"observed_at": "not-a-time"},
+    {"dormant_revision": "not-a-time"},
+    {"active_revision": "not-a-time"},
+], ids=["event", "event-hex", "source", "digest", "content-sha", "lesson",
+        "observed", "dormant-time", "active-time"])
+def test_a_malformed_witness_blocks_every_lesson_read(records, change):
+    row = managed()
+    records(witness(row, **change))
+    with pytest.raises(LessonReadUnavailableError, match="lesson-activation-records-unavailable"):
+        read_route(PagedNotion([row])).execute_read({"page_size": 100})
+
+
+@pytest.mark.parametrize("change", [
+    {"observed_at": "2026-11-20T09:30:00+00:00"},  # before the activation
+    {"dormant_revision": ACTIVE},
+], ids=["backdated", "dormant-not-before-active"])
+def test_a_well_formed_but_unordered_witness_only_holds_its_lesson(records, change):
+    row = managed()
+    records(witness(row, **change))
+    assert surfaced(row) == [False]
+
+
+def test_non_list_results_fail_closed_once_the_barrier_is_on(records, monkeypatch):
+    records()
+    with pytest.raises(ActivationRecordsUnavailable):
+        hold_unwitnessed_lessons({"results": {"not": "a list"}})
+    with pytest.raises(ActivationRecordsUnavailable):
+        hold_unwitnessed_lessons({"results": None})
+    # Default-off is the owner's separate decision and stays untouched.
+    monkeypatch.delenv(ACTIVATIONS_ENV, raising=False)
+    weird = {"results": {"not": "a list"}}
+    assert hold_unwitnessed_lessons(weird) is weird

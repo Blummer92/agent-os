@@ -108,6 +108,13 @@ after any edit. Remove the record to withdraw a lesson at once, then untick the
 box. If the file is configured but missing, unsafe or malformed, every lesson
 read fails and coding stays blocked.
 
-"Managed" means created by `publisher_user_id` at or after `managed_since`. Give
-the automatic publisher its own Notion integration: a reviewed-catalog lesson
-created by the same one would be held too, and has no witness command.
+"Managed" means created by `publisher_user_id`, whenever it was created:
+`managed_since` records when the owner installed the barrier, but a
+publisher-created lesson from before that date still needs its witness, so a
+mis-set date cannot exempt unwitnessed lessons. Give the automatic publisher
+its own Notion integration: a reviewed-catalog lesson created by the same one
+would be held too, and has no witness command. A witness whose fields are
+malformed (event key, source, digests, timestamps) makes the whole records
+file unreadable, and every lesson read fails until it is fixed; a well-formed
+witness observed before the activation it claims to witness simply does not
+admit its lesson.
