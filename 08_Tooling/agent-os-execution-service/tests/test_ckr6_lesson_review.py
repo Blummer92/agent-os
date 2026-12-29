@@ -470,3 +470,54 @@ def test_the_staged_review_carries_no_test_name_or_prompt(tmp_path):
     service, _ = learn(tmp_path, Fake())
     text = json.dumps(list(staged_records(service).values()))
     assert "test_adds" not in text and "return a + b" not in text
+
+
+# PR #4515 mutation evidence: direct contract tests for independently owned
+# reviewer configuration. Diagnostic strings inside caught ValueError are not
+# an external contract; exact accepted-candidate fields and trust checks are.
+def test_mutation_duplicate_owner_json_key_is_rejected(owner):
+    env = owner()
+    path = owner.folder / "reviewer.json"
+    raw = path.read_text()
+    path.write_text('{"schema": ' + json.dumps(review.SCHEMA) + ',' + raw[1:])
+    with pytest.raises(review.ReviewUnavailable, match="^reviewer-configuration-invalid$"):
+        review.load_reviewer(env, backend=lambda *_: None)
+
+
+@pytest.mark.parametrize("number,allowed", [(1, True), (50, True), (51, False)])
+def test_mutation_area_count_includes_both_bounds(owner, number, allowed):
+    env = owner(areas=[f"Area-{i}" for i in range(number)])
+    if allowed:
+        reviewer = review.load_reviewer(env, backend=lambda *_: None)
+        assert len(reviewer.areas) == number
+    else:
+        with pytest.raises(review.ReviewUnavailable, match="^reviewer-configuration-invalid$"):
+            review.load_reviewer(env, backend=lambda *_: None)
+
+
+@pytest.mark.parametrize("length,allowed", [(100, True), (101, False)])
+def test_mutation_area_text_has_an_exact_maximum(owner, length, allowed):
+    env = owner(areas=["x" * length])
+    if allowed:
+        reviewer = review.load_reviewer(env, backend=lambda *_: None)
+        assert reviewer.areas == ("x" * length,)
+    else:
+        with pytest.raises(review.ReviewUnavailable, match="^reviewer-configuration-invalid$"):
+            review.load_reviewer(env, backend=lambda *_: None)
+
+
+def test_mutation_accepted_reviewer_metadata_is_exactly_preserved():
+    ref = review.regression_ref(HEAD_REF, TEST)
+    statement = {key: value for key, value in STATEMENT.items()
+                 if key not in ("reusable", "test")}
+    candidate = review.reviewed_candidate(outcome(), {
+        "state": "accepted", "regression_ref": ref, "statement": statement,
+    })
+    assert candidate["signal"] == "substantive-review-finding"
+    assert candidate["capability_kind"] == "reviewed-regression"
+    assert candidate["failure_signature"] == ref.rsplit("#", 1)[1]
+    assert candidate["severity"] == "medium"
+    assert candidate["owner_agent"] == "independent-lesson-review"
+    assert candidate["permanent_regression_ref"] == ref
+    assert candidate["reusable_rule_proven"] is True
+    assert candidate["root_cause_or_diagnosis"] == statement["root_cause"]
