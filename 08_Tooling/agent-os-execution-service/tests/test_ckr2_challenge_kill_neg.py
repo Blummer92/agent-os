@@ -25,7 +25,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 from challenge_test_support import (  # noqa: E402
-    RecordingEnv as _RecordingEnviron, _digest,
+    RecordingEnv as _RecordingEnviron, _digest, install_fake_journal,
 )
 from test_ckr2_challenge_journal import proposal  # noqa: E402
 
@@ -120,18 +120,6 @@ def _saved_receipts(monkeypatch):
     return saved
 
 
-def _fake_journal(monkeypatch):
-    sentinel = object()
-    calls = []
-
-    def construct(directory, **kwargs):
-        calls.append(((directory,), kwargs))
-        return sentinel
-
-    monkeypatch.setattr(journal_module, "FileTaskRequestJournal", construct)
-    return sentinel, calls
-
-
 def test_runner_env_defaults_exact_calls(tmp_path, monkeypatch):
     # neg2/69,71,72,73 (policy default "off") and 76,78,79 (journal
     # default ""): every mutated default still blocks publish, so the
@@ -182,7 +170,7 @@ def test_runner_inspect_guard_loose_mode_and_wrong_uid(tmp_path, monkeypatch):
     # journal constructor is faked because the real one refuses a
     # loose-mode directory before the inspect guard is reached.
     saved = _saved_receipts(monkeypatch)
-    _fake_journal(monkeypatch)
+    install_fake_journal(monkeypatch, journal_module)
     monkeypatch.setenv(runner.POLICY_ENV, "ask-owner")
     monkeypatch.setenv(runner.JOURNAL_ENV, str(tmp_path))
     previewed = []
@@ -214,7 +202,7 @@ def test_runner_inspect_forwards_exact_journal_slot_reader(tmp_path, monkeypatch
     # neg2/133: private_review_preview(None, ...) instead of the
     # constructed journal.
     saved = _saved_receipts(monkeypatch)
-    journal, journal_calls = _fake_journal(monkeypatch)
+    journal, journal_calls = install_fake_journal(monkeypatch, journal_module)
     os.chmod(tmp_path, 0o700)
     monkeypatch.setenv(runner.POLICY_ENV, "ask-owner")
     monkeypatch.setenv(runner.JOURNAL_ENV, str(tmp_path))
@@ -243,7 +231,7 @@ def test_runner_publish_reads_exact_event_byte_bound(tmp_path, monkeypatch):
     # for a regular file, so the exact read size is pinned at the
     # stream boundary; the oversized boundary itself is also checked.
     saved = _saved_receipts(monkeypatch)
-    journal, _journal_calls = _fake_journal(monkeypatch)
+    journal, _journal_calls = install_fake_journal(monkeypatch, journal_module)
     monkeypatch.setenv(runner.POLICY_ENV, "preauthorized")
     monkeypatch.setenv(runner.JOURNAL_ENV, str(tmp_path))
     for key, value in (("GITHUB_EVENT_NAME", "issue_comment"),

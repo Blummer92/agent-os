@@ -46,3 +46,58 @@ class RecordingEnv(dict):
     def sentinel_calls(self):
         return [(key, "<omitted>" if not args else args[0])
                 for key, args in self.calls]
+
+
+class RecordingJournal:
+    """One journal fake for kill_neg/kill_pos/kill_pub: overrides are a
+    value/exception/callable/list-consumed-in-order, else delegate to
+    the real journal; ``calls``/``overrides`` may be shared dicts
+    (kill_pub), ``record_calls`` is kill_pos's shape. No real journal:
+    record returns "recorded", other methods raise AttributeError."""
+
+    METHODS = ("read_lesson_challenge", "read_challenge_update",
+               "claim_challenge_update_once", "release_challenge_update_claim",
+               "record_challenge_update")
+
+    def __init__(self, real_journal=None, *, overrides=None, calls=None,
+                 record_error=None):
+        self._real, self.record_calls = real_journal, []
+        self.overrides = {} if overrides is None else overrides
+        self.calls = {} if calls is None else calls
+        if record_error is not None:
+            self.overrides["record_challenge_update"] = record_error
+
+    def _dispatch(self, name, args, kwargs):
+        self.calls.setdefault("journal." + name, []).append((args, kwargs))
+        if name in self.overrides:
+            outcome = self.overrides[name]
+            if isinstance(outcome, list):
+                outcome = outcome.pop(0)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome(*args, **kwargs) if callable(outcome) else outcome
+        if self._real is None:
+            if name == "record_challenge_update":
+                return "recorded"
+            raise AttributeError(name)
+        return getattr(self._real, name)(*args, **kwargs)
+
+    def record_challenge_update(self, slot, *, receipt, audit):
+        self.record_calls.append((slot, receipt, audit))
+        return self._dispatch("record_challenge_update", (slot,),
+                              {"receipt": receipt, "audit": audit})
+
+    def __getattr__(self, name):
+        if name not in self.METHODS:
+            raise AttributeError(name)
+        return lambda *args, **kwargs: self._dispatch(name, args, kwargs)
+
+
+def install_fake_journal(monkeypatch, journal_module):
+    """kill_neg constructor fake: record ``((directory,), kwargs)``."""
+    journal, calls = RecordingJournal(), []
+    def construct(directory, **kwargs):
+        calls.append(((directory,), kwargs))
+        return journal
+    monkeypatch.setattr(journal_module, "FileTaskRequestJournal", construct)
+    return journal, calls

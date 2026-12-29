@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-import hashlib
 import inspect
 import json
 
@@ -18,7 +17,7 @@ from scripts.agent_os_notion_lessons_write import challenge_revision
 from scripts.agent_os_notion_lessons_write.admission import (
     AdmittedRequest, WriteBlocked,
 )
-from challenge_test_support import R
+from challenge_test_support import R, RecordingJournal, _digest
 from test_ckr2_challenge_revision import (
     CONTEXT, GUIDANCE, NOW, PAGE_ID, REF, REQUEST_ID, REVISION, SOURCE_ID,
     prepare,
@@ -38,38 +37,6 @@ def receipt(**over):
     return base
 
 
-class JournalSpy:
-    """Recording proxy over the real journal; per-method overrides may be a
-    value, an exception instance, a callable, or a list consumed in order."""
-
-    METHODS = ("read_lesson_challenge", "read_challenge_update",
-               "claim_challenge_update_once", "release_challenge_update_claim",
-               "record_challenge_update")
-
-    def __init__(self, harness):
-        self._h = harness
-
-    def __getattr__(self, name):
-        if name not in self.METHODS:
-            raise AttributeError(name)
-        harness = self._h
-
-        def call(*args, **kwargs):
-            harness.calls["journal." + name].append((args, kwargs))
-            if name in harness.journal_overrides:
-                outcome = harness.journal_overrides[name]
-                if isinstance(outcome, list):
-                    outcome = outcome.pop(0)
-                if isinstance(outcome, BaseException):
-                    raise outcome
-                if callable(outcome):
-                    return outcome(*args, **kwargs)
-                return outcome
-            return getattr(harness.real_journal, name)(*args, **kwargs)
-
-        return call
-
-
 class H:
     """One prepared challenge plus recording fakes for every publish callee."""
 
@@ -81,7 +48,8 @@ class H:
         self.proposal = self.review["proposal"]
         self.calls = defaultdict(list)
         self.journal_overrides = {}
-        self.journal = JournalSpy(self)
+        self.journal = RecordingJournal(journal, overrides=self.journal_overrides,
+                                        calls=self.calls)
         self.client = object()
         self.reader = object()
         self.request = AdmittedRequest(100, "LL-93", REVISION, REQUEST_ID, 4518)
@@ -195,9 +163,7 @@ class H:
     def expected_audit(self, *, policy="ask-owner", comment_id=100,
                        refs=(REF,), original=ORIGINAL):
         return {
-            "proposal_sha256": hashlib.sha256(json.dumps(
-                self.proposal, sort_keys=True, separators=(",", ":")
-            ).encode()).hexdigest(),
+            "proposal_sha256": _digest(self.proposal),
             "lesson_id": "LL-93", "original_revision": REVISION,
             "source_preview_digest": "a" * 64,
             "page_id": PAGE_ID, "source_id": SOURCE_ID,

@@ -19,7 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 from challenge_test_support import (  # noqa: E402
-    REF, REPO, REQUEST, R, RecordingEnv, _digest,
+    REF, REPO, REQUEST, R, RecordingEnv, RecordingJournal, _digest,
 )
 from test_ckr2_challenge_journal import journal, proposal  # sibling helpers
 from test_ckr2_challenge_revision import prepare, reader_for, run
@@ -37,18 +37,6 @@ from scripts.agent_os_notion_lessons_write import challenge_revision
 
 FIELD = "What To Do Next Time"
 SLOT = "lesson-challenge-" + "a" * 64
-
-
-class FakeJournal:
-    def __init__(self, record_error=None):
-        self.record_calls = []
-        self._record_error = record_error
-
-    def record_challenge_update(self, slot, *, receipt, audit):
-        self.record_calls.append((slot, receipt, audit))
-        if self._record_error is not None:
-            raise self._record_error
-        return "recorded"
 
 
 def _approved(tmp_path):
@@ -548,7 +536,7 @@ def _reconcile_setup(monkeypatch, *, entry=None, source=None, proof=None,
     prior = {"request_id": "req-42", "original_revision": "rev-old",
              "comment_id": 777, "state": "claimed", "challenge_slot": SLOT}
     reader = object()
-    fake_journal = FakeJournal(record_error=record_error)
+    fake_journal = RecordingJournal(record_error=record_error)
     calls = {"entry_for": [], "independent": [], "source": [], "proof": []}
     if entry is None:
         entry = {"target_lesson_id": p["lesson_id"],
@@ -924,7 +912,7 @@ def _replay_setup(monkeypatch, *, receipt_status="persisted",
              "original_revision": "rev-old", "state": "recorded",
              "challenge_slot": SLOT, "receipt": receipt, "audit": audit}
     reader = object()
-    fake_journal = FakeJournal()
+    fake_journal = RecordingJournal()
     calls = {"independent": [], "source": [], "proof": []}
     if proof is None:
         proof = {"read_performed": True,

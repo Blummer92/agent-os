@@ -6,7 +6,6 @@ these tests exist so string/operator mutants in those functions die.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
@@ -16,9 +15,12 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from challenge_test_support import R, REQUEST  # noqa: E402
+from challenge_test_support import R, REQUEST, _digest  # noqa: E402
 from test_ckr2_challenge_journal import journal, proposal  # noqa: E402
-from test_ckr2_challenge_revision import NOW, REPO, prepare, reader_for, run  # noqa: E402
+from test_ckr2_challenge_revision import (  # noqa: E402
+    CONTEXT, GUIDANCE, NOW, REF, REPO, REQUEST_ID, REVISION, _prop,
+    prepare, reader_for, run,
+)
 from test_ckr2_challenge_wiring import env as wiring_env  # noqa: E402
 
 from agent_os_execution_service.ckr6_production.challenge_wiring import (  # noqa: E402
@@ -81,15 +83,12 @@ def test_independent_client_exact_distinctness(monkeypatch):
     got = challenge_revision._independent_client(
         lambda rid: seen.append(rid) or reader, "req-1", writer_client=writer)
     assert got is reader and seen == ["req-1"]
-    with pytest.raises(admission.WriteBlocked,
-                       match="^challenge-independent-reader-not-distinct$"):
-        challenge_revision._independent_client(
-            lambda _rid: SimpleNamespace(_token="writer-secret"), "req-1",
-            writer_client=writer)
-    with pytest.raises(admission.WriteBlocked,
-                       match="^challenge-independent-reader-not-distinct$"):
-        challenge_revision._independent_client(
-            lambda _rid: writer, "req-1", writer_client=writer)
+    for factory in (lambda _rid: SimpleNamespace(_token="writer-secret"),
+                    lambda _rid: writer):
+        with pytest.raises(admission.WriteBlocked,
+                           match="^challenge-independent-reader-not-distinct$"):
+            challenge_revision._independent_client(
+                factory, "req-1", writer_client=writer)
     # No writer token: a token-bearing reader is distinct.
     assert challenge_revision._independent_client(
         lambda _rid: reader, "req-1",
@@ -154,30 +153,33 @@ def test_recorded_replay_exact_result_and_proof_variants(tmp_path, monkeypatch):
 
 # --- review comment verification tamper matrix ------------------------------
 
-def test_verify_review_comment_tamper_matrix(tmp_path, monkeypatch):
+def _review_verify(tmp_path, monkeypatch):
     j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
     proposal_doc = j.read_lesson_challenge(slot)["proposal"]
-    digest = hashlib.sha256(json.dumps(
-        proposal_doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    digest = _digest(proposal_doc)
     original = challenge_revision._get
 
-    def variant(**changes):
+    def variant(comment=None, issue=None):
         def get(path):
             value = original(path)
             if path == "/issues/comments/101":
                 value = {**value,
                          "body": f"/agent-os lesson-review {slot} {digest} approved"}
-                value.update(changes.get("comment", {}))
+                value.update(comment or {})
             if path == "/issues/4518":
-                value = {**value, **changes.get("issue", {})}
+                value = {**value, **(issue or {})}
             return value
         return get
 
-    def verify():
+    def verify(reviewer="github-comment:101", now=NOW):
         return challenge_revision.verify_review_comment(
-            slot, proposal_doc, "github-comment:101",
-            decision="approved", now=NOW)
+            slot, proposal_doc, reviewer, decision="approved", now=now)
 
+    return variant, verify
+
+
+def test_verify_review_comment_tamper_matrix(tmp_path, monkeypatch):
+    variant, verify = _review_verify(tmp_path, monkeypatch)
     monkeypatch.setattr(challenge_revision, "_get", variant())
     assert verify() == "github-comment:101"
     future = (NOW + timedelta(minutes=2)).isoformat().replace("+00:00", "Z")
@@ -200,8 +202,7 @@ def test_verify_review_comment_tamper_matrix(tmp_path, monkeypatch):
     for reviewer in ("owner", "github-comment:0", "github-comment:01", 101, None):
         with pytest.raises(admission.WriteBlocked,
                            match="^challenge-owner-review-unverified$"):
-            challenge_revision.verify_review_comment(
-                slot, proposal_doc, reviewer, decision="approved", now=NOW)
+            verify(reviewer)
 
 
 # --- claim release exact codes ----------------------------------------------
@@ -211,8 +212,7 @@ def test_release_claim_exact_codes_and_shape(tmp_path, monkeypatch):
     p = proposal()
     j.stage_lesson_challenges(REQUEST, (p,))
     (slot,), _ = j.lesson_challenge_page()
-    digest = hashlib.sha256(json.dumps(
-        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    digest = _digest(p)
     j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
                               decision="approved", reviewer="owner")
     args = dict(comment_id=123, request_id="test-scope",
@@ -371,7 +371,6 @@ def test_runner_inspect_preview_guards_exact(tmp_path, monkeypatch):
 def _grant_result(tmp_path, monkeypatch, mutate_event=None, context=None,
                   mutate_canonical=None):
     from copy import deepcopy
-    from test_ckr2_challenge_revision import CONTEXT
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
     ev = deepcopy(ev)
     if mutate_event:
@@ -390,57 +389,51 @@ def _grant_result(tmp_path, monkeypatch, mutate_event=None, context=None,
     return result, client
 
 
-def test_owner_grant_context_and_event_tamper_refused(tmp_path, monkeypatch):
-    from test_ckr2_challenge_revision import CONTEXT
-    cases = [
-        (None, {**CONTEXT, "event_name": "push"}),
-        (None, {**CONTEXT, "ref": "refs/heads/feature"}),
-        (None, {**CONTEXT, "workflow_ref": "other@refs/heads/main"}),
-        (None, {**CONTEXT, "run_attempt": "2"}),
-        (lambda ev: ev.update(action="edited"), None),
-        (lambda ev: ev["repository"].update(full_name="evil/agent-os"), None),
-        (lambda ev: ev["repository"].update(id=1), None),
-        (lambda ev: ev["issue"].update(pull_request={}), None),
-        (lambda ev: ev["issue"].update(number=999), None),
-        (lambda ev: ev["comment"].update(
-            user={"id": 1, "login": "x", "type": "User"}), None),
-        (lambda ev: ev["comment"].update(id=0), None),
-        (lambda ev: ev["comment"].update(id="100"), None),
-        (lambda ev: ev["comment"].update(body="/agent-os lesson-challenge-write x"), None),
-        (lambda ev: ev["comment"].update(body="unrelated"), None),
-    ]
-    for index, (mutate, context) in enumerate(cases):
-        sub = tmp_path / str(index)
-        sub.mkdir()
-        result, client = _grant_result(sub, monkeypatch, mutate, context)
-        assert result["status"] == "blocked", (index, result)
-        assert result["reason_code"].startswith("challenge-grant-"), (index, result)
-        assert client.calls.count("write") == 0, index
+@pytest.mark.parametrize("mutate,context", [
+    (None, {**CONTEXT, "event_name": "push"}),
+    (None, {**CONTEXT, "ref": "refs/heads/feature"}),
+    (None, {**CONTEXT, "workflow_ref": "other@refs/heads/main"}),
+    (None, {**CONTEXT, "run_attempt": "2"}),
+    (lambda ev: ev.update(action="edited"), None),
+    (lambda ev: ev["repository"].update(full_name="evil/agent-os"), None),
+    (lambda ev: ev["repository"].update(id=1), None),
+    (lambda ev: ev["issue"].update(pull_request={}), None),
+    (lambda ev: ev["issue"].update(number=999), None),
+    (lambda ev: ev["comment"].update(
+        user={"id": 1, "login": "x", "type": "User"}), None),
+    (lambda ev: ev["comment"].update(id=0), None),
+    (lambda ev: ev["comment"].update(id="100"), None),
+    (lambda ev: ev["comment"].update(body="/agent-os lesson-challenge-write x"), None),
+    (lambda ev: ev["comment"].update(body="unrelated"), None),
+])
+def test_owner_grant_context_and_event_tamper_refused(
+        tmp_path, monkeypatch, mutate, context):
+    result, client = _grant_result(tmp_path, monkeypatch, mutate, context)
+    assert result["status"] == "blocked", result
+    assert result["reason_code"].startswith("challenge-grant-"), result
+    assert client.calls.count("write") == 0
 
 
-def test_owner_grant_canonical_tamper_refused(tmp_path, monkeypatch):
-    cases = [
-        lambda path, v: {**v, "body": "tampered"} if path.endswith("/100") else v,
-        lambda path, v: {**v, "id": 999} if path.endswith("/100") else v,
-        lambda path, v: {**v, "updated_at": "2030-01-01T00:00:00Z"}
-        if path.endswith("/100") else v,
-        lambda path, v: {**v, "user": {"id": 1, "login": "x", "type": "User"}}
-        if path.endswith("/100") else v,
-        lambda path, v: {**v, "number": 999} if path == "/issues/4518" else v,
-        lambda path, v: {**v, "pull_request": {}} if path == "/issues/4518" else v,
-    ]
-    for index, mutate in enumerate(cases):
-        sub = tmp_path / str(index)
-        sub.mkdir()
-        result, client = _grant_result(sub, monkeypatch, mutate_canonical=mutate)
-        assert result["status"] == "blocked", (index, result)
-        assert client.calls.count("write") == 0, index
+@pytest.mark.parametrize("mutate", [
+    lambda path, v: {**v, "body": "tampered"} if path.endswith("/100") else v,
+    lambda path, v: {**v, "id": 999} if path.endswith("/100") else v,
+    lambda path, v: {**v, "updated_at": "2030-01-01T00:00:00Z"}
+    if path.endswith("/100") else v,
+    lambda path, v: {**v, "user": {"id": 1, "login": "x", "type": "User"}}
+    if path.endswith("/100") else v,
+    lambda path, v: {**v, "number": 999} if path == "/issues/4518" else v,
+    lambda path, v: {**v, "pull_request": {}} if path == "/issues/4518" else v,
+])
+def test_owner_grant_canonical_tamper_refused(tmp_path, monkeypatch, mutate):
+    result, client = _grant_result(tmp_path, monkeypatch,
+                                   mutate_canonical=mutate)
+    assert result["status"] == "blocked", result
+    assert client.calls.count("write") == 0
 
 
 # --- proposal validation matrices -------------------------------------------
 
 def test_proposal_valid_tamper_matrix():
-    from test_ckr2_challenge_revision import GUIDANCE, REF, REVISION
     base = {
         "repository": REPO, "issue_number": 4518, "lesson_id": "LL-93",
         "source_revision": REVISION, "source_authority": "advisory-only",
@@ -477,17 +470,18 @@ def test_proposal_valid_tamper_matrix():
     assert challenge_revision._proposal_valid(None) is False
 
 
+def _alternative_source(**over):
+    return {"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
+            "canonical_github_refs": [REF], "source_preview_digest": "b" * 64,
+            "currentness": "current", "source_authority": "advisory-only", **over}
+
+
 def test_challenge_entry_validation_matrix(tmp_path):
     j = journal(tmp_path)
     valid_identity = {
         "reason_code": "task-condition-matches",
         "alternative_lesson_id": "LL-94",
-        "alternative_source": {"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"},
+        "alternative_source": _alternative_source(),
         "source_head_sha": "c" * 40, "agent_id": "coder-1",
         "task_evidence_refs": ["task_reference"],
         "lesson_evidence_refs": ["use_when[0]"],
@@ -505,45 +499,19 @@ def test_challenge_entry_validation_matrix(tmp_path):
         {"canonical_github_refs": []},
         {"canonical_github_refs": ["https://example.com/x"]},
         {"canonical_github_refs": [123]},
-        {"canonical_github_refs": "https://github.com/Blummer92/agent-os/issues/4518"},
-        {"canonical_github_refs": [
-            "https://github.com/Blummer92/agent-os/issues/4518"] * 6},
+        {"canonical_github_refs": REF},
+        {"canonical_github_refs": [REF] * 6},
         {"source_preview_digest": "A" * 64},
         {"source_preview_digest": "a" * 63},
         {"reason_code": "Bad Code"}, {"reason_code": ""}, {"reason_code": 1},
         {"alternative_lesson_id": "LL-0"}, {"alternative_lesson_id": 94},
         {"alternative_source": "LL-94"},
         {"alternative_source": {"lesson_id": "LL-94"}},
-        {"alternative_source": {**{"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"}, "lesson_id": "LL-0"}},
-        {"alternative_source": {**{"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"}, "lesson_id": 94}},
-        {"alternative_source": {**{"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"}, "source_preview_digest": "B" * 64}},
-        {"alternative_source": {**{"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"}, "source_preview_digest": 1}},
-        {"alternative_source": {**{"lesson_id": "LL-94", "source_revision": "2026-12-28T01:02:03Z",
-                                "canonical_github_refs": [
-                                    "https://github.com/Blummer92/agent-os/issues/4518"],
-                                "source_preview_digest": "b" * 64,
-                                "currentness": "current",
-                                "source_authority": "advisory-only"}, "extra": 1}},
+        {"alternative_source": _alternative_source(lesson_id="LL-0")},
+        {"alternative_source": _alternative_source(lesson_id=94)},
+        {"alternative_source": _alternative_source(source_preview_digest="B" * 64)},
+        {"alternative_source": _alternative_source(source_preview_digest=1)},
+        {"alternative_source": _alternative_source(extra=1)},
         {"source_head_sha": "C" * 40}, {"source_head_sha": "c" * 39},
         {"agent_id": ""}, {"agent_id": "x" * 129}, {"agent_id": 1},
         {"task_evidence_refs": "task_reference"},
@@ -565,8 +533,7 @@ def test_challenge_entry_validation_matrix(tmp_path):
     edge.stage_lesson_challenges(REQUEST, (proposal(
         packet_id="edge", concern="x" * 512, proposed_guidance="y" * 512,
         agent_id="x" * 128, task_evidence_refs=["x" * 128] * 64,
-        canonical_github_refs=[
-            "https://github.com/Blummer92/agent-os/issues/4518"] * 5),))
+        canonical_github_refs=[REF] * 5),))
     assert len(edge.lesson_challenge_page()[0]) == 1
     # Oversized entry has its own exact code.
     big = journal(tmp_path / "big")
@@ -587,8 +554,7 @@ def test_release_recorded_and_readback_failure_exact(tmp_path, monkeypatch):
     p = proposal()
     j2.stage_lesson_challenges(REQUEST, (p,))
     (slot2,), _ = j2.lesson_challenge_page()
-    digest = hashlib.sha256(json.dumps(
-        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    digest = _digest(p)
     j2.decide_lesson_challenge(slot2, expected_proposal_sha256=digest,
                                decision="approved", reviewer="owner")
     args = dict(comment_id=7, request_id="r", original_revision=p["source_revision"])
@@ -606,26 +572,7 @@ def test_release_recorded_and_readback_failure_exact(tmp_path, monkeypatch):
 
 
 def test_verify_review_comment_boundaries_and_issue_url(tmp_path, monkeypatch):
-    j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
-    proposal_doc = j.read_lesson_challenge(slot)["proposal"]
-    digest = hashlib.sha256(json.dumps(
-        proposal_doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    original = challenge_revision._get
-    def variant(comment=None, issue=None):
-        def get(path):
-            value = original(path)
-            if path == "/issues/comments/101":
-                value = {**value,
-                         "body": f"/agent-os lesson-review {slot} {digest} approved"}
-                value.update(comment or {})
-            if path == "/issues/4518":
-                value = {**value, **(issue or {})}
-            return value
-        return get
-    def verify(now=NOW):
-        return challenge_revision.verify_review_comment(
-            slot, proposal_doc, "github-comment:101",
-            decision="approved", now=now)
+    variant, verify = _review_verify(tmp_path, monkeypatch)
     edge_future = (NOW + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
     monkeypatch.setattr(challenge_revision, "_get", variant(
         {"created_at": edge_future, "updated_at": edge_future}))
@@ -681,8 +628,7 @@ def _approved_journal(tmp_path):
     p = proposal()
     j.stage_lesson_challenges(REQUEST, (p,))
     (slot,), _ = j.lesson_challenge_page()
-    digest = hashlib.sha256(json.dumps(
-        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    digest = _digest(p)
     j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
                               decision="approved", reviewer="owner")
     return j, slot, p
@@ -752,11 +698,9 @@ def test_claim_exact_codes_shapes_and_tamper(tmp_path, monkeypatch):
 def test_reconcile_exact_result_and_audit(tmp_path, monkeypatch):
     # Ambiguous claim, page already applied: reconcile records, no PATCH.
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
-    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION
     assert j.claim_challenge_update_once(
         slot, comment_id=100, request_id=REQUEST_ID,
         original_revision=REVISION) == "claimed"
-    from test_ckr2_challenge_revision import _prop
     client.page["properties"]["What To Do Next Time"] = _prop(
         "What To Do Next Time", GUIDANCE)
     client.page["last_edited_time"] = "2026-12-29T00:00:00.000Z"
@@ -826,25 +770,25 @@ def test_grant_boundaries_and_distinct_codes(tmp_path, monkeypatch):
     # Canonical reread still returns the original timestamps: changed.
     result = run(j, slot, ev2, client)
     assert result["reason_code"] == "challenge-grant-owner-comment-changed"
-    cases = [
-        (lambda e: e.update(action="edited"), "challenge-grant-invalid-transport"),
-        (lambda e: e["issue"].update(number=0),
-         "challenge-grant-invalid-owner-comment"),
-        (lambda e: e["comment"].update(body="x" * 513),
-         "challenge-grant-invalid-owner-command"),
-        (lambda e: e["comment"].update(
-            body=e["comment"]["body"] + " extra"),
-         "challenge-grant-binding-invalid"),
-        (lambda e: e["comment"].update(
-            body=e["comment"]["body"].replace("LL-93", "LL-0")),
-         "challenge-grant-scope-invalid"),
-    ]
-    for index, (mutate, code) in enumerate(cases):
-        sub = tmp_path / f"c{index}"
-        sub.mkdir()
-        result, client = _grant_result(sub, monkeypatch, mutate)
-        assert result["reason_code"] == code, (index, result)
-        assert client.calls.count("write") == 0
+
+
+@pytest.mark.parametrize("mutate,code", [
+    (lambda e: e.update(action="edited"), "challenge-grant-invalid-transport"),
+    (lambda e: e["issue"].update(number=0),
+     "challenge-grant-invalid-owner-comment"),
+    (lambda e: e["comment"].update(body="x" * 513),
+     "challenge-grant-invalid-owner-command"),
+    (lambda e: e["comment"].update(
+        body=e["comment"]["body"] + " extra"),
+     "challenge-grant-binding-invalid"),
+    (lambda e: e["comment"].update(
+        body=e["comment"]["body"].replace("LL-93", "LL-0")),
+     "challenge-grant-scope-invalid"),
+])
+def test_grant_distinct_codes(tmp_path, monkeypatch, mutate, code):
+    result, client = _grant_result(tmp_path, monkeypatch, mutate)
+    assert result["reason_code"] == code, result
+    assert client.calls.count("write") == 0
 
 
 def test_publish_exact_results_and_audit(tmp_path, monkeypatch):
@@ -1019,7 +963,6 @@ def test_reconcile_audit_receipt_exact_and_recorded_claim(tmp_path, monkeypatch)
         slot, comment_id=saved["comment_id"], request_id=saved["request_id"],
         original_revision=saved["original_revision"]) == "recorded"
     j2, slot2, ev2, client2 = prepare(tmp_path / "amb", monkeypatch)
-    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION, _prop
     assert j2.claim_challenge_update_once(
         slot2, comment_id=100, request_id=REQUEST_ID,
         original_revision=REVISION) == "claimed"
@@ -1144,7 +1087,6 @@ def test_runner_argparse_and_event_boundary_exact(tmp_path, monkeypatch, capsys)
 
 def test_reconcile_receipt_reason_and_proof_kwargs(tmp_path, monkeypatch):
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
-    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION, _prop
     assert j.claim_challenge_update_once(
         slot, comment_id=100, request_id=REQUEST_ID,
         original_revision=REVISION) == "claimed"
