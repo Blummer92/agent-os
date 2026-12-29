@@ -378,7 +378,7 @@ def agent_lesson_challenge_proposals(
     """
     # The receiving model can question a source, but its critique cannot
     # supply provenance or authority. Copy those only from the same bound,
-    # source-reread packet that the assessment verifier accepted (LL-37).
+    # source-reread packet that the assessment verifier accepted.
     previews = {p.lesson_id: p for p in packet.candidates}
 
     def alternative_source(item: Mapping[str, Any]) -> dict[str, Any] | None:

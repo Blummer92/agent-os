@@ -249,3 +249,14 @@ def test_a_missing_policy_file_is_a_finite_error(owner, monkeypatch):
     monkeypatch.delenv(ports.POLICY_ENV)
     with pytest.raises(WriteBlocked, match="^standing-policy-invalid$"):
         ports._policy()
+
+
+def test_an_unreadable_staged_record_is_a_finite_error(monkeypatch):
+    # Ready-CI repair: this code is classified non-diagnostic in
+    # test_sanitize_receipt's snapshot; it must stay finite and exact.
+    from scripts.agent_os_notion_lessons_write.admission import WriteBlocked
+
+    monkeypatch.delenv("AGENT_OS_LEARNING_JOURNAL_SOCKET", raising=False)
+    monkeypatch.delenv("AGENT_OS_LEARNING_JOURNAL_UID", raising=False)
+    with pytest.raises(WriteBlocked, match="^staged-learning-unavailable$"):
+        ports._staged("event-key")
