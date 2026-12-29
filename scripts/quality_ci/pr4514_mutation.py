@@ -53,6 +53,25 @@ CAMPAIGNS = {
             "intent": "missing, stale, revoked or forged activation stays blocked",
         },
     },
+    "pr4514-journal": {
+        "positive": {
+            "targets": {P + "ckr6_production.journal":
+                        ["FileTaskRequestJournal.read_worker_output",
+                         "FileTaskRequestJournal.read_ci_repair"]},
+            "tests": [S + "test_ckr6_production_journal.py",
+                      S + "test_ckr6_ci_failure_source.py",
+                      S + "test_coding_worker_workspace.py"],
+            "intent": "worker and repair replay retain separate typed keys, states and payload rules",
+        },
+        "negative": {
+            "targets": {P + "ckr6_production.journal":
+                        ["FileTaskRequestJournal._read_state_payload"]},
+            "tests": [S + "test_ckr6_production_journal.py",
+                      S + "test_ckr6_ci_failure_source.py",
+                      S + "test_coding_worker_workspace.py"],
+            "intent": "new shared canonical read helper refuses tampered, wrong-state and untrusted records",
+        },
+    },
     "pr4514-reuse": {
         "positive": {
             "targets": {P + "ckr6_production.learning_acceptance":
