@@ -1,0 +1,286 @@
+// Phase 2 slice D — CKR2 views 9-10. Pins: main b95ac8c0, #4115 42e4db26
+// (Ready/dirty), #4416 bca04912 (Draft/HOLD, F2 five RED tests intact),
+// #4414 11ea5236 (Ready/clean). Source-defined + workflow-observed only;
+// zero runtime-verified edges. Merging grants NO Notion authority.
+model {
+  v09_live_row = object "EXTERNAL: live Notion lesson row" {
+    #unknown
+    description "External input row (main bridge doc): bounded live-row mapping, no Notion network access in bridge itself."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L1 "bridge module doc @main"
+  }
+  v09_normalize = method "normalize_lesson_row (CKR11)" {
+    #source_defined
+    description "Main: maps finite properties, parses Supporting Cases, fail-closed LessonActivationSkip on ambiguous identity/status/surface."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L310 "normalize_lesson_row @main (approx line)"
+  }
+  v09_bound = method "_bound_relevant_ lessons_with_order" {
+    #source_defined
+    description "Main: narrows normalized pool to five-identity bound via _match_candidate."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L433 "bound @main (approx line)"
+  }
+  v09_select = method "_select_coding_knowledge (CKR2)" {
+    #source_defined
+    description "Main: dedupe/budget, per-candidate match, INSUFFICIENT abstention, MANUAL_REVIEW holds."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L443 "_select_coding_knowledge @main"
+  }
+  v09_match = method "_match_candidate" {
+    #source_defined
+    description "Main: structured applicability first, then narrow reviewed text matchers, then generic fallback. #4115/#4416 both modify this function (overlap)."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1440 "_match_candidate @main (approx line)"
+  }
+  v09_applicability = method "evaluate_applicability" {
+    #source_defined
+    description "Main: Supporting Cases authoritative; exclusion veto, definition-case abstention; _strongest_case_evidence specificity guard."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1271 "evaluate_applicability @main (approx line)"
+  }
+  v09_abstain = state "Abstention: INSUFFICIENT / MANUAL_REVIEW" {
+    #source_defined
+    description "Main: no ranked candidate abstains (no-relevant-candidate); authority/stale/unverifiable holds go to manual review."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L443 "abstention branches @main"
+  }
+  v09_basis = method "describe_selection_basis" {
+    #source_defined
+    description "Main bridge: caller-visible basis classification (generic-unique/tie/no-signal); observational, no authority. Line UNKNOWN."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py "bridge @main (line unknown)"
+  }
+  v09_lesson_test = method "_lesson_test_mechanisms (#4115)" {
+    #candidate
+    description "PR #4115 only, not main: two title+guidance mechanism patterns, negation guard, bucket 2 on exact single-mechanism hint subset."
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L694 "_lesson_test_mechanisms @4115"
+  }
+  v09_hard_negatives = scenario "Hard-negative fixture tests (#4115)" {
+    #candidate
+    description "PR #4115 tests only (not run here): hard negatives abstain for the two mechanisms. Full test path UNKNOWN; basename in ledger."
+    link https://github.com/Blummer92/agent-os/pull/4115 "PR #4115"
+  }
+  v09_signals = method "_request_applicability_signals (#4416)" {
+    #candidate
+    description "PR #4416 plumbing only, Draft/HOLD: parse request signals once, share immutably; changes _match_candidate signature. No new relevance semantics."
+    link https://github.com/Blummer92/agent-os/blob/bca04912043ac0d953576c56420144e69a49cd96/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1285 "_request_applicability_signals @4416"
+  }
+  v09_qualify = method "qualify_reviewed_create (offline)" {
+    #source_defined
+    description "Main: projects reviewed fields through normalizer, measures positives/hard negatives; publication_authorized=False, activation_authorized=False."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/relevance_qualification.py#L140 "qualify_reviewed_create @main (approx line)"
+  }
+  v09_f2_missing = state "MISSING: F2 generic-relevance semantic decision" {
+    #missing
+    description "MISSING endpoint, no arrow: five ordinary RED F2 tests in #4416 remain failing; #4054 label protocol unratified. Evidence required: ratified policy/labels + implementation passing the five cases unchanged."
+    link https://github.com/Blummer92/agent-os/blob/bca04912043ac0d953576c56420144e69a49cd96/docs/qa/ckr2-4416-mutation-ledger.md#L191 "F2 ledger @4416"
+  }
+  v09_f2_proposed = scenario "PROPOSED: mechanism-evidence qualification" {
+    #proposed
+    description "PROPOSED, NOT RATIFIED (#4416 doc): R1/R2/custodian/issuer, frozen gold labels. No arrow: proposal authorizes nothing."
+    link https://github.com/Blummer92/agent-os/blob/bca04912043ac0d953576c56420144e69a49cd96/docs/qa/ckr2-4416-f2-mechanism-qualification-proposal.md#L1 "F2 proposal @4416"
+  }
+  v09_runtime_unknown = checkpoint "UNKNOWN: production delivery / coding effect" {
+    #unknown
+    description "UNKNOWN endpoint, no arrow: no live run, provider, or host evidence in scope; CI is workflow-observed only. Evidence required: runtime receipt from a real delivery."
+    link https://github.com/Blummer92/agent-os/pull/4416 "PR #4416 (HOLD)"
+  }
+  v09_live_row -> v09_normalize "SOURCE-DEFINED: bounded live-row mapping, fail-closed skips" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L1 "bridge doc @main"
+  }
+  v09_normalize -> v09_bound "SOURCE-DEFINED: normalized candidates enter five-identity bound" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L433 "bound @main"
+  }
+  v09_bound -> v09_match "SOURCE-DEFINED: bound narrows via _match_candidate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py#L433 "bound call @main"
+  }
+  v09_select -> v09_match "SOURCE-DEFINED: per-candidate _match_candidate" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L443 "selector @main"
+  }
+  v09_match -> v09_applicability "SOURCE-DEFINED: structured applicability evaluated first" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1440 "_match_candidate @main"
+  }
+  v09_applicability -> v09_abstain "SOURCE-DEFINED: exclusion veto / definition-case abstention" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1271 "evaluate_applicability @main"
+  }
+  v09_select -> v09_abstain "SOURCE-DEFINED: no ranked candidate -> INSUFFICIENT; holds -> MANUAL_REVIEW" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L443 "selector @main"
+  }
+  v09_select -> v09_basis "SOURCE-DEFINED: reasons classified to caller-visible basis (observational)" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_activation_bridge.py "bridge @main (line unknown)"
+  }
+  v09_lesson_test -> v09_match "SOURCE-DEFINED (PR #4115 only): bucket-2 mechanism after structured cases" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1452 "matcher insertion @4115"
+  }
+  v09_hard_negatives -> v09_lesson_test "SOURCE-DEFINED (fixture tests, not run): hard negatives abstain" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/pull/4115 "PR #4115"
+  }
+  v09_signals -> v09_applicability "SOURCE-DEFINED (PR #4416 plumbing): parse-once shared request signals" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/blob/bca04912043ac0d953576c56420144e69a49cd96/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1313 "_evaluate_applicability_with_signals @4416"
+  }
+  v09_signals -> v09_match "SOURCE-DEFINED (PR #4416 plumbing): _match_candidate signature change (overlap)" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/blob/bca04912043ac0d953576c56420144e69a49cd96/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1471 "_match_candidate call @4416"
+  }
+  v09_qualify -> v09_normalize "SOURCE-DEFINED: reviewed fields projected through CKR11 normalizer" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/relevance_qualification.py#L140 "qualification @main"
+  }
+  v09_qualify -> v09_select "SOURCE-DEFINED: offline positives/hard negatives via selector" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/relevance_qualification.py#L140 "qualification @main"
+  }
+  v10_reviewed = scenario "Reviewed lesson text (7 PR entries)" {
+    #candidate
+    description "Seven reviewed entries across #4115 (six) and #4414 (LL-39); none is on main, none grants write authority."
+    link https://github.com/Blummer92/agent-os/blob/11ea523625e153206e77ac70432ddf8e93f6735d/scripts/agent_os_notion_lessons_write/catalog.py#L1348 "LL-39 entry @4414"
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/scripts/agent_os_notion_lessons_write/catalog.py#L1211 "six entries @4115"
+  }
+  v10_catalog_4115 = object "Catalog entries x6 (#4115)" {
+    #candidate
+    description "PR #4115 only: four creates + LL-10/LL-18 narrative updates, inert, no Status/Surface protected fields."
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/scripts/agent_os_notion_lessons_write/catalog.py#L1211 "catalog entries @4115"
+  }
+  v10_catalog_4414 = object "Catalog entry LL-39 (#4414)" {
+    #candidate
+    description "PR #4414 only: ckr6-ll39-supporting-cases-20261218 update entry with authoritative Supporting Cases, no protected fields."
+    link https://github.com/Blummer92/agent-os/blob/11ea523625e153206e77ac70432ddf8e93f6735d/scripts/agent_os_notion_lessons_write/catalog.py#L1348 "LL-39 entry @4414"
+  }
+  v10_catalog_main = code "catalog.py LESSONS / validate_entry (main)" {
+    #source_defined
+    description "Main: immutable LESSONS mapping, never an authorization source; PR entries absent from main catalog tail."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/catalog.py#L1 "catalog.py @main"
+  }
+  v10_owner = checkpoint "EXTERNAL: owner /agent-os notion-write comment" {
+    #unknown
+    description "External authority endpoint, disconnected from catalog merge: only owner unedited command on ordinary issue authorizes one write."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/docs/3305-lessons-learned-write-route.md#L8 "write route doc @main"
+  }
+  v10_admit = method "admission.admit" {
+    #source_defined
+    description "Main: owner-only, main-pinned workflow, run_attempt=1; creates unbound, updates need exact target + revision."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/admission.py#L52 "admit @main"
+  }
+  v10_runner = method "runner.main" {
+    #source_defined
+    description "Main: admit phase secret-free; execute phase re-verifies request, provisional fail-closed receipt before write."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/runner.py#L54 "runner.main @main"
+  }
+  v10_writer = method "writer.execute" {
+    #source_defined
+    description "Main: one finite create/update, exact-title/revision reconciliation, immediate exact readback, protected fields never sent."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/writer.py#L1 "writer.py @main"
+  }
+  v10_clients = code "LiveLessonsClient / ProtectedNovelLessonsClient" {
+    #source_defined
+    description "Main live.py: catalog-route and approved-draft-route clients injected by runner. Line UNKNOWN."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/live.py "live.py @main (line unknown)"
+  }
+  v10_notion = state "EXTERNAL: Notion Lessons Learned database" {
+    #unknown
+    description "External system; not read in this audit. No live write/readback evidenced for any of the seven PR entries."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/docs/3305-lessons-learned-write-route.md#L54 "write route doc @main"
+  }
+  v10_missing_authority = checkpoint "MISSING: merge grants NO Notion authority" {
+    #missing
+    description "MISSING by design, no arrow: catalog merge authorizes content only; separate owner /agent-os notion-write endpoint stays disconnected until owner command."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/docs/3305-lessons-learned-write-route.md#L54 "write route doc @main"
+  }
+  v10_missing_entries = state "MISSING: PR entries on main / live Notion rows" {
+    #missing
+    description "MISSING endpoint, no arrow: #4115/#4414 entries absent from main catalog; no owner command evidenced. Evidence required: merge + owner command + exact readback."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/catalog.py#L72 "LESSONS @main (approx line)"
+  }
+  v10_publisher = code "protected_publisher.py (separate lane)" {
+    #source_defined
+    description "Main: protected startup/drain adapter for one create lane; registers/enables no deployment. Disconnected: no arrow by design."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/protected_publisher.py#L1 "protected_publisher @main"
+  }
+  v10_ci_4414 = checkpoint "WORKFLOW-OBSERVED: #4414 exact-head CI" {
+    #workflow_observed
+    description "Re-fetched 2026-12-20: 36 check runs, 20 success, 16 skipped, 0 failures incl. CKR6 mutation gate + aggregate gate success. Workflow-observed only, not runtime proof."
+    link https://github.com/Blummer92/agent-os/pull/4414 "PR #4414"
+  }
+  v10_reviewed -> v10_catalog_4115 "SOURCE-DEFINED (PR #4115 only): six inert catalog entries" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/blob/42e4db261b86ec4d5da5819a0152e5dc04419577/scripts/agent_os_notion_lessons_write/catalog.py#L1211 "entries @4115"
+  }
+  v10_reviewed -> v10_catalog_4414 "SOURCE-DEFINED (PR #4414 only): LL-39 Supporting Cases entry" {
+    #candidate
+    link https://github.com/Blummer92/agent-os/blob/11ea523625e153206e77ac70432ddf8e93f6735d/scripts/agent_os_notion_lessons_write/catalog.py#L1348 "entry @4414"
+  }
+  v10_catalog_main -> v10_admit "SOURCE-DEFINED: entry_for lookup; only on-main entries admissible" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/admission.py#L52 "admit @main"
+  }
+  v10_owner -> v10_admit "SOURCE-DEFINED: owner-only unedited notion-write command admits" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/admission.py#L36 "admission @main"
+  }
+  v10_admit -> v10_runner "SOURCE-DEFINED: admission then execute-phase re-verification" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/runner.py#L54 "runner @main"
+  }
+  v10_runner -> v10_writer "SOURCE-DEFINED: one writer call after re-verification + receipt" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/runner.py#L54 "runner @main"
+  }
+  v10_runner -> v10_clients "SOURCE-DEFINED: injects catalog-route or approved-draft client" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/runner.py#L94 "client injection @main"
+  }
+  v10_writer -> v10_notion "SOURCE-DEFINED: one create/update + exact readback; protected fields unsent" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_notion_lessons_write/writer.py#L1 "writer @main"
+  }
+  v10_catalog_4414 -> v10_ci_4414 "WORKFLOW-OBSERVED: 36 runs, 20 success, 16 skipped, 0 failures" {
+    #workflow_observed
+    link https://github.com/Blummer92/agent-os/pull/4414 "PR #4414 checks"
+  }
+}
+
+views {
+  view v09_ckr2_relevance {
+    title "09 — CKR2 candidate normalization, relevance decision, abstention"
+    description "Evidence ceiling: source-defined (main + PR-only candidate) and fixture tests not run here; F2 semantic endpoint MISSING (five RED tests, #4416 HOLD); zero runtime-verified edges."
+    include v09_live_row
+    include v09_normalize
+    include v09_bound
+    include v09_select
+    include v09_match
+    include v09_applicability
+    include v09_abstain
+    include v09_basis
+    include v09_lesson_test
+    include v09_hard_negatives
+    include v09_signals
+    include v09_qualify
+    include v09_f2_missing
+    include v09_f2_proposed
+    include v09_runtime_unknown
+    autoLayout LeftRight
+  }
+  view v10_ckr2_catalog_writer {
+    title "10 — CKR2/CKR11 reviewed lesson, approved catalog, protected Notion writer"
+    description "Evidence ceiling: source-defined writer path on main; no PR catalog entry on main; merging grants NO Notion authority (separate owner notion-write endpoint disconnected); #4414 CI workflow-observed only."
+    include v10_reviewed
+    include v10_catalog_4115
+    include v10_catalog_4414
+    include v10_catalog_main
+    include v10_owner
+    include v10_admit
+    include v10_runner
+    include v10_writer
+    include v10_clients
+    include v10_notion
+    include v10_missing_authority
+    include v10_missing_entries
+    include v10_publisher
+    include v10_ci_4414
+    autoLayout LeftRight
+  }
+}

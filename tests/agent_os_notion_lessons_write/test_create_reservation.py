@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-import io
 import json
 import threading
 import urllib.error
@@ -17,13 +16,10 @@ from scripts.agent_os_notion_lessons_write.create_reservation import (
     REF_PREFIX, reservation_ref, reserve_once,
 )
 from scripts.agent_os_notion_lessons_write.writer import execute
+from tests.agent_os_notion_lessons_write.test_auto_publish_boundaries import Reply
 from tests.agent_os_notion_lessons_write.test_writer import Client
 
 SHA = "a" * 40
-
-
-class _Reply(io.BytesIO):
-    status = 201
 
 
 class AtomicRefs:
@@ -55,7 +51,7 @@ class AtomicRefs:
         result = {"ref": ref, "object": {"sha": SHA}}
         if self.malformed:
             result["ref"] = "refs/tags/not-ours"
-        return _Reply(json.dumps(result).encode())
+        return Reply(json.dumps(result).encode())
 
 
 def reserve(store, request_id=catalog.REQUEST_ID):
@@ -179,3 +175,25 @@ def test_readonly_reconciliation_unchanged_needs_no_second_reservation():
     assert result["status"] == "unchanged"
     assert result["write_attempts"] == 0
     assert len(store.names) == 0
+
+
+def test_exact_reservation_reply_limit_and_oversize_use_real_bounded_read():
+    from scripts.agent_os_notion_lessons_write.create_reservation import MAX_REPLY_BYTES
+
+    class SizedReply(AtomicRefs):
+        def __init__(self, size):
+            super().__init__()
+            self.size = size
+
+        def open(self, req, timeout):
+            with super().open(req, timeout) as reply:
+                body = reply.read()
+            # JSON permits trailing spaces; the byte cap still applies.
+            return Reply(body + b" " * (self.size - len(body)))
+
+    try:
+        reserve(SizedReply(MAX_REPLY_BYTES))
+    except WriteBlocked as exc:
+        raise AssertionError("a valid reservation receipt at the limit was refused") from exc
+    with pytest.raises(WriteBlocked, match="^create-reservation-unavailable$"):
+        reserve(SizedReply(MAX_REPLY_BYTES + 1))

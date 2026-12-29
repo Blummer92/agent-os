@@ -40,14 +40,16 @@ def _die_after_settled_persist(db, result):
     if pid == 0:  # pragma: no cover - child
         cli = WorkflowSchedulerCLI(db_path=db)
         cli.executor.adapter = _Adapter(result)
-        original = cli.repository.update_claimed_task
+        original = SQLiteRepository.update_claimed_task
 
-        def persist_then_die(task, token, **kwargs):
-            if original(task, token, **kwargs):
+        def persist_then_die(self, task, token, **kwargs):
+            if original(self, task, token, **kwargs):
                 os._exit(137)
             os._exit(3)
 
-        cli.repository.update_claimed_task = persist_then_die
+        # Forked child only: wrap the canonical writer on the class, since an
+        # instance override is refused before dispatch (QA #4437 Q-03).
+        SQLiteRepository.update_claimed_task = persist_then_die
         cli.run_workflow("wf")
         os._exit(4)
     _, status = os.waitpid(pid, 0)
@@ -232,15 +234,16 @@ def test_recovery_reconciles_already_completed_task_before_approval_scope_check(
 
 
 def test_completion_refuses_to_overwrite_peer_plan_update(tmp_path, monkeypatch):
-    db = _plan(tmp_path)
+    db = _plan(tmp_path, ("t0", "t1"))
     runner, peer = WorkflowSchedulerCLI(db_path=db), WorkflowSchedulerCLI(db_path=db)
     original = runner.executor.execute_many
 
     def execute_then_peer_updates_plan(tasks, *args, **kwargs):
         results = original(tasks, *args, **kwargs)
         current = peer.repository.get_workflow("wf")
-        current.dependencies["new-scope"] = []
+        current.set_dependencies("t1", ["t0"])
         assert peer.repository.update_workflow(current)
+        assert peer.repository.get_workflow("wf").dependencies["t1"] == ["t0"]
         return results
 
     monkeypatch.setattr(runner.executor, "execute_many", execute_then_peer_updates_plan)
@@ -248,7 +251,7 @@ def test_completion_refuses_to_overwrite_peer_plan_update(tmp_path, monkeypatch)
     current = peer.repository.get_workflow("wf")
     assert result["status"] == "blocked", result
     assert current.status is WorkflowStatus.RUNNING
-    assert "new-scope" in current.dependencies
+    assert current.dependencies["t1"] == ["t0"]
 
 
 def test_completion_checks_for_unsettled_members_in_same_update(tmp_path, monkeypatch):

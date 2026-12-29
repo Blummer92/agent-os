@@ -18,8 +18,13 @@ from typing import Any, Literal
 from scripts.agent_os_github_git_objects.models import require_branch
 
 from .approval_records import ApprovalApplicabilityResult
+from .state_identity_validation import (
+    require_repository as _state_repository,
+    require_sha40 as _state_sha40,
+)
 from .lifecycle_mutation_guard import AdmissionStatus, LifecycleMutationAdmissionResult
 from .merge_authorization import MergeAuthorizationApplicabilityResult
+from .canonical import canonical_json as _canonical_json, strict_keys as _strict_keys, exact_text as _exact_text
 
 ISSUE_OPERATIONAL_STATE_SCHEMA_NAME = "agent-os-issue-operational-state"
 ISSUE_OPERATIONAL_STATE_SCHEMA_VERSION = "1.0"
@@ -193,27 +198,11 @@ _AUTHORITY_REASON_PREFIX = {
 }
 
 
-def _exact_text(value: object, name: str, maximum: int = 4096) -> str:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a built-in string")
-    if not value or len(value.encode("utf-8")) > maximum or _CONTROL_RE.search(value):
-        raise ValueError(f"{name} is outside bounds")
-    return value
-
-
 def _repository(value: object) -> str:
-    text = _exact_text(value, "repository", 255)
-    if not _REPOSITORY_RE.fullmatch(text):
-        raise ValueError("repository is malformed")
-    return text
-
+    return _state_repository(value, _exact_text, _REPOSITORY_RE)
 
 def _sha40(value: object, name: str) -> str:
-    text = _exact_text(value, name, 40)
-    if not _SHA40_RE.fullmatch(text):
-        raise ValueError(f"{name} must be a lowercase 40-character SHA")
-    return text
-
+    return _state_sha40(value, name, _exact_text, _SHA40_RE)
 
 def _optional_sha40(value: object, name: str) -> str | None:
     return None if value is None else _sha40(value, name)
@@ -257,24 +246,11 @@ def _canonical_strings(
     return tuple(sorted(checked))
 
 
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def _state_id(payload: object) -> str:
     material = b"agent-os-issue-operational-state:v1\0" + _canonical_json(payload).encode(
         "utf-8"
     )
     return f"issue-operational-state:{hashlib.sha256(material).hexdigest()}"
-
-
-def _strict_keys(payload: dict[str, Any], expected: frozenset[str], name: str) -> None:
-    unknown = set(payload) - expected
-    missing = expected - set(payload)
-    if unknown:
-        raise ValueError(f"{name} contains unknown fields: {sorted(unknown)}")
-    if missing:
-        raise ValueError(f"{name} is missing fields: {sorted(missing)}")
 
 
 @dataclass(frozen=True, slots=True)

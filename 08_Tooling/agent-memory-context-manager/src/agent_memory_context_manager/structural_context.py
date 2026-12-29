@@ -22,7 +22,7 @@ from agent_memory_context_manager.coding_knowledge_selection import (
 
 _ADVISORY_SCHEMA = "agent-os-ast-grep-advisory/1"
 _ENGINE_NAME = "ast-grep-py"
-_ENGINE_VERSION = "0.51.3"
+_ENGINE_VERSION = "0.51.4"
 _ACCEPTED_OPERATIONS = frozenset(
     {"definitions", "changed-definitions", "sync-function-pattern"}
 )

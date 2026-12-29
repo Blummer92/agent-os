@@ -22,7 +22,6 @@ policy-text regression tests, NOT live proof that an agent follows the
 instructions, and PR #2077 is supporting repair evidence here -- never
 an applied-lesson receipt.
 """
-from agent_memory_context_manager.coding_knowledge_selection import CodingKnowledgeRequest
 from agent_memory_context_manager.lesson_activation_bridge import (
     LessonActivationSkip,
     normalize_lesson_row,
@@ -32,6 +31,8 @@ from agent_memory_context_manager.lesson_preflight import (
     LessonRecordEvidence,
     LessonRetrievalStatus,
 )
+
+from test_3973_pagination_exhaustion import request
 
 PRIMARY = "https://github.com/Blummer92/agent-os/issues/2064"
 SUPPORTING_PR = "https://github.com/Blummer92/agent-os/pull/2077"
@@ -89,20 +90,6 @@ def live_row(**overrides):
     }
     row.update(overrides)
     return row
-
-
-def request(**overrides):
-    data = dict(
-        task_reference="issue:#3973",
-        ecosystem_hints=("python",),
-        capability_keywords=("testing",),
-        target_path_hints=(),
-        canonical_rule_refs=(),
-        known_knowledge_refs=(),
-        specialized_knowledge_required=None,
-    )
-    data.update(overrides)
-    return CodingKnowledgeRequest(**data)
 
 
 def test_valid_supporting_refs_join_primary_first_in_row_order():

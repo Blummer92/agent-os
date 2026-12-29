@@ -5,6 +5,7 @@ import pytest
 
 from scripts.agent_os_notion_lessons_write import writer
 from tests.agent_os_notion_lessons_write import test_semantic_snapshot as scan
+from tests.agent_os_notion_lessons_write import test_writer_helper_boundaries as helpers
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
 
 
@@ -17,6 +18,8 @@ TITLE_BOUNDARY_CASES = (
         "cache Python inventory output title report entry dependency",
         False,
     ),
+    # Exactly three shared terms, at least half of the shorter title.
+    ("cache Python inventory", "cache Python inventory package", True),
 )
 
 
@@ -41,7 +44,7 @@ def test_snapshot_bounds(rows, reason):
 
 
 def test_complete_200_row_snapshot_includes_last_duplicate_without_writes():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     duplicate, = client.rows
     client.rows = [
         scan.row(n, scan.OTHER, 1000 + n) for n in range(100, 299)
@@ -70,5 +73,19 @@ def test_numeric_order():
     client = scan.client_for(scan.snap([scan.row(n, scan.MATCH, n) for n in (101, 9, 10)]))
     result = writer.execute(scan.REQUEST, client)
     assert result.get("duplicate_lesson_ids") == ["LL-9", "LL-10", "LL-101"]
+    client.reserve_create.assert_not_called()
+    client.create.assert_not_called()
+
+
+@pytest.mark.parametrize("title", ["the of and", "   "])
+def test_titles_without_terms_refuse_by_code(title):
+    helpers.assert_blocked_exact(lambda: writer._possible_same_lesson(title, "cache setup"),
+                                 "malformed-duplicate-title")
+
+
+def test_ten_possible_duplicates_are_still_reviewed():
+    client = scan.client_for(scan.snap([scan.row(n, scan.MATCH, n) for n in range(1, 11)]))
+    result = writer.execute(scan.REQUEST, client)
+    assert result.get("duplicate_lesson_ids") == [f"LL-{n}" for n in range(1, 11)]
     client.reserve_create.assert_not_called()
     client.create.assert_not_called()

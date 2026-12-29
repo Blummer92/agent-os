@@ -24,6 +24,7 @@ from workflow_scheduler.execution.cloud_build_lease_lifecycle import (
 from workflow_scheduler.execution.single_issue_pilot import (
     PilotLeaseGrant,
     PilotLeaseReleaseObservation,
+    PilotLeaseTerminalRecord,
     pilot_holder_identity,
     pilot_lease_identity,
 )
@@ -61,6 +62,7 @@ class FakeLease:
     def __init__(self, *, release_result=True):
         self.acquire_calls = []
         self.release_calls = []
+        self.terminal_record_calls = []
         self.release_result = release_result
 
     def acquire(self, request):
@@ -80,6 +82,15 @@ class FakeLease:
             holder_identity=grant.holder_identity,
             generation=grant.generation,
             ambiguous=not self.release_result,
+        )
+
+    def record_terminal_disposition(self, grant, disposition):
+        self.terminal_record_calls.append((grant, disposition))
+        return PilotLeaseTerminalRecord(
+            recorded=True,
+            lease_identity=grant.lease_identity,
+            holder_identity=grant.holder_identity,
+            generation=grant.generation,
         )
 
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 import pytest
 
@@ -18,7 +19,7 @@ def _assert_action_contract(content: str) -> None:
     required = [
         "runs:",
         "using: composite",
-        "uses: actions/setup-python@v6",
+        "uses: actions/setup-python@",
         'python-version: "3.11"',
         'cache: "pip"',
         "cache-dependency-path: requirements-dev.txt",
@@ -27,6 +28,7 @@ def _assert_action_contract(content: str) -> None:
     ]
     missing = [pattern for pattern in required if pattern not in content]
     assert not missing, f"shared setup action is missing required contract: {missing}"
+    assert re.search(r"uses: actions/setup-python@[0-9a-f]{40} # v[0-9]+[.]", content), "setup-python must be SHA-pinned"
 
     forbidden = [
         "actions/checkout",

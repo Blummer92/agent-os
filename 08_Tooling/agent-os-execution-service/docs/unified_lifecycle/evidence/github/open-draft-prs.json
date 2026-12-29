@@ -1,0 +1,304 @@
+{
+ "observed_later": {
+  "changes_since_capture": [
+   "#4380 merged at 2026-12-15T20:29:49Z",
+   "#4378 head moved to 65662a1754a97dbb848cb69867d123ff67aa813d"
+  ],
+  "main_head": "eb5dddd54987d151e68f44c5a2db3f9c357c4f1e",
+  "timestamp": "2026-12-15T20:45:49Z",
+  "unchanged": [
+   "#4374 head 040f5d964b9aa4a4c3bcc324c713cd3c26150f00 still Draft",
+   "#4376, #4377, #4379 still open Drafts"
+  ]
+ },
+ "overlap_with_this_package": "none of the 16 files in #4374 or the 5 in #4378 is a file this package creates",
+ "pr4374_files": [
+  {
+   "additions": 3,
+   "deletions": 0,
+   "filename": ".github/workflows/agent-os-ckr6-mutation-gate.yml",
+   "status": "modified"
+  },
+  {
+   "additions": 51,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md",
+   "status": "modified"
+  },
+  {
+   "additions": 43,
+   "deletions": 7,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "status": "modified"
+  },
+  {
+   "additions": 6,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py",
+   "status": "modified"
+  },
+  {
+   "additions": 89,
+   "deletions": 1,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "status": "modified"
+  },
+  {
+   "additions": 129,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py",
+   "status": "added"
+  },
+  {
+   "additions": 137,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/debugging.py",
+   "status": "added"
+  },
+  {
+   "additions": 15,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/factory.py",
+   "status": "modified"
+  },
+  {
+   "additions": 111,
+   "deletions": 1,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "status": "modified"
+  },
+  {
+   "additions": 178,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "status": "modified"
+  },
+  {
+   "additions": 40,
+   "deletions": 7,
+   "filename": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+   "status": "modified"
+  },
+  {
+   "additions": 212,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/tests/test_ckr6_ci_failure_source.py",
+   "status": "added"
+  },
+  {
+   "additions": 178,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/tests/test_ckr6_debugging_reentry.py",
+   "status": "added"
+  },
+  {
+   "additions": 3,
+   "deletions": 2,
+   "filename": "08_Tooling/agent-os-execution-service/tests/test_ckr6_production_gateway.py",
+   "status": "modified"
+  },
+  {
+   "additions": 243,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py",
+   "status": "modified"
+  },
+  {
+   "additions": 64,
+   "deletions": 0,
+   "filename": "08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py",
+   "status": "modified"
+  }
+ ],
+ "pr4374_symbols_added_in_patch": {
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py": [
+   "_maybe_debug_failed_ci",
+   "_terminal_step",
+   "bind_ci_debugging_callback",
+   "wake",
+   "_event_pr"
+  ],
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py": [
+   "RegisteredCIFailure",
+   "TrustedCIFailureSource",
+   "__init__",
+   "_observe",
+   "register",
+   "read_verified_failed_attempt"
+  ],
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/debugging.py": [
+   "VerifiedDebuggingFailure",
+   "bound_reference",
+   "validate",
+   "invocation_for_failure",
+   "verify_debugging_failure"
+  ],
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py": [
+   "_debug_failed_repair",
+   "run_verified_repair",
+   "on_ci_run_completed",
+   "_queue_metrics"
+  ],
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py": [
+   "ProtectedCIRepairBindings",
+   "run_verified_ci_repair_stage",
+   "require_current",
+   "reread_carriage",
+   "guarded_invoke",
+   "guarded_verify",
+   "bind_ci_repair_runner",
+   "run"
+  ],
+  "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py": [
+   "_build_invocation",
+   "guided_launcher"
+  ],
+  "08_Tooling/agent-os-execution-service/tests/test_ckr6_ci_failure_source.py": [
+   "RunTransport",
+   "__init__",
+   "read_pull",
+   "read_workflow_run",
+   "list_run_jobs",
+   "test_ci_failure_is_verified_before_diagnostic_hypothesis",
+   "test_noncode_or_stale_ci_evidence_is_not_a_repair_attempt",
+   "test_changing_run_attempt_revokes_prior_failure",
+   "test_current_head_change_revokes_failure_before_guidance",
+   "test_missing_run_or_not_registered_does_not_expose_claim",
+   "test_duplicate_registration_is_same_attempt_not_new_repair",
+   "test_host_ci_wake_routes_lesson_check_before_detailed_debug",
+   "test_verified_ci_wake_reaches_existing_gateway_and_guided_provider",
+   "repair",
+   "test_missing_trusted_repair_runner_fails_before_ci_read",
+   "test_red_new_head_without_ckr6_proof_defers_to_existing_producer"
+  ],
+  "08_Tooling/agent-os-execution-service/tests/test_ckr6_debugging_reentry.py": [
+   "failure",
+   "test_verified_debugging_reentry_delivers_reused_guidance_to_provider",
+   "test_untrusted_or_misbound_failure_is_refused_before_ckr6_post",
+   "test_missing_protected_failure_reader_never_posts_or_calls_model",
+   "test_stale_pr_head_is_blocked_at_gateway_before_debug_request",
+   "test_superseded_failure_after_admission_never_reaches_model",
+   "supersede",
+   "test_nonmatching_or_invalid_attempt_never_satisfies_canonical_verifier",
+   "test_no_matching_lesson_stops_before_provider",
+   "test_diagnostic_prompt_is_bound_to_current_failure",
+   "test_advisory_result_cannot_replay_as_authorized_scheduler_repair"
+  ],
+  "08_Tooling/agent-os-execution-service/tests/test_ckr6_production_gateway.py": [
+   "production"
+  ],
+  "08_Tooling/agent-os-execution-service/tests/test_ckr6_scheduler_dispatch.py": [
+   "test_ci_repair_recovers_original_running_claim_without_relaunch",
+   "OriginalClaimRepository",
+   "get_task",
+   "read_unconfirmed_coding_worker_claim",
+   "ExistingClaudeHost",
+   "__init__",
+   "reconcile",
+   "test_ci_repair_composes_existing_sqlite_scheduler_and_claude_guided_launch",
+   "reread",
+   "invoke_native"
+  ],
+  "08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py": [
+   "test_guided_repair_launcher_binds_verified_ci_facts_and_lesson_to_claude_prompt"
+  ]
+ },
+ "pulls": {
+  "4374": {
+   "additions": 1502,
+   "base_ref": "main",
+   "changed_files": 16,
+   "commits": 45,
+   "deletions": 18,
+   "draft": true,
+   "head_ref": "feat/ckr6-verified-debug-reentry-20261215",
+   "head_sha": "040f5d964b9aa4a4c3bcc324c713cd3c26150f00",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4374",
+   "merged": false,
+   "number": 4374,
+   "state": "open",
+   "title": "feat(ckr6): trigger lesson-first CI debugging and bounded repair re-entry",
+   "updated_at": "2026-12-15T19:31:06Z"
+  },
+  "4376": {
+   "additions": 21,
+   "base_ref": "main",
+   "changed_files": 1,
+   "commits": 1,
+   "deletions": 0,
+   "draft": true,
+   "head_ref": "test/ckr6-prewrite-canary-4375-20261215",
+   "head_sha": "2ebf7f47ff0028e0f389a3114b6438cd601284d2",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4376",
+   "merged": false,
+   "number": 4376,
+   "state": "open",
+   "title": "test(ckr6): #4375 exact-head prewrite and protected-host canary (inert)",
+   "updated_at": "2026-12-15T18:07:58Z"
+  },
+  "4377": {
+   "additions": 82,
+   "base_ref": "main",
+   "changed_files": 2,
+   "commits": 4,
+   "deletions": 1,
+   "draft": true,
+   "head_ref": "fix/ckr6-prewrite-refusal-diagnostics-20261215",
+   "head_sha": "2fb6eae66db22f3759f24efce7b0cfa21d1d1893",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4377",
+   "merged": false,
+   "number": 4377,
+   "state": "open",
+   "title": "fix(ckr6): expose fail-closed prewrite refusal reason in Actions",
+   "updated_at": "2026-12-15T18:13:12Z"
+  },
+  "4378": {
+   "additions": 746,
+   "base_ref": "main",
+   "changed_files": 5,
+   "commits": 9,
+   "deletions": 0,
+   "draft": true,
+   "head_ref": "feat/ckr6-live-linked-architecture-20261215",
+   "head_sha": "df0022ed6199caef12727de4addbaf96c701b849",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4378",
+   "merged": false,
+   "number": 4378,
+   "state": "open",
+   "title": "feat(architecture): source-linked CKR6 call graph, workflow guards and live run explorer",
+   "updated_at": "2026-12-15T19:13:34Z"
+  },
+  "4379": {
+   "additions": 155,
+   "base_ref": "main",
+   "changed_files": 3,
+   "commits": 3,
+   "deletions": 2,
+   "draft": true,
+   "head_ref": "fix/ckr6-one-approval-reconciliation-20261215",
+   "head_sha": "4b0e5d63dd2ec0eebb4ceac0f03c06d4e2a14737",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4379",
+   "merged": false,
+   "number": 4379,
+   "state": "open",
+   "title": "fix(ckr6): reconcile approved task intake through existing autonomous host",
+   "updated_at": "2026-12-15T19:25:21Z"
+  },
+  "4380": {
+   "additions": 60,
+   "base_ref": "main",
+   "changed_files": 2,
+   "commits": 2,
+   "deletions": 15,
+   "draft": true,
+   "head_ref": "fix/4269-enroll-verified-head-gap",
+   "head_sha": "8d1f81744e3a49ad731ea5244e2078ed22f7d6b0",
+   "html_url": "https://github.com/Blummer92/agent-os/pull/4380",
+   "merged": false,
+   "number": 4380,
+   "state": "open",
+   "title": "fix(learning): carry verified CKR6 head gaps into Notion enrollment",
+   "updated_at": "2026-12-15T19:27:30Z"
+  }
+ }
+}

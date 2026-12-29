@@ -13,20 +13,15 @@ Scheduler admission.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.agent_os_execution_checkpoint.identity import canonical_json_bytes
 from scripts.agent_os_execution_checkpoint.store import (
-    CheckpointStoreCapacityExceeded,
     CheckpointStoreIntegrityConflict,
-    CheckpointStoreUnavailable,
-    _atomic_write,
-    _ensure_dir,
-    _existing_records_footprint,
-    _reject_symlink,
+    _append_bounded_record,
+    _load_bounded_json_record,
 )
 
 from .executor_routing import ExecutorRouteDecision
@@ -77,23 +72,16 @@ def append_route_decision(
     if type(route_decision) is not ExecutorRouteDecision:
         raise TypeError("route_decision must be an exact ExecutorRouteDecision")
     directory = _route_decision_directory(store_root)
-    _reject_symlink(directory)
-    _ensure_dir(directory)
     filename = _filename_for_decision_id(route_decision.decision_id)
     payload = canonical_json_bytes(route_decision.to_dict())
-    if len(payload) > MAX_ROUTE_DECISION_BYTES:
-        raise CheckpointStoreCapacityExceeded(
-            "route decision exceeds the per-record size bound"
-        )
-    destination = directory / filename
-    if not destination.exists():
-        count, total_bytes = _existing_records_footprint(directory)
-        if (
-            count + 1 > MAX_ROUTE_DECISIONS
-            or total_bytes + len(payload) > MAX_ROUTE_DECISION_STORE_BYTES
-        ):
-            raise CheckpointStoreCapacityExceeded("route decision store is at capacity")
-    path, already_present = _atomic_write(directory, filename, payload)
+    path, already_present = _append_bounded_record(
+        directory, filename, payload,
+        max_record_bytes=MAX_ROUTE_DECISION_BYTES,
+        max_records=MAX_ROUTE_DECISIONS,
+        max_store_bytes=MAX_ROUTE_DECISION_STORE_BYTES,
+        oversized_message="route decision exceeds the per-record size bound",
+        capacity_message="route decision store is at capacity",
+    )
     return AppendRouteDecisionOutcome(
         decision_id=route_decision.decision_id, path=path, already_present=already_present
     )
@@ -106,23 +94,14 @@ def load_route_decision(
 
     canonical = _canonical_decision_id(decision_id)
     directory = _route_decision_directory(store_root)
-    _reject_symlink(directory)
-    path = directory / _filename_for_decision_id(canonical)
-    _reject_symlink(path)
-    try:
-        payload = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise RouteDecisionNotFound(canonical) from exc
-    except OSError as exc:
-        raise CheckpointStoreUnavailable(f"unable to read {path}") from exc
-    if len(payload) > MAX_ROUTE_DECISION_BYTES:
-        raise CheckpointStoreIntegrityConflict("route decision exceeds the bounded size")
-    try:
-        decoded = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CheckpointStoreIntegrityConflict(
-            "route decision is not valid UTF-8 JSON"
-        ) from exc
+    filename = _filename_for_decision_id(canonical)
+    decoded = _load_bounded_json_record(
+        directory, filename, canonical,
+        not_found_type=RouteDecisionNotFound,
+        max_record_bytes=MAX_ROUTE_DECISION_BYTES,
+        oversized_message="route decision exceeds the bounded size",
+        malformed_message="route decision is not valid UTF-8 JSON",
+    )
     try:
         route_decision = ExecutorRouteDecision.from_dict(decoded)
     except (TypeError, ValueError) as exc:
@@ -130,9 +109,5 @@ def load_route_decision(
     if route_decision.decision_id != canonical:
         raise CheckpointStoreIntegrityConflict(
             "persisted route decision does not match requested decision identity"
-        )
-    if path.name != _filename_for_decision_id(route_decision.decision_id):
-        raise CheckpointStoreIntegrityConflict(
-            "decision-keyed filename does not match route decision identity"
         )
     return route_decision

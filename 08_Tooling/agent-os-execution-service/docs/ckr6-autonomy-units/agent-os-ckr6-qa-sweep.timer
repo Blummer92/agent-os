@@ -1,0 +1,11 @@
+# Template only: not installed, enabled or verified on any host. See README.md.
+[Unit]
+Description=Look for finished independent QA runs
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=2min
+Unit=agent-os-ckr6-qa-sweep.service
+
+[Install]
+WantedBy=timers.target

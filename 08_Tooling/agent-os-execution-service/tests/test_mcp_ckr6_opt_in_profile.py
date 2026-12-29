@@ -399,9 +399,11 @@ def test_wrapper_forged_record_cannot_admit() -> None:
     genuine = _comment(_result())
     _install_reader([forged, genuine])
     result = _consume()
-    # The forged record is discarded before ambiguity checks; the genuine
-    # record still admits.
-    assert result["ckr6_admits_boundary"] is True
+    # Two server records with the same comment ID are an untrusted
+    # population, even when one record would pass result provenance checks.
+    # The reader must reject duplicates before result selection.
+    assert result["ckr6_admits_boundary"] is False
+    assert result["reason_codes"] == ["github-api-unexpected-response"]
     _install_reader([forged])
     result = _consume()
     assert result["ckr6_admits_boundary"] is False
@@ -617,3 +619,125 @@ def test_production_http_reader_bounds_download(monkeypatch):
         "https://api.github.com/repos/Blummer92/agent-os/issues/2425/comments",
         {"Authorization": "Bearer test"})
     assert status == 200 and body == b"[]"
+
+
+def test_shared_reader_reads_beyond_first_page_and_keeps_token_private() -> None:
+    page_one = [{"id": i, "body": f"record {i}"} for i in range(1, 101)]
+    page_two = [{"id": 101, "body": "newest"}]
+    urls = []
+
+    def http_get(url, headers):
+        urls.append(url)
+        assert headers["Authorization"] == "Bearer " + TOKEN
+        assert TOKEN not in url
+        return 200, json.dumps(page_one if len(urls) % 2 else page_two).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    rows = reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert len(rows) == 101
+    assert rows[-1]["id"] == 101
+    assert len(urls) == 4
+    assert urls[0].endswith("/comments?per_page=100")
+    assert urls[1].endswith("/comments?per_page=100&page=2")
+    assert urls[2:] == urls[:2]  # The second pass validates population stability.
+    assert TOKEN not in json.dumps(rows)
+
+
+def test_shared_reader_rejects_deleted_first_comment_during_pagination() -> None:
+    # A page-1 deletion moves the newest record onto page 1. The first
+    # offset-based scan sees only the original page-1 records; on reread
+    # the population differs and must not be accepted as complete.
+    comments = [{"id": i, "body": f"record {i}"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 1:
+            comments.pop(0)
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
+
+
+def test_shared_reader_rejects_late_insert_during_pagination() -> None:
+    comments = [{"id": i, "body": f"record {i}"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 2:
+            comments.append({"id": 102, "body": "new owner request"})
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
+
+
+def test_shared_reader_rejects_comment_edit_between_scans() -> None:
+    comments = [{"id": i, "body": "original"} for i in range(1, 102)]
+    calls = []
+
+    def http_get(url, headers):
+        calls.append(url)
+        page = 2 if "&page=2" in url else 1
+        batch = [dict(row) for row in comments[(page - 1) * 100:page * 100]]
+        if len(calls) == 2:
+            comments[-1]["body"] = "edited"
+        return 200, json.dumps(batch).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert len(calls) == 4
+
+
+def test_shared_reader_rejects_out_of_order_comment_ids() -> None:
+    reader = GitHubIssueCommentReader(
+        token_provider=_StaticProvider(),
+        http_get=lambda url, headers: (
+            200, json.dumps([{"id": 9}, {"id": 8}]).encode(),
+        ),
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+
+
+def test_shared_reader_rejects_duplicate_ids_across_pages() -> None:
+    page_one = [{"id": i, "body": "first"} for i in range(1, 101)]
+    page_two = [{"id": 100, "body": "duplicate"}]
+    count = 0
+
+    def http_get(url, headers):
+        nonlocal count
+        count += 1
+        return 200, json.dumps(page_one if count == 1 else page_two).encode()
+
+    reader = GitHubIssueCommentReader(token_provider=_StaticProvider(), http_get=http_get)
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"
+    assert count == 2
+
+
+@pytest.mark.parametrize("bad_id", [None, True, 0, "1"])
+def test_shared_reader_rejects_malformed_comment_ids(bad_id) -> None:
+    reader = GitHubIssueCommentReader(
+        token_provider=_StaticProvider(),
+        http_get=lambda url, headers: (200, json.dumps([{"id": bad_id}]).encode()),
+    )
+    with pytest.raises(GitHubIssueCommentReadUnavailable) as error:
+        reader.read_issue_comments(REPOSITORY, ISSUE)
+    assert error.value.reason_code == "github-api-unexpected-response"

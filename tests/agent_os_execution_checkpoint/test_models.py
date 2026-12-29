@@ -333,3 +333,22 @@ def test_deserialize_rejects_oversized_payload() -> None:
 
     with pytest.raises(ValueError):
         deserialize_checkpoint(b"x" * (MAX_SERIALIZED_BYTES + 1))
+
+
+@pytest.mark.parametrize("timestamp", [
+    "2026-08-05T12:00:00.1Z",
+    "2026-08-05T12:00:00+00:00",
+    "2026-8-05T12:00:00Z",
+    "2026-02-30T12:00:00Z",
+])
+def test_recorded_at_must_be_a_real_canonical_utc_second(timestamp: str) -> None:
+    with pytest.raises(ValueError) as refused:
+        make_checkpoint(recorded_at=timestamp)
+    assert str(refused.value) == "recorded_at must use YYYY-MM-DDTHH:MM:SSZ"
+
+
+@pytest.mark.parametrize("invocation", ["inv+1", "inv 1", "inv:1", "inv/1"])
+def test_invocation_id_rejects_noncanonical_transport_tokens(invocation: str) -> None:
+    with pytest.raises(ValueError) as refused:
+        make_checkpoint(invocation_id=invocation)
+    assert str(refused.value) == "invocation_id is malformed"

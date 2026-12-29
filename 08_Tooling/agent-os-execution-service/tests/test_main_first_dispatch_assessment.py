@@ -30,6 +30,8 @@ def dispatch_inputs():
         "status": "sufficient",
         "reason_codes": ["lesson-retrieval-required"],
         "selected_lesson_ids": ["LL-111"],
+        "retrieval_required": True,
+        "notion_read_performed": True,
         "substantial_hypothesis_admissible": True,
         "mutation_admissible": False,
         "execution_authorized": False,

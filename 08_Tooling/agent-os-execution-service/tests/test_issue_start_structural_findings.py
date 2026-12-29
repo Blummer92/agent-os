@@ -72,8 +72,9 @@ def _stub_result():
 def test_preflight_forwards_structural_findings_into_request(monkeypatch):
     captured = {}
 
-    def fake_orchestrate(request, execute_read=None):
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
         captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
         return _stub_result()
 
     monkeypatch.setattr(
@@ -87,13 +88,15 @@ def test_preflight_forwards_structural_findings_into_request(monkeypatch):
         structural_findings=(FINDING,),
     )
     assert captured["request"].structural_findings == (FINDING,)
+    assert captured["independent_assessment"] is False
 
 
 def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
     captured = {}
 
-    def fake_orchestrate(request, execute_read=None):
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
         captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
         return _stub_result()
 
     monkeypatch.setattr(
@@ -106,6 +109,7 @@ def test_preflight_defaults_to_empty_structural_findings(monkeypatch):
         specialized_knowledge_required=True,
     )
     assert captured["request"].structural_findings == ()
+    assert captured["independent_assessment"] is False
 
 
 def test_preflight_rejects_non_tuple_structural_findings(monkeypatch):
@@ -148,7 +152,7 @@ def test_mcp_tool_forwards_parsed_structural_findings(monkeypatch):
     assert "lesson_read_route_status" in result
 
 
-def test_mcp_tool_defaults_to_empty_findings_and_keeps_lesson_rows_path(monkeypatch):
+def test_mcp_tool_defaults_to_empty_findings_and_rejects_diagnostic_rows(monkeypatch):
     captured = {}
 
     def fake_preflight(**kwargs):
@@ -163,10 +167,14 @@ def test_mcp_tool_defaults_to_empty_findings_and_keeps_lesson_rows_path(monkeypa
         issue_number=2781,
         task_reference="issue:#2781",
         specialized_knowledge_required=True,
-        lesson_rows=[],
     )
     assert captured["structural_findings"] == ()
-    assert result["lesson_read_route_status"] == "diagnostic-override"
+    assert result["lesson_read_route_status"] == "not-needed"
+    with pytest.raises(TypeError, match="lesson_rows"):
+        mcp_server.activate_agent_os_issue_start_lessons_tool(
+            repository="Blummer92/agent-os", issue_number=2781,
+            task_reference="issue:#2781", lesson_rows=[],
+        )
 
 
 def test_mcp_tool_rejects_malformed_structural_findings_before_retrieval(monkeypatch):
@@ -295,3 +303,22 @@ def test_preflight_end_to_end_empty_findings_abstains_and_selects():
     assert result["selected_lessons"][0]["selection_reason_codes"] == [
         "applicability-evidence-text-match",
     ]
+
+
+def test_preflight_false_hint_still_requests_independent_assessment(monkeypatch):
+    captured = {}
+
+    def fake_orchestrate(request, execute_read=None, *, independent_assessment=None):
+        captured["request"] = request
+        captured["independent_assessment"] = independent_assessment
+        return _stub_result()
+
+    monkeypatch.setattr(preflight, "orchestrate_lesson_retrieval", fake_orchestrate)
+    activate_issue_start_lesson_preflight(
+        repository="Blummer92/agent-os", issue_number=1,
+        task_reference="task", specialized_knowledge_required=False,
+        structural_findings=(FINDING,),
+    )
+    assert captured["request"].structural_findings == (FINDING,)
+    assert captured["request"].specialized_knowledge_required is True
+    assert captured["independent_assessment"] is True

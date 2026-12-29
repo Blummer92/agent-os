@@ -243,6 +243,7 @@ body:
             "unsupported control 'upload'",
         ),
     ],
+    ids=["duplicate-label","unknown-validation","unsafe-renderer","malformed-validation","unsupported-top-level","unsupported-upload"],
 )
 def test_schema_drift_cases_are_visible_and_not_eligible(
     tmp_path: Path, body: str, expected: str

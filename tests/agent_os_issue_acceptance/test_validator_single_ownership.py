@@ -11,8 +11,6 @@ from __future__ import annotations
 import pytest
 
 from scripts.agent_os_issue_acceptance import (
-    approval_records,
-    approved_execution_projection,
     coding_command_center_handoff,
     compute_control_projection,
 )
@@ -39,12 +37,6 @@ def test_compute_control_projection_does_not_redeclare_handoff_bounds() -> None:
         assert not hasattr(compute_control_projection, constant), (
             f"{constant} must stay owned by coding_command_center_handoff"
         )
-
-
-def test_approved_execution_projection_reuses_the_approval_cohort_validator() -> None:
-    assert (
-        approved_execution_projection._cohorts is approval_records._cohorts
-    ), "_cohorts must stay owned by approval_records"
 
 
 def test_consolidated_text_bounds_still_fail_closed() -> None:

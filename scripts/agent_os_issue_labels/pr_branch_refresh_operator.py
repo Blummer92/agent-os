@@ -21,11 +21,15 @@ from scripts.agent_os_github_git_objects.branch_update import (
 )
 # #3153: reuse the canonical redaction rule for failed-command evidence instead
 # of duplicating it. Importing the sibling owner keeps one source of truth for
-# which token/credential shapes are masked before evidence persistence.
-from scripts.agent_os_github_git_objects.cli import (
-    _sanitize_diagnostic as _redact_credential_like,
-)
-from scripts.agent_os_github_issue_provider.auth import build_token_client
+# which token/credential shapes are masked before evidence persistence. The
+# import is deferred to call time: the cli module (and the token-client auth
+# module below) eagerly reach PyGithub, and importing this operator module --
+# e.g. for the canonical validation command ids on the chat-host path -- must
+# not require PyGithub to be installed.
+def _redact_credential_like(text: str) -> str:
+    from scripts.agent_os_github_git_objects.cli import _sanitize_diagnostic
+
+    return _sanitize_diagnostic(text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,6 +366,9 @@ class PullRequestBranchRefreshReceipt:
 
 def build_branch_refresh_github_client(environment: Mapping[str, str]):
     """Build the branch-refresh client through the canonical token boundary."""
+
+    # Deferred: auth eagerly imports PyGithub; see _redact_credential_like.
+    from scripts.agent_os_github_issue_provider.auth import build_token_client
 
     return build_token_client(environment, user_agent="agent-os-pr-branch-refresh/1")
 

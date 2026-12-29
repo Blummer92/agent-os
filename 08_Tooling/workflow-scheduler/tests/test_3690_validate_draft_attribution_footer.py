@@ -10,8 +10,10 @@ one known footer (#3730); ``validate-draft`` did not.
 The repair is deliberately narrow and this file pins every boundary it must not
 move: exactly one *known* trailing footer, ``validate-draft`` only, grammar and
 actor/repository/event gates unchanged, no footer tolerance for any other
-operation (``merge_authorization_source`` rejects footers on purpose, because a
-footer is in-band evidence of agent authorship).
+operation except ``ready-admit`` (owner decision on #3690, Dec 15 2026; pinned in
+``test_3690_ready_admit_attribution_footer.py``). ``merge_authorization_source``
+still rejects footers on purpose, because a footer is in-band evidence of agent
+authorship.
 """
 from __future__ import annotations
 
@@ -146,7 +148,6 @@ OTHER_OPERATIONS = [
     ("discover", "/agent-os discover", 3502),
     ("inspect-runtime", "/agent-os inspect-runtime", 3502),
     ("resume", f"/agent-os resume executor-handoff:{'a' * 64}", 3502),
-    ("ready-admit", f"/agent-os ready-admit 3687 {HEAD_SHA} {'b' * 64}", 3502),
     ("merge-admit", f"/agent-os merge-admit 3687 {HEAD_SHA} {'b' * 64} squash", 3502),
     (
         "recover-ready",
@@ -199,7 +200,11 @@ def test_other_operations_still_reject_a_footer(command: str, issue_number: int)
 def test_the_table_covers_every_fixed_operation_grammar() -> None:
     # Guard against the table silently missing a newly added ingress operation:
     # every distinct "/agent-os <verb>" accepted by the parser appears above.
-    verbs = {command.split()[1] for _, command, _ in OTHER_OPERATIONS} | {"validate-draft"}
+    # validate-draft and ready-admit are the two footer-tolerant operations.
+    verbs = {command.split()[1] for _, command, _ in OTHER_OPERATIONS} | {
+        "validate-draft",
+        "ready-admit",
+    }
     assert verbs == {
         "discover",
         "inspect-runtime",

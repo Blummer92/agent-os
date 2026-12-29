@@ -499,7 +499,6 @@
   "tests/test_agent_os_draft_aggregate_admission.py": 0.1,
   "tests/test_agent_os_environment_contract.py": 0.01,
   "tests/test_agent_os_environment_health.py": 8.01,
-  "tests/test_agent_os_fixture_inventory.py": 0.0,
   "tests/test_agent_os_frontend_checks.py": 0.31,
   "tests/test_agent_os_frontend_scope_expansion.py": 0.04,
   "tests/test_agent_os_github_target_guard.py": 0.0,

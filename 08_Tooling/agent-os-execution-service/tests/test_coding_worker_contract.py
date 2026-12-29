@@ -178,3 +178,17 @@ def test_provider_substitution_does_not_change_contract_shape() -> None:
     second = request()
     assert first.to_dict().keys() == second.to_dict().keys()
     assert result().to_dict().keys() == result().to_dict().keys()
+
+
+@pytest.mark.parametrize("factory,field", [
+    (request, "execution_authorized"),
+    (result, "validation_authorized"),
+])
+def test_wire_authority_requires_literal_false_not_integer_zero(factory, field):
+    """JSON integer zero cannot impersonate the Boolean false authority field."""
+    value = factory()
+    payload = value.to_dict()
+    assert payload[field] is False
+    payload[field] = 0
+    with pytest.raises(ValueError, match=f"^{field} must be false$"):
+        type(value).from_dict(payload)

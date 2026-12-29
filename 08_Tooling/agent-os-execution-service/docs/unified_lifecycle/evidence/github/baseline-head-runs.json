@@ -1,0 +1,39 @@
+{
+ "check_runs_total_at_readback": 457,
+ "event_conclusion_counts_first_100_newest": [
+  [
+   "issue_comment",
+   "skipped"
+  ],
+  [
+   "issue_comment",
+   "success"
+  ],
+  [
+   "workflow_run",
+   "skipped"
+  ],
+  [
+   "workflow_run",
+   "success"
+  ]
+ ],
+ "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+ "note": "The push-triggered run is older than the newest 100 runs, so it is read back directly by id.",
+ "push_run": {
+  "conclusion": "success",
+  "event": "push",
+  "head_branch": "main",
+  "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "html_url": "https://github.com/Blummer92/agent-os/actions/runs/49605644084",
+  "id": 49605644084,
+  "name": "Agent OS Validation Gate",
+  "path": ".github/workflows/agent-os-validation.yml",
+  "run_attempt": 1,
+  "run_started_at": "2026-12-15T17:41:59Z",
+  "status": "completed",
+  "updated_at": "2026-12-15T17:49:05Z"
+ },
+ "workflow_runs_in_first_capture_listing": 100,
+ "workflow_runs_total_at_readback": 162
+}

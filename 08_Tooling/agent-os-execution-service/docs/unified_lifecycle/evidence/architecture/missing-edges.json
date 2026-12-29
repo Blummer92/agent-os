@@ -1,0 +1,215 @@
+{
+ "edges": [
+  {
+   "blocking_refs": [
+    "#4375"
+   ],
+   "classification": "MISSING",
+   "from": "ckr6.bridge",
+   "id": "E012",
+   "label": "issue-start result -> coding admission (no issue-launch dispatcher)",
+   "next_action": "Owner decision, not a recommendation to build: the only workflow that launches the protected host requires a PR conversation, the owner as actor and a /agent-os begin-coding comment. The owner's disposition on PR #4376 (comment 7744922571, EV-GH-008) says not to install an issue-opened auto-coding subscriber, so closing this gap is a separately governed host and workflow change.",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "admission.prewrite"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "github.prewriteWf",
+   "id": "E016",
+   "label": "dispatch job on protected self-hosted runner (variable-gated)",
+   "next_action": null,
+   "owner": null,
+   "reason": "The dispatch job was skipped on PR #4376 run 49609853163 attempt 2 although the admission job it needs had succeeded, which by the job condition means the repository variable was not 'true' at 18:06Z. The variable's current value and runner enrollment could not be read (EV-GH-006); no run has executed the dispatch job.",
+   "to": "host.protectedHost"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "host.protectedHost",
+   "id": "E017",
+   "label": "load_admitted_execution(receipt) -> ExecutionBindings",
+   "next_action": "Install protected host bindings; fails closed with ckr6-host-installation-missing until then.",
+   "owner": "Repository owner (host installation)",
+   "reason": null,
+   "to": "host.bindings"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "TEST_ONLY",
+   "from": "scheduler.guided",
+   "id": "E030",
+   "label": "guided_launcher injected by host bindings (instantiated only in tests)",
+   "next_action": null,
+   "owner": null,
+   "reason": null,
+   "to": "host.claudeHost"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "scheduler.verifyLaunch",
+   "id": "E032",
+   "label": "Scheduler route cannot reach PROVIDER_RECEIVED (stops at LAUNCH_BOUND)",
+   "next_action": "Needs a gateway-owned provider endpoint for the Claude CLI or an equivalent provider receipt; no supported Claude CLI proxy path exists (claude_launch_gate docstring).",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "ckr6.verifyDelivery"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "host.claudeHost",
+   "id": "E033",
+   "label": "Claude CLI launch is not routed through gated_claude_launch",
+   "next_action": "Join the two lesson-delivery routes by binding the Scheduler launch to the gateway gate; blocked on the provider-endpoint limitation above.",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "gateway.launchGate"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "gateway.invoke",
+   "id": "E041",
+   "label": "provider call (PROVIDER_RECEIVED needs a real provider)",
+   "next_action": null,
+   "owner": null,
+   "reason": "No REAL_PROVIDER_EXECUTION: no provider credentials or protected host in this audit (EV-CKR6-002).",
+   "to": "gateway.provider"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "gateway.trustedHost",
+   "id": "E042",
+   "label": "TrustedCoderHost.edit/run gate on result admission only, not guidance delivery",
+   "next_action": "Bind edit/run to a verified guidance-delivery receipt; not implemented here.",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "ckr6.verifyDelivery"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "scheduler.dispatchPr",
+   "id": "E044",
+   "label": "completed claim -> publish_scoped_result (no production caller)",
+   "next_action": "Compose a protected publisher host that calls publish_scoped_result after settlement; claim shapes must be reconciled (8 keys here vs 9 keys on the exact-head path).",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "publication.publisher"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "publication.atomic",
+   "id": "E046",
+   "label": "commits to the existing PR branch; PR creation is outside this publisher",
+   "next_action": null,
+   "owner": null,
+   "reason": "publish_scoped_result binds to an existing PR and head; no governed publication has been executed against GitHub in this audit.",
+   "to": "github.pr"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "PROPOSED",
+   "from": "github.ci",
+   "id": "E051",
+   "label": "TrustedCIFailureSource reads failed run/jobs (open Draft #4374)",
+   "next_action": null,
+   "owner": null,
+   "reason": null,
+   "to": "autonomy.ciSource"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "PROPOSED",
+   "from": "autonomy.ciSource",
+   "id": "E052",
+   "label": "on_ci_run_completed(task_id, pr_number, run_id) (open Draft #4374)",
+   "next_action": null,
+   "owner": null,
+   "reason": null,
+   "to": "autonomy.onCi"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "PROPOSED",
+   "from": "autonomy.onCi",
+   "id": "E053",
+   "label": "lesson-first failed-repair re-entry (open Draft #4374)",
+   "next_action": null,
+   "owner": null,
+   "reason": null,
+   "to": "autonomy.repair"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "PROPOSED",
+   "from": "autonomy.onCi",
+   "id": "E055",
+   "label": "bounded repair re-dispatch (REPAIR is refused on main)",
+   "next_action": null,
+   "owner": null,
+   "reason": null,
+   "to": "scheduler.dispatchHead"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "scheduler.dispatchHead",
+   "id": "E056",
+   "label": "exact-head claim (9 keys) cannot feed the publisher (8 keys); no production caller",
+   "next_action": "Reconcile the claim shape and add a protected publication host; blocked on the same host-installation boundary.",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "publication.publisher"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "learning.capture",
+   "id": "E062",
+   "label": "durable stage journal hands the event to the protected publisher",
+   "next_action": null,
+   "owner": null,
+   "reason": "The stage-journal to publisher hand-off is source-level only; no deployed protected publisher was observed.",
+   "to": "learning.consume"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "learning.publishNovel",
+   "id": "E065",
+   "label": "lesson becomes readable by the next retrieval",
+   "next_action": null,
+   "owner": null,
+   "reason": "No lesson was published in this audit; the lessons-write workflow ran only as skipped for the canary comments (EV-GH-003).",
+   "to": "ckr6.notion"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "MISSING",
+   "from": "autonomy.repair",
+   "id": "E066",
+   "label": "failed-repair outcomes are not fed to lesson capture",
+   "next_action": "Decide whether failed-repair attempts should create candidates; no code path exists today.",
+   "owner": "Repository owner",
+   "reason": null,
+   "to": "learning.capture"
+  },
+  {
+   "blocking_refs": null,
+   "classification": "UNVERIFIED",
+   "from": "writer.hostAuthoring",
+   "id": "E070",
+   "label": "host-authored content enters evaluation by CLI invocation",
+   "next_action": null,
+   "owner": null,
+   "reason": "Joined by the host through CLI subcommands, not by a repository call chain; fresh-context evaluator provenance is host-declared.",
+   "to": "writer.evaluate"
+  }
+ ]
+}

@@ -1,0 +1,482 @@
+{
+ "baseline": {
+  "captured_utc": "2026-12-15T19:42:26Z",
+  "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "ref": "main",
+  "repository": "Blummer92/agent-os"
+ },
+ "records": [
+  {
+   "artifact": "architecture/baseline.json",
+   "artifact_sha256": "d7a104d20f6a45f3d199914d8a153b1b49cf81562c933485f73b2985edef475c",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-2663f2847fd00e95",
+   "id": "EV-ARCH-001",
+   "limitations": [
+    "Static reachability only: no program was executed against the production environment."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/tree/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "summary": "Audit baseline: main at the #4372 merge, three diagrams treated as hypotheses, one of them not attached.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "architecture/source-map.json",
+   "artifact_sha256": "d71e8e12644ea1378ed01d02384ede219b7fcf3512fdafcb2622134fa03e1768",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-7cee1ccca9eb294f",
+   "id": "EV-ARCH-002",
+   "limitations": [
+    "Calls through getattr, dynamic import or the owner-installed host bindings file are invisible to this index.",
+    "A name with zero production call sites is not proof it is unused at runtime outside this repository."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/tree/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "summary": "Every symbol cited by the manifest with path, line, signature digest, and the production call sites found for the integration seams.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "architecture/missing-edges.json",
+   "artifact_sha256": "3cf644012f2ef71f308c6472fe85e6e161d9f6648baade346c50511808a61973",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-458999bf2ea5e42b",
+   "id": "EV-ARCH-003",
+   "limitations": [
+    "Ownership is the repository's own registry vocabulary; it is a proposal for the owner to confirm."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "evidence-manifest.json",
+   "summary": "19 edges are not VERIFIED: each MISSING edge names an owner and a next action.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "architecture/reuse-inventory.json",
+   "artifact_sha256": "8d61d898f9de1f32ceecd82a4e1078e7f18e4b78009cb9ced0422a542cfb2d0e",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-2c0c5a1da1d19d9b",
+   "id": "EV-ARCH-004",
+   "limitations": [
+    "The second list is a recommendation derived from the call graph, not an implemented design."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "evidence-manifest.json",
+   "summary": "This package adds no runtime object, dependency, ledger or credential path; it lists the existing objects a later integration must join rather than replace.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "ckr6/result-comment-4375.json",
+   "artifact_sha256": "0318e6d54e8947a24dc522364b4fd7244efac64c7a3f7d3fec238880a670b7cd",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "actions-run-49606969083",
+   "id": "EV-CKR6-001",
+   "limitations": [
+    "Proves selection and posting only. It does not prove the lesson reached a coding worker: no provider receipt exists (EV-CKR6-002).",
+    "materiality_source is caller-asserted-material and mutation_admissible is false, so this result is not coding authority.",
+    "Decoded from the card-data comment marker; the card was not independently re-derived."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744389995",
+   "summary": "Trusted bot posted a CKR6 result for issue #4375: status sufficient, LL-103 selected with a guidance digest, a Notion read performed, and no execution, write, merge or closure authorized.",
+   "supports": [
+    "E009",
+    "E010"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T17:49:25Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "ckr6/provider-receipt-not-verified.json",
+   "artifact_sha256": "2cea6108d5e27d785bdfebd5acaab7c29692f1cf0c381aab995cd6d59f6cd337",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "NOT_EXECUTED",
+   "id": "EV-CKR6-002",
+   "limitations": [
+    "No receipt was fabricated, replayed or simulated to fill this record."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "NOT_VERIFIED",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744506666",
+   "summary": "No real provider execution carried LL-103 or any lesson in this audit; none is claimed.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "NOT_VERIFIED"
+  },
+  {
+   "artifact": "ckr6/preflight-not-verified.json",
+   "artifact_sha256": "e2a369e806569c02e46f11feef3b605e427c286b030b1a7060a4e1e1d986832d",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "NOT_EXECUTED",
+   "id": "EV-CKR6-003",
+   "limitations": [
+    "The preflight is advisory-only and does not gate read-only audit output."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "NOT_VERIFIED",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "AGENTS.md#ChatGPT Workflow step 4",
+   "summary": "The CKR6 preflight for this mission was not run; the owner can run it on the PR.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "NOT_VERIFIED"
+  },
+  {
+   "artifact": "ckr6/lesson-delivery-routes.json",
+   "artifact_sha256": "6a62cd6da351eb5322105c243a404631aa9b76cc133f7ff414f25febd6636739",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-74c09505209dd1e9",
+   "id": "EV-CKR6-004",
+   "limitations": [
+    "Production callers outside this repository, such as the owner-installed host bindings file, cannot be seen."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/tree/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "summary": "Root cause of the delivery gap, derived from the call graph on main.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "debugging/reproduction-not-verified.json",
+   "artifact_sha256": "55ecd64f85be349eb871b66665439b11e52f537a9bc8ef251f5ff89ddafd8f2c",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "NOT_EXECUTED",
+   "id": "EV-DBG-001",
+   "limitations": [
+    "The owner chose audit plus LikeC4 plus evidence only, to avoid colliding with #4374."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "NOT_VERIFIED",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "n/a",
+   "summary": "No debugging execution happened; the lesson-first reproduce-fix-test loop is described as PROPOSED where it exists only in open Draft #4374.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "NOT_VERIFIED"
+  },
+  {
+   "artifact": "debugging/ci-observation-path.json",
+   "artifact_sha256": "d7f56fa3fbf1e60ad7397c8a7c7ae10e765347d2a82e366266b03051b0b2f4cc",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-6bb5abd5a95917e2",
+   "id": "EV-DBG-002",
+   "limitations": [
+    "REST shapes were read from GitHub's documentation and the repository code, not exercised here."
+   ],
+   "producer": "claude-code-session authoring script (not committed) using scripts.agent_os_lifecycle_architecture.astindex",
+   "provenance": "STATIC_INSPECTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/tree/32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "summary": "CI is observed but not turned into a repair trigger on main.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/issue-4375.json",
+   "artifact_sha256": "5c34bf922719ccab5953c45fa1202cdbf0fafa113f3b20d7e5b77e61f22d7349",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "issue-4375",
+   "id": "EV-GH-001",
+   "limitations": [
+    "Comment bodies are truncated to their first 200 characters; ids, authors and timestamps are exact.",
+    "Proves the issue and commands exist; says nothing about whether a coding worker ran."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/issues/4375",
+   "summary": "Issue #4375 is open with 5 comments: owner FAIL verdict, owner /agent-os ckr6 issue-start, trusted bot result, owner handoff, owner BLOCKED disposition.",
+   "supports": [
+    "E001",
+    "E002"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/run-49606969083-ckr6-bridge.json",
+   "artifact_sha256": "a535fa58640d0dfcb00411be028eedd7f804bec7bcd4c35a338f555c488bcf2f",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "actions-run-49606969083",
+   "id": "EV-GH-002",
+   "limitations": [
+    "GitHub-hosted runner only. Proves the read-only CKR6 bridge ran, not that a protected host or coding worker did."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/actions/runs/49606969083",
+   "summary": "Hosted Agent OS CKR6 Lessons Bridge run for the issue-start comment completed with success; classify, execute and revalidate jobs succeeded, failure-report job skipped.",
+   "supports": [
+    "E003",
+    "E004",
+    "dep:github_cloud",
+    "dep:github_cloud.hostedRunner"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T17:49:57Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/run-49606968928-prewrite-skipped.json",
+   "artifact_sha256": "903cdaa79870f26b589770ebde52fc01dc4697b8a0f2b46bab8d92ba3690931a",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "actions-run-49606968928",
+   "id": "EV-GH-003",
+   "limitations": [
+    "A skipped job proves the workflow condition was false for this comment, not why the owner expected otherwise.",
+    "The repository variable that gates the dispatch job could not be read (EV-GH-006)."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/actions/runs/49606968928",
+   "summary": "Prewrite admission workflow triggered by the same comment concluded skipped; both jobs, including the protected-host dispatch, were skipped.",
+   "supports": [
+    "E011",
+    "E012"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T17:48:34Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/open-draft-prs.json",
+   "artifact_sha256": "1fc0188b727fc1a55e9c2f0def70b70010795be27a0f15c7f8765da012a0f80c",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "open-draft-prs",
+   "id": "EV-GH-004",
+   "limitations": [
+    "Open PR heads move; these are the heads observed at capture time and are not merged behavior.",
+    "Symbols are taken from added lines of the #4374 patch, not from running that branch."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/pulls?q=is%3Apr+is%3Aopen+draft%3Atrue",
+   "summary": "Open Drafts #4374, #4376 to #4380 read back. #4374 adds TrustedCIFailureSource, TrustedCoderHost.on_ci_run_completed and the failed-repair debugging entry; none is on main.",
+   "supports": [
+    "E051",
+    "E052",
+    "E053",
+    "E055",
+    "node:autonomy.ciSource",
+    "node:autonomy.onCi"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/merged-prs.json",
+   "artifact_sha256": "ce39df0d53c44a819208c06942276bb24c953c231babe3ffc5fbd587c5250682",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "merged-prs",
+   "id": "EV-GH-005",
+   "limitations": [
+    "A merged PR proves source landed on main, not that any runtime path is deployed or enabled."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/pull/4372",
+   "summary": "PRs #4358, #4359, #4360, #4369 and #4372 are merged; #4372 is the merge commit that is the audited baseline.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/actions-variable-read-refused.json",
+   "artifact_sha256": "01349678da0893c3389afb14de8c623aa4f31fae0adfcfe71e234015c122a9b5",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "NOT_EXECUTED",
+   "id": "EV-GH-006",
+   "limitations": [
+    "The read was refused; no fallback was attempted. The owner can read the variable in repository settings."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "NOT_VERIFIED",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/settings/variables/actions",
+   "summary": "Whether the protected-host dispatch is enabled on this repository is unverifiable from this session.",
+   "supports": [
+    "E016"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T19:42:26Z",
+   "verification_status": "NOT_VERIFIED"
+  },
+  {
+   "artifact": "github/baseline-head-runs.json",
+   "artifact_sha256": "b31da851e80a4d46eb92e684b03b1f6b72d101f6adba876a3889ea593bfa31b3",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "actions-run-49605644084",
+   "id": "EV-GH-007",
+   "limitations": [
+    "Counts grow as workflow_run jobs fire on the SHA; they are as of the readback time.",
+    "Proves CI starts on a head and that this head's push run passed; says nothing about a head that carries this package."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/actions/runs/49605644084",
+   "summary": "Push run Agent OS Validation Gate on the exact baseline SHA completed with success, and the SHA carries 457 check runs, so a head that lands starts CI on that exact SHA.",
+   "supports": [
+    "E047"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T20:45:49Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "github/run-49609853163-prewrite-pr4376.json",
+   "artifact_sha256": "4b8485aea47c34efab4ae71e18ad4152b4d11750397e4a266d18c5be9e94e6c5",
+   "attempt_number": 2,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "actions-run-49609853163",
+   "id": "EV-GH-008",
+   "limitations": [
+    "Admission here is for PR #4376, a canary, not for a task that then ran; no coding worker executed.",
+    "The skip implies the variable was not 'true' at that time; its current value was not readable (EV-GH-006).",
+    "The owner's comment is quoted only by id, author, time and a short opening."
+   ],
+   "producer": "claude-code-session:gh-api-readback (read-only REST)",
+   "provenance": "REAL_GITHUB_EXECUTION",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "https://github.com/Blummer92/agent-os/actions/runs/49609853163",
+   "summary": "An owner /agent-os begin-coding comment on PR #4376 started the prewrite workflow; after a rerun its admission job succeeded and the protected-host dispatch job was skipped.",
+   "supports": [
+    "E013",
+    "E014",
+    "E015",
+    "E016"
+   ],
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T20:45:49Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "qa/qa-001-checker-real-tree.json",
+   "artifact_sha256": "2e8e5bebc9a42099fba1b29d0804187e69cb353370ebeaa8a973d720245a343e",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-ebb99404c9741f94",
+   "id": "EV-QA-001",
+   "limitations": [
+    "Local replay of static analysis, not a GitHub execution; CI on the PR head is the GitHub evidence.",
+    "Run on the merged tree; the package adds no Python the checker inspects.",
+    "Before the merge, on the bare baseline tree, the same run had 0 errors and 0 warnings."
+   ],
+   "producer": "local shell session (python 3.13, likec4 1.61.1)",
+   "provenance": "LOCAL_REPLAY",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "python -m scripts.agent_os_lifecycle_architecture.check --git-pin",
+   "summary": "Checker run with the hardened rules on the tree that is the PR head: the baseline commit merged with main at eb5dddd, plus the package. 74 nodes, 70 edges, 61 symbols, 0 errors, 1 warning (one call site moved from line 128 to 142 in #4380's change); pinned lines re-read from the baseline commit.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T21:05:37Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "qa/qa-002-likec4-compile.json",
+   "artifact_sha256": "6b7b70d65381f314b53857e11eda5ec34e7b0eb7dbf78a064e9731c5ad24a5f5",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-16c9abd2f2a2a1da",
+   "id": "EV-QA-002",
+   "limitations": [
+    "Tool installed in a scratch directory, not added to the repository.",
+    "Validates syntax and compiled structure, not that a rendered image looks good."
+   ],
+   "producer": "local shell session (python 3.13, likec4 1.61.1)",
+   "provenance": "LOCAL_REPLAY",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "likec4 1.61.1 validate and export json, then check --compiled-model",
+   "summary": "The real LikeC4 compiler accepts the specification, generated model and six views, lays them out, and its compiled relations and views match the manifest.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T20:51:16Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "qa/qa-003-pytest-and-mutants.json",
+   "artifact_sha256": "114775015ed142d7bd9540cdaad7a12e53afef93c8435fbd0cefed165f2d0399",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-d8f92026ebb2bcf1",
+   "id": "EV-QA-003",
+   "limitations": [
+    "Tests use synthetic repositories; they prove the checker detects drift, not that the real manifest is right (EV-QA-001 does that).",
+    "Mutation runs were manual: 5 mutants in the first pass and 10 for the rules added after the independent review (supports binding, call-site anchor, text source, NOT_VERIFIED execution, provider field, git-pin, unknown supports, alias, getattr call, getattr use). Alias and getattr first survived, so tests were added and the mutants killed."
+   ],
+   "producer": "local shell session (python 3.13, likec4 1.61.1)",
+   "provenance": "LOCAL_REPLAY",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "pytest tests/agent_os_lifecycle_architecture",
+   "summary": "113 tests pass (positive, negative and mutation). Disabling each of 15 checker, index and parser rules in turn made at least one test fail.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T20:51:17Z",
+   "verification_status": "VERIFIED"
+  },
+  {
+   "artifact": "qa/qa-004-independent-review.json",
+   "artifact_sha256": "27b725b9399303b1a72930d7c2da0fb3f51fb59a7133bcb7593f5a62e76be56e",
+   "attempt_number": 1,
+   "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "execution_id": "local-222adc949fc37c27",
+   "id": "EV-QA-004",
+   "limitations": [
+    "The reviewer is a model; its checks are as good as its script. It re-verified statically and by read-only GitHub REST spot checks.",
+    "The report is summarised here, not reproduced; the findings list below is the record of what changed."
+   ],
+   "producer": "independent review subagent, fresh context (its report is model output, not authority)",
+   "provenance": "LOCAL_REPLAY",
+   "repository": "Blummer92/agent-os",
+   "source_reference": "independent QA pass over the uncommitted package, 2026-12-15",
+   "summary": "A fresh reviewer that did not see the implementation reasoning re-derived 82 evidence items with its own script and approved with findings and no blockers. The findings were applied before this commit.",
+   "task_id": "lifecycle-architecture-audit-20261215",
+   "timestamp": "2026-12-15T20:51:17Z",
+   "verification_status": "VERIFIED"
+  }
+ ],
+ "schema": "agent-os-lifecycle-evidence/1",
+ "task_id": "lifecycle-architecture-audit-20261215"
+}

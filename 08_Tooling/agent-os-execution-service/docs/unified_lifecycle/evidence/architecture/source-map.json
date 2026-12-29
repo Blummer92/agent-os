@@ -1,0 +1,783 @@
+{
+ "production_callers": {
+  "ProtectedClaudeCodingWorkerHost": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+     39
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "TrustedCIFailureSource": {
+   "defined_in_production": [],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "build_live_materials": {
+   "defined_in_production": [
+    [
+     "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/live_build.py",
+     478
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/cli.py",
+     "main"
+    ]
+   ],
+   "production_references": 2
+  },
+  "discover_writer_protocol": {
+   "defined_in_production": [],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "enqueue_ckr6_direct_head": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+     352
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "evaluate_draft": {
+   "defined_in_production": [
+    [
+     "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/draft_evaluation.py",
+     298
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/cli.py",
+     "_evaluate_draft"
+    ]
+   ],
+   "production_references": 15
+  },
+  "gate_launch": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+     723
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+     "gated_claude_launch"
+    ]
+   ],
+   "production_references": 1
+  },
+  "gated_claude_launch": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+     27
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "generate_lesson_content": {
+   "defined_in_production": [],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "on_ci_run_completed": {
+   "defined_in_production": [],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "publish_scoped_result": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
+     26
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "run_admitted_coding_stage": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+     239
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+     "run_guarded_host"
+    ]
+   ],
+   "production_references": 2
+  },
+  "run_ckr6_direct_head_once": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+     366
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "run_guarded_host": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+     165
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+     "main"
+    ]
+   ],
+   "production_references": 1
+  },
+  "run_verified_head_coding_stage": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+     356
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "scheduler_claim_guard": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+     522
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "spawn_worker": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+     585
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_delivery_canary.py",
+     "run_canary"
+    ]
+   ],
+   "production_references": 2
+  },
+  "start_task": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+     172
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_delivery_canary.py",
+     "run_canary"
+    ],
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+     "TrustedCoderHost.run"
+    ]
+   ],
+   "production_references": 2
+  },
+  "trusted_scheduler_ports": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+     139
+    ]
+   ],
+   "production_call_sites": [],
+   "production_references": 0
+  },
+  "verify_guidance_delivery": {
+   "defined_in_production": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",
+     209
+    ]
+   ],
+   "production_call_sites": [
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_application_review.py",
+     "review_lesson_application"
+    ],
+    [
+     "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+     "ModelGateway._record_provider_delivery"
+    ]
+   ],
+   "production_references": 4
+  }
+ },
+ "symbols": [
+  {
+   "id": "S001",
+   "kind": "def",
+   "line": 731,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
+   "qualname": "_execute_with_read_route",
+   "signature": "def _execute_with_read_route(envelope: Ckr6Envelope, *, retrieval_required: bool, route: LessonReadRouteResolution | None, diagnostics_sink: list[dict[str, object]] | None=None, match_evidence_sink: dict[str, dict] | None=None, card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None=None) -> dict[str, object]",
+   "signature_sha256": "6aeb093366076ba22515eb0f73e125d7825ee32f1632b2a23d502471b50a34ee"
+  },
+  {
+   "id": "S002",
+   "kind": "def",
+   "line": 180,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/issue_start_lesson_preflight.py",
+   "qualname": "activate_issue_start_lesson_preflight",
+   "signature": "def activate_issue_start_lesson_preflight(*, repository: str, issue_number: int, task_reference: str, ecosystem_hints: tuple[str, ...]=(), language_hints: tuple[str, ...]=(), library_hints: tuple[str, ...]=(), capability_keywords: tuple[str, ...]=(), target_path_hints: tuple[str, ...]=(), canonical_rule_refs: tuple[str, ...]=(), known_knowledge_refs: tuple[str, ...]=(), specialized_knowledge_required: bool | None=None, structural_findings: tuple[StructuralFinding, ...]=(), execute_read: ReadExecutor | None=None, include_guidance_digest: bool=False, match_evidence_sink: dict[str, dict] | None=None, card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None=None) -> dict[str, object]",
+   "signature_sha256": "6618129b57e06e766a675dd04bfcd3ec46515acaa12618c8824cd44496b95105"
+  },
+  {
+   "id": "S003",
+   "kind": "def",
+   "line": 425,
+   "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py",
+   "qualname": "orchestrate_lesson_retrieval",
+   "signature": "def orchestrate_lesson_retrieval(request: CodingKnowledgeRequest, *, execute_read: ReadExecutor | None, independent_assessment: bool=False) -> LessonPreflightResult",
+   "signature_sha256": "b62082a59f759248ece7c5ba5e57e75e89cff75e0698b0376b42d2a2ada289d2"
+  },
+  {
+   "id": "S004",
+   "kind": "def",
+   "line": 206,
+   "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_preflight.py",
+   "qualname": "plan_lesson_preflight",
+   "signature": "def plan_lesson_preflight(request: CodingKnowledgeRequest, *, repair_context: RepairContext=RepairContext.NONE) -> LessonPreflightPlan",
+   "signature_sha256": "90ca49f62220e6597867cf26c5ea3ae7061df55d073475730f32cd2968496750"
+  },
+  {
+   "id": "S005",
+   "kind": "def",
+   "line": 435,
+   "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py",
+   "qualname": "select_coding_knowledge",
+   "signature": "def select_coding_knowledge(request: CodingKnowledgeRequest, candidates: tuple[CodingKnowledgeCandidate, ...]) -> CodingKnowledgeSelectionResult",
+   "signature_sha256": "874c50dea1f87937fe1ae77f042b0d107ca6aafdf4d6130704e178df49c1b54a"
+  },
+  {
+   "id": "S006",
+   "kind": "def",
+   "line": 353,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py",
+   "qualname": "validate_selected_lesson_rows",
+   "signature": "def validate_selected_lesson_rows(lesson_id: str, rows: object) -> LessonRecordEvidence | None",
+   "signature_sha256": "4488b44a5c75c8502d97033e0610e918cd333424aee8c2cf72f03f8d40dca174"
+  },
+  {
+   "id": "S007",
+   "kind": "def",
+   "line": 92,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",
+   "qualname": "resolve_guidance",
+   "signature": "def resolve_guidance(selection: Sequence[SelectedLesson], fetch_rows: Callable[[str], Sequence[Mapping[str, Any]]]) -> tuple[ResolvedGuidance, ...]",
+   "signature_sha256": "46c170ef5af713bcaa1f50e9f48588585e4083c9a674c9419263628dfaadc0db"
+  },
+  {
+   "id": "S008",
+   "kind": "def",
+   "line": 209,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",
+   "qualname": "verify_guidance_delivery",
+   "signature": "def verify_guidance_delivery(claim: Mapping[str, Any], provider_received: Sequence[str], guidance: Sequence[ResolvedGuidance]) -> str | None",
+   "signature_sha256": "7dbe494e0abcb5b923ee1f39ab5812d68bd68ecfeeb8a99d1786483cdc54b02c"
+  },
+  {
+   "id": "S009",
+   "kind": "def",
+   "line": 2127,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py",
+   "qualname": "ckr6_result_admits_boundary",
+   "signature": "def ckr6_result_admits_boundary(payload: Mapping[str, object]) -> bool",
+   "signature_sha256": "de54037693edf0651dd60696f55127c48641eb835048d782122b26d10267ea6a"
+  },
+  {
+   "id": "S010",
+   "kind": "def",
+   "line": 156,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py",
+   "qualname": "prewrite_decision",
+   "signature": "def prewrite_decision(event: object, *, transport: Any, reader: Any) -> dict[str, object]",
+   "signature_sha256": "965b5cbc59ea2ed54e462ad45a449daa97aaf30c8b374e7201375998ce6cd9e1"
+  },
+  {
+   "id": "S011",
+   "kind": "def",
+   "line": 24,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py",
+   "qualname": "receipt_is_admitted",
+   "signature": "def receipt_is_admitted(receipt: object, event: object) -> bool",
+   "signature_sha256": "9d515d93e9b025e4a76b17ab243222732279cfc690bb65e02a183386d1a4a2f6"
+  },
+  {
+   "id": "S012",
+   "kind": "def",
+   "line": 75,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py",
+   "qualname": "require_claim_bound_worker",
+   "signature": "def require_claim_bound_worker(receipt: object, event: object, *, scheduler_claim: object, worker_request: object, provider_invoke: object, verify_result: object, delivery_binding: object=None) -> object",
+   "signature_sha256": "78522b59a88f2040ee27d6ecc652baa50c0d0e2cbcd8fc54b925419c2681436d"
+  },
+  {
+   "id": "S013",
+   "kind": "def",
+   "line": 239,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "qualname": "run_admitted_coding_stage",
+   "signature": "def run_admitted_coding_stage(receipt: object, event: object, *, scheduler_claim: object, worker_request: object, repository: Any, transport: Any, reader: Any, provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult], verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool], read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None=None, guidance_reader: Callable[[str], Any] | None=None, guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None=None) -> Any",
+   "signature_sha256": "e9e1289538a486135a908a42eec0cef325a67993f2acd7d925f99d586fa716e2"
+  },
+  {
+   "id": "S014",
+   "kind": "def",
+   "line": 356,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "qualname": "run_verified_head_coding_stage",
+   "signature": "def run_verified_head_coding_stage(*, service: Any, pr_number: int, head_sha: str, scheduler_claim: object, worker_request: object, repository: Any, provider_invoke: Callable[[CodingWorkerRequest], CodingWorkerResult], verify_result: Callable[[CodingWorkerRequest, CodingWorkerResult], bool], read_result: Callable[[CodingWorkerRequest], CodingWorkerResult] | None=None, guidance_reader: Callable[[str], Any] | None=None, guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any] | None=None) -> Any",
+   "signature_sha256": "4eacda7033b781a0a21747f82de59934a672c5ed686d07be659a4154041fc84c"
+  },
+  {
+   "id": "S015",
+   "kind": "def",
+   "line": 84,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "qualname": "_carriage",
+   "signature": "def _carriage(status: object, result: Mapping[str, Any] | None, guidance_reader: Callable[[str], Any] | None) -> GuidanceCarriage",
+   "signature_sha256": "194dcde6f91e52eb239f208e952f24938db100684f6baf905092567f5bacee37"
+  },
+  {
+   "id": "S016",
+   "kind": "def",
+   "line": 108,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "qualname": "_guided_invoke",
+   "signature": "def _guided_invoke(carriage_now: Callable[[], GuidanceCarriage], preclaim: GuidanceCarriage, guided_launcher: Callable[[CodingWorkerRequest, GuidanceCarriage], Any], record_launch: Callable[[CodingWorkerRequest, GuidanceCarriage], bool]) -> Callable[[CodingWorkerRequest], CodingWorkerResult]",
+   "signature_sha256": "4ceaa5d237cc9b6e8d6eecc224c9c327b64bde63ce2e4e3d618df39c1b2abb1c"
+  },
+  {
+   "id": "S017",
+   "kind": "def",
+   "line": 138,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py",
+   "qualname": "_record_guided_launch",
+   "signature": "def _record_guided_launch(repository: Any, scheduler_claim: dict[str, Any], request: CodingWorkerRequest, carriage: GuidanceCarriage) -> bool",
+   "signature_sha256": "6bc2209fb79787e3b57713021f9e7b7ddf4de7cc7de946045760c0b35d34deec"
+  },
+  {
+   "id": "S018",
+   "kind": "def",
+   "line": 295,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py",
+   "qualname": "verify_launch_guidance",
+   "signature": "def verify_launch_guidance(launch_prompt: Any, guidance: Any, expected_context_sha256: Any) -> str | None",
+   "signature_sha256": "451b352ac29f82ce69d0c61f6a9a8905195627815b7d3d1e2f3eed9d35420082"
+  },
+  {
+   "id": "S019",
+   "kind": "def",
+   "line": 803,
+   "path": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "qualname": "SQLiteRepository.record_coding_worker_guidance_launch",
+   "signature": "def record_coding_worker_guidance_launch(self, task_id: str, request_id: str, claim_token: str, binding: dict[str, str]) -> bool",
+   "signature_sha256": "efc7dd61739de245c775200a91c0a5f5c4a06c3ae5b706dc4678968a72411ede"
+  },
+  {
+   "id": "S020",
+   "kind": "def",
+   "line": 154,
+   "path": "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
+   "qualname": "Executor.execute",
+   "signature": "def execute(self, task: Task, ownership_registry: Optional[Dict[str, Any]]=None) -> ExecutionResult",
+   "signature_sha256": "829910a848579acb914f1d53c74be28679a12c742abf3d40720a2ba5934e5088"
+  },
+  {
+   "id": "S021",
+   "kind": "def",
+   "line": 594,
+   "path": "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py",
+   "qualname": "SQLiteRepository.try_claim_execution",
+   "signature": "def try_claim_execution(self, task_id: str, *, require_running_workflow: bool=False, snapshot: tuple[str, str] | None=None, prearm_external_reconciliation: bool=False) -> str | None",
+   "signature_sha256": "e93d67e089efee1ff70ab591e04cb15e33baed5b2de5a54b76ce75c8b87db7ad"
+  },
+  {
+   "id": "S022",
+   "kind": "class",
+   "line": 25,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py",
+   "qualname": "GovernedCodingWorkerTaskAdapter",
+   "signature": "class GovernedCodingWorkerTaskAdapter(TaskAdapter)",
+   "signature_sha256": "5c0a20c248fdc36b6142aa23ee6d0a9695f5ccf35cfa459419d2c83c61ec0759"
+  },
+  {
+   "id": "S023",
+   "kind": "def",
+   "line": 165,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py",
+   "qualname": "run_guarded_host",
+   "signature": "def run_guarded_host(event: object, receipt: object, *, transport: Any, reader: Any, host: Any) -> Any",
+   "signature_sha256": "09c1f4b93ab1d6703a48519065608e218a8777f08aa75f3d5bcf997d73694e58"
+  },
+  {
+   "id": "S024",
+   "kind": "class",
+   "line": 39,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+   "qualname": "ProtectedClaudeCodingWorkerHost",
+   "signature": "class ProtectedClaudeCodingWorkerHost",
+   "signature_sha256": "1a89a0dbf886dcc90b69ebfa2fbe66d5e2bbc24824e02eae2c8658d4230e832a"
+  },
+  {
+   "id": "S025",
+   "kind": "def",
+   "line": 124,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+   "qualname": "ProtectedClaudeCodingWorkerHost.guided_launcher",
+   "signature": "def guided_launcher(self, request: CodingWorkerRequest, carriage: object)",
+   "signature_sha256": "d16e90a589a3551fd6ba71445db4c3ec34c45f6f8f4bc927a1ca1a7f466c5712"
+  },
+  {
+   "id": "S026",
+   "kind": "def",
+   "line": 139,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py",
+   "qualname": "ProtectedClaudeCodingWorkerHost.trusted_scheduler_ports",
+   "signature": "def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]",
+   "signature_sha256": "1ef5202e6748cc870831293b3c6f4a1a1c9dc8a5cedfdc9da70a9db04663dec0"
+  },
+  {
+   "id": "S027",
+   "kind": "def",
+   "line": 133,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_delivery_canary.py",
+   "qualname": "run_canary",
+   "signature": "def run_canary(service, metadata: TrustedTaskMetadata, subject: LandingSubject, worker_argv: Sequence[str], *, spawner: Callable | None=None, prompt_binding: str='Write the patch now.', timeout: float=180) -> dict[str, Any]",
+   "signature_sha256": "2309d6318c11d8b2ffff6de0d2033f4982abe29964d78f07ba1ad2c879f3ec24"
+  },
+  {
+   "id": "S028",
+   "kind": "class",
+   "line": 155,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost",
+   "signature": "class TrustedCoderHost",
+   "signature_sha256": "935045b823180c998e141e46b1cf6d1ae7ea4e41762cd785b90ee79a7ab8bc8e"
+  },
+  {
+   "id": "S029",
+   "kind": "def",
+   "line": 172,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost.start_task",
+   "signature": "def start_task(self, metadata: TrustedTaskMetadata) -> TaskSession",
+   "signature_sha256": "f986584076d091f7abebf0df85c3cf9c98449df6dcf709f104510c00a9ed27ff"
+  },
+  {
+   "id": "S030",
+   "kind": "def",
+   "line": 585,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost.spawn_worker",
+   "signature": "def spawn_worker(self, task_id: str, argv: Sequence[str], *, prompt_binding: str='') -> tuple[Any, GatewayRpcServer]",
+   "signature_sha256": "e42b82d19e023bcc10a053aed3f95bcfeb4c5ac420914c5d5a80841c9f1ca0db"
+  },
+  {
+   "id": "S031",
+   "kind": "def",
+   "line": 507,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost.edit",
+   "signature": "def edit(self, task_id: str, path: str, data: bytes) -> None",
+   "signature_sha256": "387300e9215ef021762192419fa3c0fc67806ce3e648f6d0c529a894f271de85"
+  },
+  {
+   "id": "S032",
+   "kind": "def",
+   "line": 513,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost.run",
+   "signature": "def run(self, metadata: TrustedTaskMetadata, work: Callable[['TrustedCoderHost', TaskSession], Any]) -> Any",
+   "signature_sha256": "524f0ce50f253a3c746218ffd07267e63e6a8fa56f692cdcc060f35e4e48bcf1"
+  },
+  {
+   "id": "S033",
+   "kind": "def",
+   "line": 486,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost._require_preflight",
+   "signature": "def _require_preflight(self, session: TaskSession) -> None",
+   "signature_sha256": "20d346fd8bc09900d853b78da3799af4df5c34d470746219925b716511391a75"
+  },
+  {
+   "id": "S034",
+   "kind": "class",
+   "line": 36,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/rpc.py",
+   "qualname": "GatewayRpcServer",
+   "signature": "class GatewayRpcServer",
+   "signature_sha256": "46c6966f389ffb41ae3452d8222f1dc0742260448a3eee3751cfa146b5c0a9e6"
+  },
+  {
+   "id": "S035",
+   "kind": "def",
+   "line": 373,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "qualname": "ModelGateway.invoke",
+   "signature": "def invoke(self, request: InvocationRequest, *, cancel: Any=None, require_guidance: bool=False, staged_issue_start_id: int | None=None) -> InvocationOutcome",
+   "signature_sha256": "de5cf5fc8af990c27cb043e17f3c72e2fe1654853e5c790f4404f63da5296d32"
+  },
+  {
+   "id": "S036",
+   "kind": "def",
+   "line": 191,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "qualname": "ModelGateway._admitted_composition",
+   "signature": "def _admitted_composition(self, request: InvocationRequest, proof: AdmissionProof, result: Mapping[str, Any], trace: Trace) -> tuple[str, tuple]",
+   "signature_sha256": "223f3fe8748dbb94e84a562b6fd06245e6ab7eb6907a137b38512d24435251c4"
+  },
+  {
+   "id": "S037",
+   "kind": "def",
+   "line": 294,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "qualname": "ModelGateway._call_backend",
+   "signature": "def _call_backend(self, trace: Trace, prompt: str, *, guidance: tuple=()) -> str",
+   "signature_sha256": "0df11ad93020fc491145e71624b9b81ced0a5420da93b14795f29ec723179974"
+  },
+  {
+   "id": "S038",
+   "kind": "def",
+   "line": 309,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "qualname": "ModelGateway._record_provider_delivery",
+   "signature": "def _record_provider_delivery(trace: Trace, guidance: tuple, delivery: Any) -> None",
+   "signature_sha256": "22f4b8f241148e4b6b4c2c893cc5bd0e7cfec7a9f0bbd9b1f10634fa5ce0d5db"
+  },
+  {
+   "id": "S039",
+   "kind": "def",
+   "line": 27,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/claude_launch_gate.py",
+   "qualname": "gated_claude_launch",
+   "signature": "def gated_claude_launch(gateway: ModelGateway, request: InvocationRequest, invocation: ClaudeCodingWorkerInvocation, launcher: Callable[[tuple[str, ...], str], Any], *, cancel: Any=None) -> InvocationOutcome",
+   "signature_sha256": "e9bb1d2f506032e36b65c89c20efa1c9e833c23866dad3d3d4ff39296cb2a31c"
+  },
+  {
+   "id": "S040",
+   "kind": "def",
+   "line": 723,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py",
+   "qualname": "ModelGateway.gate_launch",
+   "signature": "def gate_launch(self, request: InvocationRequest, *, binding_sha256: str, launcher: Callable[[], Any], cancel: Any=None) -> InvocationOutcome",
+   "signature_sha256": "8e2ab5bc085ded89e07ad5d3a4710ed3bb496afc7019970c1f29d9541c49000e"
+  },
+  {
+   "id": "S041",
+   "kind": "def",
+   "line": 26,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py",
+   "qualname": "publish_scoped_result",
+   "signature": "def publish_scoped_result(receipt: object, event: object, *, scheduler_claim: object, worker_request: object, worker_result: object, repository: Any, github_reader: Any, ckr6_reader: Any, verified_worker_readback: Callable[[CodingWorkerRequest, CodingWorkerResult], bool], read_verified_file_bytes: Callable[[CodingWorkerRequest, CodingWorkerResult], object], current_publish_grant: Callable[[], object], atomic_request: Any, confirmation: Any, git_transport: Any) -> Any",
+   "signature_sha256": "59e2a5c8affc638548af24ba053206dac687f5c2c7a110306285514a1fa642cd"
+  },
+  {
+   "id": "S042",
+   "kind": "def",
+   "line": 71,
+   "path": "scripts/agent_os_github_git_objects/atomic_commit.py",
+   "qualname": "execute_atomic_commit_from_blobs",
+   "signature": "def execute_atomic_commit_from_blobs(plan: AtomicCommitPlan, confirmation: AtomicCommitConfirmation | None, transport: GitHubGitObjectTransport) -> AtomicCommitResult",
+   "signature_sha256": "190633da3603c5bf632c5cbdfa6e23f877f2889d414827a2ffd119315cb680ad"
+  },
+  {
+   "id": "S043",
+   "kind": "class",
+   "line": 114,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "qualname": "Ckr6AutonomyService",
+   "signature": "class Ckr6AutonomyService",
+   "signature_sha256": "4afb343d366af76c1aae1bfb7e62d85cba61770f46175c415cee4922a4a6feb1"
+  },
+  {
+   "id": "S044",
+   "kind": "def",
+   "line": 239,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "qualname": "Ckr6AutonomyService.reconcile",
+   "signature": "def reconcile(self) -> tuple[ReconcileOutcome, ...]",
+   "signature_sha256": "18798dda46f2f60cbac25f43fa3d1cd81a9ecf9ef17dda9b47dd246e526984db"
+  },
+  {
+   "id": "S045",
+   "kind": "def",
+   "line": 342,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "qualname": "Ckr6AutonomyService.advance",
+   "signature": "def advance(self, pr_number: int, *, now: int) -> ReconcileOutcome",
+   "signature_sha256": "f5f8f12621fd722029232715e9d6fa1a00e0e4d9790a448462031f441f76d952"
+  },
+  {
+   "id": "S046",
+   "kind": "def",
+   "line": 438,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "qualname": "Ckr6AutonomyService._latest_run",
+   "signature": "def _latest_run(self, pull: Mapping[str, object], workflow: str) -> Mapping[str, object] | None",
+   "signature_sha256": "423f5be51600e8af1d70cdd8a327522776444f550d7f1ccefb2d8f98b29f5832"
+  },
+  {
+   "id": "S047",
+   "kind": "def",
+   "line": 551,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+   "qualname": "Ckr6AutonomyService.verify_coding_head",
+   "signature": "def verify_coding_head(self, pr_number: int, head_sha: str) -> tuple[AggregateReceipt, ScopedTaskApproval]",
+   "signature_sha256": "222860ed6c873494661713d93eaf96fb232147fd8dd82ad1a7ed72c4747c34c4"
+  },
+  {
+   "id": "S048",
+   "kind": "def",
+   "line": 368,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/github_transport.py",
+   "qualname": "GitHubRestTransport.list_run_jobs",
+   "signature": "def list_run_jobs(self, run_id: str) -> list[dict[str, Any]]",
+   "signature_sha256": "b1af45c798a6f3a82ca7887bcf1d545f7f58a19ad3e82ec20c30f8a6b3f1440f"
+  },
+  {
+   "id": "S049",
+   "kind": "def",
+   "line": 55,
+   "path": "08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/repair_lesson_activation.py",
+   "qualname": "activate_repair_retry_lessons",
+   "signature": "def activate_repair_retry_lessons(request: CodingKnowledgeRequest, attempt: FailedRepairAttempt, *, execute_read: ReadExecutor | None, repair_context: RepairContext=RepairContext.FAILED_PR_REPAIR) -> RepairLessonActivationResult",
+   "signature_sha256": "ed24d748e07eec05c4ed5ac7c9f43ef308563df23def8d38c6f5ac4d9f9eb530"
+  },
+  {
+   "id": "S050",
+   "kind": "def",
+   "line": 562,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+   "qualname": "TrustedCoderHost.after_verified_qa",
+   "signature": "def after_verified_qa(self, metadata: TrustedTaskMetadata, *, expected_outcome=None, trusted_no_match=None, trusted_head_proof=None) -> str",
+   "signature_sha256": "5da3484693e4af0b1403ebc50f876f31818dcd8c7bf79154cc3722ad59694248"
+  },
+  {
+   "id": "S051",
+   "kind": "def",
+   "line": 128,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py",
+   "qualname": "EngineeringLearningIntake.after_task",
+   "signature": "def after_task(self, metadata: TrustedTaskMetadata, *, trusted_no_match: TaskStartObservation | None=None, trusted_head_proof: AggregateReceipt | None=None, learning_enabled: Callable[[], bool] | None=None, expected_outcome: VerifiedEngineeringOutcome | None=None) -> str",
+   "signature_sha256": "9836c4cd02e1d70901e72774399dac98ae0eb05fae3e8c4b4dad4b6e8aea1718"
+  },
+  {
+   "id": "S052",
+   "kind": "def",
+   "line": 222,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_learning_loop.py",
+   "qualname": "capture_lesson_candidate",
+   "signature": "def capture_lesson_candidate(payload: Mapping[str, Any], *, read_trusted_existing: Callable[[], tuple[list[dict], bool]] | None=None) -> dict[str, object]",
+   "signature_sha256": "70ca776646eba482d982c6da3a9591c852ff9e3377c168e6f780b58c6ad5c47c"
+  },
+  {
+   "id": "S053",
+   "kind": "def",
+   "line": 175,
+   "path": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_publication_review.py",
+   "qualname": "review_lesson_candidate",
+   "signature": "def review_lesson_candidate(candidate: CandidateLesson, existing_lessons: tuple[ExistingLessonSummary, ...], *, existing_set_complete: bool, trusted_catalogue: bool=False) -> PublicationReview",
+   "signature_sha256": "ffef771d0bec001e948a1743a0aaa9b14d7699c8d8d31b536a7dc57b3a71b9f1"
+  },
+  {
+   "id": "S054",
+   "kind": "def",
+   "line": 281,
+   "path": "scripts/agent_os_notion_lessons_write/learning_connection.py",
+   "qualname": "consume_protected_novel_event",
+   "signature": "def consume_protected_novel_event(config: ProtectedPublicationConfig, event_key: str, *, read_staged: Callable, read_qualification: Callable, read_protected_sources: Callable, current_main: Callable, main_is_protected: Callable, policy_is_current: Callable, novel_policy_is_current: Callable, novel_grant_is_current: Callable, client_factory: Callable, reader_factory: Callable, record_verified: Callable) -> str",
+   "signature_sha256": "e16dad5e1a337ffbaea2cf0fb3f91795007327cc9ec8dc93275f09fa6d9b2179"
+  },
+  {
+   "id": "S055",
+   "kind": "def",
+   "line": 74,
+   "path": "scripts/agent_os_notion_lessons_write/reviewed_enrollment.py",
+   "qualname": "prepare_reviewed_enrollment",
+   "signature": "def prepare_reviewed_enrollment(event_key: str, staged: object, *, positive_requests: tuple, hard_negative_requests: tuple, independent_metadata: Mapping[str, object], catalog_source: str, relevance_source: str, manifest_bytes: bytes) -> EnrollmentPatch",
+   "signature_sha256": "cdf2c15798ad2dc4d4f05b62e249600c53cda493cc65d6d1855745897edc6c07"
+  },
+  {
+   "id": "S056",
+   "kind": "def",
+   "line": 293,
+   "path": "scripts/agent_os_notion_lessons_write/auto_publish.py",
+   "qualname": "publish_staged_novel_create",
+   "signature": "def publish_staged_novel_create(event_key, read_staged, *, request_id, expected_digest, verified_draft, head, source_id, policy, client, current_main, main_is_protected, grant_is_current, reader_factory, record_verified) -> str",
+   "signature_sha256": "e1cb5750b43e31a29809943d343a235c3b2266470b10ea1ecda78b3f829c8202"
+  },
+  {
+   "id": "S057",
+   "kind": "def",
+   "line": 298,
+   "path": "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/draft_evaluation.py",
+   "qualname": "evaluate_draft",
+   "signature": "def evaluate_draft(draft: bytes, *, prior_draft: bytes | None=None, lesson_content_evidence: bytes | None=None, selection: LessonContentSelection | None=None, material_requirement: bytes | None=None, artifact_type: str | None=None, min_questions: int | None=None, min_slides: int | None=None) -> dict[str, Any]",
+   "signature_sha256": "fc40bddd83f7f871b9685201f248a95f3789ed6b7ad5e9fe716ac843a4f3f77c"
+  },
+  {
+   "id": "S058",
+   "kind": "def",
+   "line": 274,
+   "path": "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/lesson_content_result.py",
+   "qualname": "verify_lesson_content_result",
+   "signature": "def verify_lesson_content_result(result: object, selection: LessonContentSelection) -> VerifiedLesson",
+   "signature_sha256": "6e11195b78191138a55b44fdbc93a6d31bcf0ab3a972fcaadf896fd2f1c1d1c4"
+  },
+  {
+   "id": "S059",
+   "kind": "def",
+   "line": 46,
+   "path": "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/worksheet_preview.py",
+   "qualname": "preview_lesson_worksheet",
+   "signature": "def preview_lesson_worksheet(content: LessonContent, lesson_content_evidence: object, selection: LessonContentSelection) -> dict[str, Any]",
+   "signature_sha256": "c1fb97c3718eb96ba1ad947adac2367121109a2e40299484acd3a00e645a1c10"
+  },
+  {
+   "id": "S060",
+   "kind": "def",
+   "line": 478,
+   "path": "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/live_build.py",
+   "qualname": "build_live_materials",
+   "signature": "def build_live_materials(build: LiveBuildInput, *, drive_service: Any, slides_service: Any, docs_service: Any, resume_dir: str | None=None, placement_transport: Any=None, placement_receipts_dir: str | None=None, qa_evidence_dir: str | None=None) -> LiveBuildReceipt",
+   "signature_sha256": "28be4ca84bd643c59a68b9120adc95983e1d81c9dfa92d608dda643d5a8835be"
+  },
+  {
+   "id": "S061",
+   "kind": "def",
+   "line": 1729,
+   "path": "08_Tooling/instructional-materials-coach/src/instructional_materials_coach/artifact_content_qa.py",
+   "qualname": "run_terminal_qa",
+   "signature": "def run_terminal_qa(*, expectations: TerminalQAExpectations | None, slides_service: Any, docs_service: Any, slides_file_id: str, worksheet_file_id: str, receipts_dir: str | Path | None, qa_evidence_dir: str | Path | None=None) -> TerminalQAReport",
+   "signature_sha256": "4530a53811f63da0b0d6423431254bd9b9fb6d38483b61f583c53b34cec70edc"
+  }
+ ]
+}

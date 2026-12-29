@@ -453,3 +453,43 @@ def test_empty_text_checkbox_is_unparsable_not_an_error() -> None:
     assert len(packet["manual_review_entries"]) == 1
     assert packet["manual_review_entries"][0]["index"] == 2
     assert packet["manual_review_entries"][0]["reason_code"] == "criterion-unparsable"
+
+
+
+def test_malformed_packet_entries_do_not_replace_or_crash_canonical_criteria():
+    packet = build_criterion_packet(ISSUE_BODY)
+    control = verify_criterion_packet(ISSUE_BODY, packet)
+    assert control.status == "preserved"
+    first, second, third = packet["criteria"]
+    nonlist = verify_criterion_packet(ISSUE_BODY, {"criteria": (first, second, third)})
+    assert [row.reason_code for row in nonlist.results] == ["criterion-dropped"] * 3
+    malformed = verify_criterion_packet(
+        ISSUE_BODY, {"criteria": [first, None, {"index": "2"}, third]},
+    )
+    assert [row.reason_code for row in malformed.results] == [
+        "criterion-preserved", "criterion-dropped", "criterion-preserved",
+    ]
+
+
+def test_unrecognized_packet_criterion_keeps_its_traceable_identity():
+    packet = build_criterion_packet(ISSUE_BODY)
+    packet["criteria"].append({"index": 4, "identity": "reported-extra"})
+    outcome = verify_criterion_packet(ISSUE_BODY, packet)
+    assert outcome.status == "manual-review"
+    assert (outcome.results[-1].index, outcome.results[-1].identity, outcome.results[-1].reason_code) == (
+        4, "reported-extra", "criterion-not-in-canonical-body",
+    )
+
+
+def test_acceptance_criterion_construction_requires_position_and_content():
+    from dataclasses import replace
+    from hashlib import sha256
+
+    import pytest
+
+    original = parse_acceptance_criteria(ISSUE_BODY)[0]
+    # Matching identities isolate the position and content guards.
+    with pytest.raises(ValueError, match="criterion index must be 1-based"):
+        replace(original, index=0, identity=original.identity.replace("criterion-1-", "criterion-0-"))
+    with pytest.raises(ValueError, match="criterion text must not be empty"):
+        replace(original, text="", identity="criterion-1-" + sha256(b"").hexdigest()[:12])

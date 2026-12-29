@@ -251,7 +251,7 @@ def test_governed_validation_paths_do_not_upgrade_pip_unconditionally():
 
 def test_validation_gate_cache_paths_match_installed_dependency_manifests():
     content = WORKFLOW.read_text(encoding="utf-8")
-    assert "uses: actions/setup-python@v7" in content
+    assert "uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in content
     assert 'cache: "pip"' in content
     _assert_dependency_cache_parity(content)
 
@@ -499,8 +499,8 @@ def test_advisory_jobs_fail_visibly_via_guard_after_upload(job, kind):
 
 def test_advisory_guard_never_becomes_a_gate_dependency():
     jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    # `frontend` is a mandatory quality job (agent_os_frontend_checks.py), not advisory.
-    assert jobs["aggregate-gate"]["needs"] == ["plan", "validate", "frontend"]
+    # `frontend` and `duplicate-code` are mandatory quality jobs, not advisories.
+    assert jobs["aggregate-gate"]["needs"] == ["plan", "validate", "frontend", "duplicate-code"]
     assert "jscpd-advisory" not in jobs["aggregate-gate"]["needs"]
     assert "pyan3-advisory" not in jobs["aggregate-gate"]["needs"]
     assert "jscpd-advisory" not in jobs["validate"].get("needs", [])

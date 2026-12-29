@@ -35,11 +35,13 @@ from .coding_knowledge_selection import (
     _APPLICABILITY_REASON,
     _EXECUTED_REVISION_REASON,
     _LIBRARY_TIE_REASON,
+    _LESSON_TEST_REASON,
     _NOTION_EXECUTOR_REASON,
     _PR_REFRESH_REASON,
     _match_candidate,
     _norm,
     _rank_tied_candidates,
+    _request_applicability_signals,
 )
 from .lesson_preflight import (
     MAX_LESSON_RECORDS,
@@ -410,7 +412,8 @@ def normalize_lesson_row(row: Mapping[str, Any]) -> LessonRecordEvidence | Lesso
 
 
 def _bound_relevant_lessons_with_order(
-    request: CodingKnowledgeRequest, lessons: Sequence[LessonRecordEvidence]
+    request: CodingKnowledgeRequest, lessons: Sequence[LessonRecordEvidence],
+    *, _matched_buckets: dict[str, int] | None = None,
 ) -> tuple[tuple[LessonRecordEvidence, ...], tuple[str, ...]]:
     """Keep the five-identity bound and original full-pool ranking.
 
@@ -423,10 +426,15 @@ def _bound_relevant_lessons_with_order(
     silently dropped with the second revision.
     """
     ranked: list[tuple[int, tuple[str, str], LessonRecordEvidence]] = []
+    signals = _request_applicability_signals(request)
     for lesson in lessons:
-        bucket, _ = _match_candidate(request, _as_selection_candidate(lesson))
+        bucket, _ = _match_candidate(
+            request, _as_selection_candidate(lesson), _request_signals=signals
+        )
         if bucket:
             lesson_id = lesson.lesson_id
+            if _matched_buckets is not None:
+                _matched_buckets[lesson_id] = max(bucket, _matched_buckets.get(lesson_id, 0))
             ranked.append((bucket, (lesson_id.casefold(), lesson_id), lesson))
 
     if ranked:
@@ -536,10 +544,13 @@ def describe_selection_basis(
     reasons: set[str] = set()
     via_library_name = False
     hints = {_norm(value) for value in request.library_hints}
+    signals = _request_applicability_signals(request)
     for lesson in lessons:
         if not _lesson_is_eligible(lesson):
             continue
-        bucket, matched = _match_candidate(request, _as_selection_candidate(lesson))
+        bucket, matched = _match_candidate(
+            request, _as_selection_candidate(lesson), _request_signals=signals
+        )
         if not bucket:
             continue
         if bucket > best:
@@ -564,7 +575,7 @@ def describe_selection_basis(
     # Applicability-evidence matches are lexical too, so they share the
     # generic-tie abstention in the orchestrator; they are not verified
     # mechanism evidence in the lesson_applicability.py sense.
-    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON, _APPLICABILITY_REASON}):
+    elif reasons & (_GENERIC_REASONS | {_LIBRARY_TIE_REASON, _NOTION_EXECUTOR_REASON, _PR_REFRESH_REASON, _APPLICABILITY_REASON, _LESSON_TEST_REASON}):
         basis = "generic-unique" if len(tied) <= MAX_SELECTED else "generic-tie-lexical-cut"
     else:  # pragma: no cover - the matcher has no other reason vocabulary
         basis = "no-relevant-signal"
@@ -661,7 +672,9 @@ def orchestrate_lesson_activation(
     return consume_lesson_preflight(request, bounded, _ranked_order=rank_order)
 
 
-def _extract_bounded_rows(raw: Any) -> list[Mapping[str, Any]]:
+def _extract_bounded_rows(
+    raw: Any, *, max_rows: int = MAX_RETRIEVAL_ROWS
+) -> list[Mapping[str, Any]]:
     if not isinstance(raw, Mapping):
         raise LessonActivationError("read executor must return a mapping")
     results = raw.get("results")
@@ -671,7 +684,7 @@ def _extract_bounded_rows(raw: Any) -> list[Mapping[str, Any]]:
     # malformed, never silently filtered.
     if not all(isinstance(item, Mapping) for item in results):
         raise LessonActivationError("read executor result contains non-mapping items")
-    if len(results) > MAX_RETRIEVAL_ROWS:
+    if len(results) > max_rows:
         raise LessonActivationError(_ROW_BOUND_MESSAGE)
     return list(results)
 

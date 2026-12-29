@@ -18,11 +18,16 @@ This route satisfies the GitHub Service Agent overlay Draft -> Ready
 pre-step where the MCP admission tool is unattached: the Actions consumer
 calls the same single canonical evaluator, and the host must verify the
 receipt through `verify_ready_admission_receipt` against a fresh PR
-readback before mutation, with exact head/body binding,
-closing-reference refusal, and fail-closed behavior on an absent,
-refused, stale, duplicate, or forged receipt. This does not delete the
-MCP tool, create a second evaluator, or grant merge, closure, workflow,
-protected-setting, production, or external-write authority.
+readback before mutation: the gate recomputes the expected receipt from
+the independently reacquired snapshot and accepts only an exact match,
+with exact head/body binding, closing-reference refusal, and fail-closed
+behavior on an absent, refused, stale, duplicate, forged, or
+self-minted receipt. The Actions transport consumer is `consume_ready_admission_envelope` (with the
+legacy `evaluate_ready_admission` import preserved as a deprecated alias);
+only `evaluate_ready_for_review_admission` decides admissibility. The optional
+MCP tool projects caller-supplied evidence and cannot replace the host-verified
+receipt. This does not delete the MCP tool, create a second evaluator, or grant
+merge, closure, workflow, protected-setting, production, or external-write authority.
 
 ## Fixed request
 
@@ -78,13 +83,23 @@ job log.
    lineage; do not stop, do not re-post the admission request, and do not
    reclassify the failure as a missing repository connection. Then read
    `receipt.json` from the ZIP and proceed to step 3.
-3. Immediately before mutation, re-read the PR and call
-   `verify_ready_admission_receipt` (head, body, trigger id, repository, PR,
-   duplicate receipt id). Any failure stops this item only.
+3. Immediately before mutation, re-read the PR (state, draft, merged, head,
+   title, body, requested changes, blocking unresolved threads, focused and
+   aggregate statuses, validation head) and call
+   `verify_agent_os_ready_admission_receipt_tool` (the MCP host surface for
+   `verify_ready_admission_receipt`) with that fresh snapshot as
+   `fresh_snapshot`, plus head, body, trigger id, repository, PR, and
+   consumed receipt ids. The gate recomputes the expected receipt from the
+   fresh evidence and accepts only an exact match (closure-style recompute);
+   a self-minted receipt, or evidence that drifted since the receipt was
+   produced, fails closed and requires a fresh admission request. The host
+   must reacquire the snapshot and trigger id independently, never copy them
+   from the receipt. Any failure stops this item only.
 4. Only then call native `mark_pull_request_ready_for_review`; read back `draft=false`.
 5. Consume the Ready-triggered authoritative aggregate. For a provisional Ready,
    non-success, pending, or head drift requires converting back to Draft
-   (`evaluate_provisional_ready_reconciliation`).
+   (`evaluate_agent_os_provisional_ready_reconciliation_tool`, the MCP host
+   surface for `evaluate_provisional_ready_reconciliation`).
 6. In a batch, evaluate and verify each item independently and continue past
    item-local blockers such as #3411 or PR #3449 under the existing finite-mission
    cursor in `AGENTS.md`.

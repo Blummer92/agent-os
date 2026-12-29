@@ -1,0 +1,96 @@
+// Overview / gap map. Navigation only: arrows here mean "zoom into view NN",
+// NOT a source-defined call. Evidence ceiling for whole project:
+// SOURCE-DEFINED / WORKFLOW-OBSERVED static audit at pinned SHAs (pins.json).
+// Zero RUNTIME-VERIFIED edges. Main b95ac8c0, snapshot cd16bb98.
+model {
+  ov_main = checkpoint "main b95ac8c0 + sealed snapshot cd16bb98" {
+    #source_defined
+    description "Existing generator vocabulary reused. Snapshot exactly current at Step 0. Views 1+3 largely exist on main."
+    link https://github.com/Blummer92/agent-os/blob/cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5/architecture.c4 "sealed architecture.c4"
+  }
+  ov_v01 = scenario "01 CKR6 connector -> producer -> verified result" {
+    #illustrative
+    description "PR #4441@589b8aa3 PARTIAL/HOLD, #4377@38600951 PARTIAL. Exists on main; PRs harden/document."
+    link https://github.com/Blummer92/agent-os/pull/4441 "PR 4441"
+  }
+  ov_v02 = scenario "02 Exact-task admission -> _require_preflight -> first write" {
+    #missing
+    description "Real gap on main: optional strict flag early-return. #4441 enforce-always in source, runtime unproven."
+    link https://github.com/Blummer92/agent-os/pull/4441 "PR 4441"
+  }
+  ov_v03 = scenario "03 Prewrite -> receipt guard -> Scheduler claim -> worker" {
+    #illustrative
+    description "Exists on main. F2 newest-request race closed in #4441 source; exact-head CI not green at audit."
+    link https://github.com/Blummer92/agent-os/pull/4377 "PR 4377"
+  }
+  ov_v04 = scenario "04 QA dispatch -> approved head -> isolated base/head" {
+    #missing
+    description "#4391@2cba8f80 HOLD. No automatic dispatcher, no real dispatch run evidenced."
+    link https://github.com/Blummer92/agent-os/pull/4391 "PR 4391"
+  }
+  ov_v05 = scenario "05 QA artifacts -> signer -> QA-v2 record -> reader" {
+    #missing
+    description "Signer/store source on main; no deployed signer/store host, no signed record readback."
+    link https://github.com/Blummer92/agent-os/pull/4391 "PR 4391"
+  }
+  ov_v06 = scenario "06 QA-v2 -> CKR5 -> learning review (publication separate)" {
+    #missing
+    description "#4417@d6ef2029 PARTIAL. Unowned exact-type reader seam; publication authority disconnected."
+    link https://github.com/Blummer92/agent-os/pull/4417 "PR 4417"
+  }
+  ov_v07 = scenario "07 Failed CI -> on_ci_run_completed -> repair -> ModelGateway" {
+    #proposed
+    description "#4374@7c899f2c HOLD. Host bindings, publisher grant, live canary missing."
+    link https://github.com/Blummer92/agent-os/pull/4374 "PR 4374"
+  }
+  ov_v08 = scenario "08 Scheduler claim -> guided worker -> retry -> settlement" {
+    #illustrative
+    description "Source-defined on main; live worker receipt / deployment unverified."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/docs/AGENT_OS_LINKED_ARCHITECTURE.md "linked architecture doc"
+  }
+  ov_v09 = scenario "09 CKR2 normalization -> relevance -> abstention" {
+    #missing
+    description "#4115 PARTIAL, #4416 HOLD: F2 five RED semantic tests intact, plumbing only."
+    link https://github.com/Blummer92/agent-os/pull/4416 "PR 4416"
+  }
+  ov_v10 = scenario "10 Reviewed lesson -> catalog -> protected Notion writer" {
+    #missing
+    description "#4414 PARTIAL, exact-head CI green workflow-observed. Merge grants no Notion authority."
+    link https://github.com/Blummer92/agent-os/pull/4414 "PR 4414"
+  }
+  ov_v11 = scenario "11 Codespaces identity -> authorized task -> custody" {
+    #missing
+    description "#4286 + #3939 both HOLD, file-disjoint, no live run, no Scheduler handoff evidenced."
+    link https://github.com/Blummer92/agent-os/pull/3939 "PR 3939"
+  }
+  ov_v12 = scenario "12 Cross-run state, claims, recovery, deployment" {
+    #unknown
+    description "runtime/cross-runner/provider verified=False in source. No managed DB or GitHub claim backend."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py "scheduler internals"
+  }
+  ov_runtime = state "MISSING: runtime-verified receipts (all views)" {
+    #missing
+    description "Zero RUNTIME-VERIFIED edges. Green CI is not worker execution; a comment is not an authenticated receipt."
+  }
+
+  ov_main -> ov_v01 "NAVIGATION: zoom view v01" { #illustrative }
+  ov_main -> ov_v02 "NAVIGATION: zoom view v02" { #illustrative }
+  ov_main -> ov_v03 "NAVIGATION: zoom view v03" { #illustrative }
+  ov_main -> ov_v04 "NAVIGATION: zoom view v04" { #illustrative }
+  ov_main -> ov_v05 "NAVIGATION: zoom view v05" { #illustrative }
+  ov_main -> ov_v06 "NAVIGATION: zoom view v06" { #illustrative }
+  ov_main -> ov_v07 "NAVIGATION: zoom view v07" { #illustrative }
+  ov_main -> ov_v08 "NAVIGATION: zoom view v08" { #illustrative }
+  ov_main -> ov_v09 "NAVIGATION: zoom view v09" { #illustrative }
+  ov_main -> ov_v10 "NAVIGATION: zoom view v10" { #illustrative }
+  ov_main -> ov_v11 "NAVIGATION: zoom view v11" { #illustrative }
+  ov_main -> ov_v12 "NAVIGATION: zoom view v12" { #illustrative }
+}
+views {
+  view index {
+    title "00 — Gap overview (navigation only, zero runtime-verified edges)"
+    description "Each node zooms to a focused view v01-v12. Arrows are navigation, not calls. Pins in pins.json; evidence in EVIDENCE-LEDGER.md."
+    include ov_main, ov_v01, ov_v02, ov_v03, ov_v04, ov_v05, ov_v06, ov_v07, ov_v08, ov_v09, ov_v10, ov_v11, ov_v12, ov_runtime
+    autoLayout LeftRight
+  }
+}

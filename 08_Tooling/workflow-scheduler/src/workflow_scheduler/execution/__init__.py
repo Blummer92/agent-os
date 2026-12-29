@@ -21,6 +21,7 @@ __all__ = [
     "HOST_LOCAL_LEASE_SCHEMA_VERSION",
     "LEASE_RECOVERY_WORKSPACE_DISPOSITIONS",
     "ContainedTerminationEvidence",
+    "ServiceInvocationTerminationEvidence",
     "HostLocalLeaseAdapter",
     "HostLocalLeaseObservation",
     "HostLocalLeasePolicy",
@@ -114,6 +115,10 @@ _LAZY_EXPORTS = {
     "ContainedTerminationEvidence": (
         "workflow_scheduler.execution.posix_process_adapter",
         "ContainedTerminationEvidence",
+    ),
+    "ServiceInvocationTerminationEvidence": (
+        "workflow_scheduler.execution.posix_process_adapter",
+        "ServiceInvocationTerminationEvidence",
     ),
     "contained_termination_evidence": (
         "workflow_scheduler.execution.posix_process_adapter",

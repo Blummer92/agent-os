@@ -98,7 +98,9 @@ def execute_admitted_notion_read(
             "human_review_required": False,
         }
 
-    execute_task = _bounded_read_task_executor(scheduler_task_executor_factory())
+    execute_task = _bounded_read_task_executor(
+        scheduler_task_executor_factory(), require_complete_query=True,
+    )
     unit_status = _resolve_live_unit_status(unit, execute_task)
     execute_read = build_scheduler_fallback_read_executor(
         execute_scheduler_task=execute_task
@@ -172,7 +174,7 @@ def execute_destination_verification(
 
 
 def _bounded_read_task_executor(
-    execute_task: object,
+    execute_task: object, *, require_complete_query: bool = False,
 ) -> Callable[[Mapping[str, object]], object]:
     """Refuse any action outside the inherited #2282 read-only bound."""
     if not callable(execute_task):
@@ -184,7 +186,19 @@ def _bounded_read_task_executor(
             raise NotionReadRequestError(
                 f"action is outside the bounded read surface: {action!r}"
             )
-        return execute_task(payload)
+        result = execute_task(payload)
+        if isinstance(result, Mapping) and str(result.get("status") or "").strip().lower() == "success":
+            if result.get("error") is not None:
+                raise NotionReadRequestError("execution-returned-non-success")
+            if require_complete_query and action == "query_data_source":
+                output = result.get("output")
+                if not isinstance(output, Mapping) or output.get("has_more") is not False or (
+                    output.get("next_cursor") is not None
+                    or not isinstance(output.get("results"), list)
+                    or len(output["results"]) > payload["max_results"]
+                ):
+                    raise NotionReadRequestError("visual-asset query completeness is unproven")
+        return result
 
     return execute
 
@@ -260,6 +274,9 @@ def execute_source_schema(
     output = result.get("output")
     if not isinstance(output, Mapping):
         raise NotionReadRequestError("source schema output is not a mapping")
+    observed_id = output.get("id")
+    if not isinstance(observed_id, str) or not _same_notion_identity(observed_id, binding.data_source_id):
+        raise NotionReadRequestError("source schema identity mismatch")
     properties = output.get("properties")
     if not isinstance(properties, Mapping):
         raise NotionReadRequestError("source schema output is missing properties")

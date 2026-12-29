@@ -197,12 +197,13 @@ def test_stale_updates_cannot_reverse_protected_task_states(tmp_path):
 
 def test_stale_workflow_snapshot_cannot_reverse_workflow(tmp_path):
     cli, _ = prepare(tmp_path)
-    cli.approve("first", approver="owner")
-    workflow = cli.repository.get_workflow("recovery")
-    assert workflow.status.value == "completed"
-    workflow.status = WorkflowStatus.RUNNING
-    assert cli.repository.update_workflow(workflow) is False
-    assert cli.repository.get_workflow("recovery").status.value == "completed"
+    stale = cli.repository.get_workflow("recovery")
+    assert stale.status is WorkflowStatus.RUNNING
+    assert cli.approve("first", approver="owner")["continuation"]["status"] == "pass"
+    assert cli.repository.get_workflow("recovery").status is WorkflowStatus.COMPLETED
+    stale.mark_failed(reason="stale runner")
+    assert cli.repository.update_workflow(stale) is False
+    assert cli.repository.get_workflow("recovery").status is WorkflowStatus.COMPLETED
 
 
 def test_retry_state_cannot_move_backwards(tmp_path):
@@ -266,6 +267,8 @@ def test_cancel_and_pause_with_expired_lease_but_live_claim_are_refused(tmp_path
     repo = SQLiteRepository(db)
     assert repo.try_decide_pending_approval("first", "owner", ApprovalDecision.APPROVED)
     assert repo.try_claim_execution("first") is not None
+    claimed_lease = repo.get_task("first").lease_lock
+    assert claimed_lease is not None
     cli.executor.lease_timeout_seconds = 0
     cancelled = cli.cancel_task("first", reason="stop")
     assert cancelled["status"] == "blocked"
@@ -275,6 +278,8 @@ def test_cancel_and_pause_with_expired_lease_but_live_claim_are_refused(tmp_path
     assert paused["status"] == "blocked"
     assert paused["blockers"] == ["task_update_refused"]
     assert repo.get_task("first").status == TaskStatus.RUNNING
+    assert repo.get_task("first").lease_lock == claimed_lease
+
 
 
 def test_multi_task_multi_approval_workflow(tmp_path):
@@ -289,3 +294,45 @@ def test_multi_task_multi_approval_workflow(tmp_path):
     assert second["continuation"]["status"] == "pass"
     assert len(cli.adapter.execution_log) == 2
     assert cli.repository.get_workflow("recovery").status.value == "completed"
+
+def test_pause_resume_clears_expired_unclaimed_lease_and_dispatches(tmp_path):
+    from datetime import datetime, timezone
+
+    cli, db = prepare(tmp_path)
+    repo = SQLiteRepository(db)
+    assert repo.try_decide_pending_approval("first", "owner", ApprovalDecision.APPROVED)
+    task = repo.get_task("first")
+    task.lease_lock = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    assert repo.update_task(task)
+    assert cli.pause_task("first")["checks_passed"] == ["task_paused"]
+    paused = repo.get_task("first")
+    assert paused.status is TaskStatus.PAUSED
+    assert paused.paused_from_status == TaskStatus.APPROVED.value
+
+    assert cli.resume_task("first")["checks_passed"] == ["task_resumed"]
+    resumed = repo.get_task("first")
+    assert resumed.status is TaskStatus.APPROVED
+    outcome = cli.run_workflow("recovery")
+    assert outcome["status"] == "pass", outcome
+    assert paused.lease_lock is None and resumed.lease_lock is None
+    assert repo.get_task("first").status is TaskStatus.COMPLETED
+    assert len(cli.adapter.execution_log) == 2
+
+
+def test_expired_unclaimed_running_task_can_pause_without_authorizing_replay(tmp_path):
+    from datetime import datetime, timezone
+
+    cli, db = prepare(tmp_path)
+    repo = SQLiteRepository(db)
+    assert repo.try_decide_pending_approval("first", "owner", ApprovalDecision.APPROVED)
+    task = repo.get_task("first")
+    task.acquire_lease(at=datetime(2000, 1, 1, tzinfo=timezone.utc))
+    assert repo.update_task(task)
+
+    assert cli.pause_task("first")["checks_passed"] == ["task_paused"]
+    assert repo.get_task("first").lease_lock is None
+    assert cli.resume_task("first")["checks_passed"] == ["task_resumed"]
+    # An old timestamp is not evidence that a previous run had no side effects.
+    assert repo.get_task("first").status is TaskStatus.RUNNING
+    assert cli.run_workflow("recovery")["in_flight_task_ids"] == ["first"]
+    assert not cli.adapter.execution_log

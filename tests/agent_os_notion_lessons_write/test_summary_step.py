@@ -31,12 +31,25 @@ def _embedded_python():
 
 
 def render(result):
-    """Execute the shipped step body; return the summary text it appends."""
+    """Execute the shipped summary; provide the independently sanitized artifact."""
+    from scripts.agent_os_notion_lessons_write.sanitize_receipt import sanitize
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "agent-os-lessons-write"
         root.mkdir()
         if result is not None:
             (root / "result.json").write_text(json.dumps(result), encoding="utf-8")
+            (root / "execution-started").touch()
+            (root / "verification.json").write_text(json.dumps({
+                "status": "verified-current-state",
+                "persisted_state_verified": True,
+                "read_performed": True,
+                "request_id": "v57-ll-031-20261209",
+                "reason_code": "independent-exact-canonical-state-confirmed",
+                "write_causality_established": False,
+            }), encoding="utf-8")
+            (root / "public-diagnostic.json").write_text(
+                json.dumps(sanitize(root)), encoding="utf-8"
+            )
         summary = Path(tmp) / "summary.md"
         env = {**os.environ, "RUNNER_TEMP": tmp, "GITHUB_STEP_SUMMARY": str(summary)}
         done = subprocess.run([sys.executable, "-I", "-c", _embedded_python()], env=env,
@@ -46,6 +59,7 @@ def render(result):
 
 
 BASE = {"status": "persisted", "reason_code": "exact-canonical-readback-confirmed", "write_attempts": 1,
+        "request_id": "v57-ll-031-20261209",
         "readback_verified": True, "page_id": "page", "revision": "rev"}
 
 
@@ -66,6 +80,9 @@ class SummaryStepTests(unittest.TestCase):
         self.assertIn("missing_owner_activation: `['Status', 'Surface Before Work?']`", text)
         self.assertIn("missing_reviewed_metadata: `['Area', 'Learning Type', 'Source Link']`", text)
         self.assertIn("Agent OS Lessons Learned: persisted", text)
+        self.assertNotIn("page_id:", text)
+        self.assertNotIn("revision:", text)
+        self.assertIn("safe_to_retry: `False`", text)
         self.assertIn("readback_verified: `True`", text)
 
     def test_present_and_complete_prerequisites_report_true_with_empty_lists(self):

@@ -34,7 +34,10 @@ from .dev_validation_codespaces import (
     surface_id,
 )
 from .dev_validation_codespaces import Run, _run
-from .github_issue_comment_ingress import IssueCommentIngressResult
+from .github_issue_comment_ingress import (
+    IssueCommentIngressResult,
+    ingress_result_from_file as _ingress_from_file,
+)
 
 REPOSITORY = "Blummer92/agent-os"
 _FRAME_START = "===AGENT-OS-CODESPACES-DISCOVERY-JSON-BEGIN==="
@@ -294,34 +297,6 @@ def run_discovery_over_codespaces(
         # No discovery capability on this surface: preserve its blocker.
         return {"discovery": payload, "codespaces_capable": False}
     return {"discovery": payload, "codespaces_capable": True}
-
-
-def _ingress_from_file(path: Path) -> IssueCommentIngressResult:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if type(payload) is not dict:
-        raise ValueError("transport evidence must be an object")
-    keys = (
-        "schema_version",
-        "status",
-        "reason",
-        "repository",
-        "issue_number",
-        "comment_id",
-        "actor",
-        "handoff_id_or_none",
-        "logical_trigger_id_or_none",
-        "run_attempt",
-        "dev_validation_branch_or_none",
-        "dev_validation_sha_or_none",
-        "dev_validation_id_or_none",
-        "source_capsule_id_or_none",
-        "first_run_candidate_sha_or_none",
-        "notion_read_request_id_or_none",
-        "diagnostic_id_or_none",
-        "diagnostic_request_id_or_none",
-        "ruleset_prestate_sha256_or_none",
-    )
-    return IssueCommentIngressResult(**{key: payload.get(key) for key in keys})
 
 
 def main(argv: list[str] | None = None) -> int:

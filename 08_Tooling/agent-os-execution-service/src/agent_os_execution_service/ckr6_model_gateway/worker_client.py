@@ -29,6 +29,16 @@ class GatewayClient:
         self._send(frame)
         return self._recv()
 
+    def invoke(self, kind: str | None = None, prompt: str | None = None,
+               key: str | None = None) -> dict[str, Any]:
+        """One-shot host-bound invoke with no args; ordinary invoke with 3 args.
+
+        The server independently validates the method-specific frame shape.
+        """
+        if kind is None and prompt is None and key is None:
+            return self.raw({"method": "invoke"})
+        return self.raw({"method": "invoke", "kind": kind, "prompt": prompt, "key": key})
+
     def open(self) -> dict[str, Any]:
         return self.raw({"method": "open"})
 

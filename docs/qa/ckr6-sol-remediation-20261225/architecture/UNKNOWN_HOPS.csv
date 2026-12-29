@@ -1,0 +1,11 @@
+path,from,to,status
+ckr6-admission,coding worker adapter,scoped publication,unknown
+issue-to-coding-task,producer attestation,begin-coding admission,unknown
+issue-to-coding-task,begin-coding admission,trusted Coder host,unknown
+ckr6-lesson-retrieval-and-delivery,guidance resolution,context composition,unknown
+ckr6-lesson-retrieval-and-delivery,context composition,ModelGateway,unknown
+ckr6-lesson-retrieval-and-delivery,delivery verification,observer,unknown
+ci-to-pr-update,mutation gate,hosted refresh plan,unknown
+ci-to-pr-update,hosted refresh plan,PR refresh job,unknown
+ci-to-pr-update,PR refresh job,autonomous producer,unknown
+lesson-publishing,lesson decision,scoped publication,unknown

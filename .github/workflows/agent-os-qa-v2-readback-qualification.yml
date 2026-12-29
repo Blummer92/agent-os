@@ -1,0 +1,71 @@
+# Read-only synthetic qualification of EXISTING QA-v2 primitives.
+# No secrets, GitHub mutations, production issuer or persistent cross-run state.
+name: CKR5 QA-v2 hosted readback qualification (non-authorizing)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/agent-os-qa-v2-readback-qualification.yml"
+      - "scripts/agent_os_notion_lessons_write/qa_v2_assignment_readback.py"
+      - "tests/test_agent_os_qa_v2_hosted_readback.py"
+      - "docs/ckr5-qa-v2-hosted-issuer-storage-qualification.md"
+permissions:
+  contents: read
+concurrency:
+  group: ckr5-qa-v2-readback-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+jobs:
+  synthetic-qualification:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'tab4/qa-v2-hosted-durable-readback-') }}
+    name: QA-v2 ${{ matrix.lane }} fail-closed qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [positive, negative]
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      LANE: ${{ matrix.lane }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out reviewed head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Verify checkout is exact and clean
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+      - name: Set up Python 3.11
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Install existing QA-v2 and CKR5 packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Test actual signed reader and persistence in disposable fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs \
+            tests/test_agent_os_qa_v2_hosted_readback.py \
+            -k "$LANE" \
+            --junitxml="$RUNNER_TEMP/qa-v2-$LANE-junit.xml"
+      - name: Upload bounded non-authorizing test evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: qa-v2-readback-${{ matrix.lane }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/qa-v2-${{ matrix.lane }}-junit.xml
+          if-no-files-found: warn
+          retention-days: 21

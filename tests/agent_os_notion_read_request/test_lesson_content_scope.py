@@ -490,6 +490,16 @@ def test_malformed_cursor_rejects_read(shipped_catalog, cursor) -> None:
 def test_repeated_cursor_replaying_records_rejects_read(shipped_catalog) -> None:
     replay = _page([_lesson(1)], has_more=True, next_cursor="same")
     http = FakeNotionHttp([replay, replay, _page([_lesson(1)])])
+    with pytest.raises(NotionReadRequestError, match="not successful"):
+        _execute(shipped_catalog, http)
+    assert len(http.requests) == 2
+
+
+def test_duplicate_record_with_valid_cursor_rejects_read(shipped_catalog) -> None:
+    http = FakeNotionHttp([
+        _page([_lesson(1)], has_more=True, next_cursor="next"),
+        _page([_lesson(1)]),
+    ])
     with pytest.raises(NotionReadRequestError, match="duplicate record"):
         _execute(shipped_catalog, http)
 
@@ -499,9 +509,9 @@ def test_repeated_cursor_never_terminating_rejects_read(shipped_catalog) -> None
         _page([_lesson(n)], has_more=True, next_cursor="same") for n in range(1, 6)
     ]
     http = FakeNotionHttp(pages)
-    with pytest.raises(NotionReadRequestError, match="incomplete"):
+    with pytest.raises(NotionReadRequestError, match="not successful"):
         _execute(shipped_catalog, http)
-    assert len(http.requests) == 5
+    assert len(http.requests) == 2
 
 
 def test_has_more_at_max_pages_rejects_read(shipped_catalog) -> None:
@@ -538,8 +548,24 @@ def test_page_larger_than_remaining_capacity_rejects_read(shipped_catalog) -> No
 
 def test_terminal_page_with_continuation_cursor_rejects_read(shipped_catalog) -> None:
     http = FakeNotionHttp([_page([_lesson(1)], has_more=False, next_cursor="dangling")])
-    with pytest.raises(NotionReadRequestError, match="inconsistent"):
+    # The real adapter rejects contradictory pagination before returning rows.
+    with pytest.raises(NotionReadRequestError, match="lesson content read was not successful"):
         _execute(shipped_catalog, http)
+    assert len(http.requests) == 1
+
+
+def test_contradictory_terminal_metadata_from_executor_rejects_read(shipped_catalog) -> None:
+    # Keep the consumer guard covered even if an executor returns invalid output.
+    def factory():
+        return lambda payload: {
+            "status": "success",
+            "output": {"results": [_lesson(1)], "has_more": False, "next_cursor": "dangling"},
+        }
+
+    with pytest.raises(NotionReadRequestError, match="termination metadata is inconsistent"):
+        execute_lesson_content(
+            _admit(shipped_catalog), catalog=shipped_catalog, scheduler_task_executor_factory=factory
+        )
 
 
 @pytest.mark.parametrize("has_more", [None, "false", 0], ids=["missing", "string", "int"])
@@ -618,6 +644,9 @@ def test_incomplete_read_publishes_no_lessons_in_receipt(tmp_path, shipped_catal
     assert code == 1
     assert receipt["dispatch_status"] == "failed"
     assert receipt["result"] is None
-    assert "incomplete" in receipt["failure"]["detail"]
+    assert receipt["dispatch_reason"] == "notion-read-request-error"
+    assert receipt["failure"]["reason_code"] == "notion-read-request-error"
+    assert receipt["failure"]["detail"] is None
+    assert receipt["failure"]["phase"] == "run"
     for marker in ("target 1", "focus 1", "evidence 1", _page_id(1)):
         assert marker not in json.dumps(receipt)

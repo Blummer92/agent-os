@@ -6,6 +6,7 @@ import asyncio
 import os
 from dataclasses import asdict
 from datetime import datetime
+from functools import partial
 
 from mcp.server import MCPServer
 
@@ -40,7 +41,12 @@ from scripts.agent_os_issue_acceptance.closure_admission_actions import (
 from scripts.agent_os_issue_acceptance.lifecycle_mutation_authorization import (
     LifecycleOwnerDecision,
 )
+from scripts.agent_os_issue_labels.ready_admission_actions import (
+    PullRequestReadySnapshot,
+    verify_ready_admission_receipt,
+)
 from scripts.agent_os_issue_labels.ready_for_review_admission import (
+    evaluate_provisional_ready_reconciliation,
     evaluate_ready_for_review_admission,
 )
 from scripts.agent_os_github_target_guard import (
@@ -60,7 +66,7 @@ from scripts.agent_os_issue_labels.connected_issue_creation import (
     DuplicateCandidateEvidence,
     DuplicateComparisonOutcome,
 )
-from .issue_batch_completion import classify_issue_batch_completion
+from .issue_batch_completion import classify_issue_batch_completion, require_distinct_lane_issues
 from .issue_start_lesson_preflight import activate_issue_start_lesson_preflight
 from agent_memory_context_manager.structural_context import parse_structural_findings
 from .lesson_reader_composition import resolve_lesson_read_route
@@ -340,7 +346,16 @@ def plan_agent_os_continuation_tool(repository: str, issue_number: int, canonica
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return dict(plan_agent_os_continuation(repository=repository, issue_number=issue_number, canonical_handoff_id=canonical_handoff_id))
+    from .production_host_composition import read_production_handoff_descriptor
+
+    return dict(
+        plan_agent_os_continuation(
+            repository=repository,
+            issue_number=issue_number,
+            canonical_handoff_id=canonical_handoff_id,
+            read_handoff_descriptor=read_production_handoff_descriptor,
+        )
+    )
 
 
 @mcp.tool()
@@ -425,7 +440,7 @@ def admit_agent_os_batch_pr_packaging_tool(issue_evidence: list[dict[str, object
 
 
 @mcp.tool()
-def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: int, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, lesson_rows: list[dict[str, object]] | None = None, structural_findings: list[dict[str, object]] | None = None) -> dict[str, object]:
+def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: int, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, structural_findings: list[dict[str, object]] | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
@@ -437,11 +452,6 @@ def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: in
         if structural_findings is not None
         else ()
     )
-    if lesson_rows is not None:
-        execute_read, route_status, reason_code, source_unavailable = _lesson_route(lesson_rows)
-        result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, structural_findings=parsed_findings, execute_read=execute_read)
-        return _with_lesson_route(result, route_status, reason_code, source_unavailable)
-
     execute_read, route_state = _deferred_lesson_read()
     result = activate_issue_start_lesson_preflight(repository=repository, issue_number=issue_number, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, structural_findings=parsed_findings, execute_read=execute_read)
     return _with_lesson_route(
@@ -453,11 +463,11 @@ def activate_agent_os_issue_start_lessons_tool(repository: str, issue_number: in
 
 
 @mcp.tool()
-def activate_agent_os_failed_repair_tool(repository: str, issue_number: int, attempt_id: str, failed_hypothesis: str, result_summary: str, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, lesson_rows: list[dict[str, object]] | None = None, repair_context: str = "failed-pr-repair") -> dict[str, object]:
+def activate_agent_os_failed_repair_tool(repository: str, issue_number: int, attempt_id: str, failed_hypothesis: str, result_summary: str, task_reference: str, ecosystem_hints: tuple[str, ...] = (), language_hints: tuple[str, ...] = (), library_hints: tuple[str, ...] = (), capability_keywords: tuple[str, ...] = (), target_path_hints: tuple[str, ...] = (), canonical_rule_refs: tuple[str, ...] = (), known_knowledge_refs: tuple[str, ...] = (), specialized_knowledge_required: bool | None = None, repair_context: str = "failed-pr-repair") -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    execute_read, route_status, reason_code, source_unavailable = _lesson_route(lesson_rows)
+    execute_read, route_status, reason_code, source_unavailable = _lesson_route(None)
     result = activate_agent_os_failed_repair(repository=repository, issue_number=issue_number, attempt_id=attempt_id, failed_hypothesis=failed_hypothesis, result_summary=result_summary, task_reference=task_reference, ecosystem_hints=ecosystem_hints, language_hints=language_hints, library_hints=library_hints, capability_keywords=capability_keywords, target_path_hints=target_path_hints, canonical_rule_refs=canonical_rule_refs, known_knowledge_refs=known_knowledge_refs, specialized_knowledge_required=specialized_knowledge_required, execute_read=execute_read, repair_context=repair_context)
     return _with_lesson_route(result, route_status, reason_code, source_unavailable)
 
@@ -950,7 +960,7 @@ def _ready_review_closure_admissions(
     return tuple(admissions)
 
 
-def _refused_ready_review_projection(
+def _ready_review_projection_base(
     *,
     repository: str,
     pr_number: int,
@@ -962,7 +972,11 @@ def _refused_ready_review_projection(
     reason_codes: tuple[str, ...],
     next_action: str,
 ) -> dict[str, object]:
-    """Fail-closed Ready projection when pre-evaluation bindings refuse the transition."""
+    """Canonical Ready projection shape with fail-closed initial values.
+
+    Refusals return the base unchanged; canonical evaluator results update only
+    the admission fields. Authorization fields remain fixed false in both.
+    """
     return {
         "repository": repository,
         "pr_number": pr_number,
@@ -987,9 +1001,12 @@ def _refused_ready_review_projection(
     }
 
 
-@mcp.tool()
 def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, validation_admission_mode: str, aggregate_status: str, focused_status: str, requested_changes: bool, blocking_unresolved: int, ready_for_review_authority_supplied: bool, pr_title: str, pr_body: str, closure_admissions: list[dict[str, object]] | None = None, expected_body_revision: str | None = None, observed_body_revision: str | None = None) -> dict[str, object]:
-    """Project Draft -> Ready admission before the Ready transition (#3279).
+    """Project non-authorizing Draft -> Ready admissibility from caller-supplied evidence (#3279).
+
+    This optional MCP tool does not independently read current GitHub PR evidence,
+    issue an Actions transport receipt, or authorize the host Ready mutation.
+    Its output is a projection, never proof of an applied transition.
 
     Binds the exact head SHA and the PR body revision: stale bindings are
     refused with named reason codes. GitHub-effective closing references in
@@ -1012,29 +1029,25 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
     _github_target_entry_guard(
         repository=repository, pr_number=pr_number, operation="review-pull-request"
     )
+    project = partial(
+        _ready_review_projection_base,
+        repository=repository,
+        pr_number=pr_number,
+        expected_head_sha=expected_head_sha,
+        observed_head_sha=observed_head_sha,
+        validation_head_sha=validation_head_sha,
+        expected_body_revision=expected_body_revision,
+        observed_body_revision=observed_body_revision,
+    )
     if expected_body_revision is not None and observed_body_revision != expected_body_revision:
-        return _refused_ready_review_projection(
-            repository=repository,
-            pr_number=pr_number,
-            expected_head_sha=expected_head_sha,
-            observed_head_sha=observed_head_sha,
-            validation_head_sha=validation_head_sha,
-            expected_body_revision=expected_body_revision,
-            observed_body_revision=observed_body_revision,
+        return project(
             reason_codes=("stale-body-revision",),
             next_action="reacquire-pr-body-revision",
         )
     try:
         admissions = _ready_review_closure_admissions(closure_admissions)
     except (KeyError, TypeError, ValueError):
-        return _refused_ready_review_projection(
-            repository=repository,
-            pr_number=pr_number,
-            expected_head_sha=expected_head_sha,
-            observed_head_sha=observed_head_sha,
-            validation_head_sha=validation_head_sha,
-            expected_body_revision=expected_body_revision,
-            observed_body_revision=observed_body_revision,
+        return project(
             reason_codes=("closure-authorization-evidence-invalid",),
             next_action="supply-canonical-closure-authorization-evidence",
         )
@@ -1055,40 +1068,276 @@ def admit_agent_os_ready_for_review_tool(repository: str, pr_number: int, pr_lif
         pr_body=pr_body,
         closure_admissions=admissions,
     )
-    return {
-        "repository": result.repository,
-        "pr_number": result.pr_number,
-        "expected_head_sha": result.expected_head_sha,
-        "observed_head_sha": result.observed_head_sha,
-        "validation_head_sha": result.validation_head_sha,
-        "expected_body_revision": expected_body_revision,
-        "observed_body_revision": observed_body_revision,
+    response = project(
+        reason_codes=result.reason_codes,
+        next_action=result.next_action,
+    )
+    # Result authority flags are dataclass-fixed false. Reuse the same
+    # fail-closed wire shape for admitting and refusing projections.
+    response.update({
         "transition_admissible": result.transition_admissible,
         "provisional_ready": result.provisional_ready,
         "rollback_to_draft_required": result.rollback_to_draft_required,
-        "reason_codes": list(result.reason_codes),
-        "next_action": result.next_action,
         "authorized_closing_targets": [
             admission.target
             for admission in admissions
             if admission.authorization.repository.lower() == repository.lower()
         ],
-        "ready_for_review_authorized": result.ready_for_review_authorized,
-        "merge_authorized": result.merge_authorized,
-        "issue_closure_authorized": result.issue_closure_authorized,
-        "workflow_authorized": result.workflow_authorized,
-        "protected_setting_authorized": result.protected_setting_authorized,
-        "production_authorized": result.production_authorized,
-        "external_system_write_authorized": result.external_system_write_authorized,
+    })
+    return response
+
+
+# Register the tool after its undecorated function body for real mutant coverage.
+admit_agent_os_ready_for_review_tool = mcp.tool()(admit_agent_os_ready_for_review_tool)
+
+
+_READY_SNAPSHOT_FIELDS = frozenset({
+    "repository", "pr_number", "state", "draft", "merged", "head_sha",
+    "title", "body", "requested_changes", "blocking_unresolved",
+    "focused_status", "aggregate_status", "validation_head_sha",
+})
+
+
+def _ready_snapshot(item: object) -> PullRequestReadySnapshot:
+    """Reconstruct canonical Ready evidence from the host's fresh readback.
+
+    Exact field set and exact built-in types; anything else raises and the
+    verify tool fails closed. Semantic admission (statuses, lifecycle,
+    closing references) is judged by the canonical recompute, not here.
+    """
+    if type(item) is not dict or set(item) != _READY_SNAPSHOT_FIELDS:
+        raise ValueError("fresh_snapshot must carry exactly the Ready evidence fields")
+    for field in ("repository", "state", "head_sha", "title", "body",
+                  "focused_status", "aggregate_status", "validation_head_sha"):
+        if type(item[field]) is not str:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in string")
+    for field in ("draft", "merged", "requested_changes"):
+        if type(item[field]) is not bool:
+            raise ValueError(f"fresh_snapshot.{field} must be a built-in bool")
+    if type(item["pr_number"]) is not int or item["pr_number"] < 1:
+        raise ValueError("fresh_snapshot.pr_number must be a positive built-in integer")
+    if type(item["blocking_unresolved"]) is not int or item["blocking_unresolved"] < 0:
+        raise ValueError("fresh_snapshot.blocking_unresolved must be a non-negative built-in integer")
+    return PullRequestReadySnapshot(**item)
+
+
+def verify_agent_os_ready_admission_receipt_tool(
+    repository: str,
+    pr_number: int,
+    receipt: dict[str, object] | None,
+    expected_trigger_id: str,
+    current_head_sha: str,
+    current_body: str | None,
+    fresh_snapshot: dict[str, object],
+    consumed_receipt_ids: list[str] | None = None,
+) -> dict[str, object]:
+    """Verify a Ready-admission receipt by closure-style recompute (#3446).
+
+    The caller-bound host gate, the Ready analogue of
+    `verify_agent_os_issue_closure_admission_tool`: it delegates to the
+    canonical `verify_ready_admission_receipt`, which recomputes the
+    expected receipt from `fresh_snapshot` — the PR evidence the host
+    reacquired independently of the receipt (repository, PR, state,
+    draft, merged, head, title, body, requested changes, blocking
+    unresolved threads, focused/aggregate statuses, validation head) —
+    bound to `expected_trigger_id`, `current_head_sha`, and
+    `current_body`, and accepts only an exact match. The receipt id is an
+    unkeyed hash a caller can recompute, so self-consistency alone proves
+    nothing: a self-minted receipt whose statuses, reason codes, next
+    action, or provisional/rollback flags the canonical evaluator would
+    not emit from the fresh evidence fails closed
+    (`receipt-recompute-mismatch`), as do missing/malformed/duplicate/
+    identity/trigger-mismatched/stale/non-admitting receipts and fresh
+    evidence that no longer admits (`receipt-evidence-not-admitting`).
+    Residual: the gate binds receipt to evidence; it cannot authenticate
+    the evidence or trigger id themselves, so the host must reacquire both
+    independently and never copy them from the receipt, must pass every
+    previously consumed receipt id in `consumed_receipt_ids` (omitting it
+    disables the duplicate check), and must supply the receipt retrieved
+    from the Actions artifact/log surface (#3446 host contract). This
+    tool performs no GitHub write and grants no Ready, merge, closure,
+    workflow, protected-setting, production, or external-write authority.
+    Only after verified=True may the host perform the fixed dispatch
+    contract: its native GitHub Mark Ready operation, followed by
+    canonical readback of `draft=false`.
+    """
+    _github_target_entry_guard(
+        repository=repository, pr_number=pr_number, operation="review-pull-request"
+    )
+    if consumed_receipt_ids is not None and (
+        type(consumed_receipt_ids) is not list
+        or any(type(item) is not str for item in consumed_receipt_ids)
+    ):
+        verified, reason_codes = False, ("consumed-receipt-ids-invalid",)
+    else:
+        try:
+            snapshot = _ready_snapshot(fresh_snapshot)
+        except (TypeError, ValueError):
+            verified, reason_codes = False, ("receipt-evidence-invalid",)
+        else:
+            try:
+                verified, reason_codes = verify_ready_admission_receipt(
+                    receipt,
+                    repository=repository,
+                    pr_number=pr_number,
+                    expected_trigger_id=expected_trigger_id,
+                    current_head_sha=current_head_sha,
+                    current_body=current_body,
+                    fresh_snapshot=snapshot,
+                    consumed_receipt_ids=frozenset(consumed_receipt_ids or ()),
+                )
+            except (TypeError, ValueError, AttributeError, RecursionError):
+                verified, reason_codes = False, ("receipt-malformed",)
+    receipt_id = receipt.get("receipt_id") if isinstance(receipt, dict) else None
+    return {
+        "repository": repository,
+        "pr_number": pr_number,
+        "admitted": verified,
+        "verified": verified,
+        "may_mark_ready": verified,
+        "receipt_id": receipt_id if type(receipt_id) is str else None,
+        "reason_codes": list(reason_codes),
+        "next_action": (
+            "host-mark-ready-then-canonical-readback"
+            if verified
+            else "do-not-mark-ready-reevaluate"
+        ),
+        "host_dispatch_contract": (
+            {
+                "host_operation": "mark_pull_request_ready_for_review",
+                "readback": {"draft": False},
+            }
+            if verified
+            else None
+        ),
+        "ready_performed": False,
+        "ready_for_review_authorized": False,
+        "merge_authorized": False,
+        "issue_closure_authorized": False,
+        "workflow_authorized": False,
+        "protected_setting_authorized": False,
+        "production_authorized": False,
+        "external_system_write_authorized": False,
+        "github_writes_authorized": False,
+        "side_effects_performed": False,
     }
 
 
+# The equivalent explicit decorator application keeps the callable and registration
+# identical while allowing mutmut to instrument its undecorated definition.
+verify_agent_os_ready_admission_receipt_tool = mcp.tool()(verify_agent_os_ready_admission_receipt_tool)
+
+def evaluate_agent_os_provisional_ready_reconciliation_tool(repository: str, pr_number: int, pr_lifecycle_state: str, expected_head_sha: str, observed_head_sha: str, validation_head_sha: str, aggregate_status: str) -> dict[str, object]:
+    """Reconcile a provisional Ready against the aggregate outcome (#2852).
+
+    Thin wrapper over the canonical
+    `evaluate_provisional_ready_reconciliation`: exact-head aggregate
+    success converges (retain Ready); failure, pending, or head drift
+    requires converting the PR back to Draft. This tool performs no
+    GitHub write and grants no merge, closure, workflow,
+    protected-setting, production, or external-write authority; the host
+    performs any rollback itself and readbacks the result.
+    """
+    _github_target_entry_guard(
+        repository=repository, pr_number=pr_number, operation="review-pull-request"
+    )
+    try:
+        result = evaluate_provisional_ready_reconciliation(
+            repository=repository,
+            pr_number=pr_number,
+            pr_lifecycle_state=pr_lifecycle_state,
+            expected_head_sha=expected_head_sha,
+            observed_head_sha=observed_head_sha,
+            validation_head_sha=validation_head_sha,
+            aggregate_status=aggregate_status,
+        )
+    except ValueError:
+        return {
+            "repository": repository,
+            "pr_number": pr_number,
+            "expected_head_sha": expected_head_sha,
+            "observed_head_sha": observed_head_sha,
+            "validation_head_sha": validation_head_sha,
+            "aggregate_status": aggregate_status,
+            "ready_converged": False,
+            "rollback_to_draft_required": True,
+            "reason_codes": ["reconciliation-evidence-invalid"],
+            "next_action": "convert-pull-request-back-to-draft",
+            "ready_for_review_authorized": False,
+            "merge_authorized": False,
+            "issue_closure_authorized": False,
+            "workflow_authorized": False,
+            "protected_setting_authorized": False,
+            "production_authorized": False,
+            "external_system_write_authorized": False,
+            "side_effects_performed": False,
+        }
+    return {
+        "repository": result.repository,
+        "pr_number": result.pr_number,
+        "expected_head_sha": result.expected_head_sha,
+        "observed_head_sha": result.observed_head_sha,
+        "validation_head_sha": validation_head_sha,
+        "aggregate_status": result.aggregate_status,
+        "ready_converged": result.ready_converged,
+        "rollback_to_draft_required": result.rollback_to_draft_required,
+        "reason_codes": list(result.reason_codes),
+        "next_action": result.next_action,
+        "ready_for_review_authorized": False,
+        "merge_authorized": result.merge_authorized,
+        "issue_closure_authorized": result.issue_closure_authorized,
+        "workflow_authorized": False,
+        "protected_setting_authorized": False,
+        "production_authorized": False,
+        "external_system_write_authorized": False,
+        "side_effects_performed": False,
+    }
+
+
+# Register the tool after its undecorated function body for real mutant coverage.
+evaluate_agent_os_provisional_ready_reconciliation_tool = mcp.tool()(evaluate_agent_os_provisional_ready_reconciliation_tool)
+
+def _completion_readback(reader, repository, issue_number, canonical_body, claims):
+    from .host_github_read_transport import HostGitHubReadTransport
+
+    if (
+        type(reader) is not HostGitHubReadTransport
+        or type(canonical_body) is not str
+        or claims.get("assignment_goal", "engineering-verified") != "engineering-verified"
+    ):
+        return None
+    return reader.get_engineering_completion(repository, issue_number, canonical_body, claims)
+
+
 @mcp.tool()
-def classify_agent_os_mission_completion_tool(repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None) -> dict[str, object]:
+def classify_agent_os_mission_completion_tool(repository: str, issue_number: int, branch_exists: bool, implementation_commit_count: int, draft_pr_exists: bool, canonical_pr_readback_verified: bool, capable_route_available: bool, subordinate_writes_only: bool, implementation_pr_required: bool = False, live_consumer_required: bool = False, live_consumer_requirement_source: str | None = None, live_consumer_reachability_proven: bool = False, live_consumer_identity: str | None = None, live_consumer_evidence_source: str | None = None, live_consumer_evidence_current: bool = False, live_consumer_evidence_kind: str | None = None, successor_issue_number: int | None = None, successor_current: bool = False, successor_owns_residual_live_acceptance: bool = False, canonical_pr_readback_binding: str | None = None, live_consumer_observation_binding: str | None = None, assignment_goal: str = "engineering-verified", satisfaction: dict[str, object] | None = None, current_issue_body_digest: str | None = None, current_pr_head_sha: str | None = None, satisfaction_head_sha: str | None = None, validation_status: str = "unknown", validation_head_sha: str | None = None, independent_qa_required: bool = True, independent_qa_status: str = "unknown", independent_qa_head_sha: str | None = None, pr_number: int | None = None) -> dict[str, object]:
     _github_target_entry_guard(
         repository=repository, issue_number=issue_number, operation="read-issue"
     )
-    return classify_agent_os_mission_completion(repository=repository, issue_number=issue_number, branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding)
+    if pr_number is not None:
+        _github_target_entry_guard(
+            repository=repository, pr_number=pr_number, operation="read-pull-request"
+        )
+    # Never accept canonical assignment content from the MCP caller.
+    # Reuse the production authenticated GitHub read transport.
+    canonical_issue_body = None
+    reader = None
+    try:
+        from .host_github_read_transport import build_host_github_read_transport_from_environment
+        from .engineering_completion_readback import observed_issue_body
+        reader = build_host_github_read_transport_from_environment()
+        canonical_issue_body = observed_issue_body(reader.get_issue(repository, issue_number), issue_number)
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    # The caller selects a PR and offers claims; only the provider-owned
+    # observations may establish passing outcomes.
+    readback = _completion_readback(reader, repository, issue_number, canonical_issue_body, locals())
+    validation_status = "passed" if readback is not None else "unknown"
+    independent_qa_status = "passed" if readback is not None and readback.qa_passed else "unknown"
+    if readback is not None:
+        current_pr_head_sha = validation_head_sha = readback.head_sha
+        independent_qa_head_sha = readback.head_sha if readback.qa_passed else None
+    return classify_agent_os_mission_completion(repository=repository, issue_number=issue_number, canonical_issue_body=canonical_issue_body, branch_exists=branch_exists, implementation_commit_count=implementation_commit_count, draft_pr_exists=draft_pr_exists, canonical_pr_readback_verified=canonical_pr_readback_verified, capable_route_available=capable_route_available, subordinate_writes_only=subordinate_writes_only, implementation_pr_required=implementation_pr_required, live_consumer_required=live_consumer_required, live_consumer_requirement_source=live_consumer_requirement_source, live_consumer_reachability_proven=live_consumer_reachability_proven, live_consumer_identity=live_consumer_identity, live_consumer_evidence_source=live_consumer_evidence_source, live_consumer_evidence_current=live_consumer_evidence_current, live_consumer_evidence_kind=live_consumer_evidence_kind, successor_issue_number=successor_issue_number, successor_current=successor_current, successor_owns_residual_live_acceptance=successor_owns_residual_live_acceptance, canonical_pr_readback_binding=canonical_pr_readback_binding, live_consumer_observation_binding=live_consumer_observation_binding, assignment_goal=assignment_goal, satisfaction=satisfaction, current_issue_body_digest=current_issue_body_digest, current_pr_head_sha=current_pr_head_sha, satisfaction_head_sha=satisfaction_head_sha, validation_status=validation_status, validation_head_sha=validation_head_sha, independent_qa_required=independent_qa_required, independent_qa_status=independent_qa_status, independent_qa_head_sha=independent_qa_head_sha)
 
 
 @mcp.tool()
@@ -1103,7 +1352,47 @@ def classify_agent_os_issue_batch_completion_tool(repository: str, issue_number:
             issue_number=_lane_item.get("issue_number"),
             operation="read-issue",
         )
-    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=lane_evidence)
+        if _lane_item.get("pr_number") is not None:
+            _github_target_entry_guard(
+                repository=repository, pr_number=_lane_item["pr_number"], operation="read-pull-request"
+            )
+    require_distinct_lane_issues(lane["issue_number"] for lane in lane_evidence)
+    # Read the canonical body for every selected lane; no caller-provided
+    # body or declared subset can establish assignment completeness.
+    canonical_issue_bodies = {}
+    reader = None
+    try:
+        from .host_github_read_transport import build_host_github_read_transport_from_environment
+        from .engineering_completion_readback import observed_issue_body
+        reader = build_host_github_read_transport_from_environment()
+        for lane in lane_evidence:
+            lane_number = lane.get("issue_number")
+            if type(lane_number) is not int:
+                continue
+            body = observed_issue_body(reader.get_issue(repository, lane_number), lane_number)
+            if body is not None:
+                canonical_issue_bodies[lane_number] = body
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    # Each lane needs its own exact provider observation.
+    safe_lanes = []
+    for lane in lane_evidence:
+        safe_lane = dict(lane)
+        safe_lane["validation_status"] = "unknown"
+        safe_lane["independent_qa_status"] = "unknown"
+        lane_number = lane.get("issue_number")
+        if type(lane_number) is int and lane.get("pr_required") == "yes":
+            readback = _completion_readback(
+                reader, repository, lane_number, canonical_issue_bodies.get(lane_number),
+                {**lane, "implementation_pr_required": True},
+            )
+            if readback is not None:
+                safe_lane["current_pr_head_sha"] = safe_lane["validation_head_sha"] = readback.head_sha
+                safe_lane["validation_status"] = "passed"
+                safe_lane["independent_qa_head_sha"] = readback.head_sha if readback.qa_passed else None
+                safe_lane["independent_qa_status"] = "passed" if readback.qa_passed else "unknown"
+        safe_lanes.append(safe_lane)
+    return classify_issue_batch_completion(repository=repository, issue_number=issue_number, lane_evidence=safe_lanes, canonical_issue_bodies=canonical_issue_bodies)
 
 
 @mcp.tool()
@@ -1498,19 +1787,25 @@ def verify_agent_os_issue_closure_admission_tool(
 # tools/list and tools/call; UI-side tool toggles cannot enforce this boundary.
 # #3489: the two closure admission tools join the owner-approved published
 # surface; host attachment of the widened surface remains #3559 host work.
+# SC-11 (owner decision 2026-12-22): the two Ready host-gate tools join the
+# same published surface (5 -> 7) so the ChatGPT host can call the receipt
+# verification and provisional reconciliation gates without executing repo
+# code; both are read-only and grant no authority.
 _CHATGPT_PUBLICATION_PROFILE = "chatgpt-governance"
 _CHATGPT_PUBLICATION_TOOLS = frozenset(
     {
         "admit_agent_os_issue_comment_mutation_tool",
         "project_agent_os_lane_post_pr_issue_reconciliation_tool",
         "admit_agent_os_ready_for_review_tool",
+        "verify_agent_os_ready_admission_receipt_tool",
+        "evaluate_agent_os_provisional_ready_reconciliation_tool",
         "admit_agent_os_issue_closure_tool",
         "verify_agent_os_issue_closure_admission_tool",
     }
 )
 
 # #2425: one additional opt-in profile exposing exactly the CKR6 tools plus
-# the thin R07 consumption wrapper. The five-tool chatgpt-governance
+# the thin R07 consumption wrapper. The seven-tool chatgpt-governance
 # surface above is unchanged; the two profiles are disjoint and neither
 # widens the other.
 _CHATGPT_CKR6_OPT_IN_PROFILE = "chatgpt-ckr6-opt-in"
@@ -1526,6 +1821,7 @@ _CHATGPT_CKR6_OPT_IN_TOOLS = frozenset(
 _MCP_PUBLICATION_PROFILES: dict[str, frozenset[str]] = {
     _CHATGPT_PUBLICATION_PROFILE: _CHATGPT_PUBLICATION_TOOLS,
     _CHATGPT_CKR6_OPT_IN_PROFILE: _CHATGPT_CKR6_OPT_IN_TOOLS,
+    "ckr6-verified-guidance": frozenset({"retrieve_agent_os_verified_guidance_tool"}),
 }
 
 
@@ -1550,7 +1846,7 @@ def _apply_publication_profile(server: MCPServer, profile: str) -> None:
 
 
 def _apply_chatgpt_publication_profile(server: MCPServer) -> None:
-    """Fail closed unless this server can expose exactly the approved five tools.
+    """Fail closed unless this server can expose exactly the approved seven tools.
 
     Use the supported MCP SDK list_tools/remove_tool API, before listening.
     Existing in-process contracts and the normal local registration are unchanged.
@@ -1573,6 +1869,10 @@ def main() -> None:
             raise RuntimeError("Agent OS structural profile tool containment failed")
         local.run(transport="stdio")
         return
+    elif profile == "ckr6-verified-guidance":
+        from .ckr6_agent_guidance_mcp import register_verified_guidance_tool
+        register_verified_guidance_tool(mcp)
+        _apply_publication_profile(mcp, profile)
     elif profile in _MCP_PUBLICATION_PROFILES:
         _apply_publication_profile(mcp, profile)
     else:

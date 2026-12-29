@@ -87,7 +87,7 @@ def test_generic_shared_keywords_do_not_make_an_unrelated_lesson_relevant():
 
 def test_omitted_materiality_uses_existing_issue_start_inference():
     result = _produce(None, tuple(_unrelated_row(n) for n in range(10, 15)))
-    assert result["materiality_source"] == "inferred-not-material"
+    assert result["materiality_source"] == "independent-assessment-required"
     assert result["lesson_retrieval_status"] == "not-needed"
     assert result["substantial_hypothesis_admissible"] is True
 
@@ -96,7 +96,7 @@ def test_library_hint_makes_inferred_materiality_material_again():
     result = activate_issue_start_lesson_preflight(
         **LIVE_4105_REQUEST, library_hints=("Notion API",), execute_read=_reader(()),
     )
-    assert result["materiality_source"] == "inferred-material"
+    assert result["materiality_source"] == "independent-assessment-required"
     assert result["substantial_hypothesis_admissible"] is False
 
 
@@ -113,6 +113,13 @@ def _bridge_result(materiality):
         "selected_lesson_ids": raw["selected_lesson_ids"],
         "selected_lessons": raw["selected_lessons"],
         "materiality_source": raw["materiality_source"],
+        "retrieval_required": True,
+        "notion_read_performed": (
+            raw["lesson_retrieval_status"] == "not-needed"
+            and type(raw["retrieval_diagnostics"].get("read_count")) is int
+            and raw["retrieval_diagnostics"]["read_count"] > 0
+            and raw["retrieval_diagnostics"].get("incomplete_reason_code") is None
+        ),
         "canonical_github_refs": raw["canonical_github_refs"],
         "rejected_candidate_provenance": raw["rejected_candidate_provenance"],
         "handoff_projection": raw["handoff_projection"],

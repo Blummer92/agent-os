@@ -13,6 +13,9 @@ from agent_os_execution_service.handoff_store import (
     append_executor_handoff,
     load_executor_handoff,
 )
+from agent_os_execution_service.governed_resume_restart_capsule import load_restart_capsule
+from agent_os_execution_service.runtime_execution_request import load_runtime_execution_request
+from scripts.agent_os_execution_checkpoint.invocation_descriptor import load_invocation_descriptor
 from scripts.agent_os_execution_checkpoint.store import CheckpointStoreIntegrityConflict
 
 BASE = {
@@ -64,6 +67,7 @@ def test_append_and_load_round_trip_recomputes_identity(tmp_path) -> None:
     assert type(outcome) is AppendExecutorHandoffOutcome
     assert outcome.handoff_id == value.handoff_id
     assert outcome.already_present is False
+    assert outcome.path == tmp_path / "executor-handoffs" / f"{value.handoff_id.split(':', 1)[1]}.json"
 
     loaded = load_executor_handoff(tmp_path, value.handoff_id)
     assert loaded == value
@@ -94,9 +98,33 @@ def test_tampered_persisted_bytes_are_rejected_on_load(tmp_path) -> None:
         load_executor_handoff(tmp_path, value.handoff_id)
 
 
-def test_malformed_handoff_id_is_rejected(tmp_path) -> None:
-    with pytest.raises(TypeError):
-        load_executor_handoff(tmp_path, "not-a-canonical-id")
+@pytest.mark.parametrize(
+    ("handoff_id", "descriptor_error", "descriptor_message"),
+    [
+        (None, TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("", TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("executor-handoff:" + "a" * 64 + "\n", TypeError, "handoff_id must be non-empty control-free exact text"),
+        ("executor-handoff:" + "a" * 100, ValueError, "handoff_id exceeds its bounded byte length"),
+        ("executor-handoff:" + "A" * 64, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+        ("executor-handoff:" + "a" * 63, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+        ("other-handoff:" + "a" * 64, ValueError, "handoff_id must be a canonical executor-handoff identity"),
+    ],
+)
+def test_store_loaders_keep_their_malformed_handoff_errors(
+    tmp_path, handoff_id, descriptor_error, descriptor_message,
+) -> None:
+    for load, message in (
+        (load_executor_handoff, "handoff_id must be the canonical executor-handoff:<64-lowercase-hex> identity"),
+        (load_restart_capsule, "handoff_id must be executor-handoff:<64-lowercase-hex>"),
+        (load_runtime_execution_request, "handoff_id must be executor-handoff:<64-lowercase-hex>"),
+    ):
+        with pytest.raises(TypeError) as error:
+            load(tmp_path, handoff_id)
+        assert str(error.value) == message
+    with pytest.raises(descriptor_error) as error:
+        load_invocation_descriptor(tmp_path, handoff_id)
+    assert str(error.value) == descriptor_message
+    assert not list(tmp_path.iterdir())
 
 
 def test_append_rejects_non_exact_type(tmp_path) -> None:
@@ -116,3 +144,78 @@ def test_checkpointed_resume_handoff_round_trips_with_bound_identities(tmp_path)
     loaded = load_executor_handoff(tmp_path, value.handoff_id)
     assert loaded.checkpoint_id_or_none == value.checkpoint_id_or_none == decision_value.checkpoint_id_or_none
     assert loaded.resume_plan_id_or_none == value.resume_plan_id_or_none == decision_value.resume_plan_id_or_none
+
+
+def test_handoff_store_capacity_and_idempotent_retry(tmp_path, monkeypatch) -> None:
+    import agent_os_execution_service.handoff_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_EXECUTOR_HANDOFFS", 1)
+    first = _handoff()
+    second = _handoff(_runner_decision(requested_operation="different-operation"))
+    original = append_executor_handoff(tmp_path, first)
+    with pytest.raises(CheckpointStoreCapacityExceeded, match="at capacity"):
+        append_executor_handoff(tmp_path, second)
+    retry = append_executor_handoff(tmp_path, first)
+    assert retry.already_present is True
+    assert retry.path == original.path
+
+
+def test_handoff_store_rejects_oversized_records_before_creating_directory(
+    tmp_path, monkeypatch
+) -> None:
+    import agent_os_execution_service.handoff_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_EXECUTOR_HANDOFF_BYTES", 1)
+    with pytest.raises(CheckpointStoreCapacityExceeded, match="per-record size bound"):
+        append_executor_handoff(tmp_path, _handoff())
+    assert not (tmp_path / "executor-handoffs").exists()
+
+
+@pytest.mark.parametrize("payload", [b"not-json", b"\xff", b"[]", b'{"tampered":true}'])
+def test_handoff_store_rejects_corrupt_records(tmp_path, payload) -> None:
+    value = _handoff()
+    path = append_executor_handoff(tmp_path, value).path
+    path.write_bytes(payload)
+    with pytest.raises(CheckpointStoreIntegrityConflict):
+        load_executor_handoff(tmp_path, value.handoff_id)
+
+
+def test_handoff_store_rejects_symlinked_record(tmp_path) -> None:
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreUnavailable
+
+    value = _handoff()
+    path = append_executor_handoff(tmp_path, value).path
+    path.unlink()
+    path.symlink_to(tmp_path / "missing-target")
+    with pytest.raises(CheckpointStoreUnavailable):
+        load_executor_handoff(tmp_path, value.handoff_id)
+
+
+def test_handoff_store_concurrent_distinct_appends_respect_capacity(tmp_path, monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import agent_os_execution_service.handoff_store as store
+    from scripts.agent_os_execution_checkpoint.store import CheckpointStoreCapacityExceeded
+
+    monkeypatch.setattr(store, "MAX_EXECUTOR_HANDOFFS", 1)
+    barrier = Barrier(2, timeout=10)
+    handoffs = (
+        _handoff(),
+        _handoff(_runner_decision(requested_operation="other-operation")),
+    )
+
+    def attempt(handoff):
+        barrier.wait()
+        try:
+            append_executor_handoff(tmp_path, handoff)
+        except CheckpointStoreCapacityExceeded:
+            return "capacity"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = tuple(pool.map(attempt, handoffs))
+    assert sorted(outcomes) == ["capacity", "ok"]
+    assert len(list((tmp_path / "executor-handoffs").glob("*.json"))) == 1

@@ -1,5 +1,6 @@
 """Tests for request-side adapter input compatibility."""
 
+from contextlib import closing
 from dataclasses import FrozenInstanceError
 from datetime import datetime
 
@@ -102,13 +103,20 @@ def test_execution_request_is_immutable_and_recognized():
 
 def test_legacy_adapter_still_receives_raw_task():
     adapter = RecordingLegacyAdapter()
-    repository = SQLiteRepository(":memory:")
     task = make_task()
-    repository.create_task(task)
-    result = Executor(adapter, repository, AuditLogger()).execute(task)
-    assert result.success is True
-    assert adapter.received == [task]
-    assert isinstance(adapter.received[0], Task)
+    with closing(SQLiteRepository(":memory:")) as repository:
+        repository.create_task(task)
+        result = Executor(adapter, repository, AuditLogger(repository)).execute(task)
+        assert result.success is True
+        assert len(adapter.received) == 1
+        observed = adapter.received[0]
+        # Legacy is a Task shape at the call boundary, not a reference to
+        # scheduler-owned state that changes after this adapter returns.
+        assert isinstance(observed, Task) and observed is not task
+        assert observed.status is TaskStatus.RUNNING and observed.lease_lock is not None
+        assert observed.id == task.id and observed.workflow_id == task.workflow_id
+        assert observed.payload == {"input": "value"}
+        assert task.status is repository.get_task(task.id).status is TaskStatus.COMPLETED
 
 
 def test_opted_in_adapter_receives_execution_request():
@@ -117,7 +125,7 @@ def test_opted_in_adapter_receives_execution_request():
     task = make_task()
     repository.create_task(task)
     result = Executor(
-        adapter, repository, AuditLogger(), run_id="run-stable"
+        adapter, repository, AuditLogger(repository), run_id="run-stable"
     ).execute(task)
     assert result.success is True
     request = adapter.received[0]
@@ -133,8 +141,28 @@ def test_run_id_is_stable_and_execution_ids_are_unique():
     tasks = [make_task("task-1"), make_task("task-2")]
     for task in tasks:
         repository.create_task(task)
-    executor = Executor(adapter, repository, AuditLogger(), run_id="run-stable")
+    executor = Executor(adapter, repository, AuditLogger(repository), run_id="run-stable")
     for task in tasks:
         executor.execute(task)
     assert {request.run_id for request in adapter.received} == {"run-stable"}
     assert len({request.execution_id for request in adapter.received}) == 2
+
+
+@pytest.mark.parametrize("logger", ["detached", "other-store"])
+def test_sqlite_store_with_detached_logger_is_refused_before_the_adapter(logger, tmp_path):
+    """F07 contract (QA #4437 Q-04): a SQLite store settles only with its own
+    durable AuditLogger. A detached ``AuditLogger()``, or one bound to another
+    store, is refused before any adapter call instead of settling unaudited.
+    This was a breaking change for callers that wired ``AuditLogger()``.
+    """
+    adapter = RecordingLegacyAdapter()
+    task = make_task()
+    with closing(SQLiteRepository(":memory:")) as repository, \
+            closing(SQLiteRepository(str(tmp_path / "other.sqlite"))) as other:
+        repository.create_task(task)
+        audit = AuditLogger() if logger == "detached" else AuditLogger(other)
+        result = Executor(adapter, repository, audit).execute(task)
+        assert result.success is False and result.status == "blocked"
+        assert result.blockers == ["audit_configuration_invalid"]
+        assert adapter.received == []
+        assert repository.get_task(task.id).status is task.status

@@ -76,6 +76,32 @@ truth records, or irreversible artifacts without explicit approval.
 12. Surface a handoff or decision only when authorization, source of truth, bounded scope, or a material decision changes.
 13. Before reusing any persisted reduction, retirement, refactor, or deletion-candidate inventory that claims to describe current repository paths, reconcile every candidate against current `main`. Treat the persisted inventory as historical evidence until that check completes. A candidate path absent from current `main` is `HISTORICAL-ONLY / already retired`: preserve its issue/PR/commit lineage as evidence, remove it from the active candidate population, and do not spend deeper consumer or retirement analysis on it. Rebuild the active population from only surviving current paths, then apply the existing contract-specific retirement or consolidation gate; absence alone never proves that a surviving path is safe to delete. Reuse existing currentness and retirement discipline rather than creating another scanner, registry, cache, currentness service, scheduler, or state store.
 
+## Architecture Snapshot
+A generated, read-only architecture snapshot of current `main` is published on
+the data-only branch `architecture-snapshot` (pull-request previews on
+`architecture-snapshot-preview`). It is evidence for reuse, never authority.
+1. Read `manifest.json` on that branch, then pin later reads to that branch commit
+   and compare each file's sha256 with the manifest.
+2. Treat it as current only when `manifest.source_commit` equals the current
+   commit of `main` and `generated_at` is under 30 hours old; otherwise say it is
+   stale, name both commits, and read `status.json` for a failed refresh.
+3. Start at `query/index.json`: `query/symbols.json` finds a symbol,
+   `query/files/<path with / as __>.json` gives its callers and callees,
+   `query/workflows.json` gives triggers, jobs and `if` guards, and
+   `query/paths/*.json` gives traced paths. Do not fetch `graph.json` for one question.
+4. During the CKR6 preflight in step 4 above, and before implementing, look up the
+   target paths there and reuse or extend the components it names instead of
+   adding parallel code. A CKR6 begin-coding admission also writes the same advisory
+   reuse brief as a workflow artifact.
+5. Keep evidence classes apart: `source-defined` edges are approximate static
+   code facts, `workflow-observed` rows are what GitHub reported running, and
+   `runtime-verified` receipts (`query/runtime-receipts.json`) prove only the
+   stages each path lists as proven. A green check never proves that Coder
+   ran, received a lesson or reached ModelGateway. A hop marked `unknown` stays
+   unknown; follow each permalink before relying on it.
+These instructions do not install a connector or guarantee automatic retrieval.
+Contract: `docs/AGENT_OS_LINKED_ARCHITECTURE.md`.
+
 ## Required Final Report
 `01_Shared_Standards/global-engineering/agent-interaction-output-standard.md` is the canonical owner of report field ownership and presentation. Implementation/review reports must include files changed, tests run, docs updated, unresolved blockers, handoff recommendations, and remaining risks. Eligible Safe Implementation Lane work also follows its `Reporting` contract for actual branch, exact-head evidence, rollback, and authorization/excluded-surface confirmation.
 

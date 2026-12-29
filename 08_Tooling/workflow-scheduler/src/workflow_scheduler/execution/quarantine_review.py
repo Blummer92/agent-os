@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from workflow_scheduler.execution.single_issue_pilot import SingleIssuePilotResult
+from ..canonical import canonical_bytes as _canonical_bytes, semantic_digest as _semantic_digest
 
 QUARANTINE_REVIEW_SCHEMA_NAME = "agent-os-wsc5r-quarantine-review"
 QUARANTINE_REVIEW_SCHEMA_VERSION = "1.0"
@@ -187,22 +188,6 @@ class QuarantineReviewError(ValueError):
 # Canonical identity helpers (local, domain-separated; mirrors the pattern
 # used by single_issue_pilot.py without importing its private helpers).
 # --------------------------------------------------------------------------
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
-
-
-def _semantic_digest(domain: str, payload: object) -> str:
-    return hashlib.sha256(
-        f"{domain}:v1".encode("utf-8") + b"\0" + _canonical_bytes(payload)
-    ).hexdigest()
 
 
 def _bounded_text(value: object, name: str, *, maximum: int = MAX_FIELD_LENGTH) -> str:

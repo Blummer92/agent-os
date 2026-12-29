@@ -1,0 +1,509 @@
+// Phase 2 slice C: views 07, 08, 11, 12 (repair / Scheduler / Codespaces).
+// Pins: main b95ac8c0a2a83d45ab3d8ff42901d107de150f52; #4374 7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c Draft/dirty; #4286 91bbc949d4b4a7fa9d2508a5e507910de3656ec4 Draft/blocked; #3939 b29b12cd7ddb7300072c7cdd689477829dad9e5d Draft/dirty.
+// Hand-authored from Phase 1 ledger + MCP read-only re-fetch 2026-12-20. No code executed. Zero runtime-verified edges.
+model {
+  v07_verified_ci_failure = checkpoint "Verified failed CI run (current head)" {
+    #proposed
+    description "PR #4374 entry condition: live current PR/head, completed Validation run, failed code-test job. Not on main."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md#L219 "#4374 docs"
+  }
+  v07_maybe_debug_failed_ci = method "Ckr6AutonomyService. _maybe_debug_failed_ci" {
+    #proposed
+    description "PR #4374 reconciler hook for a verified failed CI run; absent on main b95ac8c0."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L321 "#4374 head"
+  }
+  v07_bind_ci_debugging_callback = method "bind_ci_debugging_callback" {
+    #proposed
+    description "PR #4374 binds on_verified_ci_failure to the existing coder host; wake() calls on_ci_run_completed."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L720 "#4374 head"
+  }
+  v07_on_ci_run_completed = method "TrustedCoderHost. on_ci_run_completed" {
+    #proposed
+    description "PR #4374 single public coding-host entry (task_id, pr_number, run_id); absent on main."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L554 "#4374 head"
+  }
+  v07_trusted_ci_failure_source = code "TrustedCIFailureSource" {
+    #proposed
+    description "PR #4374 new module ci_failure_source.py; registers/reads verified failed attempts."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L41 "#4374 head"
+  }
+  v07_verified_debugging_failure = object "VerifiedDebuggingFailure" {
+    #proposed
+    description "PR #4374 new debugging.py record binding failure identity before any guidance."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/debugging.py#L20 "#4374 head"
+  }
+  v07_failed_repair_admission = code "FailedRepairAdmissionRecord" {
+    #source_defined
+    description "Main: only consumed/not-material admit; unavailable-or-failed never admits; writes/workflow/merge hard False."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/failed_repair_admission.py#L98 "main b95ac8c0"
+  }
+  v07_gateway_still_current = method "ModelGateway._still_current" {
+    #source_defined
+    description "Main: failed-repair verify_failed_attempt re-check; stale attempt stops at StopBoundary."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L173 "main b95ac8c0"
+  }
+  v07_gateway_admitted_prompt = method "ModelGateway. _admitted_prompt" {
+    #source_defined
+    description "Main: admitted composition via resolve_guidance/compose_context; insufficient selection stops."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L187 "main b95ac8c0"
+  }
+  v07_ci_repair_stage = method "run_verified_ci_repair_stage" {
+    #proposed
+    description "PR #4374 Scheduler REPAIR stage under existing claim; guided invoke guarded by current-head checks."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L679 "#4374 head"
+  }
+  v07_journal_ci_repair = method "record_ci_repair_once / read_ci_repair" {
+    #proposed
+    description "PR #4374 attempt-keyed journal replay: same attempt after restart, no second CKR6/provider call."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L261 "#4374 head"
+  }
+  v07_publish_verified_repair = method "publish_verified_repair_result (v07 repair)" {
+    #proposed
+    description "PR #4374 repair publication route into shared _publish_settled_result; ModelGateway proof is not a grant."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "#4374 head"
+  }
+  v07_missing_host_bindings = checkpoint "MISSING: owner-installed host bindings" {
+    #missing
+    description "Evidence required: installed /opt/agent-os/ckr6_host_bindings.py ports (approved REPAIR task + on_verified_ci_failure). PR body: outside checkout, not installed."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md#L270 "#4374 docs"
+  }
+  v07_missing_publisher_grant = checkpoint "MISSING: publisher process + fresh owner grant" {
+    #missing
+    description "Evidence required: separate publisher process/credential and a fresh owner grant for the exact settled repair. None evidenced."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "#4374 head"
+  }
+  v07_missing_live_canary = checkpoint "MISSING: live red-to-green canary" {
+    #missing
+    description "Evidence required: live red CI to lesson to Claude repair to CAS publication to terminal green receipt; ckr6-request-missing, canary not run."
+  }
+  v08_executor_execute = method "Executor.execute" {
+    #source_defined
+    description "Main Scheduler executor entry; acquires lease then executes claimed task."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196 "main b95ac8c0"
+  }
+  v08_acquire_lease = method "Executor._acquire_lease" {
+    #source_defined
+    description "Main: lease acquisition delegates to repository claim."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L565 "main b95ac8c0"
+  }
+  v08_try_claim_execution = transaction "SQLiteRepository. try_claim_execution" {
+    #source_defined
+    description "Main: one-winner durable claim guard in SQLite tasks table."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L904 "main b95ac8c0"
+  }
+  v08_execute_claimed = method "Executor._execute_claimed" {
+    #source_defined
+    description "Main: runs adapter for claimed task; completes/fails/retries by result."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L322 "main b95ac8c0"
+  }
+  v08_adapter_execute_claimed = method "GovernedCoding WorkerTaskAdapter.execute_claimed" {
+    #source_defined
+    description "Main: reserves coding-worker launch before worker stage."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161 "main b95ac8c0"
+  }
+  v08_reserve_launch = transaction "SQLiteRepository. reserve_coding_worker_launch" {
+    #source_defined
+    description "Main: one-use launch reservation (BEGIN IMMEDIATE guard catalogued in internals)."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1072 "main b95ac8c0"
+  }
+  v08_worker_stage = method "_execute_worker_stage (guided worker)" {
+    #source_defined
+    description "Main: guided coding-worker stage; production execution not evidenced."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182 "main b95ac8c0"
+  }
+  v08_settle = method "Executor._settle" {
+    #source_defined
+    description "Main: settlement after _complete/_fail, persisting next task state."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L506 "main b95ac8c0"
+  }
+  v08_persist_task = method "Executor._persist_task" {
+    #source_defined
+    description "Main: persists claimed task through fenced repository update."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L549 "main b95ac8c0"
+  }
+  v08_update_claimed_task = transaction "SQLiteRepository.update_claimed_task" {
+    #source_defined
+    description "Main: fenced update; retry_count may only move forward within bound (bounded retry guard)."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L968 "main b95ac8c0"
+  }
+  v08_adapter_reconcile = method "GovernedCoding WorkerTaskAdapter.reconcile" {
+    #source_defined
+    description "Main: independent readback of unconfirmed claim; uncertain outcome retains held claim, never relaunch."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228 "main b95ac8c0"
+  }
+  v08_settle_unconfirmed = transaction "SQLiteRepository. settle_unconfirmed_execution" {
+    #source_defined
+    description "Main: same-token CAS settlement of unconfirmed execution."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1507 "main b95ac8c0"
+  }
+  v08_publish_verified_repair = method "publish_verified_repair_result (v08 settlement)" {
+    #proposed
+    description "PR #4374 original-head repair publication; absent on main (scoped publisher exists, repair route does not)."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "#4374 head"
+  }
+  v08_publish_settled_result = method "_publish_settled_result (shared writer, Git ref CAS)" {
+    #proposed
+    description "PR #4374: repair route returns into shared protected writer requiring separate grant."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L299 "#4374 head"
+  }
+  v08_missing_live_worker = checkpoint "MISSING: live guided-worker execution receipt" {
+    #missing
+    description "Evidence required: production host/DB identity plus a real claim-to-settlement receipt. Internals: runtime_verified=False."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L558 "main b95ac8c0"
+  }
+  v11_repo_identity_constants = configuration "REPOSITORY / APPROVED_OWNER / validated root" {
+    #source_defined
+    description "Main transport identity: Blummer92/agent-os, approved owner, /workspaces/agent-os; owns no Scheduler/lease authority."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L53 "main b95ac8c0"
+  }
+  v11_codespace_candidate = object "CodespaceCandidate (exact-one qualified)" {
+    #source_defined
+    description "Main candidate dataclass; qualification checks owner/repository/state."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L111 "main b95ac8c0"
+  }
+  v11_default_list_candidates = method "default_list_candidates" {
+    #source_defined
+    description "Main injected-caller listing seam; no I/O unless caller supplies defaults."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L461 "main b95ac8c0"
+  }
+  v11_repository_identity = method "validate_repository_issue (#4286)" {
+    #proposed
+    description "PR #4286 new pure repository/issue identity validator; absent on main. No CKR6/Scheduler authority (body)."
+    link https://github.com/Blummer92/agent-os/blob/91bbc949d4b4a7fa9d2508a5e507910de3656ec4/scripts/agent_os_execution_interface/repository_identity.py#L16 "#4286 head"
+  }
+  v11_fail_closed_listing = method "Fail-closed Codespaces listing (#4286)" {
+    #proposed
+    description "PR #4286: one bounded page; malformed/truncated population rejected, not silently discarded."
+    link https://github.com/Blummer92/agent-os/blob/91bbc949d4b4a7fa9d2508a5e507910de3656ec4/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L463 "#4286 head"
+  }
+  v11_no_authority_boundary = state "EXTERNAL boundary: #4286 grants no CKR6/Scheduler authority" {
+    #proposed
+    description "PR #4286 body explicitly: no routing/CKR6/Scheduler/lease/merge/GitHub-write authority changes. Disconnected by design; no arrow into Scheduler or #3939."
+    link https://github.com/Blummer92/agent-os/pull/4286 "PR #4286"
+  }
+  v11_fixed_codespace_pilot = code "fixed_codespace_pilot FIXED_ARGV" {
+    #source_defined
+    description "Main read-only exact-HEAD probe (git rev-parse HEAD) only with canonical reconstruction + current authorization + qualified host."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/fixed_codespace_pilot.py#L50 "main b95ac8c0"
+  }
+  v11_custody_capture = method "capture_approved_ candidate_custody (#3939)" {
+    #proposed
+    description "PR #3939 host_ingress custody capture; absent on main; accepted custody still pending per body."
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L632 "#3939 head"
+  }
+  v11_dependency_readiness = method "record_codespaces_ dependency_readiness (#3939)" {
+    #proposed
+    description "PR #3939 Codespaces runner dependency preparation/readiness before validation."
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L981 "#3939 head"
+  }
+  v11_authorized_validation = method "run_authorized_validation (#3939)" {
+    #proposed
+    description "PR #3939 authorized-validation entry; qualified host/current authorization/Gate2 receipt still missing per body."
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L1238 "#3939 head"
+  }
+  v11_host10_receipt_tests = checkpoint "HOST10 receipt invariants (test-only, #3939)" {
+    #proposed
+    description "PR #3939 consolidated test-only invariants from #3952; not live receipts."
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/tests/agent_os_execution_interface/test_host10_receipt_invariants.py#L77 "#3939 head"
+  }
+  v11_missing_authorized_task = checkpoint "MISSING: live authorized task caller" {
+    #missing
+    description "Evidence required: in-repo/live caller holding lane admission and routing decision invoking the transport. Only injected-caller contract evidenced."
+  }
+  v11_missing_scheduler_custody = checkpoint "MISSING: Scheduler/host custody handoff" {
+    #missing
+    description "Evidence required: accepted custody plus a Scheduler-to-Codespaces custody handoff receipt. Transport owns no Scheduler/lease authority."
+  }
+  v11_missing_gate2 = checkpoint "MISSING: qualified host + live Gate2 receipt" {
+    #missing
+    description "Evidence required: qualified-host checks, current authorization, separately authorized live Gate2 receipt. D61 open per #3939 body."
+  }
+  v12_sqlite_tasks_state = state "SQLite tasks table (claim token, retry_count, payload)" {
+    #source_defined
+    description "Main durable state: status, lease_lock, payload JSON, idempotency_key, execution_claim_token fence."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L332 "main b95ac8c0"
+  }
+  v12_try_claim = transaction "try_claim_execution (one-winner claim)" {
+    #source_defined
+    description "Main claim transaction; single shared SQLite DB assumed."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L904 "main b95ac8c0"
+  }
+  v12_reserve_launch = transaction "reserve_coding_worker_launch (one-use)" {
+    #source_defined
+    description "Main one-use reservation with guidance-delivery marker in payload."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1072 "main b95ac8c0"
+  }
+  v12_read_unconfirmed = method "read_unconfirmed_ coding_worker_claim" {
+    #source_defined
+    description "Main recovery read: original token, no write, no redispatch."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1130 "main b95ac8c0"
+  }
+  v12_adapter_reconcile = method "adapter.reconcile (independent readback)" {
+    #source_defined
+    description "Main reconcile via ckr6_scheduler_dispatch already-running branch, read-only on provider."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228 "main b95ac8c0"
+  }
+  v12_settle_unconfirmed = transaction "settle_unconfirmed_execution (same-token CAS)" {
+    #source_defined
+    description "Main terminal settlement only with original claim token."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1507 "main b95ac8c0"
+  }
+  v12_update_claimed_fence = transaction "update_claimed_task fence (retry bound)" {
+    #source_defined
+    description "Main fenced update: retry_count forward-only and bounded."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L968 "main b95ac8c0"
+  }
+  v12_ci_repair_journal = state "CI repair journal record (#4374)" {
+    #proposed
+    description "PR #4374 attempt-keyed record/read; restart replay without second CKR6/provider call. Absent on main."
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L261 "#4374 head"
+  }
+  v12_terminal_disposition = method "record_terminal_disposition (host-local lease, #3939)" {
+    #proposed
+    description "PR #3939 durable terminal record in host-local lease adapter; blocks reacquisition after restart (tests)."
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/host_local_lease_adapter.py#L444 "#3939 head"
+  }
+  v12_unverified_flags = checkpoint "UNKNOWN: runtime/cross-runner/provider verified=False" {
+    #unknown
+    description "Main internals source flags: runtime_verified, cross_runner_claim_verified, provider_delivery_verified, execution_authorized all False."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L558 "main b95ac8c0"
+  }
+  v12_missing_managed_db = checkpoint "MISSING: managed DB claim backend" {
+    #missing
+    description "Evidence required: implemented and provisioned managed DB. Internals: no managed DB implemented or provisioned; independent local copies unsafe."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L564 "main b95ac8c0"
+  }
+  v12_missing_github_claim_backend = checkpoint "MISSING: GitHub-native claim backend" {
+    #missing
+    description "Evidence required: implemented and provisioned GitHub-native claim backend with cross-runner receipts. None implemented per internals."
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_architecture_scheduler_internals.py#L564 "main b95ac8c0"
+  }
+  v12_unknown_deployment = checkpoint "UNKNOWN: deployment boundary (host, DB file, copies)" {
+    #unknown
+    description "Evidence required: which host process, which DB file, shared vs local copies, publisher/host-binding deployment receipts. None retrieved."
+  }
+  v12_missing_recovery_receipt = checkpoint "MISSING: live cross-run recovery receipt" {
+    #missing
+    description "Evidence required: real restart/cross-runner recovery settling an unconfirmed claim without relaunch. Source guards only."
+  }
+  v07_verified_ci_failure -> v07_maybe_debug_failed_ci "PROPOSED: reconciler observes verified red run" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md#L219 "call site"
+  }
+  v07_maybe_debug_failed_ci -> v07_bind_ci_debugging_callback "PROPOSED: on_verified_ci_failure callback binding" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/continuation.py#L102 "call site"
+  }
+  v07_bind_ci_debugging_callback -> v07_on_ci_run_completed "PROPOSED: wake calls on_ci_run_completed" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py#L747 "call site"
+  }
+  v07_on_ci_run_completed -> v07_trusted_ci_failure_source "PROPOSED: verifies failure via trusted source" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L554 "call site"
+  }
+  v07_trusted_ci_failure_source -> v07_verified_debugging_failure "PROPOSED: register returns VerifiedDebuggingFailure" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/ci_failure_source.py#L120 "call site"
+  }
+  v07_on_ci_run_completed -> v07_failed_repair_admission "PROPOSED: canonical failed-repair admission route" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/docs/CKR6_PRODUCTION.md#L231 "call site"
+  }
+  v07_failed_repair_admission -> v07_gateway_still_current "SOURCE-DEFINED: gateway re-checks failed attempt" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L173 "call site"
+  }
+  v07_gateway_still_current -> v07_gateway_admitted_prompt "SOURCE-DEFINED: stale check gates admitted prompt" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L187 "call site"
+  }
+  v07_gateway_admitted_prompt -> v07_ci_repair_stage "PROPOSED: admitted guidance into REPAIR stage" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L679 "call site"
+  }
+  v07_on_ci_run_completed -> v07_journal_ci_repair "PROPOSED: records attempt once in journal" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L261 "call site"
+  }
+  v07_ci_repair_stage -> v07_publish_verified_repair "PROPOSED: settled repair to publication route" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L172 "call site"
+  }
+  v08_executor_execute -> v08_acquire_lease "SOURCE-DEFINED: calls _acquire_lease" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L238 "call site"
+  }
+  v08_acquire_lease -> v08_try_claim_execution "SOURCE-DEFINED: calls try_claim_execution" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L575 "call site"
+  }
+  v08_executor_execute -> v08_execute_claimed "SOURCE-DEFINED: calls _execute_claimed" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L244 "call site"
+  }
+  v08_execute_claimed -> v08_adapter_execute_claimed "SOURCE-DEFINED: calls adapter.execute_claimed" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L326 "call site"
+  }
+  v08_adapter_execute_claimed -> v08_reserve_launch "SOURCE-DEFINED: calls reserve_coding_worker_launch" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L171 "call site"
+  }
+  v08_adapter_execute_claimed -> v08_worker_stage "SOURCE-DEFINED: calls _execute_worker_stage" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L180 "call site"
+  }
+  v08_execute_claimed -> v08_settle "SOURCE-DEFINED: _complete/_fail then _settle" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L343 "call site"
+  }
+  v08_settle -> v08_persist_task "SOURCE-DEFINED: calls _persist_task" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L543 "call site"
+  }
+  v08_persist_task -> v08_update_claimed_task "SOURCE-DEFINED: calls update_claimed_task" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L556 "call site"
+  }
+  v08_adapter_reconcile -> v08_settle_unconfirmed "SOURCE-DEFINED: calls settle_unconfirmed_execution" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L297 "call site"
+  }
+  v08_publish_verified_repair -> v08_publish_settled_result "PROPOSED: returns _publish_settled_result (CAS)" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L299 "call site"
+  }
+  v11_repo_identity_constants -> v11_codespace_candidate "SOURCE-DEFINED: candidate qualified vs identity" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L129 "call site"
+  }
+  v11_default_list_candidates -> v11_codespace_candidate "SOURCE-DEFINED: listing yields candidates" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L461 "call site"
+  }
+  v11_repository_identity -> v11_fail_closed_listing "PROPOSED: shared identity + fail-closed listing" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/91bbc949d4b4a7fa9d2508a5e507910de3656ec4/scripts/agent_os_execution_interface/repository_identity.py#L16 "call site"
+  }
+  v11_fail_closed_listing -> v11_default_list_candidates "PROPOSED: hardens default listing population" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/91bbc949d4b4a7fa9d2508a5e507910de3656ec4/scripts/agent_os_execution_interface/codespaces_orchestrator_transport.py#L485 "call site"
+  }
+  v11_fixed_codespace_pilot -> v11_codespace_candidate "SOURCE-DEFINED: probe bound to validated root" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/scripts/agent_os_execution_interface/fixed_codespace_pilot.py#L232 "call site"
+  }
+  v11_custody_capture -> v11_authorized_validation "PROPOSED: custody precedes authorized validation" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L632 "call site"
+  }
+  v11_dependency_readiness -> v11_authorized_validation "PROPOSED: dependency prep before validation" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/b29b12cd7ddb7300072c7cdd689477829dad9e5d/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host_ingress.py#L981 "call site"
+  }
+  v12_try_claim -> v12_sqlite_tasks_state "SOURCE-DEFINED: claim writes tasks row" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L904 "call site"
+  }
+  v12_reserve_launch -> v12_sqlite_tasks_state "SOURCE-DEFINED: reservation marker in payload" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1072 "call site"
+  }
+  v12_update_claimed_fence -> v12_sqlite_tasks_state "SOURCE-DEFINED: fenced retry_count update" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1021 "call site"
+  }
+  v12_read_unconfirmed -> v12_adapter_reconcile "SOURCE-DEFINED: dispatch reconcile branch" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L371 "call site"
+  }
+  v12_adapter_reconcile -> v12_settle_unconfirmed "SOURCE-DEFINED: calls settle_unconfirmed_execution" {
+    #source_defined
+    link https://github.com/Blummer92/agent-os/blob/b95ac8c0a2a83d45ab3d8ff42901d107de150f52/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L297 "call site"
+  }
+  v12_ci_repair_journal -> v12_read_unconfirmed "PROPOSED: attempt replay avoids second call" {
+    #proposed
+    link https://github.com/Blummer92/agent-os/blob/7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/journal.py#L276 "call site"
+  }
+}
+views {
+  view v07_repair_reentry {
+    title "07 — Verified failed CI to CKR6 repair admission to ModelGateway"
+    description "Evidence ceiling: main admission/gateway SOURCE-DEFINED; #4374 chain PROPOSED at Draft/dirty head 7c899f2c; host bindings, publisher grant and live canary MISSING (disconnected); zero runtime-verified edges."
+    include v07_verified_ci_failure
+    include v07_maybe_debug_failed_ci
+    include v07_bind_ci_debugging_callback
+    include v07_on_ci_run_completed
+    include v07_trusted_ci_failure_source
+    include v07_verified_debugging_failure
+    include v07_failed_repair_admission
+    include v07_gateway_still_current
+    include v07_gateway_admitted_prompt
+    include v07_ci_repair_stage
+    include v07_journal_ci_repair
+    include v07_publish_verified_repair
+    include v07_missing_host_bindings
+    include v07_missing_publisher_grant
+    include v07_missing_live_canary
+    autoLayout LeftRight
+  }
+  view v08_scheduler_claim_settlement {
+    title "08 — Scheduler claim, guided worker, bounded retry, settlement"
+    description "Evidence ceiling: main Scheduler calls SOURCE-DEFINED (AST/call-site); #4374 original-head publication PROPOSED; live guided-worker execution MISSING; runtime_verified=False in source."
+    include v08_executor_execute
+    include v08_acquire_lease
+    include v08_try_claim_execution
+    include v08_execute_claimed
+    include v08_adapter_execute_claimed
+    include v08_reserve_launch
+    include v08_worker_stage
+    include v08_settle
+    include v08_persist_task
+    include v08_update_claimed_task
+    include v08_adapter_reconcile
+    include v08_settle_unconfirmed
+    include v08_publish_verified_repair
+    include v08_publish_settled_result
+    include v08_missing_live_worker
+    autoLayout LeftRight
+  }
+  view v11_codespaces_identity_custody {
+    title "11 — Codespaces identity, authorized task, host custody"
+    description "Evidence ceiling: main transport/pilot SOURCE-DEFINED; #4286 identity and #3939 custody PROPOSED at Draft heads, file-disjoint with NO cross-reference arrow; #4286 grants no CKR6/Scheduler authority; authorized caller, custody handoff and Gate2 MISSING."
+    include v11_repo_identity_constants
+    include v11_codespace_candidate
+    include v11_default_list_candidates
+    include v11_repository_identity
+    include v11_fail_closed_listing
+    include v11_no_authority_boundary
+    include v11_fixed_codespace_pilot
+    include v11_custody_capture
+    include v11_dependency_readiness
+    include v11_authorized_validation
+    include v11_host10_receipt_tests
+    include v11_missing_authorized_task
+    include v11_missing_scheduler_custody
+    include v11_missing_gate2
+    autoLayout LeftRight
+  }
+  view v12_cross_run_state_recovery {
+    title "12 — Cross-run durable state, claims, recovery, deployment"
+    description "Evidence ceiling: SQLite guards/recovery SOURCE-DEFINED on main; #4374 journal and #3939 terminal disposition PROPOSED; runtime/cross-runner/provider verified=False in source; no managed DB or GitHub claim backend; deployment UNKNOWN."
+    include v12_sqlite_tasks_state
+    include v12_try_claim
+    include v12_reserve_launch
+    include v12_read_unconfirmed
+    include v12_adapter_reconcile
+    include v12_settle_unconfirmed
+    include v12_update_claimed_fence
+    include v12_ci_repair_journal
+    include v12_terminal_disposition
+    include v12_unverified_flags
+    include v12_missing_managed_db
+    include v12_missing_github_claim_backend
+    include v12_unknown_deployment
+    include v12_missing_recovery_receipt
+    autoLayout LeftRight
+  }
+}

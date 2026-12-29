@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_memory_context_manager import lesson_retrieval_orchestrator as orch
 from agent_os_execution_service import ckr6_github_bridge as bridge
 
 from agent_os_execution_service import issue_start_lesson_preflight as preflight
@@ -66,16 +67,16 @@ def test_issue_start_preflight_consumes_relevant_lesson_before_hypothesis():
     assert result["side_effects_performed"] is False
 
 
-def test_not_needed_issue_start_performs_zero_notion_reads():
+def test_complete_empty_snapshot_can_prove_lessons_not_needed():
     calls = []
     result = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os",
         issue_number=2247,
         task_reference="issue:#2247",
         specialized_knowledge_required=False,
-        execute_read=lambda query: calls.append(query) or {"results": [_lesson()], "has_more": False},
+        execute_read=lambda query: calls.append(query) or {"results": [], "has_more": False},
     )
-    assert calls == []
+    assert calls
     assert result["lesson_retrieval_status"] == "not-needed"
     assert result["selected_lesson_ids"] == []
     assert result["substantial_hypothesis_admissible"] is True
@@ -104,7 +105,7 @@ def test_2780_ordinary_paths_do_not_make_issue_start_lessons_material():
         target_path_hints=("src/example.py",),
         execute_read=lambda query: calls.append(query) or {"results": [_lesson()], "has_more": False},
     )
-    assert calls == []
+    assert calls
     assert result["lesson_retrieval_status"] == "not-needed"
 
 
@@ -117,7 +118,7 @@ def test_2780_generic_capability_metadata_does_not_make_lessons_material():
         capability_keywords=("validation",),
         execute_read=lambda query: calls.append(query) or {"results": [_lesson()], "has_more": False},
     )
-    assert calls == []
+    assert calls
     assert result["lesson_retrieval_status"] == "not-needed"
 
 
@@ -215,8 +216,8 @@ def test_issue_start_diagnostics_are_a_copy_not_the_orchestrator_mapping(monkeyp
 
 
 def test_issue_start_bounded_page_with_more_preserves_row_bound_and_read_count():
-    # Snapshot A is independently bounded at 100 rows/page, 5 pages and
-    # 500 total. Even a relevant first page cannot admit a partial corpus.
+    # Snapshot A is bounded at 100 rows/page and the shared 32-read ceiling.
+    # Even a relevant first page cannot admit a partial corpus.
     calls = []
 
     def reader(query):
@@ -228,13 +229,13 @@ def test_issue_start_bounded_page_with_more_preserves_row_bound_and_read_count()
         }
 
     result = _material_call(reader)
-    assert len(calls) == 5
+    assert len(calls) == orch.SNAPSHOT_MAX_PAGES == 32
     assert calls[0]["page_size"] == 100
     assert result["lesson_retrieval_status"] == "insufficient"
     assert result["substantial_hypothesis_admissible"] is False
     assert result["selected_lesson_ids"] == []
     assert result["retrieval_diagnostics"]["incomplete_reason_code"] == "row-bound-exceeded"
-    assert result["retrieval_diagnostics"]["read_count"] == 5
+    assert result["retrieval_diagnostics"]["read_count"] == 32
     assert "SENSITIVE-CURSOR-DO-NOT-LEAK" not in repr(result)
 
 
@@ -256,13 +257,12 @@ def test_issue_start_governance_flags_unchanged_with_diagnostics():
 def test_not_needed_and_unbound_reader_diagnostics_stay_finite_and_zero_reads():
     skipped = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=1, task_reference="issue:#1",
-        specialized_knowledge_required=False, execute_read=lambda q: 1 / 0,
+        specialized_knowledge_required=False,
+        execute_read=lambda q: {"results": [], "has_more": False},
     )
     assert skipped["lesson_retrieval_status"] == "not-needed"
-    # CKR11 exits before creating counters for not-needed work.
-    # Assert the exact empty diagnostic contract rather than defaulting a
-    # missing read_count to zero or fabricating a measured provider read.
-    assert skipped["retrieval_diagnostics"] == {}
+    # A completed negative assessment includes a real counted provider read.
+    assert skipped["retrieval_diagnostics"]["read_count"] > 0
     unbound = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os", issue_number=1, task_reference="issue:#1",
         specialized_knowledge_required=True, execute_read=None,
@@ -505,3 +505,71 @@ def test_selected_provenance_never_attests_an_unsupported_guidance_shape(source_
         "source_revision": row["last_edited_time"],
         "selection_reason_codes": list(selected.reason_codes),
     }]
+
+@pytest.mark.parametrize("repository", [
+    "../repo", "owner/..", "owner/repo?x=y", "owner/repo/extra", " owner/repo",
+])
+def test_issue_start_preflight_rejects_malformed_repository_before_read(repository):
+    def unexpected_reader(_query):
+        raise AssertionError("invalid repository must be rejected before reading lessons")
+
+    with pytest.raises(ValueError, match="bounded owner/name syntax"):
+        activate_issue_start_lesson_preflight(
+            repository=repository, issue_number=2247,
+            task_reference="issue:#2247", execute_read=unexpected_reader,
+        )
+
+def test_matched_evidence_sinks_remain_unchanged_if_a_later_pair_is_missing(monkeypatch):
+    """Do not mutate either caller-owned sink before all records are validated."""
+    def malformed_provenance(*_args, **_kwargs):
+        return [
+            {
+                "lesson_id": "LL-63", "source_revision": "2026-09-09T20:09:14Z",
+                "selection_reason_codes": ["applicability-evidence-text-match"],
+                "matched_cases": [{"case_index": 0, "source_revision": "2026-09-09T20:09:14Z"}],
+                "matched_terms": ["cursor", "pagination"],
+            },
+            {
+                "lesson_id": "LL-64", "source_revision": "2026-09-09T20:09:14Z",
+                "selection_reason_codes": [], "matched_cases": [{"case_index": 0}],
+                # Matched terms deliberately missing: old code leaked the
+                # LL-63 record before raising KeyError for the second record.
+            },
+        ]
+
+    monkeypatch.setattr(preflight, "selected_lesson_provenance", malformed_provenance)
+    matches = {"keep": {"matched_cases": [], "matched_terms": []}}
+    cards = {"keep": (("safe",),)}
+    with pytest.raises(ValueError, match="matched cases and terms must be paired"):
+        activate_issue_start_lesson_preflight(
+            repository="Blummer92/agent-os", issue_number=2247,
+            task_reference="issue:#2247", capability_keywords=("automation", "repair", "lessons"),
+            execute_read=lambda _: {"results": [_lesson()], "has_more": False},
+            match_evidence_sink=matches, card_match_sink=cards,
+        )
+    assert matches == {"keep": {"matched_cases": [], "matched_terms": []}}
+    assert cards == {"keep": (("safe",),)}
+
+
+def test_valid_matched_evidence_moves_only_paired_trace_into_sink(monkeypatch):
+    def matched_provenance(*_args, **_kwargs):
+        return [{
+            "lesson_id": "LL-63", "source_revision": "2026-09-09T20:09:14Z",
+            "selection_reason_codes": ["applicability-evidence-text-match"],
+            "matched_cases": [{"case_index": 0, "source_revision": "2026-09-09T20:09:14Z"}],
+            "matched_terms": ["cursor", "pagination"],
+        }]
+
+    monkeypatch.setattr(preflight, "selected_lesson_provenance", matched_provenance)
+    matches = {}
+    result = activate_issue_start_lesson_preflight(
+        repository="Blummer92/agent-os", issue_number=2247,
+        task_reference="issue:#2247", capability_keywords=("automation", "repair", "lessons"),
+        execute_read=lambda _: {"results": [_lesson()], "has_more": False},
+        match_evidence_sink=matches,
+    )
+    assert matches["LL-63"]["matched_terms"] == ["cursor", "pagination"]
+    assert matches["LL-63"]["matched_cases"][0]["case_index"] == 0
+    assert "matched_cases" not in result["selected_lessons"][0]
+    assert "matched_terms" not in result["selected_lessons"][0]
+

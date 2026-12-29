@@ -577,25 +577,13 @@ def select_shadow_issue(
 
     selected = selection.selected_lanes[0]
     current = LiveIssueReader(transport=issue_transport).read_issue(repository, selected)
-    if current.status is not IssueReadStatus.OK or current.item is None:
-        return _result(
-            repository=repository,
-            retrieved_at=retrieved_at,
-            population=population,
-            candidates=candidates,
-            scan_page_count=scan.page_count,
-            scan_item_count=scan.item_count,
-            reason="shadow-selection.selected-issue-reacquire-failed",
-            narrowing_criterion=narrowed_criterion,
-            cohort_admission=cohort_admission,
-            **provenance_kwargs,
-            status=ShadowSelectionStatus.REPLAN_REQUIRED,
-            repository_source_revision=repository_source_revision,
-            selection=selection,
-        )
-    try:
-        current_revision = issue_source_revision(current.item)
-    except (TypeError, ValueError):
+    current_revision = None
+    if current.status is IssueReadStatus.OK and current.item is not None:
+        try:
+            current_revision = issue_source_revision(current.item)
+        except (TypeError, ValueError):
+            pass
+    if current_revision is None:
         return _result(
             repository=repository,
             retrieved_at=retrieved_at,

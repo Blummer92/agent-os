@@ -58,6 +58,9 @@ def _init_test_checkout(root, *, source):
     for file in ("ci-local.sh", "agent_os_ci_branch_coverage.py",
                  "ci-coverage-suites.tsv", "agent_os_aggregate_gate.py", "agent_os_ci_black.py"):
         shutil.copy(ROOT / "scripts" / file, scripts)
+    # The aggregate gate imports the required-check publisher contract (#4316).
+    shutil.copytree(ROOT / "scripts/agent_os_required_check", scripts / "agent_os_required_check",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     _write_manifest(source, source / "manifest.tsv")
     (scripts / "validate-all.sh").write_text(
         'cp "$STAGED_REPORTS"/*.json "$CI_COVERAGE_DIR/"\n'
@@ -351,7 +354,8 @@ def test_existing_publisher_rejects_failed_or_missing_aggregate_job(validate_res
     ]
     env = {**os.environ, "AUTHORITATIVE": "true", "REUSED": "false",
            "VALIDATE_RESULT": validate_result, "AGGREGATE_OUTCOME": aggregate_outcome,
-           "PLAN_RESULT": "success", "FRONTEND_RESULT": "skipped", "FRONTEND_REQUIRED": "false"}
+           "PLAN_RESULT": "success", "FRONTEND_RESULT": "skipped", "FRONTEND_REQUIRED": "false",
+           "DUPLICATE_RESULT": "skipped", "DUPLICATE_REQUIRED": "false"}
     for cmd, expected in commands:
         run = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False, timeout=10)
         assert run.returncode == expected, run.stdout + run.stderr

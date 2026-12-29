@@ -1,8 +1,12 @@
-"""Finite host-side Stage A CKR6 handoff using the existing GitHub connector.
+"""Finite host-side CKR6 task-start handoff over the host's GitHub connector.
 
-Install this at the trusted task start, not inside a worker or tool callable by
-the worker. Adapters must use the host's existing authorized GitHub connector.
-An observation carries neither launch admission nor PR landing authority.
+Registered by ``ckr6_production.host.TrustedCoderHost.start_task``, which runs it
+in the trusted host process through the durable
+``FileTaskRequestJournal`` and the production ``GitHubRestTransport``, before
+any edit or worker is allowed. It is never callable from a worker. CKR6 stays
+off unless the production config enables it. An observation carries neither
+launch admission nor PR landing authority. Provider access is decided by the
+gateway; a landing decision requires separate verification.
 """
 from __future__ import annotations
 
@@ -31,6 +35,10 @@ Record = Mapping[str, object]
 
 class _ClockUnavailable(RuntimeError):
     pass
+
+
+class RequestWriteNotAttempted(RuntimeError):
+    """Raised by trusted transport only before it calls the write endpoint."""
 
 
 class TaskRequestJournal(Protocol):
@@ -67,13 +75,52 @@ class TaskStartObservation:
             or result.get("selected_lessons") != []
         ):
             return False
-        handoff = result.get("handoff_projection")
-        facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
-        if type(facts) is not list or any(type(fact) is not str for fact in facts):
-            return False
-        return [
-            fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
-        ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
+        return _no_relevant_signal(result)
+
+    @property
+    def assessed_no_match(self) -> bool:
+        """Recognize the consumer-admitted complete-assessment no-match.
+
+        This is the ``not-needed`` result the producer emits only after a
+        complete current lesson snapshot found no applicable lesson. It must
+        already be admitted by the canonical boundary predicate, so a partial
+        lookup, fallback, or forged flag never qualifies. It is evidence of a
+        knowledge gap only: it grants no Notion, GitHub, or coding authority
+        beyond the admission the consumer already decided.
+        """
+        return _assessed_no_match(self.reason, self.request_comment_id, self.result)
+
+    @property
+    def verified_no_match(self) -> bool:
+        """Either canonical correlated no-match form; never an authorization."""
+        return self.completed_no_match or self.assessed_no_match
+
+
+def _assessed_no_match(reason: str, request_comment_id: int | None, result: Record | None) -> bool:
+    # The canonical boundary predicate already requires the complete-snapshot
+    # reason, an empty selection, retrieval and Notion-read proof and the
+    # admission flag for ``not-needed``; reuse it rather than restate it.
+    if (
+        reason != "result-consumed"
+        or result is None
+        or type(request_comment_id) is not int
+        or result.get("request_comment_id") != request_comment_id
+        or result.get("operation") != "issue-start"
+        or result.get("status") != "not-needed"
+        or not bridge.ckr6_result_admits_boundary(result)
+    ):
+        return False
+    return _no_relevant_signal(result)
+
+
+def _no_relevant_signal(result: Record) -> bool:
+    handoff = result.get("handoff_projection")
+    facts = handoff.get("known_facts") if isinstance(handoff, Mapping) else None
+    if type(facts) is not list or any(type(fact) is not str for fact in facts):
+        return False
+    return [
+        fact for fact in facts if fact.startswith("coding-knowledge-selection-basis:")
+    ] == ["coding-knowledge-selection-basis:no-relevant-signal"]
 
 
 def observe_task_start(
@@ -86,9 +133,14 @@ def observe_task_start(
     read_comment: Callable[[int], Record],
     read_comment_page: Callable[[int, int], list[Record]],
     resume_request_comment_id: int | None = None,
+    producer_ready: Callable[[int, str, str, Record], bool] | None = None,
     request_journal: TaskRequestJournal | None = None,
+    release_unposted: Callable[[int, str], bool] | None = None,
     now: Callable[[], float] = monotonic,
     wait: Callable[[float], None] = sleep,
+    max_polls: int = _MAX_POLLS,
+    poll_spacing_seconds: int = _POLL_INTERVAL,
+    deadline_seconds: int = _DEADLINE,
 ) -> TaskStartObservation:
     """Run once per trusted task initialization, before Coder's first edit.
 
@@ -111,6 +163,9 @@ def observe_task_start(
     """
     if enabled is not True:
         return TaskStartObservation("disabled")
+    if any(type(value) is not int or value < 1
+           for value in (max_polls, poll_spacing_seconds, deadline_seconds)):
+        return TaskStartObservation("task-start-bounds-invalid")
     if request_journal is not None and resume_request_comment_id is not None:
         return TaskStartObservation("request-state-conflict")
     if resume_request_comment_id is not None and (
@@ -174,7 +229,7 @@ def observe_task_start(
     if issue_snapshot(record) is None:
         return TaskStartObservation("issue-link-inconsistent")
     try:
-        deadline = clock() + _DEADLINE
+        deadline = clock() + deadline_seconds
     except _ClockUnavailable:
         return TaskStartObservation("request-clock-unavailable")
     comment_id = resume_request_comment_id
@@ -192,6 +247,14 @@ def observe_task_start(
     if comment_id is None:
         try:
             comment_id = post_comment(issue, body)
+        except RequestWriteNotAttempted:
+            if request_journal is not None:
+                try:
+                    if release_unposted is None or not release_unposted(issue, body):
+                        return TaskStartObservation("request-state-unconfirmed")
+                except Exception:
+                    return TaskStartObservation("request-state-unconfirmed")
+            return TaskStartObservation("request-post-not-attempted")
         except Exception:
             return TaskStartObservation("request-post-unconfirmed")
         if type(comment_id) is not int or comment_id < 1:
@@ -226,7 +289,7 @@ def observe_task_start(
         return read_comment_page(issue, page)
 
     try:
-        polls = 1 if resuming else _MAX_POLLS
+        polls = 1 if resuming else max_polls
         for attempt in range(polls):
             if clock() >= deadline:
                 break
@@ -259,12 +322,23 @@ def observe_task_start(
                 if str(exc) != _NO_RESULT:
                     return outcome("result-refused")
             else:
-                return outcome("result-consumed", result)
+                # A result comment can precede the completed Actions run and
+                # its attestation. Use the same polling budget, never repost.
+                if producer_ready is None or not bridge.ckr6_result_admits_boundary(result):
+                    return outcome("result-consumed", result)
+                try:
+                    ready = producer_ready(comment_id, trusted[0].created_at, body, result)
+                except Exception:
+                    return outcome("result-refused")
+                if clock() >= deadline:
+                    break
+                if ready is True:
+                    return outcome("result-consumed", result)
             if resuming:
                 return outcome("result-pending")
-            if attempt + 1 < polls and clock() + _POLL_INTERVAL < deadline:
+            if attempt + 1 < polls and clock() + poll_spacing_seconds < deadline:
                 try:
-                    wait(_POLL_INTERVAL)
+                    wait(poll_spacing_seconds)
                 except Exception:
                     return outcome("result-timeout" if clock() >= deadline else "result-wait-unavailable")
             else:

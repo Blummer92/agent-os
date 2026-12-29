@@ -294,6 +294,7 @@ def test_request_store_is_idempotent(monkeypatch, tmp_path) -> None:
     first = runtime_request.append_runtime_execution_request(tmp_path, request)
     second = runtime_request.append_runtime_execution_request(tmp_path, request)
     assert first.request_id == second.request_id == request.request_id
+    assert first.path == tmp_path / "runtime-execution-requests" / f"{request.handoff_id.split(':', 1)[1]}.json"
     assert first.already_present is False
     assert second.already_present is True
 

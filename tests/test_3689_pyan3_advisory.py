@@ -12,9 +12,11 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.pyan3_advisory import (
+    SCOPE,
     VERSION,
     _classify,
     _import_cycles,
+    _pilot_inventory,
     _safe_detail,
     _strongly_connected,
     scan,
@@ -480,3 +482,17 @@ def test_module_and_package_identity_collision_refuses(tmp_path, monkeypatch):
     result = scan(tmp_path, tmp_path / "out", sha=head, scope=("src",))
     assert result["status"] == "scanner-error"
     assert "ambiguous-logical-python-module" in result["detail"]
+
+
+def test_default_inventory_includes_committed_scheduler_sources(tmp_path):
+    for path in (
+        "scripts/agent_os_issue_acceptance/validation.py",
+        "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/host.py",
+        "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py",
+    ):
+        source = tmp_path / path
+        source.parent.mkdir(parents=True)
+        source.write_text("def run():\n    return None\n")
+    head = _commit(tmp_path)
+    inventory = _pilot_inventory(tmp_path, head, SCOPE)
+    assert "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py" in inventory

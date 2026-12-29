@@ -11,7 +11,10 @@ from enum import Enum
 from typing import Any, Callable, Mapping
 
 from .coding_knowledge_selection import CodingKnowledgeRequest
-from .lesson_retrieval_orchestrator import orchestrate_lesson_retrieval
+from .lesson_retrieval_orchestrator import (
+    is_complete_assessment_not_needed,
+    orchestrate_lesson_retrieval,
+)
 from .lesson_preflight import (
     FailedRepairAttempt,
     LessonPreflightResult,
@@ -58,8 +61,8 @@ def activate_repair_retry_lessons(
 ) -> RepairLessonActivationResult:
     """Automatically satisfy the current failed-attempt CKR6 re-entry boundary.
 
-    Repair/CI retry contexts force CKR6 material-use evaluation unless the
-    caller explicitly opted out with ``specialized_knowledge_required=False``.
+    Repair/CI retry contexts require independent material-use assessment;
+    a caller's ``specialized_knowledge_required=False`` is advisory only.
     When retrieval is required, CKR11 walks CKR2's existing bounded retrieval
     ledger. The returned outcome is recorded on this exact failed attempt before
     the retry gate is recomputed. A specialized-required retrieval failure
@@ -77,14 +80,30 @@ def activate_repair_retry_lessons(
     if initial.mutation_admissible:
         raise ValueError("failed attempt already has a CKR6 retry re-entry outcome")
 
-    effective_request = request
-    if request.specialized_knowledge_required is not False:
-        effective_request = replace(request, specialized_knowledge_required=True)
-
+    effective_request = replace(request, specialized_knowledge_required=True)
     lesson_result = orchestrate_lesson_retrieval(
         effective_request,
         execute_read=execute_read,
+        independent_assessment=request.specialized_knowledge_required is not True,
     )
+    if lesson_result.lesson_retrieval_status is LessonRetrievalStatus.NOT_NEEDED:
+        diagnostics = lesson_result.retrieval_diagnostics
+        read_count = diagnostics.get("read_count")
+        if (
+            type(read_count) is not int
+            or read_count <= 0
+            or diagnostics.get("incomplete_reason_code") is not None
+            or not is_complete_assessment_not_needed(
+                lesson_result.lesson_retrieval_status,
+                lesson_result.selection_reason_codes,
+                lesson_result.selected_lesson_ids,
+            )
+        ):
+            lesson_result = replace(
+                lesson_result,
+                lesson_retrieval_status=LessonRetrievalStatus.INSUFFICIENT,
+                selection_reason_codes=("retry-assessment-completion-unverified",),
+            )
     outcome = _retry_outcome(lesson_result)
     disposition = _lesson_disposition(lesson_result)
     updated_attempt = replace(attempt, retry_reentry_outcome=outcome)

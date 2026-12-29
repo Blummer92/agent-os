@@ -1,0 +1,52 @@
+{
+  "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.dispatch_workflow": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+    "needle": "self._transport.dispatch_workflow(",
+    "note": "The durable dispatch service calls the REST transport after recording its reservation."
+  },
+  "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.list_run_jobs": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_verification.py",
+    "needle": "jobs = transport.list_run_jobs(str(run_id), attempt=attempt)",
+    "note": "The producer verifier now requests the exact workflow attempt through the transport."
+  },
+  "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.get_issue_comment": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_private_coder_delivery.py",
+    "needle": "public_transport.get_issue_comment(",
+    "note": "The private-delivery reader independently rereads the public request."
+  },
+  "agent_os_execution_service.ckr6_production.github_transport.GitHubRestTransport.list_issue_comments": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py",
+    "needle": "self._service.transport.list_issue_comments(",
+    "note": "The protected host independently reads issue comments through its installed transport."
+  },
+  "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.after_verified_qa": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/assignment_completion.py",
+    "needle": "learning = self._host.after_verified_qa(",
+    "note": "The assignment completion service calls the host after verifying a QA outcome."
+  },
+  "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.on_ci_run_completed": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_service.py",
+    "needle": "result = trusted_host.on_ci_run_completed(",
+    "note": "The canonical service bridge calls the protected host’s CI-completion callback. Callback invocation alone does not prove REPAIR execution."
+  },
+  "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.preflight_verdict": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_startup_caller.py",
+    "needle": "verdict = host.preflight_verdict(",
+    "note": "The startup adapter asks the bound host for its preflight verdict."
+  },
+  "agent_os_execution_service.ckr6_production.host.TrustedCoderHost.spawn_worker": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_worker_process.py",
+    "needle": "proc, _server = host.spawn_worker(",
+    "note": "The worker process adapter delegates launch to the protected host."
+  },
+  "agent_os_execution_service.ckr6_model_gateway.supervisor._Claim.fileno": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/supervisor.py",
+    "needle": "pass_fds=(write_fd, claim.fileno()",
+    "note": "The supervisor preserves the claim descriptor across process spawn."
+  },
+  "agent_os_execution_service.ckr6_model_gateway.supervisor._Claim.release": {
+    "file": "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/supervisor.py",
+    "needle": "claim.release()",
+    "note": "The supervisor releases its claim in a cleanup path."
+  }
+}

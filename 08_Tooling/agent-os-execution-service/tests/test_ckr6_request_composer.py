@@ -200,3 +200,23 @@ def test_cli_stdout_is_exact_utf8_even_with_non_utf8_shell(monkeypatch):
     assert raw.getvalue() == compose_request_comment(
         request, pr_number=PR, head_sha=HEAD,
     ).encode("utf-8")
+
+
+def test_cli_binds_a_pr_request_to_its_verified_linked_issue(monkeypatch, capsys):
+    """The documented PR route targets the linked issue; the CLI must express it."""
+    request = payload(issue_number=3690)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+    assert main(["--pr-number", str(PR), "--head-sha", HEAD, "--linked-issue-number", "3690"]) == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    assert out.out == compose_request_comment(
+        request, pr_number=PR, head_sha=HEAD, linked_issue_number=3690)
+    for argv, reason in (
+        (["--pr-number", str(PR), "--head-sha", HEAD], "pr-target-mismatch"),
+        (["--pr-number", str(PR), "--head-sha", HEAD, "--linked-issue-number", "3691"], "pr-target-mismatch"),
+        (["--linked-issue-number", "3690"], "pr-issue-binding-invalid"),
+    ):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+        assert main(argv) == 2
+        output = capsys.readouterr()
+        assert output.out == "" and output.err.strip() == "CKR6 request blocked: " + reason

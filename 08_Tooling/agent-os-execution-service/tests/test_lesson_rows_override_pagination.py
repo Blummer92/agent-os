@@ -45,17 +45,19 @@ def _row():
     }
 
 
-def test_lesson_rows_override_delivers_rows_through_real_mcp_tool():
-    result = mcp_server.activate_agent_os_issue_start_lessons_tool(
+def test_explicit_private_diagnostic_rows_use_canonical_preflight_without_mcp_override():
+    from agent_os_execution_service.issue_start_lesson_preflight import activate_issue_start_lesson_preflight
+    reader, route, _, _ = mcp_server._lesson_route([_row()])
+    assert route == "diagnostic-override"
+    result = activate_issue_start_lesson_preflight(
         repository="Blummer92/agent-os",
         issue_number=4102,
         task_reference="retrieve LL-102 for the CodeQL workflow isolation repair",
         ecosystem_hints=("agent-os",),
         capability_keywords=("review durable run evidence",),
         known_knowledge_refs=("LL-102",),
-        lesson_rows=[_row()],
+        execute_read=reader,
     )
-    assert result["lesson_read_route_status"] == "diagnostic-override"
     diagnostics = result["retrieval_diagnostics"]
     assert diagnostics["observed_rows"] == 1
     assert diagnostics["normalized_rows"] == 1

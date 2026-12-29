@@ -1,0 +1,215 @@
+{
+ "jobs": [
+  {
+   "completed_at": "2026-12-15T17:48:58Z",
+   "conclusion": "success",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152765468902,
+   "name": "Classify finite CKR6 request",
+   "runner_name": "GitHub Actions 1000090539",
+   "started_at": "2026-12-15T17:48:28Z",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Check out canonical source",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Set up Python",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Install existing Agent OS runtime",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Parse and classify bounded CKR6 envelope",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Set up Python",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Check out canonical source",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 11
+    }
+   ]
+  },
+  {
+   "completed_at": "2026-12-15T17:49:30Z",
+   "conclusion": "success",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152765882604,
+   "name": "Execute finite CKR6 request",
+   "runner_name": "GitHub Actions 1000090541",
+   "started_at": "2026-12-15T17:49:00Z",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Check out canonical source",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Set up Python",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Install existing Agent OS runtime",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Prepare optional code anchors without lesson credentials",
+     "number": 5
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Execute zero-read CKR6 request",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Execute read-only Lessons Learned CKR6 request",
+     "number": 7
+    },
+    {
+     "conclusion": "success",
+     "name": "Publish bounded CKR6 summary",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Post bounded CKR6 result to issue",
+     "number": 9
+    },
+    {
+     "conclusion": "success",
+     "name": "Bind CKR6 result to exact producer and posted comment",
+     "number": 10
+    },
+    {
+     "conclusion": "success",
+     "name": "Publish exact result artifact",
+     "number": 11
+    },
+    {
+     "conclusion": "success",
+     "name": "Publish exact producer attestation artifact",
+     "number": 12
+    },
+    {
+     "conclusion": "success",
+     "name": "Publish sanitized retrieval diagnostics",
+     "number": 13
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Set up Python",
+     "number": 25
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Check out canonical source",
+     "number": 26
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 27
+    }
+   ]
+  },
+  {
+   "completed_at": "2026-12-15T17:49:57Z",
+   "conclusion": "success",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152766284770,
+   "name": "Revalidate exact-head CKR6 gate after trusted result postback",
+   "runner_name": "GitHub Actions 1000090547",
+   "started_at": "2026-12-15T17:49:33Z",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Check out trusted default-branch code",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Install revalidation runtime in isolated environment",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Verify completed result and rerun only one exact-head gate",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Check out trusted default-branch code",
+     "number": 8
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 9
+    }
+   ]
+  },
+  {
+   "completed_at": "2026-12-15T17:49:30Z",
+   "conclusion": "skipped",
+   "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+   "id": 152766288840,
+   "name": "Report CKR6 infrastructure failure",
+   "runner_name": null,
+   "started_at": "2026-12-15T17:49:30Z",
+   "status": "completed",
+   "steps": []
+  }
+ ],
+ "run": {
+  "actor": "Blummer92",
+  "conclusion": "success",
+  "event": "issue_comment",
+  "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "html_url": "https://github.com/Blummer92/agent-os/actions/runs/49606969083",
+  "id": 49606969083,
+  "name": "Agent OS CKR6 Lessons Bridge",
+  "run_attempt": 1,
+  "run_started_at": "2026-12-15T17:48:23Z",
+  "status": "completed",
+  "triggering_actor": "Blummer92",
+  "updated_at": "2026-12-15T17:49:57Z"
+ }
+}

@@ -46,11 +46,24 @@ from workflow_scheduler.execution.single_issue_pilot import (
     PilotExecutionRequest,
 )
 
+from ._posix_process_primitives import (
+    cgroup_delegation_available as _probe_cgroup_delegation,
+    proc_filesystem_usable as _proc_filesystem_usable,
+    read_proc_stat as _read_proc_stat,
+    live_group_members as _shared_live_group_members,
+    resolve_rlimit_key as _resolve_shared_rlimit_key,
+    rlimit_display_name as _shared_rlimit_display_name,
+    validate_rlimits as _validate_shared_rlimits,
+)
+
 POSIX_SUPPORTED = os.name == "posix"
 
 MAX_ARGV_ITEMS = 64
 MAX_ARGUMENT_BYTES = 4096
 MAX_COMMAND_BYTES = 65_536
+# A document for the child belongs on its standard input, not in argv: argv is
+# readable by every local user and its bounds protect command construction.
+MAX_STDIN_BYTES = 262_144
 MAX_OUTPUT_BYTES = 65_536
 MAX_REASON_LENGTH = 512
 
@@ -114,54 +127,25 @@ class PosixProcessSurvivorError(RuntimeError):
 
 
 def _resolve_rlimit_key(key: object) -> int:
-    """Resolve an rlimit key to a ``resource.RLIMIT_*`` constant.
-
-    Accepts the constant itself or its exact name (``"RLIMIT_NPROC"``).
-    Anything else fails closed at launch time, never silently skipped.
-    """
-    if _resource is None:  # pragma: no cover - _require_posix already failed
-        raise PosixProcessAdapterError("the resource module is unavailable")
-    if isinstance(key, int) and not isinstance(key, bool):
-        return key
-    if isinstance(key, str):
-        resolved = getattr(_resource, key, None)
-        if isinstance(resolved, int) and not isinstance(resolved, bool):
-            return resolved
-    raise PosixProcessAdapterError(f"unknown rlimit key: {key!r}")
+    """Resolve an rlimit key with this adapter's exact pre-spawn error type."""
+    return _resolve_shared_rlimit_key(
+        key, resource_module=_resource, error_type=PosixProcessAdapterError
+    )
 
 
 def _validate_rlimits(
     rlimits: Mapping[object, tuple[int, int]] | None,
 ) -> dict[int, tuple[int, int]]:
-    """Validate the caller-supplied rlimit map before any process is spawned."""
-    if rlimits is None:
-        return {}
-    validated: dict[int, tuple[int, int]] = {}
-    for key, bounds in rlimits.items():
-        if (
-            not isinstance(bounds, (tuple, list))
-            or len(bounds) != 2
-            or not all(isinstance(v, int) and not isinstance(v, bool) for v in bounds)
-        ):
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} must map to a (soft, hard) int pair, got {bounds!r}"
-            )
-        soft, hard = int(bounds[0]), int(bounds[1])
-        if soft < -1 or hard < -1:
-            raise PosixProcessAdapterError(
-                f"rlimit {key!r} bounds must be >= -1 (RLIM_INFINITY), got {(soft, hard)}"
-            )
-        validated[_resolve_rlimit_key(key)] = (soft, hard)
-    return validated
+    """Validate all bounds before spawning, preserving the adapter's errors."""
+    return _validate_shared_rlimits(
+        rlimits, resolve_key=_resolve_rlimit_key, error_type=PosixProcessAdapterError
+    )
 
 
 def _rlimit_display_name(res: int) -> str:
-    """Best-effort ``RLIMIT_*`` name for a constant, for evidence records."""
+    """Preserve the adapter's original best-effort evidence labels."""
     assert _resource is not None
-    for name in dir(_resource):
-        if name.startswith("RLIMIT_") and getattr(_resource, name) == res:
-            return name
-    return str(res)
+    return _shared_rlimit_display_name(res, _resource)
 
 
 def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
@@ -176,31 +160,6 @@ def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
         _resource.setrlimit(res, (soft, hard))
 
 
-def _read_proc_stat(pid: int) -> tuple[int, str] | None:
-    """Return ``(pgrp, state)`` for a pid, or None if it vanished/unreadable.
-
-    A process in another uid's session can never share our fresh pgid, so
-    an unreadable entry is skipped rather than treated as a survivor; a
-    vanished pid is simply gone.
-    """
-    try:
-        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
-        return None
-    # comm may contain spaces/parens; the fields after the last ')' are stable.
-    tail = text.rsplit(")", 1)
-    if len(tail) != 2:
-        return None
-    fields = tail[1].split()
-    if len(fields) < 4:
-        return None
-    try:
-        return int(fields[2]), fields[0]
-    except ValueError:
-        return None
-
-
 def _pgid_live_survivors(pgid: int) -> list[int]:
     """Pids still alive in ``pgid``, excluding zombies.
 
@@ -210,24 +169,13 @@ def _pgid_live_survivors(pgid: int) -> list[int]:
     be listed: survivor state that cannot be established is itself a
     fail-closed condition.
     """
-    survivors: list[int] = []
     try:
         entries = os.listdir("/proc")
     except OSError as exc:
         raise PosixProcessSurvivorError(
             f"survivor scan could not list /proc (errno={exc.errno})"
         ) from None
-    for entry in entries:
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        stat = _read_proc_stat(pid)
-        if stat is None:
-            continue
-        pgrp, state = stat
-        if pgrp == pgid and state != "Z":
-            survivors.append(pid)
-    return sorted(survivors)
+    return _shared_live_group_members(entries, pgid, _read_proc_stat)
 
 
 def _assert_no_pgid_survivors(pgid: int, settle_seconds: float) -> None:
@@ -266,28 +214,8 @@ CGROUP2_MOUNT_CANDIDATES = ("/sys/fs/cgroup", "/sys/fs/cgroup/unified")
 
 
 def _cgroup_delegation_available() -> bool:
-    """Actively probe for a writable cgroup v2 subtree.
-
-    Reports True only if a cgroup2 mount exists AND a probe directory can
-    be created and removed inside it. In container venues (read-only
-    ``/sys/fs/cgroup``) this reports False -- which the attestation
-    records honestly instead of treating as fatal.
-    """
-    for candidate in CGROUP2_MOUNT_CANDIDATES:
-        controllers = os.path.join(candidate, "cgroup.controllers")
-        if not os.path.isfile(controllers):
-            continue
-        probe = os.path.join(candidate, f".agentos-pg-preflight-{os.getpid()}")
-        try:
-            os.mkdir(probe)
-        except OSError:
-            continue
-        try:
-            os.rmdir(probe)
-        except OSError:
-            pass
-        return True
-    return False
+    """Probe the same bounded cgroup candidates for venue attestation."""
+    return _probe_cgroup_delegation(CGROUP2_MOUNT_CANDIDATES)
 
 
 def _setpgid_probe() -> tuple[bool, str]:
@@ -316,17 +244,6 @@ def _setpgid_probe() -> tuple[bool, str]:
         return True, ""
     finally:
         _silent_kill(proc)
-
-
-def _proc_filesystem_usable() -> tuple[bool, str]:
-    """/proc must be listable: the survivor scan has no pgrep fallback."""
-    try:
-        entries = os.listdir("/proc")
-    except OSError as exc:
-        return False, f"/proc is not listable: {exc}"
-    if not any(entry.isdigit() for entry in entries):
-        return False, "/proc contains no numeric pid entries"
-    return True, ""
 
 
 def _os_name() -> str:
@@ -530,6 +447,10 @@ class PosixProcessExecutionResult:
     guarantees_not_claimed: tuple[str, ...] | None = None
     survivor_scan_performed: bool = False
     survivor_count: int = 0
+    # None when the caller supplied no input. True only when every byte entered
+    # the pipe and it was closed: the child was offered the complete input, which
+    # is not proof that it read it.
+    stdin_delivered: bool | None = None
 
 
 MAX_CGROUP_PATH_LENGTH = 1024
@@ -596,6 +517,38 @@ class ContainedTerminationEvidence:
             and self.populated_confirmed_clear
             and self.cleanup_confirmed
         )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ServiceInvocationTerminationEvidence:
+    """A service manager's readback that one stopped unit ran in one cgroup.
+
+    For a holder that was a systemd service rather than a contained child of
+    this adapter. It says only what the manager reports about the exact unit:
+    its state and that it has no main process. It is never proof on its own;
+    the repository still requires the kernel to show the bound cgroup removed.
+    """
+
+    invocation_cgroup_path: str
+    unit_name: str
+    active_state: str
+    main_process_exited: bool
+
+    def __post_init__(self) -> None:
+        for name in ("invocation_cgroup_path", "unit_name", "active_state"):
+            value = getattr(self, name)
+            if type(value) is not str or not value or len(value) > MAX_CGROUP_PATH_LENGTH:
+                raise PosixProcessAdapterError(f"{name} must be a bounded non-empty string")
+        if type(self.main_process_exited) is not bool:
+            raise PosixProcessAdapterError("main_process_exited must be an exact bool")
+
+    @property
+    def termination_proven(self) -> bool:
+        """The unit is settled, has no main process, and owns this cgroup."""
+        return (self.active_state in ("inactive", "failed")
+                and self.main_process_exited
+                and self.unit_name.endswith(".service")
+                and self.invocation_cgroup_path.endswith("/" + self.unit_name))
 
 
 def contained_termination_evidence(
@@ -680,6 +633,43 @@ def _signal_group(pgid: int, sig: signal.Signals) -> str | None:
     return sig.name
 
 
+def _validate_stdin(value: object) -> bytes | None:
+    if value is None:
+        return None
+    if type(value) is not bytes or not value:
+        raise PosixProcessAdapterError("stdin_bytes must be non-empty bytes or None")
+    if len(value) > MAX_STDIN_BYTES:
+        raise PosixProcessAdapterError("stdin_bytes exceeds the bounded byte length")
+    return value
+
+
+class _StdinFeed:
+    """Feeds one bounded input to the child from the same loop that drains it.
+
+    The write end is non-blocking, so a child that does not read can delay
+    neither the output drain nor the timeout.
+    """
+
+    __slots__ = ("_stream", "_remaining", "delivered")
+
+    def __init__(self, stream: object, data: bytes) -> None:
+        self._stream = stream
+        self._remaining = memoryview(data)
+        self.delivered = False
+
+    def write_some(self) -> bool:
+        """Write what fits now. False once this input needs no more attention."""
+        try:
+            written = os.write(self._stream.fileno(), self._remaining[:READ_CHUNK_BYTES])  # type: ignore[attr-defined]
+        except BlockingIOError:
+            return True
+        except OSError:
+            return False  # the child closed its input or exited before reading it all
+        self._remaining = self._remaining[written:]
+        self.delivered = not self._remaining
+        return not self.delivered
+
+
 def _drain_until(
     process: "subprocess.Popen[bytes]",
     selector: selectors.BaseSelector,
@@ -689,7 +679,7 @@ def _drain_until(
     poll_interval: float,
     failed_streams: set,
 ) -> tuple[bool, bool, bool]:
-    """Drain ready pipes until both close, the deadline passes, or cancellation.
+    """Serve ready pipes until all close, the deadline passes, or cancellation.
 
     Returns ``(timeout_observed, cancellation_requested, exited_and_drained)``.
     """
@@ -712,6 +702,12 @@ def _drain_until(
             continue
         for key, _ in selector.select(timeout=min(poll_interval, remaining)):
             stream = key.fileobj
+            if type(key.data) is _StdinFeed:
+                if not key.data.write_some():
+                    selector.unregister(stream)
+                    open_streams.discard(stream)
+                    stream.close()  # type: ignore[union-attr]  # the child now reads EOF
+                continue
             buf: _BoundedBuffer = key.data
             try:
                 chunk = stream.read1(READ_CHUNK_BYTES)  # type: ignore[union-attr]
@@ -738,6 +734,7 @@ def run_bounded_posix_process(
     cancelled: CancellationCheck | None = None,
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
     rlimits: Mapping[object, tuple[int, int]] | None = None,
+    stdin_bytes: bytes | None = None,
 ) -> PosixProcessExecutionResult:
     """Run exactly one bounded POSIX process attempt and return its evidence.
 
@@ -751,6 +748,11 @@ def run_bounded_posix_process(
     ``/proc`` survivor scan proves zero live processes remain in the
     invocation pgid and raises ``PosixProcessSurvivorError`` fail-closed
     otherwise. Optional ``rlimits`` are lowered in the child before exec.
+    Optional ``stdin_bytes`` are offered to the child on its standard input,
+    bounded by ``MAX_STDIN_BYTES`` and refused before spawn when larger;
+    without them the child reads an empty input, as before. An input cut short
+    by a timeout or cancellation is never ended while the child lives, so the
+    child cannot mistake a partial input for a complete one.
     Every result carries the venue attestation (``containment_venue`` of
     ``"process-group"`` with explicit claimed/not-claimed guarantees).
     """
@@ -767,11 +769,12 @@ def run_bounded_posix_process(
     if type(max_output_bytes) is not int or max_output_bytes <= 0:
         raise PosixProcessAdapterError("max_output_bytes must be a positive integer")
     validated_rlimits = _validate_rlimits(rlimits)
+    validated_stdin = _validate_stdin(stdin_bytes)
 
     try:
         process = subprocess.Popen(  # noqa: S603 - argv validated above
             list(validated_argv),
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if validated_stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
@@ -803,11 +806,16 @@ def run_bounded_posix_process(
     assert process.stdout is not None and process.stderr is not None
     open_streams = {process.stdout, process.stderr}
     failed_streams: set = set()
+    feed = None if validated_stdin is None else _StdinFeed(process.stdin, validated_stdin)
     try:
         with selectors.DefaultSelector() as selector:
             for stream, buffer in ((process.stdout, stdout_buf), (process.stderr, stderr_buf)):
                 os.set_blocking(stream.fileno(), False)
                 selector.register(stream, selectors.EVENT_READ, buffer)
+            if feed is not None:
+                os.set_blocking(process.stdin.fileno(), False)  # type: ignore[union-attr]
+                selector.register(process.stdin, selectors.EVENT_WRITE, feed)
+                open_streams.add(process.stdin)
 
             def drain(seconds: float, check: CancellationCheck | None = None):
                 return _drain_until(
@@ -820,6 +828,10 @@ def run_bounded_posix_process(
             escalation_dispatched = False
             survivor_scan_performed = False
             if not exit_and_drain and (timeout_observed or cancellation_requested):
+                if process.stdin in open_streams:
+                    # Stop feeding, but leave the pipe open: see the docstring.
+                    selector.unregister(process.stdin)
+                    open_streams.discard(process.stdin)
                 signal_dispatched = _signal_group(pgid, signal.SIGTERM)
                 _, _, exit_and_drain = drain(grace_period_seconds)
                 if not exit_and_drain:
@@ -838,6 +850,8 @@ def run_bounded_posix_process(
     finally:
         process.stdout.close()
         process.stderr.close()
+        if process.stdin is not None:
+            process.stdin.close()
 
     try:
         return_code = process.wait(timeout=max(grace_period_seconds, 0.1))
@@ -890,6 +904,7 @@ def run_bounded_posix_process(
         guarantees_not_claimed=GUARANTEES_NOT_CLAIMED,
         survivor_scan_performed=survivor_scan_performed,
         survivor_count=0,
+        stdin_delivered=None if feed is None else feed.delivered,
     )
 
 

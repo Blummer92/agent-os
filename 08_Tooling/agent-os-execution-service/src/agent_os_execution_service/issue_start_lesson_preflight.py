@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from scripts.agent_os_execution_interface.repository_identity import is_repository_name
+
 from agent_memory_context_manager.coding_knowledge_selection import (
     CodingKnowledgeRequest,
     StructuralFinding,
@@ -37,7 +39,6 @@ _ADMISSIBLE = frozenset(
     {
         LessonRetrievalStatus.NOT_NEEDED,
         LessonRetrievalStatus.SUFFICIENT,
-        LessonRetrievalStatus.UNAVAILABLE_SAFE_FALLBACK,
     }
 )
 
@@ -58,8 +59,13 @@ def guidance_digest(lesson_id: str, source_revision: str, what_to_do_next_time: 
 
 def selected_lesson_provenance(
     result: Any, *, include_guidance_digest: bool = False,
+    match_request: CodingKnowledgeRequest | None = None,
 ) -> list[dict[str, object]]:
-    """Project the exact selected snapshot without a second lesson read."""
+    """Project the exact selected snapshot without a second lesson read.
+
+    A match request opts into public-safe trace fields for presentation only.
+    The caller moves these into the optional projection before writing the receipt.
+    """
     selection = getattr(result, "selection", None)
     if selection is None:
         return []
@@ -81,6 +87,10 @@ def selected_lesson_provenance(
             record["guidance_sha256"] = guidance_digest(
                 candidate.knowledge_id, candidate.source_revision, *candidate.use_when
             )
+        if match_request is not None and getattr(item, "applicability_trace", ()):
+            from .ckr6_card_evidence import selection_match_provenance
+
+            record.update(selection_match_provenance(match_request, item))
         selected.append(record)
     return selected
 
@@ -155,17 +165,15 @@ def _requested_lesson_skips(
 
 def resolve_issue_start_materiality(
     specialized_knowledge_required: bool | None,
-    *,
-    known_knowledge_refs: tuple[str, ...],
-    library_hints: tuple[str, ...],
 ) -> tuple[bool, str]:
-    """Keep #2780's issue-start policy shared by the producer and classifier."""
-    if specialized_knowledge_required is None:
-        material = bool(known_knowledge_refs or library_hints)
-        return material, "inferred-material" if material else "inferred-not-material"
-    return specialized_knowledge_required, (
-        "caller-asserted-material" if specialized_knowledge_required else "caller-asserted-not-material"
-    )
+    """Require independent assessment; missing hints are not negative proof.
+
+    Caller-supplied False is advisory. A complete canonical read may still
+    establish an evidence-backed ``not-needed`` result.
+    """
+    if specialized_knowledge_required is True:
+        return True, "caller-asserted-material"
+    return True, "independent-assessment-required"
 
 
 def activate_issue_start_lesson_preflight(
@@ -182,8 +190,11 @@ def activate_issue_start_lesson_preflight(
     known_knowledge_refs: tuple[str, ...] = (),
     specialized_knowledge_required: bool | None = None,
     structural_findings: tuple[StructuralFinding, ...] = (),
+    approved_criterion_groups: tuple[tuple[str, ...], ...] = (),
     execute_read: ReadExecutor | None = None,
     include_guidance_digest: bool = False,
+    match_evidence_sink: dict[str, dict] | None = None,
+    card_match_sink: dict[str, tuple[tuple[str, ...], ...]] | None = None,
 ) -> dict[str, object]:
     """Resolve CKR6 before the first substantial Agent OS hypothesis.
 
@@ -191,7 +202,7 @@ def activate_issue_start_lesson_preflight(
     never authorizes repository mutation, merge, issue closure, or any external
     effect. Current GitHub governance and authorization remain authoritative.
     """
-    if type(repository) is not str or "/" not in repository or not repository.strip():
+    if not is_repository_name(repository):
         raise ValueError("repository must use bounded owner/name syntax")
     if type(issue_number) is not int or issue_number < 1:
         raise ValueError("issue_number must be a positive built-in integer")
@@ -199,7 +210,7 @@ def activate_issue_start_lesson_preflight(
         raise ValueError("task_reference must be non-empty exact text")
 
     issue_start_materiality, materiality_source = resolve_issue_start_materiality(
-        specialized_knowledge_required, known_knowledge_refs=known_knowledge_refs, library_hints=library_hints,
+        specialized_knowledge_required,
     )
 
     request = CodingKnowledgeRequest(
@@ -213,6 +224,7 @@ def activate_issue_start_lesson_preflight(
         known_knowledge_refs=known_knowledge_refs,
         specialized_knowledge_required=issue_start_materiality,
         structural_findings=structural_findings,
+        approved_criterion_groups=approved_criterion_groups,
     )
     wanted = frozenset(f"LL-{n}" for n in known_lesson_numbers(known_knowledge_refs))
     skipped: list[dict[str, str]] = []
@@ -225,7 +237,10 @@ def activate_issue_start_lesson_preflight(
                 _requested_lesson_skips(raw, wanted, skipped, seen_ids)
             return raw
 
-    result = orchestrate_lesson_retrieval(request, execute_read=bounded_read)
+    result = orchestrate_lesson_retrieval(
+        request, execute_read=bounded_read,
+        independent_assessment=specialized_knowledge_required is not True,
+    )
     # Rejected eligible candidates take precedence. Never duplicate a selected
     # ID in the rejection list or expand the existing five-record output cap.
     rejected = [dict(item) for item in result.rejected_candidate_provenance][:MAX_LESSON_RECORDS]
@@ -240,6 +255,17 @@ def activate_issue_start_lesson_preflight(
     if result.retrieval_diagnostics.get("incomplete_reason_code") is None:
         rejected.extend(item for item in skipped if item["lesson_id"] not in excluded_ids)
     rejected = rejected[:MAX_LESSON_RECORDS]
+    # Stage both presentation side channels; failures later in the
+    # projection must never leave half-written provenance in caller state.
+    card_updates: dict[str, tuple[tuple[str, ...], ...]] = {}
+    if (card_match_sink is not None and result.selection is not None
+            and result.lesson_retrieval_status is LessonRetrievalStatus.SUFFICIENT):
+        selected_ids = set(result.selected_lesson_ids)
+        card_updates = {
+            item.candidate.knowledge_id: item.matched_task_cases
+            for item in result.selection.selected
+            if item.candidate.knowledge_id in selected_ids and item.matched_task_cases
+        }
     admissible = result.lesson_retrieval_status in _ADMISSIBLE
     # PR-1 (observational): HOW the lessons were chosen, never whether they are
     # relevant or verified. Only a value from the closed vocabulary is ever
@@ -255,14 +281,38 @@ def activate_issue_start_lesson_preflight(
         "coding-knowledge-materiality:" + materiality_source,
         "coding-knowledge-selection-basis:" + basis,
     ]
-    return {
+    selected = selected_lesson_provenance(
+        result, include_guidance_digest=include_guidance_digest,
+        match_request=request if match_evidence_sink is not None else None,
+    )
+    match_updates: dict[str, dict] = {}
+    if match_evidence_sink is not None:
+        for record in selected:
+            cases_present = "matched_cases" in record
+            terms_present = "matched_terms" in record
+            if cases_present != terms_present:
+                raise ValueError("CKR6 matched cases and terms must be paired")
+            if cases_present:
+                cases, terms = record["matched_cases"], record["matched_terms"]
+                if (type(record.get("lesson_id")) is not str
+                        or type(cases) is not list or type(terms) is not list
+                        or not cases or not terms
+                        or any(type(case) is not dict for case in cases)
+                        or any(type(term) is not str for term in terms)):
+                    raise ValueError("CKR6 matched cases and terms are malformed")
+                match_updates[record["lesson_id"]] = {
+                    "matched_cases": cases, "matched_terms": terms,
+                }
+        for record in selected:
+            if "matched_cases" in record:
+                del record["matched_cases"]
+                del record["matched_terms"]
+    response = {
         "repository": repository,
         "issue_number": issue_number,
         "lesson_retrieval_status": result.lesson_retrieval_status.value,
         "selected_lesson_ids": list(result.selected_lesson_ids),
-        "selected_lessons": selected_lesson_provenance(
-            result, include_guidance_digest=include_guidance_digest,
-        ),
+        "selected_lessons": selected,
         "rejected_candidate_provenance": rejected,
         "materiality_source": materiality_source,
         "selection_reason_codes": list(result.selection_reason_codes),
@@ -277,6 +327,12 @@ def activate_issue_start_lesson_preflight(
         "execution_authorized": False,
         "side_effects_performed": False,
     }
+    # Both result and all source traces are now fully constructed.
+    if match_evidence_sink is not None:
+        match_evidence_sink.update(match_updates)
+    if card_match_sink is not None:
+        card_match_sink.update(card_updates)
+    return response
 
 
 __all__ = ["activate_issue_start_lesson_preflight", "guidance_digest", "resolve_issue_start_materiality", "selected_lesson_provenance"]

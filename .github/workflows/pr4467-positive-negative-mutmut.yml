@@ -1,0 +1,243 @@
+# CI-only real mutmut for PR #4467. No protected-host, Notion, provider or write credentials.
+# One authoritative run per head: pull_request only (a push trigger duplicated
+# the same-head campaign). Each lane is sharded by target function so mutation
+# plus independent kill replay fits one job; the merge job carries the
+# canonical check name and fails closed unless the shards partition the full
+# target inventory with complete exact-head kill evidence.
+name: PR4467 private lesson-to-Coder positive and negative mutmut
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr4467-mutations-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+jobs:
+  semantic-smoke:
+    name: CKR11 semantic integration focused tests
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Run canonical CKR11 and semantic contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
+          python -m pytest -q -rs \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_retrieval_orchestrator.py \
+            08_Tooling/agent-memory-context-manager/tests/test_semantic_lesson_vectors.py
+  mutation:
+    if: ${{ github.repository == 'Blummer92/agent-os' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4467 ${{ matrix.lane }} mutmut shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lane: positive, shard: 0, shards: 4}
+          - {lane: positive, shard: 1, shards: 4}
+          - {lane: positive, shard: 2, shards: 4}
+          - {lane: positive, shard: 3, shards: 4}
+          - {lane: negative, shard: 0, shards: 12}
+          - {lane: negative, shard: 1, shards: 12}
+          - {lane: negative, shard: 2, shards: 12}
+          - {lane: negative, shard: 3, shards: 12}
+          - {lane: negative, shard: 4, shards: 12}
+          - {lane: negative, shard: 5, shards: 12}
+          - {lane: negative, shard: 6, shards: 12}
+          - {lane: negative, shard: 7, shards: 12}
+          - {lane: negative, shard: 8, shards: 12}
+          - {lane: negative, shard: 9, shards: 12}
+          - {lane: negative, shard: 10, shards: 12}
+          - {lane: negative, shard: 11, shards: 12}
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      CAMPAIGN: ckr6-pr4467
+      LANE: ${{ matrix.lane }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ matrix.shards }}
+      SERVICE: 08_Tooling/agent-os-execution-service
+    steps:
+      - name: Checkout exact PR head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned mutation harness and test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' 'mutmut==3.10.0' \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . -e "$SERVICE"
+          python -m pytest -q tests/quality_ci/test_mutmut_campaign.py
+          mutmut --version
+      - name: Create isolated exact-head mutation workspace shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/pr4467-$LANE-shard$SHARD"
+          evidence="$RUNNER_TEMP/pr4467-$LANE-shard$SHARD-evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          mkdir -p "$scratch" "$evidence"
+          printf '%s\n' "$EXPECTED_HEAD" > "$evidence/source-sha.txt"
+          git archive "$EXPECTED_HEAD" | tar -x -C "$scratch"
+          cp -a "$scratch/$SERVICE/src/agent_os_execution_service" "$scratch/src/"
+          python scripts/quality_ci/mutmut_campaign.py prepare \
+            --campaign "$CAMPAIGN" --lane "$LANE" --scratch "$scratch" --evidence "$evidence"
+          python scripts/quality_ci/mutmut_campaign.py shard \
+            --evidence "$evidence" --shard "$SHARD" --shards "$SHARDS"
+      - name: Verify independent canonical and isolated test baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < "$EVIDENCE/tests.txt"
+          python -m pytest -q -rs --junitxml="$EVIDENCE/canonical.xml" "${tests[@]}" > "$EVIDENCE/canonical.log" 2>&1 || {
+            tail -n 120 "$EVIDENCE/canonical.log"; exit 1;
+          }
+          (
+            cd "$SCRATCH"
+            export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+            python -m pytest -q -rs --junitxml="$EVIDENCE/isolated.xml" "${tests[@]}" > "$EVIDENCE/isolated.log" 2>&1
+          ) || { tail -n 120 "$EVIDENCE/isolated.log"; exit 1; }
+          python scripts/quality_ci/mutmut_campaign.py verify-baselines --evidence "$EVIDENCE"
+      - name: Execute scoped shard mutations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t targets < "$EVIDENCE/targets.txt"
+          test "${#targets[@]}" -gt 0
+          export QA_MUTMUT_TARGETS_JSON="$(python -c 'import json,os; print(json.dumps(json.load(open(os.environ["EVIDENCE"]+"/selection.json"))["targets"]))')"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 25m \
+            mutmut run --max-children 2 "${targets[@]}" > "$EVIDENCE/mutation.log" 2>&1 || {
+              tail -n 100 "$EVIDENCE/mutation.log"; exit 1;
+            }
+      - name: Checkpoint shard evidence before replay
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4467-${{ matrix.lane }}-shard${{ matrix.shard }}-checkpoint-${{ env.EXPECTED_HEAD }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4467-${{ matrix.lane }}-shard${{ matrix.shard }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
+      - name: Report shard mutants and replay every kill and survivor
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SCRATCH:-}" && test -d "$SCRATCH/mutants"
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXPECTED_HEAD"
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" report --evidence "$EVIDENCE"
+          python "$GITHUB_WORKSPACE/scripts/quality_ci/mutmut_campaign.py" replay --scratch "$SCRATCH" --evidence "$EVIDENCE"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          e = Path(os.environ['EVIDENCE'])
+          s = json.loads((e / 'summary.json').read_text())
+          replay = json.loads((e / 'direct-survivor-replay.json').read_text())
+          assert s['head'] == os.environ['EXPECTED_HEAD']
+          assert s['lane'] == os.environ['LANE']
+          assert s['campaign'] == os.environ['CAMPAIGN']
+          assert s['reported_target_results'] > 0
+          assert set(s['states']) == {'killed'}
+          assert s['reported_target_results'] == s['states']['killed']
+          assert s['independently_verified_assertion_kills'] == s['states']['killed']
+          assert s['independent_kill_replay_total'] == s['states']['killed']
+          assert replay['head'] == os.environ['EXPECTED_HEAD']
+          assert replay['lane'] == s['lane'] and replay['campaign'] == s['campaign']
+          rows = replay['results']
+          assert type(rows) is list and len(rows) == s['states']['killed']
+          assert all(type(row) is dict and row.get('classification') == 'kill'
+                     and row.get('status') == 'DIRECT_TEST_FAILURE'
+                     and row.get('exit_code') == 1
+                     and type(row.get('name')) is str and row['name'] for row in rows)
+          assert len({row['name'] for row in rows}) == len(rows)
+          print(json.dumps({'head': s['head'], 'lane': s['lane'],
+                            'shard': int(os.environ['SHARD']),
+                            'states': s['states']}, sort_keys=True))
+          PY
+      - name: Upload complete shard evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr4467-${{ matrix.lane }}-shard${{ matrix.shard }}-${{ env.EXPECTED_HEAD }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4467-${{ matrix.lane }}-shard${{ matrix.shard }}-evidence/
+          if-no-files-found: warn
+          retention-days: 21
+  mutation-merge:
+    if: ${{ !cancelled() && github.repository == 'Blummer92/agent-os' && github.event.pull_request.number == 4467 && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: PR4467 ${{ matrix.lane }} mutmut
+    needs: mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lane: positive, shards: 4}
+          - {lane: negative, shards: 12}
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+      CAMPAIGN: ckr6-pr4467
+      LANE: ${{ matrix.lane }}
+      SHARDS: ${{ matrix.shards }}
+    steps:
+      - name: Checkout exact PR head without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Install Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Download shard evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pr4467-${{ matrix.lane }}-shard*-${{ env.EXPECTED_HEAD }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr4467-merge
+      - name: Merge shard evidence fail-closed
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          args=()
+          for shard in $(seq 0 $((SHARDS - 1))); do
+            dir="$RUNNER_TEMP/pr4467-merge/pr4467-$LANE-shard$shard-$EXPECTED_HEAD-$GITHUB_RUN_ATTEMPT"
+            test -d "$dir"
+            args+=(--evidence "$dir")
+          done
+          python scripts/quality_ci/mutmut_campaign.py merge "${args[@]}" \
+            --expected-head "$EXPECTED_HEAD" --lane "$LANE" \
+            --campaign "$CAMPAIGN" --shards "$SHARDS"

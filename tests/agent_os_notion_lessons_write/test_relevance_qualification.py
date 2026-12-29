@@ -208,11 +208,10 @@ def test_context_specific_ckr2_signal_qualifies_without_generic_padding():
     ((request("failure-avoidance"),), [request("testing")]),
 ])
 def test_invalid_scenarios_fail_with_bounded_reason(positives, negatives):
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import RelevanceReview
+
     outcome = check(reviewed_entry(), positives, negatives)
-    assert not outcome.qualified
-    assert outcome.reason_codes == ("bounded-review-scenarios-required",)
-    assert (outcome.positive_hits, outcome.positive_total,
-            outcome.hard_negative_false_positives, outcome.hard_negative_total) == (0, 0, 0, 0)
+    assert outcome == RelevanceReview(False, ("bounded-review-scenarios-required",), 0, 0, 0, 0)
 
 
 @pytest.mark.parametrize("field,value", [
@@ -272,8 +271,7 @@ def test_all_metadata_fields_are_required_with_complete_create_narrative():
         entry = reviewed_entry()
         del entry["properties"][name]
         result = check(entry, (request("testing"),), (request("quality-assurance"),))
-        assert not result.qualified
-        assert result.reason_codes == ("writer-relevance-metadata-incomplete",)
+        assert result == type(result)(False, ("writer-relevance-metadata-incomplete",), 0, 0, 0, 0)
 
 
 @pytest.mark.parametrize("fault,reason", [
@@ -495,3 +493,106 @@ def test_automatic_relevance_has_an_independently_worded_positive_and_two_negati
     monkeypatch.setattr(relevance, "qualify_reviewed_create", check)
     assert relevance.qualify_automatic_enrollment("ckr-4202-copy-versus-rename-scope")
     assert observed == [(2, 0)]
+
+
+# --- Exact reader contract and automatic-scenario construction. ---
+AUTOMATIC = "ckr-4202-copy-versus-rename-scope"
+
+
+def _without(values, *names):
+    return {name: value for name, value in values.items() if name not in names}
+
+
+@pytest.mark.parametrize("change", [
+    # CKR11 skips a row it cannot classify.
+    lambda v: _without(v, "Area"),
+    # No lesson-owned GitHub provenance, even with nothing dropped.
+    lambda v: _without(v, "Source Link", "Supporting Source Links"),
+    # A supporting ref the reader would silently drop.
+    lambda v: {**v, "Supporting Source Links": ("https://example.com/x",)},
+    # No explicit applicability.
+    lambda v: _without(v, "Supporting Cases"),
+])
+def test_reader_contract_requires_every_structural_condition(change):
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import reviewed_reader_contract
+
+    values = dict(catalog.lesson_for(AUTOMATIC))
+    assert reviewed_reader_contract(values) is True
+    assert reviewed_reader_contract(change(values)) is False
+
+
+def test_update_entry_review_is_an_exact_empty_refusal():
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import RelevanceReview
+
+    outcome = check(reviewed_entry(target_lesson_id="LL-91"), (request("testing"),), (request("testing"),))
+    assert outcome == RelevanceReview(False, ("create-entry-required",), 0, 0, 0, 0)
+
+
+def test_automatic_scenarios_are_exact_typed_requests_for_the_lesson_source():
+    from scripts.agent_os_notion_lessons_write.relevance_qualification import _automatic_requests
+
+    positives, negatives = _automatic_requests(AUTOMATIC)
+    assert positives[0] == CodingKnowledgeRequest(
+        task_reference="Review changed-file projection in Git",
+        ecosystem_hints=("python",),
+        capability_keywords=("qa feedback", "compare the Git changed paths to provider copy and rename rows"),
+        canonical_rule_refs=("https://github.com/Blummer92/agent-os/pull/4202",),
+        specialized_knowledge_required=True,
+    )
+    assert {(r.ecosystem_hints, r.canonical_rule_refs, r.specialized_knowledge_required)
+            for r in positives + negatives} == {
+        (("python",), ("https://github.com/Blummer92/agent-os/pull/4202",), True)}
+
+
+def test_unscenarioed_request_is_never_enrolled_or_qualified():
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    assert relevance._automatic_requests(catalog.REQUEST_ID) is None
+    assert relevance.qualify_automatic_enrollment(catalog.REQUEST_ID) is False
+    assert relevance.qualify_active_readback(catalog.REQUEST_ID, {}) is False
+
+
+def test_active_readback_requires_explicit_applicability_on_the_real_page():
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    values = dict(catalog.lesson_for(AUTOMATIC))
+    assert relevance.qualify_active_readback(AUTOMATIC, relevance._simulated_readback(values)) is True
+    dropped = {**values, "Supporting Source Links": ("https://example.com/x",)}
+    assert relevance.qualify_active_readback(AUTOMATIC, relevance._simulated_readback(dropped)) is False
+
+
+@pytest.mark.parametrize("drop,reason", [
+    (("Area",), "writer-ckr11-normalization-ineligible"),
+    (("Source Link", "Supporting Source Links"), "lesson-owned-provenance-required"),
+])
+def test_readback_refusals_before_selection_are_exact(drop, reason):
+    from scripts.agent_os_notion_lessons_write import relevance_qualification as relevance
+
+    page = relevance._simulated_readback(_without(dict(catalog.lesson_for(AUTOMATIC)), *drop))
+    outcome = relevance._qualify_readback(
+        lambda: page, *relevance._automatic_requests(AUTOMATIC),
+        reviewed_metadata_complete=True, require_explicit_applicability=True,
+    )
+    assert outcome == relevance.RelevanceReview(False, (reason,), 0, 0, 0, 0)
+
+
+@pytest.mark.parametrize("reason,qualified", [
+    ("pr-refresh-reconciliation-text-match", True),
+    ("verified-ckr6-mutation-context-match", True),
+    ("exact-library-match", False),
+])
+def test_only_contextual_ckr2_reasons_verify_a_positive(reason, qualified):
+    select = selector.select_coding_knowledge
+
+    def with_reason(req, candidates):
+        result = select(req, candidates)
+        if result.sufficiency_status is not selector.SufficiencyStatus.SUFFICIENT:
+            return result
+        return SimpleNamespace(sufficiency_status=result.sufficiency_status,
+                               knowledge_refs=result.knowledge_refs,
+                               selected=(SimpleNamespace(reason_codes=(reason,)),))
+
+    with patch.object(selector, "select_coding_knowledge", side_effect=with_reason):
+        outcome = check(notion_executor_entry(), (request("notion read", "executor outcome"),), (request("testing"),))
+    assert outcome.qualified is qualified
+    assert outcome.positive_hits == 1

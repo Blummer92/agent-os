@@ -104,7 +104,7 @@ def test_b2_consumed_lessons_for_the_current_attempt_are_admitted():
 
 def test_b1_not_material_activation_from_the_real_producer_is_admitted():
     """The canonical boundary admits a not-material re-entry (standard step 3-4)."""
-    activation = _activate("attempt-1", specialized=False)
+    activation = _activate("attempt-1", specialized=False, rows=[])
     # Producer-shaped: this is what the activation seam really returns.
     assert activation["retry_reentry_outcome"] == "not-material"
     assert activation["mutation_admissible"] is True
@@ -266,7 +266,7 @@ def test_registered_mcp_tool_blocks_a_stale_attempt_activation():
 
 
 def test_registered_mcp_tool_admits_the_matching_attempt():
-    current = _activate("attempt-2", specialized=False)
+    current = _activate("attempt-2", specialized=False, rows=[])
     payload = _call_registered_tool(_tool_arguments(current, "attempt-2"))
     assert payload["mutation_admissible"] is True
     assert payload["next_action"] == CONSUMED_NEXT

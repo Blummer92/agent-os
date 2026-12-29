@@ -51,6 +51,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Mapping
+from .canonical import canonical_json as _canonical_json
 
 EVIDENCE_LEDGER_SCHEMA_NAME = "agent-os-evidence-ledger-entry"
 EVIDENCE_LEDGER_SCHEMA_VERSION = "1.0"
@@ -78,10 +79,6 @@ def _exact_timestamp(value: object, name: str) -> str:
     if type(value) is not str or not _UTC_TIMESTAMP_RE.fullmatch(value):
         raise ValueError(f"{name} must use YYYY-MM-DDTHH:MM:SSZ form")
     return value
-
-
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def hash_decision_inputs(inputs: Mapping[str, object]) -> str:

@@ -44,6 +44,16 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX hosts fail preflight
     _resource = None
 
+from ._posix_process_primitives import (
+    cgroup_delegation_available as _probe_cgroup_delegation,
+    proc_filesystem_usable as _proc_filesystem_usable,
+    read_proc_stat as _read_proc_stat,
+    live_group_members as _shared_live_group_members,
+    resolve_rlimit_key as _resolve_shared_rlimit_key,
+    rlimit_display_name as _shared_rlimit_display_name,
+    validate_rlimits as _validate_shared_rlimits,
+)
+
 DEFAULT_TERMINATE_GRACE_SECONDS = 5.0
 DEFAULT_SURVIVOR_SETTLE_SECONDS = 2.0
 DEFAULT_DRAIN_TIMEOUT_SECONDS = 10.0
@@ -101,52 +111,23 @@ class ProcessGroupReapError(ProcessGroupContainmentError):
 
 
 def _resolve_rlimit_key(key: object) -> int:
-    """Resolve an rlimit key to a ``resource.RLIMIT_*`` constant.
-
-    Accepts the constant itself or its exact name (``"RLIMIT_NPROC"``).
-    Anything else fails closed at launch time, never silently skipped.
-    """
-    if _resource is None:  # pragma: no cover - preflight already failed
-        raise ProcessGroupLaunchError("the resource module is unavailable")
-    if isinstance(key, int) and not isinstance(key, bool):
-        return key
-    if isinstance(key, str):
-        resolved = getattr(_resource, key, None)
-        if isinstance(resolved, int) and not isinstance(resolved, bool):
-            return resolved
-    raise ProcessGroupLaunchError(f"unknown rlimit key: {key!r}")
+    """Resolve a limit key preserving process-group launch error semantics."""
+    return _resolve_shared_rlimit_key(
+        key, resource_module=_resource, error_type=ProcessGroupLaunchError
+    )
 
 
 def _validate_rlimits(rlimits: Mapping[object, tuple] | None) -> dict[int, tuple[int, int]]:
-    """Validate the caller-supplied rlimit map before any process is spawned."""
-    if rlimits is None:
-        return {}
-    validated: dict[int, tuple[int, int]] = {}
-    for key, bounds in rlimits.items():
-        if (
-            not isinstance(bounds, (tuple, list))
-            or len(bounds) != 2
-            or not all(isinstance(v, int) and not isinstance(v, bool) for v in bounds)
-        ):
-            raise ProcessGroupLaunchError(
-                f"rlimit {key!r} must map to a (soft, hard) int pair, got {bounds!r}"
-            )
-        soft, hard = int(bounds[0]), int(bounds[1])
-        if soft < -1 or hard < -1:
-            raise ProcessGroupLaunchError(
-                f"rlimit {key!r} bounds must be >= -1 (RLIM_INFINITY), got {(soft, hard)}"
-            )
-        validated[_resolve_rlimit_key(key)] = (soft, hard)
-    return validated
+    """Validate all bounds before spawning with the existing typed failure."""
+    return _validate_shared_rlimits(
+        rlimits, resolve_key=_resolve_rlimit_key, error_type=ProcessGroupLaunchError
+    )
 
 
 def _rlimit_display_name(res: int) -> str:
-    """Best-effort ``RLIMIT_*`` name for a constant, for evidence records."""
+    """Preserve the process-group rlimit evidence label."""
     assert _resource is not None
-    for name in dir(_resource):
-        if name.startswith("RLIMIT_") and getattr(_resource, name) == res:
-            return name
-    return str(res)
+    return _shared_rlimit_display_name(res, _resource)
 
 
 def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
@@ -162,28 +143,8 @@ def _apply_rlimits_in_child(rlimits: dict[int, tuple[int, int]]) -> None:
 
 
 def _cgroup_delegation_available() -> bool:
-    """Actively probe for a writable cgroup v2 subtree.
-
-    Reports True only if a cgroup2 mount exists AND a probe directory can
-    be created and removed inside it. In container venues (read-only
-    ``/sys/fs/cgroup``) this reports False -- which the lighter variant
-    records honestly in its attestation instead of treating as fatal.
-    """
-    for candidate in CGROUP2_MOUNT_CANDIDATES:
-        controllers = os.path.join(candidate, "cgroup.controllers")
-        if not os.path.isfile(controllers):
-            continue
-        probe = os.path.join(candidate, f".agentos-pg-preflight-{os.getpid()}")
-        try:
-            os.mkdir(probe)
-        except OSError:
-            continue
-        try:
-            os.rmdir(probe)
-        except OSError:
-            pass
-        return True
-    return False
+    """Probe the original cgroup candidates without claiming a cgroup proof."""
+    return _probe_cgroup_delegation(CGROUP2_MOUNT_CANDIDATES)
 
 
 def _raw_status_from_returncode(returncode: int) -> int:
@@ -232,17 +193,6 @@ def _setpgid_probe() -> tuple[bool, str]:
             proc.wait(timeout=10)
         except (OSError, subprocess.TimeoutExpired):
             pass
-
-
-def _proc_filesystem_usable() -> tuple[bool, str]:
-    """/proc must be listable: the survivor scan has no pgrep fallback."""
-    try:
-        entries = os.listdir("/proc")
-    except OSError as exc:
-        return False, f"/proc is not listable: {exc}"
-    if not any(entry.isdigit() for entry in entries):
-        return False, "/proc contains no numeric pid entries"
-    return True, ""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -326,31 +276,6 @@ def preflight_check() -> ContainmentPreflightResult:
     )
 
 
-def _read_proc_stat(pid: int) -> tuple[int, str] | None:
-    """Return ``(pgrp, state)`` for a pid, or None if it vanished/unreadable.
-
-    A process in another uid's session can never share our fresh pgid, so
-    an unreadable entry is skipped rather than treated as a survivor; a
-    vanished pid is simply gone.
-    """
-    try:
-        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
-        return None
-    # comm may contain spaces/parens; the fields after the last ')' are stable.
-    tail = text.rsplit(")", 1)
-    if len(tail) != 2:
-        return None
-    fields = tail[1].split()
-    if len(fields) < 4:
-        return None
-    try:
-        return int(fields[2]), fields[0]
-    except ValueError:
-        return None
-
-
 def pgid_live_survivors(pgid: int) -> list[int]:
     """Pids still alive in ``pgid``, excluding zombies.
 
@@ -358,22 +283,11 @@ def pgid_live_survivors(pgid: int) -> list[int]:
     (init's, after reparenting) job, not this module's. Only live
     processes count as survivors.
     """
-    survivors: list[int] = []
     try:
         entries = os.listdir("/proc")
     except OSError as exc:
         raise ProcessGroupTerminateError(f"survivor scan could not list /proc: {exc}") from exc
-    for entry in entries:
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        stat = _read_proc_stat(pid)
-        if stat is None:
-            continue
-        pgrp, state = stat
-        if pgrp == pgid and state != "Z":
-            survivors.append(pid)
-    return sorted(survivors)
+    return _shared_live_group_members(entries, pgid, _read_proc_stat)
 
 
 class InvocationProcessGroup:
@@ -449,7 +363,7 @@ class InvocationProcessGroup:
                 stderr=subprocess.PIPE,
                 preexec_fn=(lambda: _apply_rlimits_in_child(validated)) if validated else None,
             )
-        except OSError as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             raise ProcessGroupLaunchError(f"could not spawn {argv[0]!r}: {exc}") from exc
         try:
             pgid = os.getpgid(proc.pid)

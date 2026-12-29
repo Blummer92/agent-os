@@ -301,7 +301,7 @@ def test_offline_shape_and_span_determinism(repo):
     root, rev = repo
     fake = SimpleNamespace(SgRoot=FakeRoot)
     with (
-        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.object(pilot, "version", return_value="0.51.4"),
         patch.dict("sys.modules", ast_grep_py=fake),
     ):
         report = pilot.run(root, rev, [REL])
@@ -353,7 +353,7 @@ def test_changed_filter_binds_two_exact_versions(repo):
     head = commit(root)
     fake = SimpleNamespace(SgRoot=FakeRoot)
     with (
-        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.object(pilot, "version", return_value="0.51.4"),
         patch.dict("sys.modules", ast_grep_py=fake),
     ):
         result = pilot.run(
@@ -410,7 +410,7 @@ def test_expanded_roots_require_host_scope_and_canonical_inventory(repo):
 
     fake = SimpleNamespace(SgRoot=FakeRoot)
     with (
-        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.object(pilot, "version", return_value="0.51.4"),
         patch.dict("sys.modules", ast_grep_py=fake),
     ):
         result = pilot.run(root, head, [allowed], allowed_roots=(expanded,))
@@ -544,7 +544,7 @@ def test_multiple_files_share_one_finding_budget(repo):
         (root / path).write_text("".join(f"def f{i}(): pass\n" for i in range(51)))
     head = commit(root)
     with (
-        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.object(pilot, "version", return_value="0.51.4"),
         patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
         pytest.raises(pilot.PilotBlocked, match="^finding-limit$"),
     ):
@@ -564,7 +564,7 @@ def _assert_deleted_lines_only_attribute_interior_definition(repo, native):
         )
     else:
         with (
-            patch.object(pilot, "version", return_value="0.51.3"),
+            patch.object(pilot, "version", return_value="0.51.4"),
             patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
         ):
             result = pilot.run(
@@ -597,7 +597,7 @@ def test_repetitive_diff_does_not_mark_unchanged_suffix(repo):
     path.write_text("".join(lines))
     head = commit(root)
     with (
-        patch.object(pilot, "version", return_value="0.51.3"),
+        patch.object(pilot, "version", return_value="0.51.4"),
         patch.dict("sys.modules", ast_grep_py=SimpleNamespace(SgRoot=FakeRoot)),
     ):
         result = pilot.run(root, head, [REL], operation="changed-definitions", base_revision=base)

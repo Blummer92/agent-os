@@ -11,10 +11,58 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+from datetime import datetime, timezone
 
 CHECKPOINT_ID_DOMAIN = "agent-os.execution-checkpoint"
 REUSE_KEY_DOMAIN = "agent-os.execution-checkpoint.reuse-key"
 RESUME_PLAN_ID_DOMAIN = "agent-os.execution-checkpoint.resume-plan"
+
+
+_TIMESTAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", re.ASCII)
+_IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
+
+
+def canonical_identifier(
+    value: object, *, max_length: int, allow_namespace: bool = True
+) -> str:
+    if type(value) is not str:
+        raise TypeError("identifier must be exact text")
+    if (
+        len(value) > max_length
+        or _IDENTIFIER.fullmatch(value) is None
+        or (not allow_namespace and (":" in value or "/" in value))
+    ):
+        raise ValueError("identifier is not canonical")
+    return value
+
+
+def parse_canonical_utc(value: object) -> datetime:
+    if type(value) is not str:
+        raise TypeError("timestamp must be exact text")
+    if not _TIMESTAMP_RE.fullmatch(value):
+        raise ValueError("timestamp must be canonical UTC seconds ending in Z")
+    parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != value:
+        raise ValueError("timestamp is not canonical")
+    return parsed
+
+
+def canonical_content_id(value: object, prefix: str, name: str) -> str:
+    """Validate a typed, domain-prefixed SHA-256 identity without coercion."""
+    if type(value) is not str:
+        raise TypeError(f"{name} must be exact text")
+    if re.fullmatch(re.escape(prefix) + r":[0-9a-f]{64}", value) is None:
+        raise ValueError(f"{name} must be {prefix}:<64-lowercase-hex>")
+    return value
+
+
+def canonical_handoff_id(value: object) -> str:
+    return canonical_content_id(value, "executor-handoff", "handoff_id")
+
+
+def handoff_filename(handoff_id: object) -> str:
+    return canonical_handoff_id(handoff_id).split(":", 1)[1] + ".json"
 
 
 def canonical_json_bytes(payload: object) -> bytes:
@@ -28,7 +76,7 @@ def canonical_json_bytes(payload: object) -> bytes:
     ).encode("utf-8")
 
 
-def domain_digest(domain: str, payload: object) -> str:
+def domain_digest(domain: str, payload: object, *, prefix: str | None = None) -> str:
     """Domain-separated SHA-256 over a canonical JSON payload.
 
     Every distinct identity domain in this package (checkpoint id, reuse
@@ -38,7 +86,7 @@ def domain_digest(domain: str, payload: object) -> str:
     """
 
     material = domain.encode("utf-8") + b":v1\0" + canonical_json_bytes(payload)
-    return f"{domain}:{hashlib.sha256(material).hexdigest()}"
+    return f"{domain if prefix is None else prefix}:{hashlib.sha256(material).hexdigest()}"
 
 
 def compute_checkpoint_id(identity_payload: dict[str, object]) -> str:

@@ -66,6 +66,10 @@ def test_content_passing_owner_comment_does_not_attest_human_origin():
         "base_branch": "main",
         "base_sha": _tdispatch.BASE,
         "merge_method": "squash",
+        "merge_message": {
+            "commit_title": f"Agent OS governed merge PR {_tdispatch.PR_NUMBER}",
+            "commit_message": f"Approved source head: {_tdispatch.HEAD}",
+        },
         "authorization_id": record.authorization_id,
         "authorization_revision": record.authorization_revision,
         "changed_scope_fingerprint": record.binding.changed_scope_fingerprint,

@@ -188,7 +188,7 @@ def dispatch_admitted_operation_to_codespace(
     operating_mode_decision_id: str,
     executable_lane_selection_id: str,
     autonomous_host_required: bool = False,
-    invalidation_conditions: tuple[str, ...] = (),
+    invalidation_conditions: tuple[str, ...] | None = None,
     external_fallback_available: bool = False,
     external_fallback_explicitly_permitted: bool = False,
     external_fallback_capabilities: tuple[ExecutorCapability, ...] | None = None,
@@ -242,6 +242,18 @@ def dispatch_admitted_operation_to_codespace(
         )
 
     route_inputs = executor_route_inputs(preference)
+    if invalidation_conditions is None:
+        invalidation_conditions = tuple(sorted({
+            execution_service_request_fingerprint,
+            operating_mode_decision_id,
+            executable_lane_selection_id,
+            *(value for value in (
+                base_sha_or_none,
+                validation_command_plan_id_or_none,
+                route_inputs.get("environment_profile_id_or_none"),
+                route_inputs.get("environment_health_evidence_id_or_none"),
+            ) if value is not None),
+        }))
     decision = select_executor_route(
         repository=REPOSITORY,
         issue_or_handoff_identity=issue_identity,

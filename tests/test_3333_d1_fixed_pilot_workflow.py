@@ -219,7 +219,7 @@ def test_d1_original_diagnostic_unchanged_and_first() -> None:
 def test_d1_artifact_upload_unchanged_and_after_cleanup() -> None:
     """The seven-day artifact step still publishes the whole ingress dir, last."""
     steps = _parsed_steps()
-    upload = next(step for step in steps if step.get("id") is None and step.get("uses", "").startswith("actions/upload-artifact@"))
+    upload = next(step for step in steps if step.get("id") is None and step.get("uses", "").startswith("actions/upload-artifact@") and str(step.get("with", {}).get("name", "")).startswith("agent-os-ingress-"))
     assert "agent-os-ingress/*.json" in str(upload.get("with", {}).get("path", ""))
     assert upload["with"]["retention-days"] == 7
     assert "always()" in upload.get("if", "")

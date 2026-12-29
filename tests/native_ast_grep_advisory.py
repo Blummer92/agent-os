@@ -29,7 +29,7 @@ APP_ENV = {"PATH": os.defpath, "PYTHONPATH": str(SCRIPT.parents[1])}
 @pytest.fixture(scope="session", autouse=True)
 def verify_native_runtime():
     assert sys.version_info[:2] == (3, 12)
-    assert version("ast-grep-py") == "0.51.3"
+    assert version("ast-grep-py") == "0.51.4"
 
 
 def test_opt_in_real_pinned_engine(repo):
@@ -54,7 +54,7 @@ def test_opt_in_real_pinned_engine(repo):
         timeout=30,
     )
     report = json.loads(result.stdout)
-    assert report["engine"] == {"name": "ast-grep-py", "version": "0.51.3"}
+    assert report["engine"] == {"name": "ast-grep-py", "version": "0.51.4"}
     (item,) = report["files"]
     assert as_spans(item) == oracle(SOURCE)
     rows = {entry["name"]: entry for entry in item["findings"]}

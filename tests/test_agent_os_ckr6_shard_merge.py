@@ -1,0 +1,86 @@
+"""Fail-closed sharding and JUnit merge for the parallel baseline comparison."""
+from pathlib import Path
+import importlib.util
+import xml.etree.ElementTree as ET
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / filename)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+merge_mod = _load("ckr6_merge", "agent_os_ckr6_merge_junit.py")
+shard_mod = _load("ckr6_shard", "agent_os_ckr6_shard_files.py")
+
+
+def _junit(path, cases):
+    root = ET.Element("testsuite")
+    for classname, name, result in cases:
+        node = ET.SubElement(root, "testcase", classname=classname, name=name)
+        if result:
+            ET.SubElement(node, result, message="failure description")
+    ET.ElementTree(root).write(path)
+
+
+def test_merge_preserves_exact_identities_and_failures(tmp_path):
+    _junit(tmp_path / "s0.xml", [("tests.a", "test_one", None),
+                                 ("tests.a", "test_two", "failure")])
+    _junit(tmp_path / "s1.xml", [("tests.b", "test_three", "error")])
+    out = tmp_path / "merged.xml"
+    assert merge_mod.merge([str(tmp_path / "s0.xml"), str(tmp_path / "s1.xml")],
+                           str(out)) == 3
+    cases = {(c.get("classname"), c.get("name")):
+             [e.tag for e in c] for c in ET.parse(out).getroot().iter("testcase")}
+    assert cases == {("tests.a", "test_one"): [],
+                     ("tests.a", "test_two"): ["failure"],
+                     ("tests.b", "test_three"): ["error"]}
+
+
+def test_merge_rejects_duplicate_identity_across_shards(tmp_path):
+    _junit(tmp_path / "s0.xml", [("tests.a", "test_one", None)])
+    _junit(tmp_path / "s1.xml", [("tests.a", "test_one", "failure")])
+    with pytest.raises(ValueError, match="duplicate-test-identity"):
+        merge_mod.merge([str(tmp_path / "s0.xml"), str(tmp_path / "s1.xml")],
+                        str(tmp_path / "merged.xml"))
+
+
+def test_merge_rejects_empty_shard_and_no_shards(tmp_path):
+    _junit(tmp_path / "s0.xml", [])
+    with pytest.raises(ValueError, match="empty-shard"):
+        merge_mod.merge([str(tmp_path / "s0.xml")], str(tmp_path / "merged.xml"))
+    with pytest.raises(ValueError, match="no-shards"):
+        merge_mod.merge([], str(tmp_path / "merged.xml"))
+
+
+def test_shards_partition_every_file_exactly_once(tmp_path):
+    for i in range(37):
+        (tmp_path / f"test_{i:02d}.py").write_text("x" * (i * 13 % 500 + 1))
+    (tmp_path / "helper.py").write_text("not a test")
+    shards = [shard_mod.shard_files(tmp_path, i, 8) for i in range(8)]
+    flat = [p for shard in shards for p in shard]
+    assert sorted(flat) == sorted(tmp_path.glob("test_*.py"))
+    assert len(flat) == len(set(flat)) == 37
+    assert all(shards)
+
+
+def test_shard_assignment_is_deterministic(tmp_path):
+    for i in range(20):
+        (tmp_path / f"test_{i:02d}.py").write_text("x" * (100 - i))
+    first = [shard_mod.shard_files(tmp_path, i, 4) for i in range(4)]
+    second = [shard_mod.shard_files(tmp_path, i, 4) for i in range(4)]
+    assert first == second
+
+
+def test_shard_rejects_invalid_coordinates_and_empty_suite(tmp_path):
+    (tmp_path / "test_a.py").write_text("x")
+    with pytest.raises(ValueError, match="invalid-shard-coordinates"):
+        shard_mod.shard_files(tmp_path, 4, 4)
+    with pytest.raises(ValueError, match="no-test-files"):
+        shard_mod.shard_files(tmp_path / "missing", 0, 4)

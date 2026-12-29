@@ -1,0 +1,64 @@
+{
+ "comments": [
+  {
+   "author_association": "OWNER",
+   "created_at": "2026-12-15T17:47:09Z",
+   "head": "## CKR6 issue-launch canary #4375 — live execution verdict (2026-12-15)\n\n**Result: FAIL at automatic issue-to-Coder dispatch. Overall lesson behavioral effect: ",
+   "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744327347",
+   "id": 7744327347,
+   "len": 2854,
+   "updated_at": "2026-12-15T17:47:09Z",
+   "user": "Blummer92"
+  },
+  {
+   "author_association": "OWNER",
+   "created_at": "2026-12-15T17:48:19Z",
+   "head": "/agent-os ckr6 {\"operation\":\"issue-start\",\"repository\":\"Blummer92/agent-os\",\"issue_number\":4375,\"task_reference\":\"One-shot issue-launch behavioral canary. Inves",
+   "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744359682",
+   "id": 7744359682,
+   "len": 1127,
+   "updated_at": "2026-12-15T17:48:19Z",
+   "user": "Blummer92"
+  },
+  {
+   "author_association": "NONE",
+   "created_at": "2026-12-15T17:49:25Z",
+   "head": "<!-- agent-os-ckr6-result:v1 -->\n<!-- agent-os-ckr6-card-data:v5 eyJjYW5vbmljYWxfZ2l0aHViX3JlZnMiOlsiaHR0cHM6Ly9naXRodWIuY29tL0JsdW1tZXI5Mi9hZ2VudC1vcy9pc3N1ZXM",
+   "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744389995",
+   "id": 7744389995,
+   "len": 4080,
+   "updated_at": "2026-12-15T17:49:25Z",
+   "user": "github-actions[bot]"
+  },
+  {
+   "author_association": "OWNER",
+   "created_at": "2026-12-15T17:52:06Z",
+   "head": "## CKR6 → Coder: exact verified lesson handoff (2026-12-15)\n\nThis is a **bounded Coder assignment handoff** after a successful CKR6 producer run, **not** an ass",
+   "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744469679",
+   "id": 7744469679,
+   "len": 4751,
+   "updated_at": "2026-12-15T17:52:06Z",
+   "user": "Blummer92"
+  },
+  {
+   "author_association": "OWNER",
+   "created_at": "2026-12-15T17:53:26Z",
+   "head": "## #4375 resumed behavioral canary — protected boundary disposition (2026-12-15)\n\n**Outcome: BLOCKED before Coder coding. Do not mark LL-103 as consumed or guid",
+   "html_url": "https://github.com/Blummer92/agent-os/issues/4375#issuecomment-7744506666",
+   "id": 7744506666,
+   "len": 4597,
+   "updated_at": "2026-12-15T17:53:26Z",
+   "user": "Blummer92"
+  }
+ ],
+ "issue": {
+  "comments": 5,
+  "created_at": "2026-12-15T17:45:42Z",
+  "html_url": "https://github.com/Blummer92/agent-os/issues/4375",
+  "number": 4375,
+  "state": "open",
+  "title": "TEST — CKR6 issue-launch → real Coder guidance and behavior canary (do not merge)",
+  "updated_at": "2026-12-15T17:53:26Z"
+ },
+ "payload_sha256": "5d64566a8f865dfd13151c40ab04e9c8e6b53776eb0802d84fca48989e9292fd"
+}

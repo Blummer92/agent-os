@@ -26,6 +26,7 @@ from agent_os_notion_binding import (  # noqa: E402
     NotionBindingError,
     build_read_task,
     new_read_adapter,
+    read_adapter_factory_for_token,
 )
 from workflow_scheduler.adapters.notion_readonly_adapter import (  # noqa: E402
     NotionReadOnlyAdapter,
@@ -127,3 +128,11 @@ def test_a_foreign_adapter_type_is_rejected() -> None:
 def test_a_non_callable_adapter_factory_is_rejected() -> None:
     with pytest.raises(TypeError, match="adapter_factory must be callable"):
         new_read_adapter("not-callable")  # type: ignore[arg-type]
+
+
+def test_explicit_readback_factory_never_uses_the_ambient_writer_token(monkeypatch) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "ambient-test-writer")
+    reader = new_read_adapter(read_adapter_factory_for_token("independent-test-reader"))
+    assert reader.token == "independent-test-reader"
+    with pytest.raises(NotionBindingError, match="explicit Notion readback credential"):
+        read_adapter_factory_for_token("")

@@ -593,3 +593,53 @@ def test_empty_text_checkbox_is_manual_review_not_an_error():
     assert found[2].disposition is Disposition.MANUAL_REVIEW
     assert found[2].reason_code == "criterion-unparsable"
     assert not projection.complete
+
+
+
+def test_closed_unmerged_link_cannot_contribute_a_verdict():
+    closed = PrLineageEntry(pr_number=101, state="closed", head_sha=MERGED_PR.head_sha)
+    record = verdict(1, "pr:101@aaa111/qa", MERGED_PR, BODY_V1)
+    original = dispositions(project_criterion_satisfaction(BODY_V1, [record], [MERGED_PR]))[1]
+    assert original.disposition is Disposition.SATISFIED
+    actual = dispositions(project_criterion_satisfaction(BODY_V1, [record], [closed]))[1]
+    assert (actual.disposition, actual.reason_code) == (Disposition.STALE, "stale-pr-closed-unmerged")
+
+
+def test_report_retains_signal_provenance_and_explicit_empty_count():
+    signal = CriterionEvidence(1, "pr-signal", "pr:101/signal", issue_body_digest(BODY_V1),
+                               pr_number=101, pr_head_sha=MERGED_PR.head_sha)
+    projection = project_criterion_satisfaction(BODY_V1, [signal], [MERGED_PR])
+    actual = dispositions(projection)[1]
+    assert actual.reason_code == "evidence-missing-criterion-verdict"
+    pointer = "pr_signal_not_criterion_evidence=pr:101/signal"
+    assert pointer in actual.evidence
+    populated, = satisfaction_informational_checks(projection)
+    assert "dispositions: missing=3" in populated.evidence
+    assert f"  {pointer}" in populated.evidence
+    empty, = satisfaction_informational_checks(project_criterion_satisfaction(""))
+    assert "dispositions: criteria=0" in empty.evidence
+
+
+def test_linkage_records_require_head_and_positive_criterion_position():
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="head_sha must not be empty"):
+        replace(MERGED_PR, head_sha="")
+    with pytest.raises(ValueError, match="criterion_index must be 1-based"):
+        replace(verdict(1, "pr:101/qa", MERGED_PR, BODY_V1), criterion_index=0)
+
+
+def test_stale_verdict_order_is_deterministic_at_same_source():
+    closed = PrLineageEntry(pr_number=105, state="closed", head_sha="ddd111")
+    records = [
+        verdict(1, "shared-qa-source", closed, BODY_V1, "supports"),
+        verdict(1, "shared-qa-source", MERGED_PR, BODY_V2, "contradicts"),
+    ]
+    lineage = [closed, MERGED_PR]
+    first = dispositions(project_criterion_satisfaction(BODY_V1, records, lineage))[1]
+    second = dispositions(project_criterion_satisfaction(BODY_V1, list(reversed(records)), lineage))[1]
+    assert first.reason_code == second.reason_code == "stale-issue-body-version"
+    assert first.evidence == second.evidence == (
+        "stale_evidence=shared-qa-source; reason=stale-issue-body-version",
+        "stale_evidence=shared-qa-source; reason=stale-pr-closed-unmerged",
+    )

@@ -31,6 +31,7 @@ from workflow_scheduler.execution.dependency_preparation import (
 )
 
 from .candidate_approval_provenance import STORE_NAMESPACE
+from .canonical import canonical_bytes as _canonical_bytes
 
 SCHEMA_NAME = "agent-os-candidate-environment-provenance"
 SCHEMA_VERSION = "1.0"
@@ -48,10 +49,6 @@ PPUX_PACKAGE_ROOT = "08_Tooling/instructional-materials-coach/picture-perfect-co
 PPUX_PROFILE_COMMAND = (
     "python -m workflow_scheduler.governance.ppux_validation_runner"
 )
-
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
 def _file_sha256(path: Path) -> str:

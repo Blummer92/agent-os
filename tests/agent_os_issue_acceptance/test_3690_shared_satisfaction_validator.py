@@ -359,3 +359,53 @@ def test_consumers_define_no_local_validation_core(filename):
     }
     # The two local serializers have been removed; consumers import the shared one.
     assert "_satisfaction_block" not in defined
+
+
+
+@pytest.mark.parametrize("field, value, error, message", [
+    ("repository", 1, TypeError, "satisfaction repository must be a non-empty string"),
+    ("issue_number", 0, TypeError, "satisfaction issue_number must be a positive built-in integer"),
+    ("status", "passed", ValueError, "satisfaction status is unsupported"),
+    ("issue_body_digest", "x" * 64, ValueError, "satisfaction issue_body_digest must be a 64-char lowercase hex digest"),
+])
+def test_snapshot_constructor_and_wire_reject_same_invalid_evidence(field, value, error, message):
+    from dataclasses import replace
+
+    wire = copy.deepcopy(CONSISTENCY_CORPUS["valid-complete"])
+    original = shared.validate_satisfaction_snapshot(wire)
+    assert original.complete
+    with pytest.raises(error, match=message):
+        replace(original, **{field: value})
+    with pytest.raises(error, match=message):
+        shared.validate_satisfaction_snapshot({**wire, field: value})
+
+
+@pytest.mark.parametrize("field, value, error, message", [
+    ("identity", 1, TypeError, "identity must be a non-empty string"),
+    ("identity", "", TypeError, "identity must be a non-empty string"),
+    ("reason_code", 1, TypeError, "reason_code must be a non-empty string"),
+    ("reason_code", "", TypeError, "reason_code must be a non-empty string"),
+    ("disposition", [], ValueError, "disposition is unsupported"),
+    ("evidence", (1,), TypeError, "of non-empty string pointers"),
+    ("evidence", ("",), TypeError, "of non-empty string pointers"),
+])
+def test_criterion_constructor_and_wire_reject_same_invalid_evidence(field, value, error, message):
+    from dataclasses import replace
+
+    wire = copy.deepcopy(CONSISTENCY_CORPUS["valid-complete"])
+    original = shared.validate_satisfaction_snapshot(wire)
+    assert original.complete
+    with pytest.raises(error, match=message):
+        replace(original.criteria[0], **{field: value})
+    wire["criteria"][0][field] = list(value) if field == "evidence" else value
+    with pytest.raises(error, match=message):
+        shared.validate_satisfaction_snapshot(wire)
+
+
+def test_snapshot_constructor_requires_immutable_ordered_criteria():
+    from dataclasses import replace
+
+    original = shared.validate_satisfaction_snapshot(CONSISTENCY_CORPUS["valid-complete"])
+    assert original.complete
+    with pytest.raises(TypeError, match="criteria must be a tuple"):
+        replace(original, criteria=list(original.criteria))

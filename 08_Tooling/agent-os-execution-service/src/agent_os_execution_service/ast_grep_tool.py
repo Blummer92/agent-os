@@ -151,7 +151,7 @@ def register_ast_grep_tool(server) -> None:
                 or report.get("operation") != operation
                 or report.get("base_sha")
                 != (base if operation == "changed-definitions" else None)
-                or report.get("engine") != {"name": "ast-grep-py", "version": "0.51.3"}
+                or report.get("engine") != {"name": "ast-grep-py", "version": "0.51.4"}
                 or [row["path"] for row in report["files"]] != sorted(paths)
             ):
                 return _refuse("analysis-invalid-response")

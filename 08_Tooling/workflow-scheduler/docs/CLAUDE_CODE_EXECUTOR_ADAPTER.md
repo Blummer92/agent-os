@@ -17,7 +17,7 @@ Issue #722 binds one bounded Claude Code CLI invocation to the existing Workflow
 
 Agent OS remains responsible for authorization, lease/worktree creation, containment, process execution, timeout/output enforcement, changed-path evidence, independent validation, cleanup, quarantine, Git reconciliation, and GitHub publication. Provider success grants none of those authorities.
 
-The adapter does not create a second executor, scheduler, worktree manager, validation runner, provider registry, retry system, packet schema, or GitHub writer. It is designed for `ClaudeCodeInvocation.argv` to be supplied later as the existing `ConcreteRuntimeConfiguration.executor_argv`.
+The adapter does not create a second executor, scheduler, worktree manager, validation runner, provider registry, retry system, packet schema, or GitHub writer. It is designed for `ClaudeCodeInvocation.argv` to be supplied later as the existing `ConcreteRuntimeConfiguration.executor_argv`. The prompt is not in `argv`: `ClaudeCodeInvocation.prompt` goes to the process on standard input, through `run_bounded_posix_process(..., stdin_bytes=...)`. Each argument keeps the 4,096-byte limit; the prompt may have up to 262,144 UTF-8 bytes, and a larger one is refused, never shortened. A successful exit counts only if the process result says `stdin_delivered`.
 
 ## Result evidence
 

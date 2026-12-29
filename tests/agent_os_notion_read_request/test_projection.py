@@ -372,3 +372,17 @@ def test_rejected_admission_cannot_be_projected(verified_catalog) -> None:
             catalog=verified_catalog,
             generated_at=GENERATED_AT,
         )
+
+
+@pytest.mark.parametrize("result", [
+    {"state_payload": {"canonical_unit": {}}},
+    {"read_route": None},
+    {"state_status": None},
+    {"state_status": "invalid"},
+], ids=["empty-state", "missing-route", "missing-status", "invalid-status"])
+def test_partial_curriculum_projection_does_not_certify_completion(verified_catalog, result):
+    execution = {"read_route": "agent-os-notion-reader", "state_status": "valid",
+                 "state_payload": state_payload(), **result}
+    with pytest.raises(NotionReadRequestError, match="missing validated #973 state"):
+        project_public_result(admitted(verified_catalog), execution, catalog=verified_catalog,
+                              generated_at=GENERATED_AT)

@@ -1,0 +1,629 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" agent="Agent OS linked architecture">
+  <diagram id="view-1" name="Prewrite and trusted host">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1250">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="header" vertex="1" parent="1" value="Prewrite and trusted host&#10;b10bac3a0e1748e8c590be98ddc3348eee8acab8&#10;23 of 23 path symbols. Amber: workflow declaration. Blue: static source evidence. Unresolved hops are listed separately.">
+          <mxGeometry x="28" y="14" width="1240" height="70" as="geometry" />
+        </mxCell>
+        <object id="node-0" label="produce_direct_head" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_producer.py#L107" tooltip="agent_os_execution_service.ckr6_production.autonomous_producer.produce_direct_head">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-1" label="execute_envelope" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L807" tooltip="agent_os_execution_service.ckr6_github_bridge.execute_envelope">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-2" label="activate_issue_start_lesson_preflight" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/issue_start_lesson_preflight.py#L180" tooltip="agent_os_execution_service.issue_start_lesson_preflight.activate_issue_start_lesson_preflight">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-3" label="orchestrate_lesson_retrieval" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/lesson_retrieval_orchestrator.py#L464" tooltip="agent_memory_context_manager.lesson_retrieval_orchestrator.orchestrate_lesson_retrieval">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-4" label="_evaluate_applicability_with_signals" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1390" tooltip="agent_memory_context_manager.coding_knowledge_selection._evaluate_applicability_with_signals">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-5" label="_approved_criterion_evidence" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/coding_knowledge_selection.py#L1369" tooltip="agent_memory_context_manager.coding_knowledge_selection._approved_criterion_evidence">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-6" label="issue_comment (created)" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L10" tooltip="trigger::.github/workflows/agent-os-ckr6-prewrite.yml::issue_comment">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="658" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-7" label="prewrite-admission" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L21" tooltip="job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="973" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-8" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L230" tooltip="agent_os_execution_service.ckr6_actions_prewrite.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-9" label="prewrite_decision" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L157" tooltip="agent_os_execution_service.ckr6_actions_prewrite.prewrite_decision">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-10" label="_request_scope" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_prewrite.py#L116" tooltip="agent_os_execution_service.ckr6_actions_prewrite._request_scope">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-11" label="run_gate" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L721" tooltip="agent_os_execution_service.ckr6_mutation_gate.run_gate">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-12" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L53" tooltip="agent_os_execution_service.ckr6_actions_receipt_guard.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-13" label="receipt_is_admitted" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L24" tooltip="agent_os_execution_service.ckr6_actions_receipt_guard.receipt_is_admitted">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-14" label="require_claim_bound_worker" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_receipt_guard.py#L75" tooltip="agent_os_execution_service.ckr6_actions_receipt_guard.require_claim_bound_worker">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-15" label="claim-bound-coding" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L118" tooltip="job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="973" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-16" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L338" tooltip="agent_os_execution_service.ckr6_actions_protected_host.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-17" label="run_admitted_coding_stage" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L443" tooltip="agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-18" label="require_protected_scheduler_store" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L32" tooltip="agent_os_execution_service.ckr6_scheduler_dispatch.require_protected_scheduler_store">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-19" label="GovernedCodingWorkerTaskAdapter" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L25" tooltip="agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-20" label="publish_scoped_result" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L38" tooltip="agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-21" label="run_guarded_host" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67" tooltip="agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-22" label="yml" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L1" tooltip="workflow::.github/workflows/agent-os-ckr6-prewrite.yml">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="658" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="edge-0" parent="1" edge="1" source="node-4" target="node-5" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-1" parent="1" edge="1" source="node-8" target="node-9" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-2" parent="1" edge="1" source="node-9" target="node-10" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-3" parent="1" edge="1" source="node-9" target="node-11" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-4" parent="1" edge="1" source="node-16" target="node-9" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-5" parent="1" edge="1" source="node-16" target="node-21" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-6" parent="1" edge="1" source="node-16" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-7" parent="1" edge="1" source="node-21" target="node-9" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-8" parent="1" edge="1" source="node-21" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-9" parent="1" edge="1" source="node-21" target="node-17" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-10" parent="1" edge="1" source="node-12" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-11" parent="1" edge="1" source="node-14" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-12" parent="1" edge="1" source="node-14" target="node-19" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-13" parent="1" edge="1" source="node-0" target="node-1" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-14" parent="1" edge="1" source="node-17" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-15" parent="1" edge="1" source="node-17" target="node-14" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-16" parent="1" edge="1" source="node-17" target="node-18" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-17" parent="1" edge="1" source="node-20" target="node-13" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-18" parent="1" edge="1" source="node-20" target="node-18" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-19" parent="1" edge="1" source="node-2" target="node-3" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-20" parent="1" edge="1" source="node-15" target="node-16" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-21" parent="1" edge="1" source="node-7" target="node-8" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-22" parent="1" edge="1" source="node-7" target="node-12" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-23" parent="1" edge="1" source="node-7" target="node-15" value="needs" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-24" parent="1" edge="1" source="node-6" target="node-22" value="triggers" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-25" parent="1" edge="1" source="node-22" target="node-15" value="defines-job" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-26" parent="1" edge="1" source="node-22" target="node-7" value="defines-job" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="view-2" name="Scheduler claim and recovery">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1250">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="header" vertex="1" parent="1" value="Scheduler claim and recovery&#10;b10bac3a0e1748e8c590be98ddc3348eee8acab8&#10;32 of 32 path symbols. Amber: workflow declaration. Blue: static source evidence. Unresolved hops are listed separately.">
+          <mxGeometry x="28" y="14" width="1240" height="70" as="geometry" />
+        </mxCell>
+        <object id="node-0" label="execute" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L196" tooltip="workflow_scheduler.execution.executor.Executor.execute">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-1" label="_acquire_lease" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L571" tooltip="workflow_scheduler.execution.executor.Executor._acquire_lease">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-2" label="_execute_claimed" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L322" tooltip="workflow_scheduler.execution.executor.Executor._execute_claimed">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-3" label="_persist_task" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L555" tooltip="workflow_scheduler.execution.executor.Executor._persist_task">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-4" label="_complete" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L395" tooltip="workflow_scheduler.execution.executor.Executor._complete">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-5" label="_fail" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L452" tooltip="workflow_scheduler.execution.executor.Executor._fail">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-6" label="_settle" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py#L512" tooltip="workflow_scheduler.execution.executor.Executor._settle">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-7" label="try_claim_execution" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L924" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.try_claim_execution">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-8" label="reserve_coding_worker_launch" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1241" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.reserve_coding_worker_launch">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-9" label="read_unconfirmed_coding_worker_claim" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1299" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.read_unconfirmed_coding_worker_claim">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-10" label="settle_unconfirmed_execution" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1768" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.settle_unconfirmed_execution">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-11" label="update_claimed_task" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L988" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.update_claimed_task">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-12" label="acquire_lease" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L165" tooltip="workflow_scheduler.models.task.Task.acquire_lease">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-13" label="release_lease" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/models/task.py#L175" tooltip="workflow_scheduler.models.task.Task.release_lease">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-14" label="execute" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/adapters/base_adapter.py#L20" tooltip="workflow_scheduler.adapters.base_adapter.TaskAdapter.execute">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-15" label="execute_claimed" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L161" tooltip="agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.execute_claimed">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-16" label="_execute_worker_stage" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L182" tooltip="agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter._execute_worker_stage">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-17" label="reconcile" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py#L228" tooltip="agent_os_execution_service.scheduler_coding_worker_adapter.GovernedCodingWorkerTaskAdapter.reconcile">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-18" label="record_coding_worker_guidance_launch" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py#L1367" tooltip="workflow_scheduler.repository.sqlite_repository.SQLiteRepository.record_coding_worker_guidance_launch">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-19" label="_run_claimed_stage" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L269" tooltip="agent_os_execution_service.ckr6_scheduler_dispatch._run_claimed_stage">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="525" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-20" label="issue_comment (created)" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L4" tooltip="trigger::.github/workflows/agent-os-ckr6.yml::issue_comment">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="28" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-21" label="classify" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L16" tooltip="job::.github/workflows/agent-os-ckr6.yml::classify">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="343" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-22" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2613" tooltip="agent_os_execution_service.ckr6_github_bridge.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-23" label="execute" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L70" tooltip="job::.github/workflows/agent-os-ckr6.yml::execute">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="973" y="630" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-24" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_producer_attestation.py#L75" tooltip="agent_os_execution_service.ckr6_producer_attestation.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="735" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-25" label="prewrite-admission" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L21" tooltip="job::.github/workflows/agent-os-ckr6-prewrite.yml::prewrite-admission">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="343" y="735" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-26" label="start_task" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/host.py#L192" tooltip="agent_os_execution_service.ckr6_production.host.TrustedCoderHost.start_task">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="735" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-27" label="run_admitted_coding_stage" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py#L443" tooltip="agent_os_execution_service.ckr6_scheduler_dispatch.run_admitted_coding_stage">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="735" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-28" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L338" tooltip="agent_os_execution_service.ckr6_actions_protected_host.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="840" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-29" label="run_guarded_host" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_actions_protected_host.py#L67" tooltip="agent_os_execution_service.ckr6_actions_protected_host.run_guarded_host">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="840" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-30" label="claim-bound-coding" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-prewrite.yml#L118" tooltip="job::.github/workflows/agent-os-ckr6-prewrite.yml::claim-bound-coding">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="658" y="840" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-31" label="yml" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6.yml#L1" tooltip="workflow::.github/workflows/agent-os-ckr6.yml">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="973" y="840" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="edge-0" parent="1" edge="1" source="node-28" target="node-29" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-1" parent="1" edge="1" source="node-29" target="node-27" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-2" parent="1" edge="1" source="node-27" target="node-19" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-3" parent="1" edge="1" source="node-15" target="node-16" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-4" parent="1" edge="1" source="node-30" target="node-28" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-5" parent="1" edge="1" source="node-25" target="node-30" value="needs" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-6" parent="1" edge="1" source="node-21" target="node-22" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-7" parent="1" edge="1" source="node-21" target="node-23" value="needs" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-8" parent="1" edge="1" source="node-23" target="node-22" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-9" parent="1" edge="1" source="node-23" target="node-24" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-10" parent="1" edge="1" source="node-20" target="node-31" value="triggers" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-11" parent="1" edge="1" source="node-31" target="node-21" value="defines-job" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-12" parent="1" edge="1" source="node-31" target="node-23" value="defines-job" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-13" parent="1" edge="1" source="node-4" target="node-6" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-14" parent="1" edge="1" source="node-2" target="node-4" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-15" parent="1" edge="1" source="node-2" target="node-5" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-16" parent="1" edge="1" source="node-5" target="node-6" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-17" parent="1" edge="1" source="node-6" target="node-3" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-18" parent="1" edge="1" source="node-0" target="node-1" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-19" parent="1" edge="1" source="node-0" target="node-2" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="view-3" name="Gateway and guidance">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1250">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="header" vertex="1" parent="1" value="Gateway and guidance&#10;b10bac3a0e1748e8c590be98ddc3348eee8acab8&#10;12 of 12 path symbols. Amber: workflow declaration. Blue: static source evidence. Unresolved hops are listed separately.">
+          <mxGeometry x="28" y="14" width="1240" height="70" as="geometry" />
+        </mxCell>
+        <object id="node-0" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_github_bridge.py#L2613" tooltip="agent_os_execution_service.ckr6_github_bridge.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-1" label="bind_existing_lesson_catalogue" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L602" tooltip="agent_os_execution_service.lesson_reader_composition.bind_existing_lesson_catalogue">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-2" label="resolve_lesson_read_route" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/lesson_reader_composition.py#L185" tooltip="agent_os_execution_service.lesson_reader_composition.resolve_lesson_read_route">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-3" label="resolve_guidance" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py#L94" tooltip="agent_os_execution_service.ckr_guidance_delivery.resolve_guidance">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-4" label="compose_context" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py#L194" tooltip="agent_os_execution_service.ckr_guidance_delivery.compose_context">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-5" label="invoke" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L373" tooltip="agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway.invoke">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-6" label="dispatch" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L279" tooltip="agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway.dispatch">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-7" label="verify_guidance_delivery" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr_guidance_delivery.py#L211" tooltip="agent_os_execution_service.ckr_guidance_delivery.verify_guidance_delivery">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-8" label="gateway_outcome" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/observability.py#L281" tooltip="agent_os_execution_service.ckr6_production.observability.Ckr6Observer.gateway_outcome">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-9" label="build_projection" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_card_evidence.py#L1031" tooltip="agent_os_execution_service.ckr6_card_evidence.build_projection">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-10" label="_call_backend" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L294" tooltip="agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway._call_backend">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-11" label="_record_provider_delivery" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_model_gateway/gateway.py#L309" tooltip="agent_os_execution_service.ckr6_model_gateway.gateway.ModelGateway._record_provider_delivery">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="edge-0" parent="1" edge="1" source="node-9" target="node-3" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-1" parent="1" edge="1" source="node-0" target="node-9" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-2" parent="1" edge="1" source="node-0" target="node-2" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-3" parent="1" edge="1" source="node-10" target="node-11" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-4" parent="1" edge="1" source="node-11" target="node-7" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-5" parent="1" edge="1" source="node-6" target="node-10" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="view-4" name="Results and governance">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1250">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="header" vertex="1" parent="1" value="Results and governance&#10;b10bac3a0e1748e8c590be98ddc3348eee8acab8&#10;14 of 14 path symbols. Amber: workflow declaration. Blue: static source evidence. Unresolved hops are listed separately.">
+          <mxGeometry x="28" y="14" width="1240" height="70" as="geometry" />
+        </mxCell>
+        <object id="node-0" label="pull_request (opened, synchronize, reopened, edited)" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L31" tooltip="trigger::.github/workflows/agent-os-ckr6-mutation-gate.yml::pull_request">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="28" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-1" label="pull_request (opened, synchronize, reopened, edited)" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-hosted-refresh.yml#L6" tooltip="trigger::.github/workflows/agent-os-ckr6-hosted-refresh.yml::pull_request">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="343" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-2" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L925" tooltip="agent_os_execution_service.ckr6_mutation_gate.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-3" label="run_gate" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_mutation_gate.py#L721" tooltip="agent_os_execution_service.ckr6_mutation_gate.run_gate">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="105" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-4" label="main" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L153" tooltip="agent_os_execution_service.ckr6_hosted_refresh.main">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-5" label="plan_refresh" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_hosted_refresh.py#L70" tooltip="agent_os_execution_service.ckr6_hosted_refresh.plan_refresh">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-6" label="refresh_pr" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-governed-invocation.yml#L985" tooltip="job::.github/workflows/agent-os-governed-invocation.yml::refresh_pr">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="658" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-7" label="produce" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-autonomous-producer.yml#L34" tooltip="job::.github/workflows/agent-os-ckr6-autonomous-producer.yml::produce">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="973" y="210" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-8" label="DurableHeadDispatcher" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_dispatch.py#L60" tooltip="agent_os_execution_service.ckr6_production.autonomous_dispatch.DurableHeadDispatcher">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="28" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-9" label="after_task" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L128" tooltip="agent_os_execution_service.ckr6_production.learning.EngineeringLearningIntake.after_task">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="343" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-10" label="lesson_decision" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/learning.py#L31" tooltip="agent_os_execution_service.ckr6_production.learning.lesson_decision">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="658" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-11" label="publish_scoped_result" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scoped_publisher.py#L38" tooltip="agent_os_execution_service.ckr6_scoped_publisher.publish_scoped_result">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#dae8fc;strokeColor=#6c8ebf;">
+            <mxGeometry x="973" y="315" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-12" label="mutation-gate" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L44" tooltip="job::.github/workflows/agent-os-ckr6-mutation-gate.yml::mutation-gate">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="28" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="node-13" label="yml" link="https://github.com/Blummer92/agent-os/blob/b10bac3a0e1748e8c590be98ddc3348eee8acab8/.github/workflows/agent-os-ckr6-mutation-gate.yml#L1" tooltip="workflow::.github/workflows/agent-os-ckr6-mutation-gate.yml">
+          <mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#fff2cc;strokeColor=#d6b656;">
+            <mxGeometry x="343" y="420" width="265" height="62" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="edge-0" parent="1" edge="1" source="node-4" target="node-5" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-1" parent="1" edge="1" source="node-2" target="node-3" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-2" parent="1" edge="1" source="node-9" target="node-10" value="static-use" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#5478af;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-3" parent="1" edge="1" source="node-12" target="node-2" value="declares-entrypoint" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-4" parent="1" edge="1" source="node-0" target="node-13" value="triggers" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-5" parent="1" edge="1" source="node-13" target="node-12" value="defines-job" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;html=0;strokeColor=#ba7b0c;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -272,9 +272,10 @@ def test_vulture_result_must_match_exit_and_source_scope(monkeypatch, exit_code,
 
 def test_pyan_pilot_graph_edges_reference_only_exported_nodes(tmp_path, monkeypatch):
     sha = repository(tmp_path, {"src/sample.py": "pass\n"})
+    node_cap = pyan.MAX_NODES
     nodes = [
         {"id": f"sample.n{i:04d}", "kind": "module", "file": "src/sample.py", "line": 1, "decorated": False}
-        for i in range(5_001)
+        for i in range(node_cap + 1)
     ]
     surviving = {"from": nodes[0]["id"], "to": nodes[1]["id"]}
     dangling = {"from": nodes[0]["id"], "to": nodes[-1]["id"]}
@@ -286,9 +287,9 @@ def test_pyan_pilot_graph_edges_reference_only_exported_nodes(tmp_path, monkeypa
     graph = json.loads((out / "raw" / "pyan3-graph.json").read_bytes())
     assert result["status"] == "ok"
     assert graph["edges"] == [surviving], "every exported edge must reference two exported nodes"
-    assert graph["node_count"] == result["node_count"] == 5_001
+    assert graph["node_count"] == result["node_count"] == node_cap + 1
     assert graph["edge_count"] == result["edge_count"] == 2
-    assert graph["exported_node_count"] == result["exported_node_count"] == len(graph["nodes"]) == 5_000
+    assert graph["exported_node_count"] == result["exported_node_count"] == len(graph["nodes"]) == node_cap
     assert graph["exported_edge_count"] == result["exported_edge_count"] == 1
     assert graph["nodes_truncated"] and graph["edges_truncated"]
 

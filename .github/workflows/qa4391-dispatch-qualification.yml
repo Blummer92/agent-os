@@ -1,0 +1,73 @@
+name: QA4391 exact-head dispatch contract qualification (read-only)
+on:
+  push:
+    branches: [qa/4391-dispatch-exact-head-20261218]
+    paths:
+      - ".github/workflows/agent-os-independent-qa.yml"
+      - ".github/workflows/qa4391-dispatch-qualification.yml"
+      - "scripts/agent_os_independent_qa.py"
+      - "tests/test_agent_os_independent_qa.py"
+      - "tests/test_qa4391_dispatch_provenance.py"
+      - "tests/test_qa4391_dispatch_reader_snapshot.py"
+      - "docs/qa4391-five-findings-remediation-ledger.md"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_production_connection.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/autonomous_cli.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_production/qa_dispatch_provenance.py"
+      - "docs/qa4391-exact-head-dispatch-architecture.md"
+permissions:
+  contents: read
+concurrency:
+  group: qa4391-dispatch-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qa-dispatch-contract:
+    if: github.repository == 'Blummer92/agent-os'
+    name: QA4391 positive and hard-negative dispatch fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Exact-head checkout without persisted token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checked out commit
+        env:
+          EXPECTED: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test -z "$(git status --porcelain)"
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Install existing QA and test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check \
+            "pytest>=8,<10" "PyYAML>=6,<7" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler \
+            -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Test dispatch authorization and strict signer compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs tests/test_agent_os_independent_qa.py \
+            tests/test_qa4391_dispatch_provenance.py \
+            tests/test_qa4391_dispatch_reader_snapshot.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_production_connection.py \
+            --junitxml="$RUNNER_TEMP/qa4391-dispatch-junit.xml"
+      - name: Archive bounded non-authorizing results
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: qa4391-dispatch-contract-${{ github.sha }}
+          path: ${{ runner.temp }}/qa4391-dispatch-junit.xml
+          if-no-files-found: warn
+          retention-days: 21

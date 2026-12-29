@@ -26,6 +26,7 @@ from .issue_operational_state import (
     LifecycleStage,
     OperationalOutcome,
 )
+from .canonical import canonical_json as _canonical_json, strict_keys as _strict_keys
 
 OPERATING_MODE_DECISION_SCHEMA_NAME = "agent-os-operating-mode-decision"
 OPERATING_MODE_DECISION_SCHEMA_VERSION = "1.0"
@@ -248,24 +249,11 @@ def _canonical_strings(
     return tuple(sorted(checked))
 
 
-def _canonical_json(payload: object) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def _decision_id(payload: object) -> str:
     material = b"agent-os-operating-mode-decision:v1\0" + _canonical_json(payload).encode(
         "utf-8"
     )
     return f"operating-mode-decision:{hashlib.sha256(material).hexdigest()}"
-
-
-def _strict_keys(payload: dict[str, object], expected: frozenset[str], name: str) -> None:
-    unknown = set(payload) - expected
-    missing = expected - set(payload)
-    if unknown:
-        raise ValueError(f"{name} contains unknown fields: {sorted(unknown)}")
-    if missing:
-        raise ValueError(f"{name} is missing fields: {sorted(missing)}")
 
 
 @dataclass(frozen=True, slots=True)

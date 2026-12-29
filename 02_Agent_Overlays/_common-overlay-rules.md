@@ -9,7 +9,7 @@ Required Handoff Targets.
 - Global Engineering 0.4.0
 - Read-Only Default 0.1.0
 - Source-of-Truth Checks 0.1.0
-- Agent Interaction Output Standard 0.1.0
+- Agent Interaction Output Standard 0.2.2
 - `01_Shared_Standards/global-engineering/failed-repair-lesson-reentry.md`
 
 ## Required Human Approval Points

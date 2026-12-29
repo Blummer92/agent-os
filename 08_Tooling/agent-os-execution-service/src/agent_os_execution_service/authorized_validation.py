@@ -45,6 +45,7 @@ from scripts.agent_os_remote_validation.evidence_bundle import (
 
 from .authorization import ExecutionAuthorizationEvidence
 from .models import parse_canonical_utc
+from .canonical import canonical_bytes as _canonical_bytes
 
 AUTHORIZED_VALIDATION_SCHEMA_VERSION = "1.0"
 AUTHORIZED_VALIDATION_VNEXT_SCHEMA_VERSION = "1.1"
@@ -77,16 +78,6 @@ class AuthorizedValidationAdmissionStatus(str, Enum):
     STALE = "stale"
     NEEDS_DECISION = "needs-decision"
     INVALID = "invalid"
-
-
-def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def _identity(prefix: str, payload: object) -> str:

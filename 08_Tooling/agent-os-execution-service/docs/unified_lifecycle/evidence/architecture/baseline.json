@@ -1,0 +1,36 @@
+{
+ "baseline": {
+  "captured_utc": "2026-12-15T19:42:26Z",
+  "commit_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "ref": "main",
+  "repository": "Blummer92/agent-os"
+ },
+ "counts": {
+  "edges": 70,
+  "nodes": 74,
+  "symbols": 61
+ },
+ "diagrams": [
+  {
+   "attached": true,
+   "name": "diagrams (12)(2)(1).drawio",
+   "role": "hypothesis"
+  },
+  {
+   "attached": true,
+   "name": "diagrams AOS writer (1).drawio",
+   "role": "hypothesis"
+  },
+  {
+   "attached": false,
+   "name": "diagrams (13).drawio",
+   "note": "CKR6 admission/Scheduler/trusted-host diagram was not attached; repository CKR6_4254_ARCHITECTURE.c4 and source were used instead"
+  }
+ ],
+ "method": "stdlib ast over files outside tests, fixtures and archives",
+ "production_roots": [
+  "scripts",
+  "08_Tooling",
+  "src"
+ ]
+}

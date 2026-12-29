@@ -17,6 +17,7 @@ from typing import Any, Literal
 
 from .issueplan_current_state import IssuePlanCurrentStateEvidence
 from .scheduler_handoff import SchedulerPlanningHandoff
+from .canonical import canonical_bytes as _canonical_bytes
 
 PLANNING_BINDING_SCHEMA_VERSION = "1.0"
 
@@ -289,15 +290,6 @@ def _binding_payload(evidence: PlanningBindingEvidence) -> dict[str, Any]:
         "execution_authorized": False,
         "side_effects_performed": False,
     }
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
 
 
 def _decode_payload(payload: bytes | str | Mapping[str, Any]) -> Mapping[str, Any]:

@@ -6,10 +6,14 @@ fakes. No test touches the network, subprocess, or a real Codespace.
 
 from __future__ import annotations
 
+import json
+import subprocess
+
 import pytest
 
 from scripts.agent_os_execution_interface.codespaces_orchestrator_transport import (
     CodespaceCandidate,
+    default_list_candidates,
     TransportReason,
     TransportRequest,
     TransportResult,
@@ -340,3 +344,59 @@ def test_result_rejects_bad_authority_override():
             base_sha_or_none=None,
             side_effect_classification="something-else",
         )
+
+
+# --- live listing population integrity (injected subprocess) ---------------
+
+
+def test_default_listing_accepts_only_complete_population(monkeypatch):
+    observed = []
+
+    def run(argv, **kwargs):
+        observed.append(argv)
+        payload = {
+            "total_count": 1,
+            "codespaces": [{
+                "name": "happy-codespace",
+                "state": "Available",
+                "repository": {"full_name": REPO},
+                "owner": {"login": "Blummer92"},
+            }],
+        }
+        return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+
+    monkeypatch.setattr(
+        "scripts.agent_os_execution_interface.codespaces_orchestrator_transport.subprocess.run",
+        run,
+    )
+    candidates = default_list_candidates()
+    assert len(candidates) == 1
+    assert candidates[0].is_qualified()
+    assert "--paginate" not in observed[0]
+    assert "per_page=100" in observed[0][-1]
+
+
+@pytest.mark.parametrize("payload", [
+    {"codespaces": []},  # no independently reported population count
+    {"total_count": 2, "codespaces": [{"name": "happy-codespace", "state": "Available",
+                                     "repository": {"full_name": REPO}, "owner": {"login": "Blummer92"}}]},
+    {"total_count": True, "codespaces": []},  # bool is not a count
+    {"total_count": 101, "codespaces": []},  # pagination must not create a partial selection
+    {"total_count": 2, "codespaces": [
+        {"name": "happy-codespace", "state": "Available",
+         "repository": {"full_name": REPO}, "owner": {"login": "Blummer92"}},
+        {"name": "bad name!", "state": "Available",
+         "repository": {"full_name": REPO}, "owner": {"login": "Blummer92"}},
+    ]},  # do not silently discard a second malformed candidate
+])
+def test_default_listing_rejects_unverified_population(monkeypatch, payload):
+    def run(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+
+    monkeypatch.setattr(
+        "scripts.agent_os_execution_interface.codespaces_orchestrator_transport.subprocess.run",
+        run,
+    )
+    with pytest.raises(RuntimeError, match="population|candidate"):
+        default_list_candidates()
+

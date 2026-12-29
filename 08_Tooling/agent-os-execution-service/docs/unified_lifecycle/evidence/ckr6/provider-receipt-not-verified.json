@@ -1,0 +1,7 @@
+{
+ "observed": null,
+ "provider_receipt": null,
+ "reason": "No protected host, no provider credentials and no authorized dispatcher in this session; the issue-start dispatch was skipped (EV-GH-003) and the owner recorded BLOCKED before Coder coding on #4375.",
+ "required": "A provider receipt (response id) bound to the exact guidance digest via verify_guidance_delivery",
+ "state_reached_by_this_audit": "SOURCE_IMPLEMENTED and TEST_VERIFIED only for the delivery verification code; PROVIDER_VERIFIED is false"
+}

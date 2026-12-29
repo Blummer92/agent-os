@@ -1,0 +1,28 @@
+{
+ "command": "python -m pytest tests/agent_os_lifecycle_architecture -q",
+ "exit_code": 0,
+ "mutants_killed": {
+  "NOT_VERIFIED execution check off": "test_not_verified_record_cannot_carry_an_execution_id",
+  "alias follow off": "test_aliased_import_call_counts_as_a_call_of_the_original",
+  "anchor check off": "test_call_site_unrelated_to_the_edge_is_rejected",
+  "getattr call follow off": "test_string_literal_getattr_counts_as_a_use_and_a_call",
+  "getattr use off": "test_string_literal_getattr_counts_as_a_use_and_a_call",
+  "if defs:": "test_proposed_symbol_landing_on_main_is_an_error",
+  "if refs:": "test_test_only_symbol_gaining_a_production_caller_is_an_error",
+  "pin unavailable to warning": "test_unreachable_baseline_commit_is_an_error_under_git_pin",
+  "provider required off": "test_provider_execution_without_a_receipt_is_rejected",
+  "real provenance check": "test_verified_runtime_cannot_rest_on_a_local_replay",
+  "render drift check": "3 tests",
+  "signature digest check": "3 tests",
+  "supports binding off": "test_runtime_record_must_list_the_claim_it_supports",
+  "text source check off": "test_text_line_must_come_from_a_source_or_workflow_file",
+  "unknown supports off": "test_supports_naming_an_unknown_claim_is_an_error"
+ },
+ "output_tail": [
+  ".......                                                                  [ 85%]",
+  "tests/agent_os_lifecycle_architecture/test_package.py ................   [100%]",
+  "",
+  "============================= 113 passed in 0.81s =============================="
+ ],
+ "passed": 113
+}

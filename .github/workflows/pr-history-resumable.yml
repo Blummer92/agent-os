@@ -1,0 +1,135 @@
+# Independent full mutation coverage for the additive, default-off PR history collector.
+name: PR history resumable exact-head QA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [feat/pr-history-synthetic-ablations-20261221]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: history-resume-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  full-campaign:
+    if: >-
+      ${{ github.repository == 'Blummer92/agent-os' &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    env:
+      EXACT_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Exact-head checkout with no persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXACT_SHA }}
+          persist-credentials: false
+      - name: Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install pinned tools and verify head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXACT_SHA"
+          python -m pip install 'pytest==9.0.2' 'mutmut==3.10.0'
+          mutmut --version
+      - name: Prepare isolated full-module campaign and run canonical baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$RUNNER_TEMP/history-resume"
+          evidence="$RUNNER_TEMP/history-resume-evidence"
+          mkdir -p "$scratch/src/agent_memory_context_manager" "$scratch/tests" "$evidence"
+          echo "SCRATCH=$scratch" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$evidence" >> "$GITHUB_ENV"
+          export SCRATCH="$scratch" EVIDENCE="$evidence"
+          printf '%s\n' "$EXACT_SHA" > "$evidence/source-sha.txt"
+          cp 08_Tooling/agent-memory-context-manager/src/agent_memory_context_manager/pr_history_resumable.py "$scratch/src/agent_memory_context_manager/"
+          cp tests/quality_ci/test_pr_history_resumable.py "$scratch/tests/test_pr_history_resumable.py"
+          cat > "$scratch/pyproject.toml" <<'EOF'
+          [tool.mutmut]
+          source_paths = ["src/"]
+          only_mutate = ["src/agent_memory_context_manager/pr_history_resumable.py"]
+          pytest_add_cli_args_test_selection = ["tests/test_pr_history_resumable.py"]
+          pytest_add_cli_args = ["-q"]
+          mutants_dir = "mutants"
+          EOF
+          export PYTHONPATH="$GITHUB_WORKSPACE/08_Tooling/agent-memory-context-manager/src:$GITHUB_WORKSPACE"
+          python -m pytest -q -rs --junitxml="$evidence/canonical.xml" \
+            tests/quality_ci/test_pr_history_resumable.py > "$evidence/canonical.log" 2>&1 || {
+              cat "$evidence/canonical.log"; exit 1;
+            }
+          (
+            cd "$scratch"
+            export PYTHONPATH="$scratch/src:$scratch"
+            python -m pytest -q -rs --junitxml="$evidence/isolated.xml" tests/test_pr_history_resumable.py > "$evidence/isolated.log" 2>&1
+          ) || { cat "$evidence/isolated.log"; exit 1; }
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path(os.environ["EVIDENCE"])
+          counts = []
+          for name in ("canonical.xml", "isolated.xml"):
+              root_xml = ET.parse(root / name).getroot()
+              suites = [root_xml] if root_xml.tag == "testsuite" else root_xml.findall("testsuite")
+              assert suites, f"Missing JUnit testsuite in {name}"
+              stats = tuple(sum(int(suite.attrib[k]) for suite in suites)
+                            for k in ("tests", "failures", "errors", "skipped"))
+              assert stats[0] > 0 and stats[1:] == (0, 0, 0), stats
+              counts.append(stats)
+          assert counts[0] == counts[1], f"canonical/isolated mismatch {counts}"
+          PY
+      - name: Run every generated mutant without sampling
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SCRATCH"
+          export PYTHONPATH="$SCRATCH/src:$SCRATCH"
+          timeout --signal=INT --kill-after=25s 70m \
+            mutmut run --max-children 2 > "$EVIDENCE/mutation.log" 2>&1 || {
+              tail -n 100 "$EVIDENCE/mutation.log"; exit 1;
+            }
+      - name: Enforce no survivors, skips, timeouts or unknowns
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/source-sha.txt")" = "$EXACT_SHA"
+          cd "$SCRATCH"
+          mutmut results --all true > "$EVIDENCE/results.txt"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["EVIDENCE"])
+          lines = (root / "results.txt").read_text().splitlines()
+          counts = {}
+          names = set()
+          for line in lines:
+              if not line.strip():
+                  continue
+              name, sep, status = line.strip().partition(": ")
+              assert sep and "pr_history_resumable" in name, f"Unexpected target {line!r}"
+              assert name not in names, f"Duplicate {name}"
+              names.add(name)
+              counts[status] = counts.get(status, 0) + 1
+          assert names, "Missing full-module mutant inventory"
+          (root / "summary.json").write_text(json.dumps({
+              "head": os.environ["EXACT_SHA"], "target_count": len(names),
+              "states": counts, "complete": counts == {"killed": len(names)},
+          }, indent=2))
+          assert counts == {"killed": len(names)}, f"Unqualified mutmut states: {counts}"
+          PY
+      - name: Preserve full evidence on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: history-resume-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/history-resume-evidence/
+          if-no-files-found: warn
+          retention-days: 14

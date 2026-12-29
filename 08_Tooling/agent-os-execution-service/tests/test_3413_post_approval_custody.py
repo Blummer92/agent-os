@@ -109,13 +109,16 @@ class _OwnerTransport:
             repository=repository,
             issue_number=issue_number,
             owner_login=_OWNER,
+            owner_account_id=32861845,
             owner_type="User",
             comments_complete=True,
             comments=(
                 ExecutionAuthorizationCommentSnapshot(
                     comment_id=4242,
                     author_login=_OWNER,
+                    author_account_id=32861845,
                     created_at="2026-10-08T00:07:00Z",
+                    updated_at="2026-10-08T00:07:00Z",
                     body=f"/agent-os approve-candidate {self._provenance_id}",
                 ),
             ),
@@ -174,15 +177,25 @@ def _seed_provenance(config: ProductionHostConfiguration, ready, proposal_stage)
     return provenance
 
 
-def _custody_ready(items: dict, identity_composition: str = "current"):
+def _custody_ready(
+    items: dict,
+    identity_composition: str = "current",
+    freshness_boundary: str | None = None,
+    **packet_overrides,
+):
     """One first-packet APPROVAL_READY packet plus an explicit owner approval."""
     precheck = prepare_candidate_packet(**_kwargs(items))
+    observation = packet_overrides.pop(
+        "repository_observation", None
+    ) or _observation(precheck.implementation_contract_fingerprint)
     ready = prepare_candidate_packet(
         **_kwargs(
             items,
-            repository_observation=_observation(precheck.implementation_contract_fingerprint),
+            repository_observation=observation,
             candidate_context=_candidate_context(),
             **({"identity_composition": identity_composition} if identity_composition != "current" else {}),
+            **({"freshness_boundary": freshness_boundary} if freshness_boundary is not None else {}),
+            **packet_overrides,
         )
     )
     assert ready.disposition == "approval-ready"

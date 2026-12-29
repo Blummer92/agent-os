@@ -1,0 +1,81 @@
+{
+  "main": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+  "snapshot_branch_head": "cd16bb9899ba1e66f2ef99b89eb1d4cb87b6b6a5",
+  "sealed_architecture_c4_sha256": "b2b314cc381b490c831f9e90c49c6f1acf72c3e9d0016e39d71ab426b4718008",
+  "likec4": "1.61.1",
+  "prs": {
+    "4441": {
+      "head": "589b8aa3837c7f440cb5e8cd43c5be33763df6f8",
+      "base": "b95ac8c0a2a83d45ab3d8ff42901d107de150f52",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "blocked"
+    },
+    "4377": {
+      "head": "38600951ab3000623f2985f84fde32ec650af4d3",
+      "base": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+      "state": "open",
+      "draft": false,
+      "mergeable_state": "unstable"
+    },
+    "4391": {
+      "head": "2cba8f80a5ee8a3e74adafe5c79721918ff57cb4",
+      "base": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "blocked"
+    },
+    "4417": {
+      "head": "d6ef2029719af1cbf8dd8666fd8d0ca77d48fb51",
+      "base": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "blocked"
+    },
+    "4374": {
+      "head": "7c899f2cda2fe0e011acbc6ddef7ba6a36b5988c",
+      "base": "be182669dd6f25d8f252a43b9971f9510824b12c",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "dirty"
+    },
+    "4115": {
+      "head": "42e4db261b86ec4d5da5819a0152e5dc04419577",
+      "base": "5f49a680a6b7649f9500f84862422c47e79c7358",
+      "state": "open",
+      "draft": false,
+      "mergeable_state": "dirty"
+    },
+    "4416": {
+      "head": "bca04912043ac0d953576c56420144e69a49cd96",
+      "base": "beb20c7e9ad06773ebecc69a04873ce7fc33448d",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "blocked"
+    },
+    "4414": {
+      "head": "11ea523625e153206e77ac70432ddf8e93f6735d",
+      "base": "9102f4ccceb9cddcdcd66771121d1779b7bca31d",
+      "state": "open",
+      "draft": false,
+      "mergeable_state": "clean"
+    },
+    "4286": {
+      "head": "91bbc949d4b4a7fa9d2508a5e507910de3656ec4",
+      "base": "7fee45d1bb4c89c805835da9ca4d004d56acc6aa",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "blocked"
+    },
+    "3939": {
+      "head": "b29b12cd7ddb7300072c7cdd689477829dad9e5d",
+      "base": "976d59e03d833fdc367c2e73b7622cc44e95e237",
+      "state": "open",
+      "draft": true,
+      "mergeable_state": "dirty"
+    }
+  },
+  "superseded": {
+    "4441_phase1_head": "0d80ab984e9b31946be6c71b6659eace9a212fae"
+  }
+}

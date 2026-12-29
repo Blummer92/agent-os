@@ -64,7 +64,8 @@ def _pipeline(tmp_path, operation="dev", scenario="success", actor="Blummer92"):
                                           branch=BRANCH, source_sha=SHA, validation_id=profile)
     payload = _failure(request, "validation-passed", NAME)
     payload.update(status="success", exit_code=0, cleanup_complete=True,
-                   environment_health_evidence_id="sha256:" + "b" * 64)
+                   environment_health_evidence_id="sha256:" + "b" * 64,
+                   dependency_preparation={"source_sha": SHA})
     if scenario == "stale-sha":
         payload.update(status="needs-decision", reason_codes=["branch-head-mismatch"], exit_code=None)
     if scenario == "mismatched":

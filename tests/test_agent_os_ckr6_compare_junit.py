@@ -1,0 +1,141 @@
+"""Read-only, exact-head comparison of historical and candidate CKR6 execution-service tests.
+
+The two versions run in separate Python environments with independent JUnit
+reports. Baseline failures are not waived: exact IDs are reported, and any
+newly failed or missing shared test blocks acceptance.
+"""
+from pathlib import Path
+import importlib.util
+import xml.etree.ElementTree as ET
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "ckr6_compare", ROOT / "scripts" / "agent_os_ckr6_compare_junit.py"
+)
+mod = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(mod)
+
+
+def _junit(path, cases):
+    root = ET.Element("testsuite")
+    for name, result in cases:
+        node = ET.SubElement(root, "testcase", classname="tests.test_scope", name=name)
+        if result:
+            ET.SubElement(node, result, message="failure description")
+    ET.ElementTree(root).write(path)
+
+
+def test_preexisting_failures_remain_reported_without_becoming_new_regressions(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    _junit(old, [("a", "failure"), ("b", None)])
+    _junit(new, [("a", "failure"), ("b", None), ("new_test", None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is True
+    assert report["preexisting_failures"] == ["tests.test_scope::a"]
+    assert len(report["baseline_failures"]) == 1
+    assert report["new_failures"] == []
+
+
+def test_new_error_and_missing_baseline_coverage_block(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    _junit(old, [("a", "failure"), ("b", None), ("c", None)])
+    _junit(new, [("a", None), ("b", "error")])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["resolved_failures"] == ["tests.test_scope::a"]
+    assert report["new_failures"] == [{"test_id": "tests.test_scope::b", "kind": "error"}]
+    assert report["missing_baseline_tests"] == ["tests.test_scope::c"]
+
+
+@pytest.mark.parametrize("invalid", ["empty", "duplicate"])
+def test_invalid_reports_fail_closed(tmp_path, invalid):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    if invalid == "empty":
+        _junit(old, [])
+    else:
+        _junit(old, [("a", None), ("a", None)])
+    _junit(new, [("b", None)])
+    with pytest.raises(ValueError):
+        mod.compare(str(old), str(new))
+
+
+def _junit_exact_ids(path, cases):
+    root = ET.Element("testsuite")
+    for test_id, result in cases:
+        classname, name = test_id.split("::", 1)
+        node = ET.SubElement(root, "testcase", classname=classname, name=name)
+        if result:
+            ET.SubElement(node, result, message="failure description")
+    ET.ElementTree(root).write(path)
+
+
+def test_page_budget_migration_only_waives_a_real_passing_replacement(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    assert before.endswith("[page-bound-page-bound-exceeded-5]")
+    assert after.endswith("[page-bound-page-bound-exceeded-32]")
+    _junit_exact_ids(old, [(before, None)])
+    _junit_exact_ids(new, [(after, None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is True
+    assert report["missing_baseline_tests"] == []
+    assert report["verified_test_migrations"] == [
+        {"baseline_test_id": before, "candidate_test_id": after}
+    ]
+
+
+@pytest.mark.parametrize("replacement", ["missing", "failure", "error", "different"])
+def test_page_budget_migration_never_hides_missing_or_failed_coverage(tmp_path, replacement):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    _junit_exact_ids(old, [(before, None)])
+    actual = after if replacement in ("failure", "error") else (
+        after + "-unreviewed" if replacement == "different" else "tests.other::unrelated"
+    )
+    _junit_exact_ids(new, [(actual, replacement if replacement in ("failure", "error") else None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == [before]
+    assert report["verified_test_migrations"] == []
+    assert len(report["new_failures"]) == (1 if replacement in ("failure", "error") else 0)
+
+
+def test_page_budget_mapping_does_not_waive_other_missing_tests(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    before, after = next(iter(mod.REVIEWED_TEST_MIGRATIONS.items()))
+    _junit_exact_ids(old, [(before, None), ("tests.other::security_check", None)])
+    _junit_exact_ids(new, [(after, None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == ["tests.other::security_check"]
+    assert len(report["verified_test_migrations"]) == 1
+
+
+def test_reviewed_retirements_waive_only_their_exact_ids(tmp_path):
+    old, new = tmp_path / "old.xml", tmp_path / "new.xml"
+    retired = sorted(mod.REVIEWED_TEST_RETIREMENTS)[0]
+    _junit_exact_ids(old, [(retired, None), ("tests.other::security_check", None)])
+    _junit_exact_ids(new, [("tests.other::unrelated", None)])
+    report = mod.compare(str(old), str(new))
+    assert report["comparison_passed"] is False
+    assert report["missing_baseline_tests"] == ["tests.other::security_check"]
+    assert report["verified_test_retirements"] == [retired]
+
+
+def test_every_reviewed_replacement_names_a_test_that_exists():
+    import ast
+
+    def defined(test_id):
+        module, name = test_id.split("::", 1)
+        path = ROOT.joinpath(*module.split(".")[:-1], module.split(".")[-1] + ".py")
+        names = {n.name for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef)}
+        return name.split("[", 1)[0] in names
+
+    # The first entry is the older page-budget migration, whose old and new
+    # parameter sets both exist only in their own revisions.
+    for previous, replacement in list(mod.REVIEWED_TEST_MIGRATIONS.items())[1:]:
+        assert defined(replacement), replacement

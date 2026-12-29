@@ -398,7 +398,7 @@ def test_rlimit_nproc_caps_fork(tmp_path: Path) -> None:
     limit = _uid_thread_count() + 10
     result_file = tmp_path / "forks"
     script = (
-        "import subprocess, time\n"
+        "import os, resource, subprocess, time\n"
         "kids = []\n"
         "ok = 0\n"
         "for _ in range(30):\n"
@@ -407,7 +407,9 @@ def test_rlimit_nproc_caps_fork(tmp_path: Path) -> None:
         "        ok += 1\n"
         "    except OSError:\n"
         "        break\n"
-        f"open({str(result_file)!r}, 'w').write(str(ok))\n"
+        f"with open({str(result_file.with_suffix('.tmp'))!r}, 'w') as out:\n"
+        "    out.write(str(ok) + ':' + str(resource.getrlimit(resource.RLIMIT_NPROC)[0]))\n"
+        f"os.replace(out.name, {str(result_file)!r})\n"
         "time.sleep(30)\n"
     )
     with InvocationProcessGroup.launch(
@@ -416,16 +418,21 @@ def test_rlimit_nproc_caps_fork(tmp_path: Path) -> None:
         invocation_id=_invocation_id(),
     ) as inv:
         # Wait for the fork loop to finish before __exit__ terminates the
-        # group; the count file is the deterministic handshake.
+        # group; the count file appears only after the child publishes it.
         deadline = time.monotonic() + 10.0
         while not result_file.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         assert result_file.exists(), "child never finished its fork loop"
-    successful = int(result_file.read_text())
-    assert 1 <= successful < 30
+    successful_text, observed_limit_text = result_file.read_text().split(":", 1)
+    successful = int(successful_text)
+    # Always prove that the child received the limit, even on a saturated runner.
+    assert int(observed_limit_text) == limit
     record = inv.containment_record()
     assert record["rlimits_applied"] == {"RLIMIT_NPROC": [limit, limit]}
     assert record["survivor_scan"] == 0
+    if successful == 0:
+        pytest.skip("host UID fork quota exhausted: cap effectiveness not demonstrated")
+    assert 1 <= successful < 30
 
 
 @requires_posix_proc

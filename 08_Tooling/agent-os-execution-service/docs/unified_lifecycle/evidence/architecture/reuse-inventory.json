@@ -1,0 +1,20 @@
+{
+ "existing_objects_any_integration_must_reuse": [
+  "Executor._acquire_lease / try_claim_execution (Scheduler claim)",
+  "ModelGateway.gate_launch and gated_claude_launch",
+  "ProtectedClaudeCodingWorkerHost.guided_launcher",
+  "run_guarded_host / run_admitted_coding_stage",
+  "publish_scoped_result (separate trust domain)",
+  "Ckr6AutonomyService._latest_run and GitHubRestTransport.list_run_jobs",
+  "verify_guidance_delivery",
+  "evaluate_draft (already on main, CLI-driven)"
+ ],
+ "new_dependencies": [],
+ "new_persistent_ledger": false,
+ "new_runtime_objects": [],
+ "reused_by_this_package": [
+  "stdlib ast",
+  "git",
+  "likec4 CLI (documentation tooling only, not a runtime dependency)"
+ ]
+}

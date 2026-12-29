@@ -4,11 +4,12 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field, fields
-from datetime import datetime, timezone
 from enum import Enum
 from typing import Literal
 
 from scripts.agent_os_execution_capabilities import RepositoryIdentity, RepositoryStateEvidence
+
+from scripts.agent_os_execution_checkpoint.identity import parse_canonical_utc as parse_canonical_utc
 
 EXECUTION_SERVICE_REQUEST_SCHEMA_VERSION = "1.0"
 EXECUTION_SERVICE_RESULT_SCHEMA_VERSION = "1.0"
@@ -32,7 +33,6 @@ _IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$", re.ASCII)
 _OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", re.ASCII)
 _REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$", re.ASCII)
 _EVIDENCE_LABEL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$", re.ASCII)
-_TIMESTAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", re.ASCII)
 _FORBIDDEN_REF_CHARS = frozenset(" ~^:?*[\\")
 
 
@@ -303,16 +303,6 @@ class ExecutionServiceResult:
             if self.result_fingerprint != computed:
                 raise ValueError("result_fingerprint does not match result content")
         object.__setattr__(self, "result_fingerprint", computed)
-
-
-def parse_canonical_utc(value: object) -> datetime:
-    _require_exact_str("timestamp", value)
-    if not _TIMESTAMP_RE.fullmatch(value):
-        raise ValueError("timestamp must be canonical UTC seconds ending in Z")
-    parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != value:
-        raise ValueError("timestamp is not canonical")
-    return parsed
 
 
 def execution_service_request_fingerprint(value: ExecutionServiceRequest) -> str:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from scripts.agent_os_notion_read_request import load_catalog, run_notion_read_request
+import pytest
+
+from scripts.agent_os_notion_read_request import NotionReadRequestError, load_catalog, run_notion_read_request
 
 from .notion_read_support import ACTOR, GENERATED_AT, REPOSITORY, RecordingExecutor, transport
 
@@ -98,3 +100,25 @@ def test_public_url_presence_is_visible_without_publishing_the_url():
     result = evidence["result"]
     assert result["public_url_present"] is True
     assert "public-secret-slug" not in repr(result)
+
+
+def test_empty_destination_receipt_cannot_report_completion(monkeypatch):
+    from scripts.agent_os_notion_read_request import runner
+
+    monkeypatch.setattr(runner, "execute_destination_verification", lambda *args, **kwargs: {})
+    with pytest.raises(NotionReadRequestError, match="destination observation is incomplete"):
+        run(rc6_executor())
+
+
+def test_destination_public_projection_omits_unrecognized_helper_fields(monkeypatch):
+    from scripts.agent_os_notion_read_request import runner
+
+    execute = runner.execute_destination_verification
+
+    def with_internal_field(*args, **kwargs):
+        return {**execute(*args, **kwargs), "internal_note": "fixture-only"}
+
+    monkeypatch.setattr(runner, "execute_destination_verification", with_internal_field)
+    result = run(rc6_executor())["result"]
+    assert result["destination_id"] == PAGE_ID and result["reachable"] is True
+    assert "internal_note" not in result

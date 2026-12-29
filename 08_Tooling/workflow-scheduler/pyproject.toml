@@ -59,7 +59,11 @@ packages = [
   "scripts.agent_os_issue_acceptance.typed_subject_approval",
   "scripts.agent_os_issue_labels",
   "scripts.agent_os_remote_validation",
+  "scripts.agent_os_required_check",
 ]
+
+[tool.setuptools.package-data]
+"scripts.agent_os_remote_validation" = ["validation_profiles.yml"]
 
 [tool.setuptools.package-dir]
 "" = "src"
@@ -73,3 +77,4 @@ packages = [
 "scripts.agent_os_issue_acceptance.typed_subject_approval" = "../../scripts/agent_os_issue_acceptance/typed_subject_approval"
 "scripts.agent_os_issue_labels" = "../../scripts/agent_os_issue_labels"
 "scripts.agent_os_remote_validation" = "../../scripts/agent_os_remote_validation"
+"scripts.agent_os_required_check" = "../../scripts/agent_os_required_check"

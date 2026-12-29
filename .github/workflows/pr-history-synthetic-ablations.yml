@@ -1,0 +1,57 @@
+# Synthetic-only Phase 2 C-history ablations; no network or production selectors.
+name: Phase 2 synthetic PR-history ablations
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [feat/pr-history-offline-eval-phase2-20261221]
+permissions:
+  contents: read
+concurrency:
+  group: phase2-history-ablations-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+jobs:
+  synthetic:
+    if: >-
+      ${{ github.repository == 'Blummer92/agent-os' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact head without saved credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - name: Check exact head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+      - name: Setup Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install existing package and pytest
+        run: |
+          python -m pip install --disable-pip-version-check 'pytest>=8,<10' \
+            -e 08_Tooling/agent-memory-context-manager
+      - name: Run synthetic-only C ablations and index regressions
+        run: |
+          set -euo pipefail
+          python -m pytest -q -rs \
+            08_Tooling/agent-memory-context-manager/tests/test_pr_history_index.py \
+            08_Tooling/agent-memory-context-manager/tests/test_pr_history_synthetic_ablations.py \
+            08_Tooling/agent-memory-context-manager/tests/test_lesson_fts5_shadow.py \
+            --junitxml="$RUNNER_TEMP/pr-history-ablations.xml"
+      - name: Upload exact-head synthetic test evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: phase2-history-ablations-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr-history-ablations.xml
+          if-no-files-found: warn
+          retention-days: 14

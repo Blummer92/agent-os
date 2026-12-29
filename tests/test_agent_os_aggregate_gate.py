@@ -25,6 +25,7 @@ def _no_frontend_job_unless_a_test_says_otherwise(monkeypatch):
     # The gate CLI treats the frontend verdict as required unless FRONTEND_REQUIRED is
     # exactly "false" (fail closed). Tests of the non-frontend semantics say "false".
     monkeypatch.setenv("FRONTEND_REQUIRED", "false")
+    monkeypatch.setenv("DUPLICATE_REQUIRED", "false")
 
 
 def test_skipped_aggregate_closes_the_gate():
@@ -87,6 +88,7 @@ import json  # noqa: E402
 import yaml  # noqa: E402
 
 from scripts.agent_os_aggregate_gate import (  # noqa: E402
+    DuplicateEvidence,
     AUTHORITATIVE_STATUS_CONTEXT,
     SHA,
     decide_terminal_status,
@@ -323,11 +325,12 @@ def test_only_exact_frontend_success_can_produce_success_status():
 def test_workflow_gate_requires_frontend_job_and_passes_its_result_to_both_steps():
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     gate = workflow["jobs"]["aggregate-gate"]
-    assert set(gate["needs"]) == {"plan", "validate", "frontend"}
+    assert set(gate["needs"]) == {"plan", "validate", "frontend", "duplicate-code"}
     for step in gate["steps"]:
         if "env" in step and "PLAN_RESULT" in step["env"]:
             assert step["env"]["FRONTEND_RESULT"] == "${{ needs.frontend.result }}"
-            assert step["env"]["FRONTEND_REQUIRED"] == "${{ github.event_name != 'push' }}"
+            assert step["env"]["FRONTEND_REQUIRED"] == (
+                "${{ github.event_name != 'push' && github.event_name != 'schedule' }}")
     frontend = workflow["jobs"]["frontend"]
     # Runs wherever the gate is admitted for a PR/dispatch, and never on a profile or Draft condition
     # that could turn "no frontend verdict" into silence.
@@ -660,3 +663,201 @@ def test_nc19_skipped_or_cancelled_supersedes_reused_success(result):
     fresh success, never for a newer non-success disposition (#2761)."""
     decision = _decide(validate_result=result, reused=True, aggregate_outcome="")
     assert decision is not None and decision.state == "error"
+
+
+# --- direct CKR6 evidence is a conjunct that can only close the gate (#4254) ---
+
+from scripts.agent_os_aggregate_gate import CKR6_STATUS_CONTEXT, ckr6_evidence_state  # noqa: E402
+
+
+def test_pending_ckr6_publishes_nothing_so_the_run_keeps_its_own_pending_status():
+    assert _decide(ckr6_state="pending") is None
+    assert _decide(ckr6_state="pending", reused=True, aggregate_outcome="skipped").state == "pending"
+    assert evaluate_aggregate_gate("success", ckr6_state="pending")[0] is False
+
+
+@pytest.mark.parametrize("ckr6", ["blocked", "", "Accepted", "accepted"])
+def test_unaccepted_ckr6_closes_the_gate_even_for_reused_success(ckr6):
+    assert evaluate_aggregate_gate("success", ckr6_state=ckr6)[0] is False
+    for reused in (False, True):
+        assert _decide(ckr6_state=ckr6, reused=reused).state == "error"
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", ""])
+def test_accepted_ckr6_cannot_replace_an_aggregate_result(result):
+    assert evaluate_aggregate_gate(result, ckr6_state="accepted")[0] is False
+    decision = _decide(validate_result=result, aggregate_outcome="", ckr6_state="accepted")
+    assert decision.state != "success"
+
+
+@pytest.mark.parametrize("autonomy,result,code", [
+    ("", None, 0), ("", "blocked", 0), ("enabled", "accepted", 1), ("enabled", "not-applicable", 0),
+    ("enabled", "pending", 1), ("enabled", "blocked", 1), ("enabled", None, 1),
+])
+def test_gate_cli_fails_closed_when_enabled_ckr6_result_is_lost(autonomy, result, code):
+    env = dict(os.environ, VALIDATE_RESULT="success", FRONTEND_REQUIRED="false", CKR6_AUTONOMY=autonomy)
+    env.pop("CKR6_RESULT", None)
+    if result is not None:
+        env["CKR6_RESULT"] = result
+    done = subprocess.run(
+        [sys.executable, "scripts/agent_os_aggregate_gate.py"],
+        env=env, capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert done.returncode == code, done.stdout + done.stderr
+
+
+def test_ckr6_cli_projects_status_list_from_stdin():
+    row = {"id": 1, "context": "agent-os/ckr6-direct-aggregate", "state": "success",
+           "creator": {"login": "writer[bot]", "id": 87000, "type": "Bot"}}
+    env = dict(os.environ, CKR6_AUTONOMY="enabled", CKR6_STATUS_WRITER="writer[bot]", CKR6_STATUS_WRITER_ID="87000")
+    done = subprocess.run(
+        [sys.executable, "scripts/agent_os_aggregate_gate.py", "ckr6"], input=json.dumps([row]),
+        env=env, capture_output=True, text=True, cwd=str(ROOT), check=True,
+    )
+    assert done.stdout == "ckr6_result=accepted\n"
+
+
+def test_workflow_feeds_ckr6_result_to_both_decisions_without_new_permissions():
+    gate = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["aggregate-gate"]
+    assert gate["permissions"] == {"contents": "read", "statuses": "write"}
+    steps = [s for s in gate["steps"] if "env" in s and "PLAN_RESULT" in s["env"]]
+    assert len(steps) == 2
+    for step in steps:
+        assert step["env"]["CKR6_RESULT"] == "${{ steps.ckr6.outputs.ckr6_result }}"
+        assert step["env"]["CKR6_AUTONOMY"] == "${{ vars.AGENT_OS_CKR6_AUTONOMY }}"
+    names = [s.get("name") for s in gate["steps"]]
+    assert names.index("Hold CKR6 aggregate until protected progression is verified") < names.index(
+        "Publish terminal authoritative aggregate status")
+
+
+@pytest.mark.parametrize("rows,expected", [
+    ([], "not-applicable"),
+    ([("success", "writer[bot]")], "accepted"),
+    ([("pending", "writer[bot]")], "pending"),
+    ([("failure", "writer[bot]")], "blocked"),
+    ([("success", "github-actions[bot]")], "blocked"),
+    ([("success", "mallory"), ("failure", "writer[bot]")], "blocked"),
+])
+def test_ckr6_status_projection(rows, expected):
+    statuses = [{"id": 100 - i, "context": CKR6_STATUS_CONTEXT, "state": state, "creator": {"login": who, "id": 87000, "type": "Bot"}}
+                for i, (state, who) in enumerate(rows)]
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=True) == expected
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=False) == "not-applicable"
+
+
+def test_unconfigured_ckr6_writer_blocks_any_ckr6_status():
+    rows = [{"id": 1, "context": CKR6_STATUS_CONTEXT, "state": "success", "creator": {"login": ""}}]
+    assert ckr6_evidence_state(rows, writer="", enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize(("login", "configured_id", "creator"), [
+    ("github-actions[bot]", "41898282", {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}),
+    ("writer[bot]", "", {"login": "writer[bot]", "id": 87000, "type": "Bot"}),
+    ("writer[bot]", "41898282", {"login": "writer[bot]", "id": 41898282, "type": "Bot"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": 87001, "type": "Bot"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": 87000, "type": "User"}),
+    ("writer[bot]", "87000", {"login": "writer[bot]", "id": "87000", "type": "Bot"}),
+])
+def test_ckr6_status_writer_requires_dedicated_bot_identity(login, configured_id, creator):
+    row = {"id": 1, "context": CKR6_STATUS_CONTEXT, "state": "success", "creator": creator}
+    assert ckr6_evidence_state([row], writer=login, writer_id=configured_id, enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize("statuses", [{}, [None], [{"context": CKR6_STATUS_CONTEXT}],
+    [{"context": CKR6_STATUS_CONTEXT, "id": 1}, {"context": CKR6_STATUS_CONTEXT, "id": 1}]])
+def test_ckr6_status_projection_refuses_incomplete_or_ambiguous_data(statuses):
+    assert ckr6_evidence_state(statuses, writer="writer[bot]", writer_id="87000", enabled=True) == "blocked"
+
+
+@pytest.mark.parametrize(("mode", "event", "expected"), [
+    ("enabled", "pull_request", "blocked"),
+    ("enabled", "workflow_dispatch", "blocked"),
+    ("enabled", "push", "not-applicable"),
+    ("enabled", "schedule", "not-applicable"),
+    ("", "pull_request", "not-applicable"),
+])
+def test_pr_workflow_does_not_consume_status_as_protected_ckr6(tmp_path, mode, event, expected):
+    step = next(s for s in _gate_steps() if s.get("id") == "ckr6")
+    assert "GH_TOKEN" not in step["env"]
+    output = tmp_path / "output"
+    done = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env=dict(os.environ, CKR6_AUTONOMY=mode, EVENT_NAME=event, GITHUB_OUTPUT=str(output)),
+        capture_output=True, text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert output.read_text() == f"ckr6_result={expected}\n"
+
+
+# --- #4484: the duplicate-code gate is a conjunct bound to the same verdict SHA ---
+
+_FRONTEND_OK = dict(frontend_result="success", frontend_required=True, frontend_tested_sha=SHA_A, frontend_expected_sha=SHA_A)
+
+
+def _gate_with_duplicates(result, tested=SHA_A, required=True):
+    return evaluate_aggregate_gate(
+        "success", "success", **_FRONTEND_OK,
+        duplicate=DuplicateEvidence(result, required, tested),
+    )
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "", "Success"])
+def test_required_duplicate_gate_non_success_closes_gate_and_status(result):
+    gate_open, message = _gate_with_duplicates(result)
+    assert gate_open is False and "Duplicate-code gate" in message
+    for reused in (False, True):
+        decision = _decide(reused=reused, **_FRONTEND_OK,
+                           duplicate=DuplicateEvidence(result, True, SHA_A))
+        assert decision.state == ("failure" if result == "failure" else "error")
+        assert len(decision.description) <= 140
+
+
+def test_duplicate_gate_success_must_name_the_verdict_sha():
+    assert _gate_with_duplicates("success")[0] is True
+    assert _gate_with_duplicates("success", SHA_B)[0] is False
+    assert _gate_with_duplicates("success", "")[0] is False
+    assert _decide(**_FRONTEND_OK, duplicate=DuplicateEvidence("success", True, SHA_A)).state == "success"
+
+
+def test_duplicate_gate_on_push_is_neutral_when_skipped_but_never_ignored_when_failed():
+    assert _gate_with_duplicates("skipped", "", required=False)[0] is True
+    assert _gate_with_duplicates("failure", "", required=False)[0] is False
+
+
+def test_cli_fails_closed_when_the_duplicate_variables_are_dropped(monkeypatch):
+    monkeypatch.setenv("VALIDATE_RESULT", "success")
+    monkeypatch.setenv("PLAN_RESULT", "success")
+    assert main() == 0
+    for name in ("DUPLICATE_REQUIRED", "DUPLICATE_RESULT", "DUPLICATE_TESTED_SHA"):
+        monkeypatch.delenv(name, raising=False)
+    assert main() == 1
+    done = subprocess.run(
+        [sys.executable, "scripts/agent_os_aggregate_gate.py", "status"],
+        env=dict(os.environ, AUTHORITATIVE="true", AGGREGATE_OUTCOME="success"),
+        capture_output=True, text=True, cwd=str(ROOT), check=True,
+    )
+    assert json.loads(done.stdout)["state"] == "error"
+
+
+def test_workflow_binds_the_duplicate_gate_to_both_gate_steps_and_the_exact_head():
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    steps = [s for s in jobs["aggregate-gate"]["steps"] if "PLAN_RESULT" in s.get("env", {})]
+    assert len(steps) == 2
+    for step in steps:
+        assert step["env"]["DUPLICATE_RESULT"] == "${{ needs.duplicate-code.result }}"
+        assert step["env"]["DUPLICATE_REQUIRED"] == (
+            "${{ github.event_name != 'push' && github.event_name != 'schedule' }}"
+        )
+        assert step["env"]["DUPLICATE_TESTED_SHA"] == "${{ needs.duplicate-code.outputs.tested_sha }}"
+    job = jobs["duplicate-code"]
+    # Every event that can mint a verdict runs it, Draft included; no condition can turn it off.
+    assert job["if"] == jobs["frontend"]["if"]
+    assert "needs" not in job and "continue-on-error" not in json.dumps(job)
+    assert job["permissions"] == {"contents": "read"}
+    assert job["env"]["EXPECTED_HEAD_SHA"] == jobs["frontend"]["env"]["EXPECTED_HEAD_SHA"]
+    scan = next(step for step in job["steps"] if step.get("id") == "duplicates")
+    script = scan["run"]
+    assert "|| true" not in script
+    assert script.index("duplicate_gate.sh") < script.index("tested_sha=")  # only a pass names a SHA
+    upload = job["steps"][-1]
+    assert upload["if"] == "${{ !cancelled() }}" and upload["with"]["if-no-files-found"] == "error"

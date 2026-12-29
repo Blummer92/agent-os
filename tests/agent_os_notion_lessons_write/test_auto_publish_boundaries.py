@@ -33,6 +33,10 @@ class Reply(io.BytesIO):
 class OfflineTransport:
     """Fake external effects. SQLite's unique key arbitrates persistent refs."""
 
+    # The one lesson this provider accepts; a subclass may expect another.
+    expected_reservation = reservation_ref(KEY)
+    expected_properties = staticmethod(lambda: properties(KEY))
+
     def __init__(self, store, head, fault, receipt):
         self.store, self.head, self.fault, self.receipt = store, head, fault, receipt
         with sqlite3.connect(store) as db:
@@ -49,7 +53,7 @@ class OfflineTransport:
         if request.full_url.endswith("/git/refs"):
             assert request.full_url == "https://api.github.com/repos/Blummer92/agent-os/git/refs"
             assert request.method == "POST" and timeout == 15
-            assert body == {"ref": reservation_ref(KEY), "sha": self.head}
+            assert body == {"ref": self.expected_reservation, "sha": self.head}
             self.trace.append("reserve-ref")
             try:
                 with sqlite3.connect(self.store) as db:
@@ -64,7 +68,7 @@ class OfflineTransport:
         assert request.full_url == "https://api.notion.com/v1/pages"
         assert request.method == "POST" and timeout == 25
         assert body == {"parent": {"type": "data_source_id", "data_source_id": SOURCE_ID},
-                        "properties": properties(KEY)}
+                        "properties": self.expected_properties()}
         assert not catalog.PROTECTED_FIELDS & body["properties"].keys()
         if self.receipt is not None:
             assert json.loads(self.receipt.read_text()) == {
@@ -79,10 +83,10 @@ class OfflineTransport:
             raise TimeoutError("synthetic POST response lost")
         return Reply(json.dumps({"id": PAGE_ID}).encode())
 
-    @staticmethod
-    def canonical_row():
+    @classmethod
+    def canonical_row(cls):
         row = page()
-        for name, payload in properties(KEY).items():
+        for name, payload in cls.expected_properties().items():
             kind = catalog.WRITABLE_TYPES[name]
             if kind in ("title", "rich_text"):
                 payload[kind] = [
@@ -221,7 +225,9 @@ def test_protected_push_runs_full_chain_and_keeps_draft_dormant(monkeypatch, rep
     code, receipt, transport, refs = invoke(monkeypatch, repo, None)
     assert (code, refs, len(transport.posts), len(transport.gets)) == (0, 1, 1, 2)
     assert receipt == {"status": "persisted", "reason_code": "exact-canonical-readback-confirmed",
-                       "write_attempts": 1, "lesson_id": "LL-93", "verification": "verified-current-state"}
+                       "write_attempts": 1, "lesson_id": "LL-93", "verification": "verified-current-state",
+                       "activation_disposition": "standing-activation-authorization-required"}
+    assert PAGE_ID not in json.dumps(receipt) and SOURCE_ID not in json.dumps(receipt)
     assert transport.trace == ["title", "scan", "title", "scan", "reserve-ref", "notion-post"]
     assert activation_prerequisites(transport.row) == {
         "required_fields_present": False, "missing_owner_activation": ["Surface Before Work?"],
@@ -307,7 +313,8 @@ def test_replay_of_original_push_needs_no_new_comment_or_authority(monkeypatch, 
 
 
 def test_failed_final_receipt_replace_keeps_conservative_provisional(monkeypatch, repo):
-    original = Path.replace
+    import os
+    original = os.replace
     replaces = []
 
     def replace(source, target):
@@ -317,7 +324,7 @@ def test_failed_final_receipt_replace_keeps_conservative_provisional(monkeypatch
                 raise OSError("synthetic final receipt replacement failure")
         return original(source, target)
 
-    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(os, "replace", replace)
     code, receipt, transport, refs = invoke(monkeypatch, repo, None)
     assert code == 1
     assert receipt == {"status": "uncertain", "reason_code": "execution-incomplete", "write_attempts": 1}
@@ -366,3 +373,18 @@ def test_receipt_distinguishes_recovered_identity_from_normal_creation(monkeypat
     assert (code, receipt["status"], receipt["verification"]) == (0, "persisted", "verified-current-state")
     assert receipt["create_receipt_recovered"] is True
     assert len(transport.posts) == refs == receipt["write_attempts"] == 1
+
+
+def test_activation_handoff_failure_does_not_erase_dormant_write(monkeypatch, repo):
+    from scripts.agent_os_notion_lessons_write import activation_intent
+
+    def unavailable(**_):
+        raise OSError("intent store unavailable")
+
+    monkeypatch.setattr(activation_intent, "prepare_activation_intent", unavailable)
+    code, receipt, transport, refs = invoke(monkeypatch, repo, None)
+    assert (code, refs, len(transport.posts)) == (0, 1, 1)
+    assert receipt["status"] == "persisted"
+    assert receipt["verification"] == "verified-current-state"
+    assert receipt["write_attempts"] == 1
+    assert receipt["activation_disposition"] == "activation-intent-unverified"

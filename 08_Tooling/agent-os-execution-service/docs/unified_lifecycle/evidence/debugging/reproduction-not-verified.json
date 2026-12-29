@@ -1,0 +1,7 @@
+{
+ "fix": null,
+ "reproduced_failure": null,
+ "scope": "This Draft is audit and architecture only (owner-selected scope); no failing CI task was admitted or reproduced.",
+ "tests_after": null,
+ "tests_before": null
+}

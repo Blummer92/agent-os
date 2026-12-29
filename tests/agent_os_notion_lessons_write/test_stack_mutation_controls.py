@@ -12,42 +12,7 @@ from scripts.agent_os_notion_lessons_write.catalog import (
     SUPPORTING_SOURCE_LINKS,
     lesson_for,
 )
-from tests.agent_os_notion_lessons_write import test_semantic_snapshot as scan
 from tests.agent_os_notion_lessons_write import test_writer as fixtures
-from tests.agent_os_notion_lessons_write.test_duplicate_scan_limits import TITLE_BOUNDARY_CASES
-
-
-@pytest.mark.parametrize(
-    "left,right,expected",
-    TITLE_BOUNDARY_CASES,
-)
-def test_title_matching_boundary(left, right, expected):
-    assert writer._possible_same_lesson(left, right) is expected
-
-
-@pytest.mark.parametrize(
-    "rows,expected",
-    [
-        ([(82, scan.OTHER, 82), (83, scan.OTHER, 82)], "ambiguous-duplicate-scan"),
-        (
-            [(n, scan.OTHER, n) for n in range(1, writer._MAX_DUPLICATE_ROWS + 2)],
-            "incomplete-duplicate-scan",
-        ),
-        ([(n, scan.MATCH, n) for n in range(1, 12)], "ambiguous-duplicate-scan"),
-    ],
-)
-def test_snapshot_boundaries(rows, expected):
-    client = scan.client_for(scan.snap([scan.row(*row) for row in rows]))
-    scan.verify_stop(client, expected)
-
-
-def test_snapshot_sorts_lesson_ids_numerically():
-    rows = [scan.row(n, scan.MATCH, n) for n in (101, 9, 10)]
-    client = scan.client_for(scan.snap(rows))
-    result = writer.execute(scan.REQUEST, client)
-    assert result.get("duplicate_lesson_ids") == ["LL-9", "LL-10", "LL-101"]
-    client.reserve_create.assert_not_called()
-    client.create.assert_not_called()
 
 
 @pytest.mark.parametrize("shape", ["primary", "content", "nested-link"])
@@ -88,7 +53,7 @@ def test_source_capacity_at_inclusive_limit():
 
 @pytest.mark.parametrize("delta", ["missing-primary", "new-support"])
 def test_reuse_requires_primary_and_no_unrecorded_support(delta):
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     expected = dict(lesson_for(request_id))
     if delta == "missing-primary":
         expected.pop("Source Link")
@@ -101,7 +66,7 @@ def test_reuse_requires_primary_and_no_unrecorded_support(delta):
 
 
 def test_canonical_get_rechecks_reviewed_content_at_same_revision():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     client.rows = deepcopy(client.rows)
     client.page["properties"]["Guardrail"] = fixtures._prop("Guardrail", "Different text")
     result = writer.execute(AdmittedRequest(100, request_id=request_id), client)
@@ -111,7 +76,7 @@ def test_canonical_get_rechecks_reviewed_content_at_same_revision():
 
 
 def test_read_only_reuse_preserves_metadata_observation():
-    client, request_id = fixtures.DirectDuplicateReuseTests()._candidate()
+    client, request_id = fixtures.direct_duplicate_candidate()
     result = writer.execute(AdmittedRequest(100, request_id=request_id), client)
     assert result.get("reason_code") == "direct-duplicate-reused"
     assert isinstance(result.get("activation_prerequisites"), dict)

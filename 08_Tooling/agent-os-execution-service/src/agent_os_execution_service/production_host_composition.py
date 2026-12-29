@@ -66,6 +66,7 @@ from workflow_scheduler.execution.runtime_configuration import (
 from workflow_scheduler.execution.single_issue_pilot import (
     CancellationProbe,
     SingleIssuePilotInput,
+    VALIDATION_ONLY_EXECUTION_MODE,
     run_single_issue_pilot,
 )
 from workflow_scheduler.governance.dev_validation_codespaces import (
@@ -75,7 +76,10 @@ from workflow_scheduler.governance.dev_validation_codespaces import (
 
 from .current_invocation_resolver import CanonicalCurrentInvocationResolver
 from .execution_authorization_source import ExecutionAuthorizationSourceTransport
-from .governed_resume_entrypoint import GovernedResumeBindings
+from .governed_resume_entrypoint import (
+    DEFAULT_CLAIM_WAIT_SECONDS,
+    GovernedResumeBindings,
+)
 from .host_current_invocation_sources import (
     DescriptorReader,
     HandoffReader,
@@ -112,6 +116,11 @@ def _checkpoint_store_root() -> str:
             "invent or default a store location"
         )
     return value
+
+
+def read_production_handoff_descriptor(handoff_id: str) -> GovernedInvocationDescriptor:
+    """Reacquire one exact handoff through the existing host-owned read path."""
+    return load_invocation_descriptor(_checkpoint_store_root(), handoff_id)
 
 
 def _host_local_lease_adapter(lease_directory: str) -> HostLocalLeaseAdapter:
@@ -237,6 +246,8 @@ def build_production_governed_resume_bindings(
     changed_paths_inspector: ChangedPathsInspector | None = None,
     dependency_command_runner: DependencyCommandRunner | None = None,
     runtime_request: RuntimeExecutionRequest | None = None,
+    completion_store: object | None = None,
+    claim_wait_seconds: float = DEFAULT_CLAIM_WAIT_SECONDS,
 ) -> GovernedResumeBindings:
     """Compose the real #1218 seam and the real #758/#1253 dispatch boundary.
 
@@ -289,6 +300,12 @@ def build_production_governed_resume_bindings(
     def dispatch(pilot_input: object) -> object:
         if not isinstance(pilot_input, SingleIssuePilotInput):
             raise TypeError("pilot_input must be SingleIssuePilotInput")
+        # Defense in depth for direct callers bypassing run_governed_resume.
+        # Coding must use the protected, CKR6-checked Scheduler Executor.
+        if pilot_input.execution_mode != VALIDATION_ONLY_EXECUTION_MODE:
+            raise ProductionHostCompositionError(
+                "ckr6-protected-scheduler-required: governed resume is validation-only"
+            )
         configuration = runtime_configuration_provider(pilot_input)
         if type(configuration) is not ConcreteRuntimeConfiguration:
             raise ProductionHostCompositionError(
@@ -325,4 +342,6 @@ def build_production_governed_resume_bindings(
             cancelled=cancelled,
         )
 
-    return GovernedResumeBindings(reconstruct, dispatch)
+    return GovernedResumeBindings(
+        reconstruct, dispatch, completion_store, claim_wait_seconds
+    )

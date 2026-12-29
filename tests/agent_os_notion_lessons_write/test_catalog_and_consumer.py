@@ -3,9 +3,13 @@ from copy import deepcopy
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from scripts.agent_os_notion_lessons_write.admission import admit, AdmittedRequest, WriteBlocked
 from scripts.agent_os_notion_lessons_write.catalog import (
-    LESSONS, LL93_METADATA_REQUEST_ID, PROTECTED_FIELDS, REQUEST_ID, lesson_for, target_for,
+    LESSONS, LL93_METADATA_REQUEST_ID, PROTECTED_FIELDS, REQUEST_ID, SUPPORTING_CASES,
+    SUPPORTING_SOURCE_LINKS, _valid_supporting_ref, _valid_value, entry_for, entry_values,
+    lesson_for, target_for, valid_supporting_cases, validate_entry,
 )
 from scripts.agent_os_notion_lessons_write.writer import execute, properties
 from tests.agent_os_notion_lessons_write.test_writer import Client, CONTEXT, event
@@ -126,3 +130,85 @@ class ContinuationConsumerLessonCatalogTests(unittest.TestCase):
         self.assertNotIn('Surface Before Work?', lesson_for(key))
         self.assertNotIn('Applies To', lesson_for(key))
         self.assertNotIn('Owner / Agent', lesson_for(key))
+
+
+# --- Exact catalog refusals and inclusive bounds. ---
+
+CASE = "Apply when a runner maps exit codes"
+EXCLUDE = "Do not apply to display-only logs"
+
+
+@pytest.mark.parametrize("value,ok", [
+    (CASE + "; " + EXCLUDE, True),
+    ("x" * 512, True), ("x" * 513, False),
+    ("; ".join(f"Case {n}" for n in "ABCDEFGH"), True),
+    ("; ".join(f"Case {n}" for n in "ABCDEFGHI"), False),
+    ("Apply when QA runs; CI", True),                 # a case of capitals only
+    ("apply when tests run; " + EXCLUDE.lower(), True),  # lower case only
+    ("Apply when a page has a://b", False),          # no link fragment
+    ("Apply when tests run; see a://b", False),      # a link beside a plain case
+    ("Scope: runners; " + EXCLUDE, False),           # no plain applicability
+    (5, False), (None, False), ("", False),
+])
+def test_supporting_cases_bounds(value, ok):
+    assert valid_supporting_cases(value) is ok
+
+
+@pytest.mark.parametrize("name,value,ok", [
+    ("Applies To", tuple(f"Tag {n}" for n in range(8)), True),
+    ("Applies To", tuple(f"Tag {n}" for n in range(9)), False),
+    ("Applies To", ("A",), True), ("Applies To", ("",), False),
+    ("Applies To", ("n" * 100,), True), ("Applies To", ("n" * 101,), False),
+    (SUPPORTING_SOURCE_LINKS, tuple(f"https://github.com/Blummer92/agent-os/issues/{n}" for n in range(1, 6)), True),
+    (SUPPORTING_SOURCE_LINKS, tuple(f"https://github.com/Blummer92/agent-os/issues/{n}" for n in range(1, 7)), False),
+    ("Guardrail", "x" * 512, True), ("Guardrail", "x" * 513, False),
+    ("Area", "a" * 100, True), ("Area", "a" * 101, False),
+    ("Area", " Testing", False), ("Area", "Testing ", False),
+    (SUPPORTING_CASES, CASE, True),
+])
+def test_reviewed_value_bounds(name, value, ok):
+    assert _valid_value(name, value) is ok
+
+
+@pytest.mark.parametrize("entry_value,code", [
+    ([], "reviewed-entry-shape-required"),
+    ({"target_lesson_id": None}, "reviewed-entry-shape-required"),
+    ({"target_lesson_id": 93, "properties": {"Area": "Testing"}}, "reviewed-target-lesson-id-invalid"),
+    ({"target_lesson_id": "LL-0", "properties": {"Area": "Testing"}}, "reviewed-target-lesson-id-invalid"),
+    ({"target_lesson_id": "LL-93", "properties": "Area"}, "reviewed-narrative-fields-required"),
+    ({"target_lesson_id": "LL-93", "properties": {}}, "reviewed-narrative-fields-required"),
+    ({"target_lesson_id": None, "properties": {"Area": "Testing"}}, "reviewed-narrative-fields-required"),
+    ({"target_lesson_id": "LL-93", "properties": {"Status": "New"}}, "protected-activation-field-refused"),
+    ({"target_lesson_id": "LL-93", "properties": {"Area": " Testing"}}, "reviewed-field-value-invalid"),
+])
+def test_validate_entry_refusals_have_exact_codes(entry_value, code):
+    with pytest.raises(ValueError) as exc:
+        validate_entry(entry_value)
+    assert str(exc.value) == code
+
+
+def test_unknown_request_has_exact_code():
+    with pytest.raises(ValueError) as exc:
+        entry_for("not-a-reviewed-request")
+    assert str(exc.value) == "reviewed-request-unknown"
+
+
+@pytest.mark.parametrize("ref,ok", [
+    ("00_Governance/" + "x" * 498, True), ("00_Governance/" + "x" * 499, False),
+    ("https://github.com/Blummer92/agent-os/issues/1", True),
+    ("https://example.com/x", False), ("docs/notes.md", False),
+])
+def test_supporting_ref_bounds(ref, ok):
+    assert _valid_supporting_ref(ref) is ok
+
+
+def test_entry_values_converts_only_json_lists_of_list_fields():
+    assert entry_values({
+        "Applies To": ["Notion"], SUPPORTING_SOURCE_LINKS: ["00_Governance/a.md"],
+        "Guardrail": ["kept as a list"], "Area": "Testing",
+    }) == {
+        "Applies To": ("Notion",), SUPPORTING_SOURCE_LINKS: ("00_Governance/a.md",),
+        "Guardrail": ["kept as a list"], "Area": "Testing",
+    }
+    assert entry_values({SUPPORTING_SOURCE_LINKS: "00_Governance/a.md"}) == {
+        SUPPORTING_SOURCE_LINKS: "00_Governance/a.md"}

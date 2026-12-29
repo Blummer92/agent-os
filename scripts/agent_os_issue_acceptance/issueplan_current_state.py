@@ -8,6 +8,10 @@ from enum import Enum
 from typing import Any, Literal
 
 from .issueplan_scanner import AdoptionClass, ScanFinding, ScanResult, SourceEnvelope
+from .reason_code_dispositions import (
+    BLOCKED as _BLOCKED,
+    NEEDS_DECISION as _NEEDS_DECISION,
+)
 
 # CR-6 (#3690): the canonical parameterized transport validators and the
 # canonical-bytes/digest helpers live in scheduler_handoff; the former
@@ -88,25 +92,6 @@ _REASON_CODES = frozenset(
         "projection.incomplete",
         "projection.lookup-failed",
         "version.unsupported",
-    }
-)
-_NEEDS_DECISION = frozenset(
-    {
-        "source.partial",
-        "source.inaccessible",
-        "source.unknown-pagination",
-        "scanner.unknown-governed-field",
-        "projection.incomplete",
-        "projection.lookup-failed",
-    }
-)
-_BLOCKED = frozenset(
-    {
-        "source.unsupported",
-        "scanner.multiple-identical",
-        "scanner.multiple-conflicting",
-        "scanner.malformed-candidate",
-        "identity.quarantined",
     }
 )
 

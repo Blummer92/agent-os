@@ -18,8 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Protocol
 
-from scripts.agent_os_candidate_packet.cli import prepare_candidate_packet
-from scripts.agent_os_candidate_packet.models import CandidatePacketPhase
 from scripts.agent_os_candidate_packet_live_input.issue_reader import (
     LiveIssueReader,
     SingleIssueTransportOutcome,
@@ -29,6 +27,7 @@ from scripts.agent_os_candidate_packet_live_input.repository_reader import LiveR
 from scripts.agent_os_execution_capabilities.dependencies import (
     DependencyPreparationStatus,
     DependencyReadinessEvidence,
+    RequiredEnvironmentSpec,
 )
 from scripts.agent_os_execution_checkpoint.construction import (
     AcceptanceCriteriaEvidence,
@@ -52,6 +51,7 @@ from scripts.agent_os_execution_checkpoint.models import (
 from scripts.agent_os_execution_interface.pre_pr_runtime_compatibility import (
     project_pre_pr_runtime_capabilities,
 )
+from scripts.agent_os_issue_acceptance.criterion_preservation import parse_criteria_section
 from scripts.agent_os_issue_acceptance.issue_operational_state import (
     AuthorityProjection,
     AuthorizationState,
@@ -77,7 +77,7 @@ from .execution_authorization_source import (
     ExecutionAuthorizationSourceStatus,
     reacquire_execution_authorization,
 )
-from .executor_routing import ExecutorRoute, select_executor_route
+from .executor_routing import ExecutorRoute, ExecutorRouteDecision, select_executor_route
 from .first_publication_producer import RouteSelectionEvidence
 from .first_publication_source_activation import (
     FirstPublicationSourceActivationRequest,
@@ -93,18 +93,18 @@ from .live_route_context import (
     build_live_route_context,
     verify_exact_lineage,
 )
-from .models import parse_canonical_utc
 from .pre_publication_evidence_store import load_source_pre_publication_evidence
 from .production_handoff_publication import (
     _bundle_payload,
     _rebuild_advisory,
     _rebuild_approval,
+    prepare_current_candidate_packet,
+    prepare_current_candidate_approval,
+    require_complete_preauthorization,
     _repository_observation,
     _runtime_inputs,
 )
-from .post_approval_dependency_identities import (
-    post_approval_dependency_identity_evidence,
-)
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     ProductionHostConfiguration,
     build_subprocess_verifier_runner,
@@ -114,9 +114,6 @@ from .production_host_bootstrap import (
 
 _CAPSULE_ID_RE = re.compile(r"^pre-publication-evidence:[0-9a-f]{64}$", re.ASCII)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
-_ACCEPTANCE_HEADING_RE = re.compile(r"^#{1,6}\s+acceptance criteria\s*$", re.I)
-_HEADING_RE = re.compile(r"^#{1,6}\s+")
-_BULLET_RE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
 _MAX_READINESS_RECORDS = 4096
 _MAX_ACCEPTANCE_ITEMS = 64
 _PRE_PR_OPERATION = "pre-pr-developer-loop"
@@ -283,32 +280,10 @@ def activate_first_publication_from_host(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(issue_transport)
-        prepared = prepare_candidate_packet(
-            repository=packet.repository,
-            issue_number=packet.issue_number,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observed_at=now,
-            base_branch=packet.base_branch,
-            evaluated_repository_sha=observation.base_sha,
-            invocation_id=packet.invocation_id,
-            evaluator_sha=packet.evaluator_sha,
-            # #3413 point 3: canonical dependency identities from the structured
-            # IssuePlan depends_on governed field; None keeps the fail-closed
-            # dependency-identity.not-supplied path.
-            dependency_identity_evidence=post_approval_dependency_identity_evidence(
-                issue_reader=issue_reader,
-                repository=packet.repository,
-                issue_number=packet.issue_number,
-                observed_at=now,
-            ),
-            repository_observation=observation,
-            requested_phase=CandidatePacketPhase.APPROVAL_READY,
-            external_build_sha=packet.external_build_sha,
-            compiler_evaluated_at=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, source, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=source, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
         preauth = _runtime_inputs(
             packet=packet,
@@ -322,12 +297,7 @@ def activate_first_publication_from_host(
         from scripts.agent_os_candidate_packet.execution_packet_stage import prepare_execution_packet
 
         preauth_stage = prepare_execution_packet(approval_stage, preauth)
-        if (
-            not preauth_stage.packet_complete
-            or preauth_stage.request_fingerprint is None
-            or preauth_stage.command_plan_id is None
-        ):
-            raise FirstPublicationHostObservationError("execution-packet-incomplete")
+        require_complete_preauthorization(preauth_stage, FirstPublicationHostObservationError)
         authorization = reacquire_execution_authorization(
             transport=github,
             repository=packet.repository,
@@ -429,25 +399,16 @@ def activate_first_publication_from_host(
                 evidence_hashes=(),
             ),
         )
-        runtime = project_pre_pr_runtime_capabilities(
+        route_decision = _select_current_host_route(
             required_environment=source.required_environment_spec,
-            dependency_readiness=readiness,
+            readiness=readiness,
             evaluated_at=now,
-        )
-        route_decision = select_executor_route(
             repository=packet.repository,
             issue_or_handoff_identity=f"issue:{packet.issue_number}",
             requested_operation=_PRE_PR_OPERATION,
-            required_capabilities=runtime.required_capabilities,
-            governed_runner_capabilities=runtime.required_capabilities,
-            governed_runner_available=True,
-            external_fallback_available=False,
-            external_fallback_explicitly_permitted=False,
             created_at=now,
             expires_at=source.expires_at,
             invalidation_conditions=("environment-changed", "repository-head-changed"),
-            evidence_stale=runtime.evidence_stale,
-            evidence_contradictory=runtime.evidence_contradictory,
             execution_service_request_fingerprint_or_none=preauth_stage.request_fingerprint,
             authorization_id_or_none=authorization.evidence.authorization_id,
             validation_command_plan_id_or_none=preauth_stage.command_plan_id,
@@ -460,7 +421,9 @@ def activate_first_publication_from_host(
             execution_authorized=authorization.evidence.execution_authorized,
         )
         if route_decision.selected_route is not ExecutorRoute.CHATGPT_GOVERNED_RUNNER:
-            raise FirstPublicationHostObservationError("governed-runner-route-not-current")
+            raise FirstPublicationHostObservationError(
+                *(reason.value for reason in route_decision.route_reasons)
+            )
         route = RouteSelectionEvidence(
             repository=route_decision.repository,
             issue_or_handoff_identity=route_decision.issue_or_handoff_identity,
@@ -509,6 +472,47 @@ def activate_first_publication_from_host(
         raise FirstPublicationHostObservationError(
             "first-publication-host-observation-failed-closed"
         ) from exc
+
+
+def _select_current_host_route(
+    *,
+    required_environment: RequiredEnvironmentSpec,
+    readiness: DependencyReadinessEvidence,
+    evaluated_at: str,
+    **route_identity: object,
+) -> ExecutorRouteDecision:
+    """Translate bounded #1278 refusals into the existing #918 stop route."""
+    try:
+        projection = project_pre_pr_runtime_capabilities(
+            required_environment=required_environment,
+            dependency_readiness=readiness,
+            evaluated_at=evaluated_at,
+        )
+    except ValueError as exc:
+        stale = exc.args == ("dependency.environment-stale",)
+        contradictory = exc.args in (
+            ("dependency.readiness-observed-in-future",),
+            ("dependency.readiness-source-update-required",),
+            ("dependency.readiness-blocked",),
+            ("dependency.readiness-failed",),
+        )
+        if not stale and not contradictory:
+            raise
+        capabilities = ()
+    else:
+        stale = projection.evidence_stale
+        contradictory = projection.evidence_contradictory
+        capabilities = projection.required_capabilities
+    return select_executor_route(
+        required_capabilities=capabilities,
+        governed_runner_capabilities=capabilities,
+        governed_runner_available=True,
+        external_fallback_available=False,
+        external_fallback_explicitly_permitted=False,
+        evidence_stale=stale,
+        evidence_contradictory=contradictory,
+        **route_identity,
+    )
 
 
 def _select_dependency_readiness(
@@ -633,26 +637,15 @@ def _dependency_manifests(repository_root: Path, source) -> DependencyEvidence:
 def _acceptance_criteria(body: object) -> tuple[str, ...]:
     if type(body) is not str:
         raise FirstPublicationHostObservationError("issue-body-malformed")
-    lines = body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    start = next((index + 1 for index, line in enumerate(lines) if _ACCEPTANCE_HEADING_RE.fullmatch(line.strip())), None)
-    if start is None:
+    entries = parse_criteria_section(body.replace("\r\n", "\n").replace("\r", "\n"))
+    if entries is None:
         raise FirstPublicationHostObservationError("acceptance-criteria-missing")
-    criteria: list[str] = []
-    for line in lines[start:]:
-        if _HEADING_RE.match(line.strip()):
-            break
-        match = _BULLET_RE.match(line)
-        if match:
-            value = match.group(1).strip()
-            if value.startswith("[ ]") or value.lower().startswith("[x]"):
-                value = value[3:].strip()
-            if value:
-                criteria.append(value)
-    if not criteria or len(criteria) > _MAX_ACCEPTANCE_ITEMS:
+    if not entries or len(entries) > _MAX_ACCEPTANCE_ITEMS or any(not entry.parsable for entry in entries):
         raise FirstPublicationHostObservationError("acceptance-criteria-invalid")
+    criteria = tuple(entry.text for entry in entries)
     if len(set(criteria)) != len(criteria):
         raise FirstPublicationHostObservationError("acceptance-criteria-duplicate")
-    return tuple(criteria)
+    return criteria
 
 
 def _environment_capability(readiness, *, source_sha):

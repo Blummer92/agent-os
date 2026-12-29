@@ -12,6 +12,7 @@ from enum import Enum
 
 from .coding_failure_learning import FailureKind, FailureObservation
 from .coding_knowledge_selection import KnowledgeCurrentness
+from .learning_reference_union import bounded_reference_union
 
 MAX_OUTCOME_TEXT_CHARS = 512
 MAX_OUTCOME_DETAIL_CHARS = 1024
@@ -173,8 +174,7 @@ def _result(disposition: ProducerDisposition, reason: str) -> LearningProducerRe
 
 
 def _bounded_union(*groups: tuple[str, ...]) -> tuple[str, ...] | None:
-    values = tuple(sorted(set(item for group in groups for item in group)))
-    return values if len(values) <= MAX_OUTCOME_REFS else None
+    return bounded_reference_union(*groups, max_items=MAX_OUTCOME_REFS)
 
 
 def _bounded_text(value: str, name: str, limit: int = MAX_OUTCOME_TEXT_CHARS) -> None:

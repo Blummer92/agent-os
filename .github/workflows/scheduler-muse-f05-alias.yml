@@ -1,0 +1,35 @@
+name: Scheduler Muse alias sibling regression (non-executing)
+on:
+  pull_request:
+    paths:
+      - "08_Tooling/workflow-scheduler/**"
+      - ".github/workflows/scheduler-muse-f05-alias.yml"
+permissions:
+  contents: read
+jobs:
+  canonical-readers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+      - name: Check F05 sibling readers and existing claims
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" -e 08_Tooling/workflow-scheduler
+          python -m pytest -q \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_muse_f05_alias_siblings.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_muse_qa_residuals.py \
+            08_Tooling/workflow-scheduler/tests/test_executor_lease_contract.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_prelaunch_abort.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_inputs.py \
+            08_Tooling/workflow-scheduler/tests/test_scheduler_writer_mutation_settlement.py

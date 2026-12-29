@@ -12,7 +12,7 @@ Preserved policies (do not merge):
 - Strict encoder: same, plus ``allow_nan=False`` (NaN/Infinity raise ValueError).
 - Distinct strictness elsewhere is intentionally NOT consolidated:
   ``advisory_gate._semantic_digest`` (strict bytes) vs
-  ``evidence_bundle._semantic_digest`` (ordinary bytes) still differ on NaN.
+  the shared checkpoint identity digest (ordinary bytes) still differ on NaN.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ import hashlib
 import json
 
 import pytest
+
+from scripts.agent_os_execution_checkpoint import identity
 
 from scripts.agent_os_remote_validation import (
     advisory_gate,
@@ -71,10 +73,9 @@ def test_ordinary_encoders_match_independent_oracle(payload: dict[str, object]) 
         assert module._canonical_bytes(payload) == expected
 
 
-def test_ordinary_encoders_are_the_selector_owner() -> None:
-    for module in (dispatch_guard, evidence_bundle, cost_evidence):
-        assert module._canonical_bytes is selector._canonical_bytes
-        assert module._canonical_bytes.__module__.endswith(".selector")
+def test_ordinary_encoders_use_the_shared_checkpoint_identity_owner() -> None:
+    for module in ORDINARY_MODULES:
+        assert module._canonical_bytes is identity.canonical_json_bytes
 
 
 @pytest.mark.parametrize("payload", CORPUS)
@@ -120,13 +121,13 @@ def test_semantic_digest_matches_independent_oracle(payload: dict[str, object]) 
 
 def test_kept_semantic_digests_still_differ_on_non_finite() -> None:
     # Guard for the deliberately NOT-consolidated pair: advisory_gate uses strict
-    # bytes, evidence_bundle uses ordinary bytes. Finite inputs agree; NaN does not.
+    # bytes, the shared checkpoint identity digest uses ordinary bytes.
     payload = {"v": float("nan")}
-    assert evidence_bundle._semantic_digest("agent-os-test:v1", payload) == (
-        hashlib.sha256(
-            b"agent-os-test:v1\0" + ordinary_bytes(payload)
-        ).hexdigest()
-    )
+    domain = "agent-os-validation-evidence-bundle"
+    prefix = "validation-evidence-bundle"
+    expected = hashlib.sha256(domain.encode("ascii") + b":v1\0" + ordinary_bytes(payload)).hexdigest()
+    assert identity.domain_digest(domain, payload, prefix=prefix) == f"{prefix}:{expected}"
+    assert evidence_bundle._bundle_id(payload) == f"{prefix}:{expected}"
     with pytest.raises(ValueError, match="not JSON compliant"):
         advisory_gate._semantic_digest("agent-os-test:v1", payload)
 

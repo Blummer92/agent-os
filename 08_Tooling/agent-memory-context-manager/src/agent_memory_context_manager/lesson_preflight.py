@@ -7,6 +7,8 @@ Notion reads or writes and delegates relevance/sufficiency to CKR2's canonical
 
 from __future__ import annotations
 
+from ._preflight_validation import _items, _text
+
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
@@ -191,12 +193,12 @@ def _forced_material_request(
     failed-PR-repair/CI-diagnosis request would otherwise be sparse enough to
     report ``not-needed`` on its bare signals (#1350).
 
-    An explicit ``specialized_knowledge_required=False`` on the request is a
-    caller opt-out and is always respected unchanged.
+    A caller-provided ``specialized_knowledge_required=False`` is advisory;
+    it cannot suppress independent assessment at a failed-repair boundary.
     """
     if repair_context not in (RepairContext.FAILED_PR_REPAIR, RepairContext.CI_DIAGNOSIS):
         return request
-    if request.specialized_knowledge_required is False:
+    if request.specialized_knowledge_required is True:
         return request
     if select_coding_knowledge(request, ()).sufficiency_status is not SufficiencyStatus.NOT_NEEDED:
         return request
@@ -254,6 +256,21 @@ def consume_lesson_preflight(
     repair_context: RepairContext = RepairContext.NONE,
     _ranked_order: tuple[str, ...] | None = None,
 ) -> LessonPreflightResult:
+    return _consume_lesson_preflight(
+        request, lessons, retrieval_available=retrieval_available,
+        repair_context=repair_context, _ranked_order=_ranked_order,
+    )
+
+
+def _consume_lesson_preflight(
+    request: CodingKnowledgeRequest,
+    lessons: tuple[LessonRecordEvidence, ...],
+    *,
+    retrieval_available: bool = True,
+    repair_context: RepairContext = RepairContext.NONE,
+    _ranked_order: tuple[str, ...] | None = None,
+    _agent_match_buckets: dict[str, tuple[int, tuple[str, ...]]] | None = None,
+) -> LessonPreflightResult:
     """Normalize eligible lesson evidence and delegate selection to CKR2."""
     if type(request) is not CodingKnowledgeRequest:
         raise TypeError("request must be a CodingKnowledgeRequest")
@@ -284,7 +301,7 @@ def consume_lesson_preflight(
         return _from_selection(selection, (), 0)
 
     if not retrieval_available:
-        if request.specialized_knowledge_required is True:
+        if effective_request.specialized_knowledge_required is True:
             return _fallback(
                 LessonRetrievalStatus.INSUFFICIENT,
                 "lesson-retrieval-unavailable-specialized-knowledge-required",
@@ -320,7 +337,16 @@ def consume_lesson_preflight(
         eligible.append(lesson)
 
     candidates = tuple(_as_selection_candidate(item) for item in eligible)
-    if _ranked_order is None:
+    if _agent_match_buckets is not None:
+        # This path is internal: only the source/packet verifier may construct
+        # a match map. Dedup, currentness and provenance remain CKR2-owned.
+        if _ranked_order is not None:
+            raise ValueError("agent matches cannot override ranked order")
+        selection = _select_coding_knowledge(
+            effective_request, candidates, _ranked_order=None,
+            _agent_match_buckets=_agent_match_buckets,
+        )
+    elif _ranked_order is None:
         selection = select_coding_knowledge(effective_request, candidates)
     else:
         # Eligibility may exclude some bounded lessons. Do not recompute
@@ -481,21 +507,3 @@ def _fallback(
             "stop_conditions": stop_conditions,
         },
     )
-
-
-def _text(value: object, name: str, *, max_chars: int = 512) -> None:
-    if type(value) is not str:
-        raise TypeError(f"{name} must be a string")
-    if not value.strip():
-        raise ValueError(f"{name} must be non-empty")
-    if len(value) > max_chars:
-        raise ValueError(f"{name} is oversized")
-
-
-def _items(value: object, name: str) -> None:
-    if type(value) is not tuple:
-        raise TypeError(f"{name} must be a tuple")
-    if len(value) > 20:
-        raise ValueError(f"{name} is oversized")
-    for item in value:
-        _text(item, name)

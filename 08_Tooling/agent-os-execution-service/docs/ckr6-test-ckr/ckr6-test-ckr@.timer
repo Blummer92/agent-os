@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll test-ckr PR %i for CKR6 qualification
+
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=30s
+Unit=ckr6-test-ckr@%i.service
+
+[Install]
+WantedBy=timers.target

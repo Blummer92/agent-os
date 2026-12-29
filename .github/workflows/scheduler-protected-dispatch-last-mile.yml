@@ -1,0 +1,62 @@
+name: Scheduler F03-F04 protected dispatch last-mile QA
+on:
+  pull_request:
+    paths:
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/ckr6_scheduler_dispatch.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py"
+      # PR #4437 QA Q-13: the claim, reservation, authorization and settlement
+      # writers these flows depend on, and their adapter and host tests.
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/repository/sqlite_repository.py"
+      - "08_Tooling/workflow-scheduler/src/workflow_scheduler/execution/executor.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/scheduler_coding_worker_adapter.py"
+      - "08_Tooling/agent-os-execution-service/src/agent_os_execution_service/coding_worker_claude_scheduler_host.py"
+      - "08_Tooling/agent-os-execution-service/tests/_scheduler_coding_worker_fixtures.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_adapter.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_process_crash.py"
+      - "08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py"
+      - ".github/workflows/scheduler-protected-dispatch-last-mile.yml"
+permissions:
+  contents: read
+jobs:
+  last-mile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify head is exact
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test -n "$SHA"
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test -z "$(git status --porcelain)"
+      - name: Install existing scoped environment
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "pytest>=8,<10" \
+            -e 08_Tooling/reusable-capability-registry \
+            -e 08_Tooling/agent-memory-context-manager \
+            -e 08_Tooling/workflow-scheduler -e src -e . \
+            -e 08_Tooling/agent-os-execution-service
+      - name: Run adversarial + existing protected flow tests
+        run: |
+          set -euo pipefail
+          python -m pytest -q \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_lesson_delivery_dispatch.py \
+            08_Tooling/agent-os-execution-service/tests/test_ckr6_autonomous_e2e.py \
+            08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_adapter.py \
+            08_Tooling/agent-os-execution-service/tests/test_scheduler_coding_worker_process_crash.py \
+            08_Tooling/agent-os-execution-service/tests/test_coding_worker_claude_scheduler_host.py \
+            --junitxml="$RUNNER_TEMP/protected-dispatch.xml"
+      - name: Archive trial report
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: protected-dispatch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/protected-dispatch.xml
+          if-no-files-found: warn
+          retention-days: 21

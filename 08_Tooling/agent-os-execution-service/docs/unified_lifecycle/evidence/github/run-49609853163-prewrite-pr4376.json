@@ -1,0 +1,169 @@
+{
+ "attempt_1_jobs": [
+  {
+   "completed_at": "2026-12-15T18:03:22Z",
+   "conclusion": "failure",
+   "id": 152775838905,
+   "name": "Verify CKR6 before controlled coding",
+   "run_attempt": 1,
+   "runner_name": "GitHub Actions 1000090587",
+   "started_at": "2026-12-15T18:02:15Z",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Checkout trusted default-branch source",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Verify source is the default-branch event commit",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Install existing CKR6 runtime",
+     "number": 4
+    },
+    {
+     "conclusion": "failure",
+     "name": "Require authenticated exact-head CKR6 admission",
+     "number": 5
+    },
+    {
+     "conclusion": "skipped",
+     "name": "Preserve non-authorizing prewrite evidence",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Checkout trusted default-branch source",
+     "number": 12
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 13
+    }
+   ]
+  },
+  {
+   "completed_at": "2026-12-15T18:03:22Z",
+   "conclusion": "skipped",
+   "id": 152776716366,
+   "name": "Dispatch admitted task through protected Scheduler host",
+   "run_attempt": 1,
+   "runner_name": null,
+   "started_at": "2026-12-15T18:03:23Z",
+   "status": "completed",
+   "steps": []
+  }
+ ],
+ "attempt_2_jobs": [
+  {
+   "completed_at": "2026-12-15T18:06:18Z",
+   "conclusion": "success",
+   "id": 152778055069,
+   "name": "Verify CKR6 before controlled coding",
+   "run_attempt": 2,
+   "runner_name": "GitHub Actions 1000090597",
+   "started_at": "2026-12-15T18:05:13Z",
+   "status": "completed",
+   "steps": [
+    {
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1
+    },
+    {
+     "conclusion": "success",
+     "name": "Checkout trusted default-branch source",
+     "number": 2
+    },
+    {
+     "conclusion": "success",
+     "name": "Verify source is the default-branch event commit",
+     "number": 3
+    },
+    {
+     "conclusion": "success",
+     "name": "Install existing CKR6 runtime",
+     "number": 4
+    },
+    {
+     "conclusion": "success",
+     "name": "Require authenticated exact-head CKR6 admission",
+     "number": 5
+    },
+    {
+     "conclusion": "success",
+     "name": "Preserve non-authorizing prewrite evidence",
+     "number": 6
+    },
+    {
+     "conclusion": "success",
+     "name": "Post Checkout trusted default-branch source",
+     "number": 12
+    },
+    {
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 13
+    }
+   ]
+  },
+  {
+   "completed_at": "2026-12-15T18:06:19Z",
+   "conclusion": "skipped",
+   "id": 152778907714,
+   "name": "Dispatch admitted task through protected Scheduler host",
+   "run_attempt": 2,
+   "runner_name": null,
+   "started_at": "2026-12-15T18:06:19Z",
+   "status": "completed",
+   "steps": []
+  }
+ ],
+ "derived": {
+  "admission": "Attempt 1 failed at the step Require authenticated exact-head CKR6 admission; attempt 2, after the producer finished, succeeded at the same step, which runs ckr6_actions_prewrite and then ckr6_actions_receipt_guard.",
+  "dispatch": "Dispatch admitted task through protected Scheduler host was skipped in both attempts. Its condition is needs.prewrite-admission.result == 'success' and vars.AGENT_OS_CKR6_PROTECTED_HOST_ENABLED == 'true'; with the first term true in attempt 2, the skip means the variable was not 'true' at 2026-12-15T18:06:19Z.",
+  "owner_position": "The owner's disposition says no host ran, not to turn the flag on, and not to install an issue-opened auto-coding subscriber."
+ },
+ "owner_disposition_comment": {
+  "author_association": "OWNER",
+  "created_at": "2026-12-15T18:07:58Z",
+  "html_url": "https://github.com/Blummer92/agent-os/pull/4376#issuecomment-7744922571",
+  "id": 7744922571,
+  "length": 3350,
+  "opening": "## #4375 / #4376 live canary — terminal prewrite replay and remaining gaps (2026-12-15)\n\n**Confirmed:** The original prewrite [run 49609853163 attempt 1](https://github.com/Blummer92/agent-os/actions/runs/49609853163) failed at `Require authenticated exact-hea",
+  "user": "Blummer92"
+ },
+ "run": {
+  "actor": "Blummer92",
+  "conclusion": "success",
+  "event": "issue_comment",
+  "head_branch": "main",
+  "head_sha": "32cf19bc4b52348f3cb696ba0a3e095c1754c6b1",
+  "html_url": "https://github.com/Blummer92/agent-os/actions/runs/49609853163",
+  "id": 49609853163,
+  "name": "Agent OS CKR6 Prewrite Admission (GitHub MCP)",
+  "path": ".github/workflows/agent-os-ckr6-prewrite.yml",
+  "run_attempt": 2,
+  "run_started_at": "2026-12-15T18:05:07Z",
+  "status": "completed",
+  "updated_at": "2026-12-15T18:06:19Z"
+ },
+ "trigger_comment": {
+  "author_association": "OWNER",
+  "body_shape": "/agent-os begin-coding <exact head sha> issue=4375 request=<comment id> task=<sha256>",
+  "created_at": "2026-12-15T18:02:07Z",
+  "html_url": "https://github.com/Blummer92/agent-os/pull/4376#issuecomment-7744753993",
+  "id": 7744753993,
+  "user": "Blummer92"
+ }
+}

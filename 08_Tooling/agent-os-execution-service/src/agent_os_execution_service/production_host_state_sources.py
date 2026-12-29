@@ -466,6 +466,9 @@ class ProductionHostStateSources:
                 evaluator_sha=packet.evaluator_sha,
                 dependency_identity_evidence=dependency_identity,
                 repository_observation=observation,
+                # Original planning creation time is identity-bound; rebuilding it
+                # at each observation creates false planning-handoff drift.
+                planning_created_at=packet.evaluated_at,
                 requested_phase=CandidatePacketPhase.APPROVAL_READY,
                 external_build_sha=packet.external_build_sha,
                 compiler_evaluated_at=self.evaluated_at,

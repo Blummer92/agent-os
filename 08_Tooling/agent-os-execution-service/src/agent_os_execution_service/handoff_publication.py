@@ -59,6 +59,7 @@ from .executor_routing import (
     ExecutorRouteDecision,
     build_executor_handoff,
     select_executor_route,
+    _replay_route_selection_inputs,
 )
 from .governed_resume_restart_capsule import (
     append_restart_capsule,
@@ -108,47 +109,7 @@ class HandoffPublicationError(RuntimeError):
 
 def _reselect(route: ExecutorRouteDecision) -> ExecutorRouteDecision:
     """Replay #918 using the exact inputs carried by one canonical decision."""
-    return select_executor_route(
-        repository=route.repository,
-        issue_or_handoff_identity=route.issue_or_handoff_identity,
-        requested_operation=route.requested_operation,
-        required_capabilities=route.required_capabilities,
-        governed_runner_capabilities=route.governed_runner_capabilities,
-        governed_runner_available=route.governed_runner_available,
-        external_fallback_available=route.external_fallback_available,
-        external_fallback_explicitly_permitted=route.external_fallback_explicitly_permitted,
-        created_at=route.created_at,
-        expires_at=route.expires_at,
-        invalidation_conditions=route.invalidation_conditions,
-        authority_ambiguous=route.authority_ambiguous,
-        ownership_ambiguous=route.ownership_ambiguous,
-        source_of_truth_ambiguous=route.source_of_truth_ambiguous,
-        target_ambiguous=route.target_ambiguous,
-        scope_ambiguous=route.scope_ambiguous,
-        excluded_surface_involved=route.excluded_surface_involved,
-        evidence_stale=route.evidence_stale,
-        evidence_contradictory=route.evidence_contradictory,
-        irreversible_or_uncertain_mutation=route.irreversible_or_uncertain_mutation,
-        execution_service_request_fingerprint_or_none=(
-            route.execution_service_request_fingerprint_or_none
-        ),
-        authorization_id_or_none=route.authorization_id_or_none,
-        validation_command_plan_id_or_none=route.validation_command_plan_id_or_none,
-        operating_mode_decision_id_or_none=route.operating_mode_decision_id_or_none,
-        executable_lane_selection_id_or_none=route.executable_lane_selection_id_or_none,
-        repository_state_evidence_id_or_none=route.repository_state_evidence_id_or_none,
-        worktree_preparation_evidence_id_or_none=route.worktree_preparation_evidence_id_or_none,
-        exact_head_package_id_or_none=route.exact_head_package_id_or_none,
-        environment_profile_id_or_none=route.environment_profile_id_or_none,
-        environment_health_evidence_id_or_none=route.environment_health_evidence_id_or_none,
-        checkpoint_id_or_none=route.checkpoint_id_or_none,
-        resume_plan_id_or_none=route.resume_plan_id_or_none,
-        workflow_runtime_identity_or_none=route.workflow_runtime_identity_or_none,
-        execution_authorized=route.execution_authorized,
-        github_writes_authorized=route.github_writes_authorized,
-        external_writes_authorized=route.external_writes_authorized,
-        merge_authorized=route.merge_authorized,
-    )
+    return select_executor_route(**_replay_route_selection_inputs(route))
 
 
 def _pre_pr_runtime_projection_matches(

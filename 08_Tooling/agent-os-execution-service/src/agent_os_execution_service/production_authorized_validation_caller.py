@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from scripts.agent_os_candidate_packet.cli import prepare_candidate_packet
-from scripts.agent_os_candidate_packet.models import CandidatePacketPhase
 from scripts.agent_os_candidate_packet_live_input.issue_reader import LiveIssueReader
 from scripts.agent_os_candidate_packet_live_input.repository_reader import LiveRepositoryEvidenceReader
 from scripts.agent_os_remote_validation import serialize_validation_evidence_bundle
@@ -28,17 +26,16 @@ from .execution_authorization_source import (
 )
 from .first_publication_source_capture import run_production_authorized_validation_with_source_capture
 from .host_github_read_transport import build_host_github_read_transport_from_environment
-from .models import parse_canonical_utc
 from .production_handoff_publication import (
     PRE_PR_DEVELOPER_LOOP_OPERATION,
     _pilot_input,
     _rebuild_advisory,
     _rebuild_approval,
+    prepare_current_candidate_packet,
+    prepare_current_candidate_approval,
     _repository_observation,
 )
-from .post_approval_dependency_identities import (
-    post_approval_dependency_identity_evidence,
-)
+from .models import parse_canonical_utc
 from .production_host_bootstrap import (
     ProductionHostConfiguration,
     build_subprocess_verifier_runner,
@@ -129,32 +126,10 @@ def run_production_authorized_validation(
             run_verifier=verifier,
         )
         issue_reader = LiveIssueReader(github)
-        prepared = prepare_candidate_packet(
-            repository=packet.repository,
-            issue_number=packet.issue_number,
-            issue_reader=issue_reader,
-            repository_reader=repository_reader,
-            observed_at=now,
-            base_branch=packet.base_branch,
-            evaluated_repository_sha=observation.base_sha,
-            invocation_id=packet.invocation_id,
-            evaluator_sha=packet.evaluator_sha,
-            # #3413 point 3: canonical dependency identities from the structured
-            # IssuePlan depends_on governed field; None keeps the fail-closed
-            # dependency-identity.not-supplied path.
-            dependency_identity_evidence=post_approval_dependency_identity_evidence(
-                issue_reader=issue_reader,
-                repository=packet.repository,
-                issue_number=packet.issue_number,
-                observed_at=now,
-            ),
-            repository_observation=observation,
-            requested_phase=CandidatePacketPhase.APPROVAL_READY,
-            external_build_sha=packet.external_build_sha,
-            compiler_evaluated_at=now,
-        )
-        approval_stage, proposal, issueplan, repository_state = _rebuild_approval(
-            prepared, packet, view, now, observation
+        approval_stage, proposal, issueplan, repository_state = prepare_current_candidate_approval(
+            packet=packet, capsule=view, issue_reader=issue_reader,
+            repository_reader=repository_reader, observation=observation, now=now,
+            approval_rebuilder=_rebuild_approval,
         )
         if approval_stage.projection is None:
             raise ProductionAuthorizedValidationCallerError("projection-incomplete")

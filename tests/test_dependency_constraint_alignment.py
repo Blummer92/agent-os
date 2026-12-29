@@ -207,3 +207,10 @@ def test_guard_rejects_split_mcp_minor_updates_in_either_direction() -> None:
     assert not _is_satisfiable(old, new)
     assert not _is_satisfiable(new, old)
     assert _is_satisfiable(new, new)
+
+
+def test_cryptography_is_declared_and_capped_for_the_developer_loop() -> None:
+    """The signature tests skip without it, and an uncapped major could break them."""
+    specifier = _dev_requirements()["cryptography"].specifier
+    assert not specifier.contains("52.0.0") and not specifier.contains("42.0.0")
+    assert specifier.contains("51.0.1")

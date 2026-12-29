@@ -1,0 +1,16 @@
+{
+  "rows": 168,
+  "dispositions": {
+    "F": 158,
+    "B": 10
+  },
+  "still_projected": 168,
+  "current_static_or_declared_inbound": 2,
+  "source_sha": "b10bac3a0e1748e8c590be98ddc3348eee8acab8",
+  "graph_nodes": 9725,
+  "graph_relationships": 14442,
+  "view_source_rows": 140,
+  "unknown_hops": 10,
+  "current_scanner_candidates": 436,
+  "candidate_export_truncated": false
+}

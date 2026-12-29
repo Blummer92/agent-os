@@ -22,15 +22,57 @@ import json
 import os
 import re
 import sys
-from typing import Iterable, Mapping, NamedTuple
+from typing import Callable, Iterable, Mapping, NamedTuple
 
 AGGREGATE_JOB_NAME = "Run aggregate validation"
 
-# Canonical future server-required identity (#2589). It is a *commit status*
-# published only by authoritative (non-Draft / admitted final-candidate) runs
-# of the Agent OS Validation Gate. Ordinary Draft runs never publish it, so
-# deferred Draft validation can never satisfy it.
-AUTHORITATIVE_STATUS_CONTEXT = "agent-os/authoritative-aggregate"
+# The required-check publisher identity contract lives in the
+# scripts.agent_os_required_check package, which the workflow-scheduler wheel
+# ships (#4316); this module re-exports it for its CLI and existing callers.
+try:  # imported as scripts.agent_os_aggregate_gate (repo root on sys.path)
+    from scripts.agent_os_required_check import (  # noqa: F401
+        AUTHORITATIVE_STATUS_CONTEXT,
+        StatusPublisher,
+        GITHUB_ACTIONS_PUBLISHER,
+        STATUS_APP_PUBLISHER,
+        AUTHORITATIVE_PUBLISHER,
+        CANDIDATE_STATUS_CONTEXT,
+        APP_PUBLISHED_CONTEXTS,
+        publisher_is_configured,
+        trusted_publisher_for,
+        consumer_identity,
+        created_by,
+        select_trusted_status,
+        VALIDATION_WORKFLOW_PATH,
+        attempt_url,
+        certified_attempt,
+        newest_validation_run,
+        certification_is_current,
+        latest_authoritative_state,
+    )
+except ModuleNotFoundError:  # run as `python3 scripts/agent_os_aggregate_gate.py`
+    from agent_os_required_check import (  # type: ignore[no-redef]  # noqa: F401
+        AUTHORITATIVE_STATUS_CONTEXT,
+        StatusPublisher,
+        GITHUB_ACTIONS_PUBLISHER,
+        STATUS_APP_PUBLISHER,
+        AUTHORITATIVE_PUBLISHER,
+        CANDIDATE_STATUS_CONTEXT,
+        APP_PUBLISHED_CONTEXTS,
+        publisher_is_configured,
+        trusted_publisher_for,
+        consumer_identity,
+        created_by,
+        select_trusted_status,
+        VALIDATION_WORKFLOW_PATH,
+        attempt_url,
+        certified_attempt,
+        newest_validation_run,
+        certification_is_current,
+        latest_authoritative_state,
+    )
+
+
 
 # A publishable verdict SHA is a full 40-hex commit SHA; anything else is
 # unbound and fails closed (see resolve_terminal_authority).
@@ -91,12 +133,87 @@ def frontend_blocker(
     return None
 
 
+class DuplicateEvidence(NamedTuple):
+    """What the ``duplicate-code`` job of this run reported (#4484)."""
+
+    result: str = ""
+    required: bool = False
+    tested_sha: str = ""
+
+
+def _duplicate_from_env(env: Callable[[str, str], str]) -> DuplicateEvidence:
+    return DuplicateEvidence(
+        env("DUPLICATE_RESULT", ""), _required_from_env(env, "DUPLICATE_REQUIRED"), env("DUPLICATE_TESTED_SHA", ""),
+    )
+
+
+def duplicate_blocker(evidence: DuplicateEvidence, expected_sha: str = "") -> FrontendBlock | None:
+    """Return why the duplicate-code gate job (#4484) closes the gate, or ``None``.
+
+    Same contract as :func:`frontend_blocker`: when required, only an exact
+    ``success`` that names the SHA this verdict covers may stand. The job itself
+    (``scripts/jscpd_duplicate_gate.py``) fails on verified new duplication and on
+    missing, incomplete or mismatched evidence, so neither can arrive as success.
+    """
+    block = frontend_blocker(evidence.result, evidence.required, evidence.tested_sha, expected_sha)
+    if block is None:
+        return None
+    return block._replace(reason=block.reason.replace("Frontend checks", "Duplicate-code gate"))
+
+
 def _frontend_message(block: FrontendBlock) -> str:
     return (
         f"{block.reason}; only an exact success of the frontend job, tested on the SHA "
         "this verdict covers, proves the applicable frontend checks executed and passed; "
         "the gate is closed."
     )
+
+
+def _duplicate_message(block: FrontendBlock) -> str:
+    return (
+        f"{block.reason}; only an exact success of the duplicate-code job, on the SHA this "
+        "verdict covers, proves this change adds no verified production duplication; "
+        "the gate is closed."
+    )
+
+
+# Direct CKR6 evidence (#4254), published by the trusted CKR6 host for one head.
+# It is a conjunct only: it can close this gate and can never open it.
+CKR6_STATUS_CONTEXT = "agent-os/ckr6-direct-aggregate"
+_CKR6_OPEN = frozenset({"not-applicable"})  # status identity alone is not approval
+
+
+def ckr6_evidence_state(
+    statuses: object, *, writer: str, writer_id: str = "", enabled: bool
+) -> str:
+    """Screen status identity; a status alone is not protected progression evidence."""
+    if not enabled:
+        return "not-applicable"
+    if (not isinstance(writer, str) or not writer.endswith("[bot]")
+            or writer.casefold() == "github-actions[bot]"
+            or not isinstance(writer_id, str)
+            or re.fullmatch(r"[1-9][0-9]{0,19}", writer_id) is None
+            or writer_id == "41898282"):
+        return "blocked"
+    if not isinstance(statuses, list) or any(not isinstance(row, Mapping) for row in statuses):
+        return "blocked"
+    rows = [entry for entry in statuses if entry.get("context") == CKR6_STATUS_CONTEXT]
+    if not rows:
+        return "not-applicable"  # an unclaimed head remains on the manual path
+    ids = [entry.get("id") for entry in rows]
+    if (any(type(value) is not int or value <= 0 for value in ids)
+            or len(set(ids)) != len(ids)):
+        return "blocked"
+    newest = max(rows, key=lambda entry: entry["id"])
+    creator = newest.get("creator")
+    if (not isinstance(creator, Mapping) or creator.get("login") != writer
+            or creator.get("type") != "Bot" or type(creator.get("id")) is not int
+            or creator["id"] != int(writer_id)):
+        return "blocked"
+    state = newest.get("state")
+    if type(state) is not str:
+        return "blocked"
+    return {"success": "accepted", "pending": "pending"}.get(state, "blocked")
 
 
 def evaluate_aggregate_gate(
@@ -106,17 +223,21 @@ def evaluate_aggregate_gate(
     frontend_required: bool = False,
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
+    ckr6_state: str = "not-applicable",
+    duplicate: DuplicateEvidence = DuplicateEvidence(),
 ) -> tuple[bool, str]:
     """Decide the gate disposition from the authoritative aggregate job result.
 
-    ``frontend_required`` defaults to ``False`` only so pre-frontend callers keep their
-    meaning; the sole production callers are :func:`main` and :func:`status_main`, whose
-    environment parsing fails closed (see :func:`_frontend_required_from_env`), and a
+    ``frontend_required`` and ``duplicate.required`` default to ``False`` only so
+    earlier callers keep their meaning; the sole production callers are
+    :func:`main` and :func:`status_main`, whose
+    environment parsing fails closed (see :func:`_required_from_env`), and a
     test pins that no other production caller exists.
 
     Returns ``(gate_open, message)``. The gate opens only for an exact
-    ``success`` aggregate disposition, a plan job that did not fail, and a
-    frontend job that satisfies :func:`frontend_blocker`.
+    ``success`` aggregate disposition, a plan job that did not fail, and frontend
+    and duplicate-code jobs that satisfy :func:`frontend_blocker` and
+    :func:`duplicate_blocker` for the same verdict SHA.
     """
     if type(validate_result) is not str or type(plan_result) is not str:
         raise TypeError("job results must be strings")
@@ -129,6 +250,15 @@ def evaluate_aggregate_gate(
     block = frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
     if block is not None:
         return False, _frontend_message(block)
+    block = duplicate_blocker(duplicate, frontend_expected_sha)
+    if block is not None:
+        return False, _duplicate_message(block)
+    if validate_result == "success" and ckr6_state not in _CKR6_OPEN:
+        return (
+            False,
+            f"CKR6 direct evidence for this head is {ckr6_state or 'unreported'}; "
+            "the gate is closed.",
+        )
     if validate_result == "success":
         return True, _OPEN
     return (
@@ -139,27 +269,12 @@ def evaluate_aggregate_gate(
     )
 
 
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
+
+
 class TerminalStatus(NamedTuple):
     state: str
     description: str
-
-
-def latest_authoritative_state(statuses: Iterable[Mapping[str, object]]) -> str:
-    """Return the state of the newest status for the canonical context.
-
-    ``statuses`` is the GitHub commit-status list for one exact SHA. Only the
-    newest entry (highest status ``id``) for ``AUTHORITATIVE_STATUS_CONTEXT``
-    governs, so an older ``success`` can never mask a newer contradictory
-    ``failure``/``error``/``pending`` (#2761). ``missing`` means no status.
-    """
-    newest = None
-    for entry in statuses:
-        if entry.get("context") != AUTHORITATIVE_STATUS_CONTEXT:
-            continue
-        if newest is None or int(entry.get("id") or 0) > int(newest.get("id") or 0):
-            newest = entry
-    state = newest.get("state") if newest else None
-    return state if state in ("success", "failure", "error", "pending") else "missing"
 
 
 def evaluate_reuse(statuses: Iterable[Mapping[str, object]]) -> tuple[bool, str]:
@@ -181,6 +296,9 @@ def decide_terminal_status(
     frontend_required: bool = False,
     frontend_tested_sha: str = "",
     frontend_expected_sha: str = "",
+    ckr6_state: str = "not-applicable",
+    aggregate_reused_from_run: str = "",
+    duplicate: DuplicateEvidence = DuplicateEvidence(),
 ) -> TerminalStatus | None:
     """Map the authoritative run disposition to the terminal commit status.
 
@@ -195,15 +313,37 @@ def decide_terminal_status(
         # Newest status wins (#2761), so this also supersedes a reused success.
         state = "failure" if plan_result == "failure" else "error"
         return TerminalStatus(state, f"Focused validation plan {plan_result} on this exact head; no verdict can pass")
-    block = frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
+    block = (
+        frontend_blocker(frontend_result, frontend_required, frontend_tested_sha, frontend_expected_sha)
+        or duplicate_blocker(duplicate, frontend_expected_sha)
+    )
     if block is not None:
         # Same supersession rule as the plan: newest status wins, so this also
         # supersedes a reused aggregate success. A proven failure is a failure;
         # a skipped/missing/cancelled/other-SHA result is "no verdict", never a pass.
         return TerminalStatus(block.state, f"{block.reason} on this exact head; no verdict can pass")
     if validate_result == "success":
+        if ckr6_state == "pending":
+            # Publish nothing: this run keeps its own pending status, so a re-run
+            # of the failed gate job can still publish success once CKR6 accepts.
+            if reused:
+                return TerminalStatus("pending", "CKR6 evaluation not yet accepted for this exact head")
+            return None
+        if ckr6_state not in _CKR6_OPEN:
+            return TerminalStatus("error", "CKR6 evidence rejected for this exact head; no verdict can pass")
         if reused:
             return None
+        if aggregate_reused_from_run:
+            # #3690: this Ready run verified that an exact-head Draft
+            # final-candidate run already passed the aggregate under the same
+            # workflow file; its own plan/frontend/main-health ran fresh. A
+            # malformed source id never becomes success.
+            if aggregate_outcome != "success" or not _RUN_ID.fullmatch(aggregate_reused_from_run):
+                return TerminalStatus("error", "Aggregate reuse evidence is malformed; no verdict can pass")
+            return TerminalStatus(
+                "success",
+                f"Exact-head aggregate reused from Draft run {aggregate_reused_from_run}; Ready checks ran fresh",
+            )
         if aggregate_outcome == "success":
             return TerminalStatus("success", "Authoritative aggregate validation passed on this exact head")
         return TerminalStatus("error", "Aggregate job reported success without a successful aggregate step")
@@ -273,14 +413,14 @@ def resolve_terminal_authority(
     return False, ""
 
 
-def _frontend_required_from_env(env_get) -> bool:
-    """The frontend verdict is required unless the workflow says ``false`` explicitly.
+def _required_from_env(env_get, name: str) -> bool:
+    """A bound job verdict is required unless the workflow says ``false`` explicitly.
 
-    The workflow passes ``false`` only for ``push`` events, where no frontend job
-    exists. A dropped, renamed, or mistyped variable therefore fails closed instead
-    of silently making the frontend verdict optional.
+    The workflow passes ``false`` only for ``push`` events, where neither the
+    frontend nor the duplicate-code job runs. A dropped, renamed, or mistyped variable therefore fails closed instead
+    of silently making a verdict optional.
     """
-    return env_get("FRONTEND_REQUIRED", "") != "false"
+    return env_get(name, "") != "false"
 
 
 def resolve_authority_main() -> int:
@@ -308,6 +448,28 @@ def resolve_authority_main() -> int:
     return 0
 
 
+def _ckr6_state_from_env(env_get) -> str:
+    """Fail closed when autonomy is enabled and the resolved state is missing."""
+    if env_get("CKR6_AUTONOMY", "") != "enabled":
+        return "not-applicable"
+    return env_get("CKR6_RESULT", "") or "blocked"
+
+
+def ckr6_main() -> int:
+    """Read the SHA's status list on stdin; print ``GITHUB_OUTPUT`` line."""
+    env = os.environ.get
+    try:
+        statuses = json.load(sys.stdin)
+    except (ValueError, RecursionError):
+        statuses = None
+    state = ckr6_evidence_state(
+        statuses, writer=env("CKR6_STATUS_WRITER", ""),
+        writer_id=env("CKR6_STATUS_WRITER_ID", ""),
+        enabled=env("CKR6_AUTONOMY", "") == "enabled")
+    print(f"ckr6_result={state}")
+    return 0
+
+
 def status_main() -> int:
     """Print the terminal status as JSON, or nothing when none may be published."""
     env = os.environ.get
@@ -320,9 +482,12 @@ def status_main() -> int:
         main_recovery_stop_outcome=env("MAIN_RECOVERY_STOP_OUTCOME", ""),
         plan_result=env("PLAN_RESULT", ""),
         frontend_result=env("FRONTEND_RESULT", ""),
-        frontend_required=_frontend_required_from_env(env),
+        frontend_required=_required_from_env(env, "FRONTEND_REQUIRED"),
         frontend_tested_sha=env("FRONTEND_TESTED_SHA", ""),
         frontend_expected_sha=env("FRONTEND_EXPECTED_SHA", ""),
+        ckr6_state=_ckr6_state_from_env(env),
+        aggregate_reused_from_run=env("AGGREGATE_REUSED_FROM_RUN", ""),
+        duplicate=_duplicate_from_env(env),
     )
     if decision is not None:
         print(json.dumps(decision._asdict()))
@@ -334,16 +499,24 @@ def main() -> int:
     validate_result = os.environ.get("VALIDATE_RESULT", "")
     plan_result = os.environ.get("PLAN_RESULT", "")
     frontend_result = os.environ.get("FRONTEND_RESULT", "")
-    frontend_required = _frontend_required_from_env(os.environ.get)
+    frontend_required = _required_from_env(os.environ.get, "FRONTEND_REQUIRED")
     tested_sha = os.environ.get("FRONTEND_TESTED_SHA", "")
     expected_sha = os.environ.get("FRONTEND_EXPECTED_SHA", "")
+    ckr6_state = _ckr6_state_from_env(os.environ.get)
+    duplicate = _duplicate_from_env(os.environ.get)
     gate_open, message = evaluate_aggregate_gate(
-        validate_result, plan_result, frontend_result, frontend_required, tested_sha, expected_sha
+        validate_result, plan_result, frontend_result, frontend_required, tested_sha, expected_sha,
+        ckr6_state, duplicate,
     )
+    print(f"CKR6 direct evidence: {ckr6_state}")
     print(f"plan job result: {plan_result or 'unreported'}")
     print(
         f"frontend job result: {frontend_result or 'unreported'} (required: {frontend_required}); "
         f"tested SHA: {tested_sha or 'none'}; verdict SHA: {expected_sha or 'none'}"
+    )
+    print(
+        f"duplicate-code job result: {duplicate.result or 'unreported'} (required: {duplicate.required}); "
+        f"tested SHA: {duplicate.tested_sha or 'none'}"
     )
     print(f"aggregate job result: {validate_result or 'unreported'}")
     print(message, file=sys.stderr if not gate_open else sys.stdout)
@@ -351,6 +524,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["ckr6"]:
+        sys.exit(ckr6_main())
     if sys.argv[1:] == ["status"]:
         sys.exit(status_main())
     if sys.argv[1:] == ["resolve-authority"]:
