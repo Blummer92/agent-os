@@ -141,6 +141,8 @@ def pytest_report(test_file: str, junit: Path, *, timeout: int) -> tuple:
     failures = []
     for case in suite.findall(".//testcase"):
         if case.find("error") is not None:
+            print("TEST_COLLECTION_ERROR", test_file,
+                  str(case.find("error").attrib.get("message", ""))[:260], flush=True)
             return "invalid", ()
         if case.find("failure") is not None:
             failures.append((case.attrib.get("classname", ""),
