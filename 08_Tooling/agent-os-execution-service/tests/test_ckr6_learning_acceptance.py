@@ -74,7 +74,7 @@ def witness():
                 selection=decision, output=output, task=task)
 
 def verify(state, **ports):
-    return verify_published_lesson_reuse(
+    readers = dict(
         event_key=EVENT,
         read_private_publication_receipt=lambda _: copy.deepcopy(state["receipt"]),
         read_publication_observation=lambda _: copy.deepcopy(state["observation"]),
@@ -83,8 +83,9 @@ def verify(state, **ports):
         read_verified_future_ckr6=lambda: copy.deepcopy(state["selection"]),
         read_future_scheduler_output=lambda: copy.deepcopy(state["output"]),
         read_future_execution=lambda: copy.deepcopy(state["task"]),
-        **ports,
     )
+    readers.update(ports)
+    return verify_published_lesson_reuse(**readers)
 
 def test_independently_bound_publication_and_future_launch_are_only_launch_bound():
     result = verify(witness())
@@ -571,3 +572,63 @@ def test_mutation_publication_reconciliation_disposition_is_valid():
     state["receipt"]["publication_disposition"] = "unverified"
     state["observation"]["publication_disposition"] = "unverified"
     assert accept._publication_matches(EVENT, state["receipt"], state["observation"]) is False
+
+
+# F-07/F-10b repair regressions (PR #4514 QA): classification, witness
+# ordering, and repeat-read coverage of every bound proof.
+def test_a_backdated_activation_witness_is_refused():
+    state = activated()
+    # After the dormant revision, before the activation it claims to witness:
+    # it must not open the future-task window early.
+    state["activation"]["observed_at"] = "2026-11-20T11:00:00+00:00"
+    assert verify_activated(state).reason_code == "activation-witness-unverified"
+
+
+@pytest.mark.parametrize("field,port", [
+    ("rows", "read_canonical_lesson"),
+    ("draft", "read_reviewed_publication_entry"),
+    ("selection", "read_verified_future_ckr6"),
+    ("output", "read_future_scheduler_output"),
+])
+def test_revocation_during_verification_is_refused(field, port):
+    state = activated()
+    changed = copy.deepcopy(state[field])
+    if field == "rows":
+        changed = []  # the canonical lesson was withdrawn mid-check
+    elif field == "draft":
+        changed["properties"]["Guardrail"] = "A different guardrail."
+    elif field == "selection":
+        changed["selected_lessons"] = []
+    else:
+        changed["guidance_delivery"] = {}
+    answers = iter([copy.deepcopy(state[field]), changed])
+    result = verify(
+        state,
+        read_activation_witness=lambda _: copy.deepcopy(state["activation"]),
+        **{port: lambda *_: next(answers)},
+    )
+    assert result.reason_code == "acceptance-evidence-changed", result
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s["rows"][0].update(archived=True),
+    lambda s: s.update(rows={"not": "a list"}),
+    lambda s: s["rows"][0].update(object="database"),
+], ids=["inactive", "non-list", "not-a-page"])
+def test_invalid_canonical_rows_are_unverified_not_unavailable(change):
+    state = witness()
+    change(state)
+    result = verify(state)
+    assert result.status == "blocked"
+    assert result.reason_code == "notion-current-lesson-unverified"
+
+
+def test_a_transient_canonical_read_failure_stays_unavailable():
+    from agent_os_execution_service.lesson_reader_composition import LessonReadUnavailableError
+
+    def unavailable(_):
+        raise LessonReadUnavailableError("notion-timeout")
+
+    result = verify(witness(), read_canonical_lesson=unavailable)
+    assert result.status == "blocked"
+    assert result.reason_code == "acceptance-readback-unavailable"
