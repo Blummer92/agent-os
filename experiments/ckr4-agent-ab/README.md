@@ -85,3 +85,27 @@ enforcement.
   delivery and independent application evidence separately. One historical
   pair qualifies feasibility. Generalization requires independently selected,
   previously unseen work.
+
+## Gate C/D no-cost contract (not a live agent runner)
+
+The `gate_cd_contract.py` contract consumes a Gate A report from the **same
+exact tested commit and manifest**. It freezes a counterbalanced schedule for
+the two developmental tasks, distinct per-arm run and isolation IDs, held-out
+fixture identities and the permitted case names. The Actions workflow now
+generates that unrun plan after its original red/green preflight.
+
+`provisional_grades` rejects extra worker-supplied fields, swapped identities,
+missing and extra cases, timeouts misrepresented as success, and duplicate arm
+reports. Its output is **untrusted grading observations**, not independent
+scoring or a CKR4 lesson-effectiveness comparison. The real grader must own
+the hidden-test bytes, use isolated fresh workspaces and attest to actual
+provider and grading evidence before invoking the existing
+`lesson_impact.py` comparator.
+
+This change does not connect Codex or enable any model dispatch. Its plan
+unconditionally contains `api_spending_authorized: false`,
+`execution_enabled: false`, `model_calls: 0`, `matched_pairs: 0`, and
+`lesson_effectiveness_measured: false`. The owner must separately authorize
+spend, and the protected credential-separated provider transport, authenticated
+guidance receipt, enforceable budget, and private independent grader remain
+unqualified.
