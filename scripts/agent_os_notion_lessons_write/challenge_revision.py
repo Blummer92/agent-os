@@ -316,6 +316,14 @@ def publish_approved_challenge(
                     or (receipt.get("status") == "unchanged" and
                         proof.get("status") != "no-new-write")):
                 raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
+            page_id, source_id, guidance = _source(
+                factory(request.request_id), lesson_id=proposal["lesson_id"],
+                source_revision=receipt.get("revision"), source_refs=refs,
+                require_dormant=(policy == "preauthorized"),
+            )
+            if (page_id != audit["page_id"] or source_id != audit["source_id"]
+                    or guidance != proposed[_GUIDANCE_FIELD]):
+                raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
             return _result("verified-existing", "verified-existing", verified=True)
 
         client = (client_factory or LiveLessonsClient)(request.request_id)
