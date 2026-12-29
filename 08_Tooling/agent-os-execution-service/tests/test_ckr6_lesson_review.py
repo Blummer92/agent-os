@@ -284,6 +284,8 @@ def test_an_invalid_configuration_never_falls_back(owner, fields):
 def test_an_unset_missing_or_writable_configuration_is_refused(owner):
     with pytest.raises(review.ReviewUnavailable, match="^reviewer-not-configured$"):
         review.load_reviewer({})
+    with pytest.raises(review.ReviewUnavailable, match="^reviewer-configuration-invalid$"):
+        review.load_reviewer({review.REVIEWER_ENV: ""})
     env = owner()
     (owner.folder / "reviewer.json").chmod(0o666)
     with pytest.raises(review.ReviewUnavailable, match="^reviewer-configuration-invalid$"):
@@ -365,16 +367,28 @@ def test_an_unavailable_reviewer_stages_nothing_and_can_recover(tmp_path):
     from agent_os_execution_service.ckr6_production.assignment_completion import _STAGED_LEARNING
 
     def missing():
-        raise review.ReviewUnavailable("reviewer-not-configured")
+        raise review.ReviewUnavailable("reviewer-configuration-invalid")
 
     service, _, _ = build(tmp_path)
     service.transport = Change()
     host = service.host(read_verified_learning_outcome=lambda _: outcome(),
                         read_existing_lessons=lambda: ([], True), load_lesson_reviewer=missing)
     status = host.after_verified_qa(meta())
-    assert status == "learning-review-unavailable:reviewer-not-configured" and status not in _STAGED_LEARNING
+    assert status == "learning-review-unavailable:reviewer-configuration-invalid" and status not in _STAGED_LEARNING
     assert staged(service) == []
     assert learn(tmp_path, Fake(), service=service)[1] == "learning-proposal-staged"
+
+
+def test_without_a_configured_reviewer_the_outcome_is_held_once_and_never_publishable(tmp_path):
+    service, _, _ = build(tmp_path)
+    service.transport = Change()
+    host = service.host(read_verified_learning_outcome=lambda _: outcome(), read_existing_lessons=lambda: ([], True),
+                        load_lesson_reviewer=lambda: review.load_reviewer({}))
+    assert host.after_verified_qa(meta()) == "learning-outcome-recorded"
+    assert host.after_verified_qa(meta()) == "learning-event-already-staged"
+    (record,) = staged(service)
+    assert record["decision"]["label"] == HOLD and publishable(service) == []
+    assert record["outcome"]["reason_codes"] == ["reviewer-not-configured"] and service.transport.reads == []
 
 
 def test_a_duplicate_of_a_known_lesson_is_not_published(tmp_path):

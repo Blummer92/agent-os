@@ -77,6 +77,10 @@ class ReviewUnavailable(RuntimeError):
     """No review now. ``args[0]`` is a finite reason and the only content."""
 
 
+class ReviewerNotConfigured(ReviewUnavailable):
+    """The owner never opted in. A configured reviewer that fails is never this."""
+
+
 def regression_ref(head_ref: str, test_id: str) -> str:
     """Bind one ``path::[Class::]function`` to one exact head without copying its name."""
     digest = hashlib.sha256(json.dumps([head_ref, test_id]).encode()).hexdigest()
@@ -133,8 +137,8 @@ def load_reviewer(env: Mapping[str, str], *, backend: Callable[..., Any] | None 
     from .factory import http_provider_backend
 
     path = env.get(REVIEWER_ENV)
-    if not path:
-        raise ReviewUnavailable("reviewer-not-configured")
+    if path is None:
+        raise ReviewerNotConfigured("reviewer-not-configured")
     try:
         raw = json.loads(_owner_text(path), object_pairs_hook=_unique)
         mode = raw.pop("mode", "automatic")
@@ -237,7 +241,11 @@ class RuleReview:
         proven = _proven(outcome)
         if outcome.qa_verdict != "pass" or not proven:
             return None
-        reviewer = self._load()
+        try:
+            reviewer = self._load()
+        except ReviewerNotConfigured as absent:
+            # Optional and absent: record that nobody judged it, and let the assignment finish.
+            return {"state": "held", "reason": absent.args[0]}
         if reviewer is None:
             return None
         try:

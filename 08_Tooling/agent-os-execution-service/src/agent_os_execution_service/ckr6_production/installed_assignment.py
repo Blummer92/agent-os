@@ -508,7 +508,7 @@ def load_autonomous_continuation(service: Any) -> None:
             read_verified_learning_outcome=read_qa,
             read_verified_learning_head=lambda pr, head: service.verify_coding_head(pr, head)[0],
             read_existing_lessons=learning.existing_lesson_catalogue,
-            # Read for each review: a missing reviewer delays a lesson, never the coding.
+            # Read for each review. No reviewer: recorded and finished. A failing one: the assignment waits.
             load_lesson_reviewer=lambda: load_reviewer(os.environ)),
         read_verified_qa=read_qa, read_transport=learning.transport,
         git_reader=git_objects(os.environ.get("GITHUB_TOKEN", "")),

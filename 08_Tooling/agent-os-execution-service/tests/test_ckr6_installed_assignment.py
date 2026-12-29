@@ -1056,12 +1056,10 @@ def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_pat
     run.publish_b()
     assert run.reconcile()[0] == "qa-pending"
     assert run.deliver_signed_qa() == (0, "qa-attested")
-    # Not configured: coding and QA are unaffected, and the lesson waits instead of being lost.
-    assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-configured")
-    assert run.staged() == {} and asked == []
     monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
     monkeypatch.setenv("ANTHROPIC_MODEL", "review-model")
     assert run.reconcile() == ("learning-pending", "learning-review-unavailable:reviewer-not-independent")
+    assert run.staged() == {} and asked == [("review-model", "review-key")], "built, never asked"
     monkeypatch.setenv("ANTHROPIC_MODEL", "claude-test-1")
     assert run.reconcile() == ("awaiting-governed-merge", "learning-proposal-staged")
     (record,) = run.staged().values()
@@ -1069,3 +1067,47 @@ def test_the_shipped_host_reviews_automatically_with_its_own_model(host, tmp_pat
     assert record["decision"]["label"] == "new-lesson-candidate" and run.writes() == (0, 0)
     (launch,) = run.launches()
     assert "review-key" not in json.dumps(launch) and "AGENT_OS_LESSON_REVIEWER_FILE" not in launch["env"]
+
+
+def _merged(run):
+    run.publish_b()
+    assert run.reconcile()[0] == "qa-pending"
+    assert run.deliver_signed_qa() == (0, "qa-attested")
+    before = run.reconcile()
+    run.world.gh.pr_state, run.world.gh.merge_commit = "closed", MAIN
+    run.world.gh.issue_state, run.world.gh.issue_state_reason = "closed", "completed"
+    return before, run.reconcile()
+
+
+def test_a_host_without_a_reviewer_retires_a_proven_fix_and_admits_the_next_assignment(host, tmp_path, monkeypatch):
+    run = host()
+    _config, asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.delenv("AGENT_OS_LESSON_REVIEWER_FILE", raising=False)
+    before, after = _merged(run)
+    assert before == ("awaiting-governed-merge", "learning-outcome-recorded")
+    assert after[0] == "terminal-completed"
+    (record,) = run.staged().values()
+    assert record["rule_review"] == {"state": "held", "reason": "reviewer-not-configured"}
+    assert record["outcome"]["lesson_proposal"] is None and record["decision"]["label"] == "hold"
+    assert record["publication_authorized"] is False and asked == [] and run.writes() == (0, 0)
+    # The next assignment starts from its own approved head, open PR and clean checkout.
+    run.world.gh.pr_state, run.world.gh.merge_commit, run.world.gh.head = "open", None, A
+    run.world.gh.issue_state, run.world.gh.issue_state_reason = "open", None
+    (run.tree / "src/b.py").write_text("b = 1\n")
+    assert run.prepare(request=_later_request(run))[1]["state"] == "prepared"
+
+
+@pytest.mark.parametrize("damage, reason", [
+    (lambda path, _: path.unlink(), "reviewer-configuration-invalid"),
+    (lambda path, _: path.write_text("{"), "reviewer-configuration-invalid"),
+    (lambda path, patch: patch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", ""), "reviewer-configuration-invalid"),
+    (lambda path, patch: patch.setenv("ANTHROPIC_MODEL", "review-model"), "reviewer-not-independent"),
+], ids=["missing", "malformed", "empty-setting", "not-independent"])
+def test_a_configured_reviewer_that_fails_still_holds_the_assignment(host, tmp_path, monkeypatch, damage, reason):
+    run = host()
+    config, _asked = _proven_fix(run, tmp_path, monkeypatch)
+    monkeypatch.setenv("AGENT_OS_LESSON_REVIEWER_FILE", str(config))
+    damage(config, monkeypatch)
+    waiting = ("learning-pending", f"learning-review-unavailable:{reason}")
+    assert _merged(run) == (waiting, waiting) and run.staged() == {}
+    assert run.refused(request=_later_request(run)) == "ckr6-assignment-other-active"
