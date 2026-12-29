@@ -1,0 +1,217 @@
+"""Trusted bridge: CKR2 private review -> existing #3305 owner-command update.
+
+This module does not accept a model-owned approval or Notion credential.
+A canonical GitHub owner comment authorizes the exact reviewed catalog entry;
+an independently reread private challenge binds the original lesson/revision.
+The existing guarded writer performs the only possible Notion PATCH, followed
+by its immediate GET and the existing independent verifier's separate GET.
+An atomic permanent journal claim forbids replaying an ambiguous PATCH.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from typing import Any
+
+from .admission import WriteBlocked, admit, verify_current_request
+from .catalog import LESSON_ID, entry_for
+from .live import LiveLessonsClient
+from .verify_live_write import verify_persisted_write
+from .writer import _duplicate_sources, _find_lesson_id, _lesson_id, _page, _values, execute
+
+# Owner can delete/edit the source comment to revoke before the PATCH.
+# No indefinitely valid "autowrite" switch is accepted.
+GRANT_LIFETIME = timedelta(hours=24)
+_GUIDANCE_FIELD = "What To Do Next Time"
+
+
+def _result(status: str, reason: str, *, attempts: int = 0,
+            verified: bool = False) -> dict[str, object]:
+    # Safe to include in a public aggregate. NEVER include private lesson text.
+    return {"status": status, "reason_code": reason,
+            "write_attempts": attempts, "readback_verified": verified,
+            "activation_authorized": False, "usage_count_authorized": False}
+
+
+def _digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(
+        value, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")).hexdigest()
+
+
+def _owner_grant(event: dict, *, context: dict, now: datetime):
+    """Reopen the exact owner comment; a deleted, edited or expired grant fails."""
+    request = admit(event, **context)
+    verify_current_request(event, request, context=context)
+    comment = event["comment"]
+    created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+    if (created.tzinfo is None or now.tzinfo is None
+            or created > now + timedelta(minutes=1)
+            or now > created + GRANT_LIFETIME):
+        raise WriteBlocked("challenge-owner-grant-expired")
+    return request
+
+
+def _source(client: Any, *, lesson_id: str, source_revision: str,
+            source_refs: tuple[str, ...]) -> tuple[str, str, str]:
+    """Read the unique canonical Notion source record and original text."""
+    source_id = client.verify_binding()
+    match = LESSON_ID.fullmatch(lesson_id)
+    if match is None:
+        raise WriteBlocked("challenge-lesson-identity-invalid")
+    row = _find_lesson_id(client, source_id, lesson_id)
+    if row is None:
+        raise WriteBlocked("challenge-lesson-missing")
+    page_id = _page(row, source_id)
+    current = client.get_page(page_id)
+    _page(current, source_id, page_id)
+    if _lesson_id(current) != lesson_id:
+        raise WriteBlocked("challenge-lesson-identity-invalid")
+    if current["last_edited_time"] != source_revision:
+        raise WriteBlocked("challenge-source-revision-stale")
+    primary, supporting = _duplicate_sources(current)
+    if not set(source_refs) & ({primary} | set(supporting)):
+        raise WriteBlocked("challenge-source-provenance-mismatch")
+    original = _values(current, (_GUIDANCE_FIELD,))[_GUIDANCE_FIELD]
+    return page_id, source_id, original
+
+
+def publish_approved_challenge(
+    journal, slot: str, event: dict, *, context: dict,
+    policy: str = "off", client_factory=None, independent_factory=None,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """One explicit, externally authorized update; retry is read-only.
+
+    The trusted publisher owns these ports. A model, worker or public webhook
+    must not be able to supply client factories, the private journal or policy.
+    An owner-authenticated GitHub comment is checked again at the PATCH
+    boundary, so local review_status alone never grants authority.
+    """
+    if policy not in ("ask-owner", "preauthorized"):
+        return _result("blocked", "challenge-update-policy-off")
+    now = datetime.now(timezone.utc) if now is None else now
+    claimed = False
+    try:
+        review = journal.read_lesson_challenge(slot)
+        if review is None or review.get("review_status") != "approved":
+            raise WriteBlocked("challenge-review-not-approved")
+        proposal = review["proposal"]
+        if (proposal.get("review_required") is not True
+                or proposal.get("notion_write_authorized") is not False
+                or proposal.get("activation_authorized") is not False
+                or proposal.get("repository") != "Blummer92/agent-os"
+                or proposal.get("source_authority") != "advisory-only"
+                or type(proposal.get("canonical_github_refs")) is not list
+                or not proposal["canonical_github_refs"]
+                or not all(type(ref) is str for ref in proposal["canonical_github_refs"])
+                or type(proposal.get("proposed_guidance")) is not str
+                or not proposal["proposed_guidance"].strip()):
+            raise WriteBlocked("challenge-source-unverified")
+        refs = tuple(proposal["canonical_github_refs"])
+        request = _owner_grant(event, context=context, now=now)
+        entry = entry_for(request.request_id)
+        proposed = entry["properties"]
+        if (entry["target_lesson_id"] != proposal["lesson_id"]
+                or request.expected_lesson_id != proposal["lesson_id"]
+                or request.expected_revision != proposal["source_revision"]
+                or set(proposed) != {_GUIDANCE_FIELD}
+                or proposed[_GUIDANCE_FIELD] != proposal["proposed_guidance"]):
+            raise WriteBlocked("challenge-grant-scope-mismatch")
+        expected = {"comment_id": request.comment_id, "request_id": request.request_id,
+                    "original_revision": request.expected_revision}
+        # No rerequest of PATCH after a crash, an uncertain response or a
+        # successful previous execution. Existing success needs a fresh GET.
+        prior = journal.read_challenge_update(slot)
+        if prior is not None:
+            if any(prior.get(k) != v for k, v in expected.items()):
+                raise WriteBlocked("challenge-update-claim-conflict")
+            if prior.get("state") != "recorded":
+                return _result("uncertain", "challenge-update-claim-uncertain", attempts=1)
+            receipt = prior.get("receipt")
+            audit = prior.get("audit")
+            if (type(receipt) is not dict or type(audit) is not dict
+                    or audit.get("proposal_sha256") != _digest(proposal)
+                    or audit.get("lesson_id") != proposal["lesson_id"]
+                    or audit.get("original_revision") != proposal["source_revision"]
+                    or audit.get("page_id") != receipt.get("page_id")):
+                raise WriteBlocked("challenge-update-replay-conflict")
+            factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
+            proof = verify_persisted_write(
+                receipt, factory, expected_request_id=request.request_id,
+                require_independent_read=True,
+            )
+            if (proof.get("read_performed") is not True
+                    or (receipt.get("status") == "persisted" and
+                        proof.get("status") != "verified-current-state")
+                    or (receipt.get("status") == "unchanged" and
+                        proof.get("status") != "no-new-write")):
+                raise WriteBlocked("challenge-update-replay-readback-unconfirmed")
+            return _result("verified-existing", "verified-existing", verified=True)
+
+        client = (client_factory or LiveLessonsClient)(request.request_id)
+        page_id, source_id, original = _source(
+            client, lesson_id=proposal["lesson_id"],
+            source_revision=proposal["source_revision"], source_refs=refs,
+        )
+        if original == proposed[_GUIDANCE_FIELD]:
+            raise WriteBlocked("challenge-no-diff-to-publish")
+
+        # This is the durable one-use claim, BEFORE the possible external PATCH.
+        state = journal.claim_challenge_update_once(slot, **expected)
+        if state != "claimed":
+            return _result("uncertain", "challenge-update-claim-uncertain", attempts=1)
+        claimed = True
+
+        def recheck() -> None:
+            updated = journal.read_lesson_challenge(slot)
+            if (updated is None or updated.get("review_status") != "approved"
+                    or _digest(updated.get("proposal")) != _digest(proposal)):
+                raise WriteBlocked("challenge-review-revoked")
+            current_grant = _owner_grant(event, context=context, now=datetime.now(timezone.utc))
+            if current_grant != request:
+                raise WriteBlocked("challenge-owner-grant-changed")
+
+        # The sole PATCH implementation and its in-process page GET remain
+        # in the existing bounded #3305 writer.
+        receipt = execute(request, client, recheck_update_approval=recheck)
+        if (receipt.get("status") not in ("persisted", "unchanged")
+                or receipt.get("page_id") != page_id
+                or receipt.get("lesson_id") != proposal["lesson_id"]):
+            return _result("uncertain", "challenge-update-writer-unconfirmed", attempts=1)
+
+        factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
+        proof = verify_persisted_write(
+            receipt, factory, expected_request_id=request.request_id,
+            require_independent_read=True, expected_source_id=source_id,
+        )
+        if (proof.get("read_performed") is not True
+                or (receipt["status"] == "persisted" and proof.get("status") != "verified-current-state")
+                or (receipt["status"] == "unchanged" and proof.get("status") != "no-new-write")):
+            return _result("uncertain", "challenge-update-readback-unconfirmed", attempts=1)
+        journal.record_challenge_update(
+            slot, receipt={
+                key: receipt.get(key) for key in (
+                    "request_id", "status", "write_attempts", "readback_verified",
+                    "reason_code", "page_id", "lesson_id", "revision")
+            }, audit={
+                "proposal_sha256": _digest(proposal), "lesson_id": proposal["lesson_id"],
+                "original_revision": proposal["source_revision"],
+                "page_id": page_id, "source_id": source_id,
+                "source_refs": list(refs),
+                "before": {_GUIDANCE_FIELD: original},
+                "after": {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]},
+                "owner_comment_id": request.comment_id,
+            },
+        )
+        return _result("verified-write" if receipt["status"] == "persisted"
+                       else "verified-existing",
+                       "independent-exact-readback-confirmed", attempts=receipt["write_attempts"],
+                       verified=True)
+    except WriteBlocked as exc:
+        return _result("uncertain" if claimed else "blocked", str(exc),
+                       attempts=1 if claimed else 0)
+    except Exception:
+        return _result("uncertain" if claimed else "blocked",
+                       "challenge-update-unavailable", attempts=1 if claimed else 0)
