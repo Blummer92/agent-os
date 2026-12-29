@@ -215,3 +215,36 @@ def test_approval_comment_deleted_before_publication(tmp_path, monkeypatch):
     result = run(j, slot, ev, client)
     assert result["status"] == "blocked"
     assert client.calls.count("write") == 0
+
+def test_preauthorized_mode_refuses_activated_source_and_preserves_dormancy(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    result = run(j, slot, ev, client, policy="preauthorized")
+    assert result["status"] == "blocked"
+    assert result["reason_code"] == "challenge-dormant-state-required"
+    assert client.calls.count("write") == 0
+    client.page["properties"]["Status"] = {"type": "select", "select": {"name": "New"}}
+    client.rows[0]["properties"]["Status"] = {"type": "select", "select": {"name": "New"}}
+    approved = run(j, slot, ev, client, policy="preauthorized")
+    assert approved["status"] == "verified-write", approved
+    assert client.calls.count("write") == 1
+    assert j.read_challenge_update(slot)["audit"]["dormant_required"] is True
+    client.page["properties"]["Surface Before Work?"]["checkbox"] = True
+    after_activation = run(j, slot, ev, client, policy="preauthorized")
+    assert after_activation["status"] == "blocked"
+    assert client.calls.count("write") == 1
+
+
+def test_approval_does_not_authorize_unrelated_field_or_usage_counter(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    original = challenge_revision.entry_for
+    monkeypatch.setattr(challenge_revision, "entry_for", lambda _id: {
+        "target_lesson_id": "LL-93",
+        "properties": {
+            "What To Do Next Time": GUIDANCE,
+            "Usage Count": 25,
+        },
+    })
+    result = run(j, slot, ev, client)
+    assert result["status"] == "blocked"
+    assert client.calls.count("write") == 0
+    assert j.read_challenge_update(slot) is None
