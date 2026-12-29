@@ -40,6 +40,8 @@ def test_trusted_ports_require_lesson_task():
         lambda query: {"results": [], "has_more": False, "next_cursor": None})
     with pytest.raises(TypeError):
         host.trusted_scheduler_ports(reader)
+    with pytest.raises(TypeError, match="lesson-task-required"):
+        host.trusted_scheduler_ports(reader, lesson_task=None)
 
 
 @pytest.mark.parametrize("evidence", [
