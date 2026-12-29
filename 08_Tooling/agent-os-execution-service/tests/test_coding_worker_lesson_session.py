@@ -511,3 +511,16 @@ def test_challenging_a_required_lesson_cannot_unlock_or_rewrite_it():
     assert answer["lesson_challenges"][0]["review_required"] is True
     assert worker.session.challenge_proposals[0]["lesson_id"] == "LL-43"
     assert worker.edit() is not None
+
+
+def test_forbidden_challenge_authority_field_never_unlocks_or_creates_proposal():
+    worker = Worker()
+    worker.turn((PREPARE, {}))
+    payload = _question_ll43(worker.assessment())
+    target = next(item for item in payload["assessment"]["assessments"]
+                  if item["lesson_id"] == "LL-43")
+    target["challenge"]["notion_write_authorized"] = True
+    worker.turn((SUBMIT, payload))
+    assert worker.session.challenge_proposals == ()
+    assert worker.session.unlocked is False
+    assert worker.edit() is not None
