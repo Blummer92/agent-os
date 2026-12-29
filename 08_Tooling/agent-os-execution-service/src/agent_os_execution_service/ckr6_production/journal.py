@@ -237,7 +237,7 @@ class FileTaskRequestJournal:
                 or not proposal["canonical_github_refs"]
                 or len(proposal["canonical_github_refs"]) > 5
                 or any(type(ref) is not str or re.fullmatch(
-                    r"https://github\\.com/Blummer92/agent-os/(issues|pull)/[1-9][0-9]*", ref
+                    r"https://github\.com/Blummer92/agent-os/(issues|pull)/[1-9][0-9]*", ref
                 ) is None for ref in proposal["canonical_github_refs"])
                 or type(proposal.get("concern")) is not str
                 or not proposal["concern"].strip()
