@@ -2,13 +2,10 @@
 import json
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 import pytest
 
 from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal, JournalUnavailable
-
-REPO = "Blummer92/agent-os"
-REQUEST = SimpleNamespace(repository=REPO, issue_number=4518)
+from challenge_test_support import REPO, REQUEST
 
 def proposal(**changes):
     value = dict(

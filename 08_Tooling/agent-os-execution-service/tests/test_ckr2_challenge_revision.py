@@ -12,13 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from agent_os_execution_service.ckr6_production.journal import FileTaskRequestJournal
+from challenge_test_support import REF, REPO
 from scripts.agent_os_notion_lessons_write import admission, catalog, challenge_revision
 from tests.agent_os_notion_lessons_write.test_writer import (
     CONTEXT, Client, PAGE_ID, REVISION, SOURCE_ID, _prop, event, page,
 )
 
-REPO = "Blummer92/agent-os"
-REF = "https://github.com/Blummer92/agent-os/issues/4518"
 REQUEST_ID = "ckr2-reviewed-guidance-test-4518"
 GUIDANCE = "Verify the exact canonical record after replay."
 NOW = datetime.now(timezone.utc)

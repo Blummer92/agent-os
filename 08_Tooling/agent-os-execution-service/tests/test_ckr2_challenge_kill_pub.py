@@ -18,6 +18,7 @@ from scripts.agent_os_notion_lessons_write import challenge_revision
 from scripts.agent_os_notion_lessons_write.admission import (
     AdmittedRequest, WriteBlocked,
 )
+from challenge_test_support import R
 from test_ckr2_challenge_revision import (
     CONTEXT, GUIDANCE, NOW, PAGE_ID, REF, REQUEST_ID, REVISION, SOURCE_ID,
     prepare,
@@ -26,13 +27,6 @@ from test_ckr2_challenge_revision import (
 ORIGINAL = "Original guidance before the approved update."
 NEW_REVISION = "2026-10-07T00:00:00.000Z"
 REF2 = "https://github.com/Blummer92/agent-os/issues/4519"
-
-
-def R(status, reason, attempts=0, verified=False):
-    """The exact _result dict shape, asserted whole everywhere."""
-    return {"status": status, "reason_code": reason,
-            "write_attempts": attempts, "readback_verified": verified,
-            "activation_authorized": False, "usage_count_authorized": False}
 
 
 def receipt(**over):

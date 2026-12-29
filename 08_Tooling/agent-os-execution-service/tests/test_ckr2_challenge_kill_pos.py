@@ -9,7 +9,6 @@ condition so an ``or`` -> ``and`` mutant changes the outcome.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
@@ -19,6 +18,9 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+from challenge_test_support import (  # noqa: E402
+    REF, REPO, REQUEST, R, RecordingEnv, _digest,
+)
 from test_ckr2_challenge_journal import journal, proposal  # sibling helpers
 from test_ckr2_challenge_revision import prepare, reader_for, run
 from test_ckr2_challenge_wiring import env as wiring_env
@@ -33,25 +35,8 @@ from agent_os_execution_service.ckr6_production.journal import (
 )
 from scripts.agent_os_notion_lessons_write import challenge_revision
 
-REPO = "Blummer92/agent-os"
-REQUEST = SimpleNamespace(repository=REPO, issue_number=4518)
 FIELD = "What To Do Next Time"
 SLOT = "lesson-challenge-" + "a" * 64
-REF = "https://github.com/Blummer92/agent-os/issues/4518"
-_OMITTED = object()
-
-
-class RecordingEnv(dict):
-    """Env mapping that records every .get key and exact default."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.calls = []
-
-    def get(self, key, default=_OMITTED):
-        self.calls.append(
-            (key, "<omitted>" if default is _OMITTED else default))
-        return super().get(key, None if default is _OMITTED else default)
 
 
 class FakeJournal:
@@ -64,11 +49,6 @@ class FakeJournal:
         if self._record_error is not None:
             raise self._record_error
         return "recorded"
-
-
-def _digest(value):
-    return hashlib.sha256(json.dumps(
-        value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _approved(tmp_path):
@@ -104,12 +84,9 @@ def _dispatch_fakes(monkeypatch, *, decide_result="decided",
             "context": context, "policy": policy,
             "client_factory": client_factory,
             "independent_factory": independent_factory})
-        return publish_result or {
-            "status": "verified-write",
-            "reason_code": "independent-exact-readback-confirmed",
-            "write_attempts": 1, "readback_verified": True,
-            "activation_authorized": False,
-            "usage_count_authorized": False}
+        return publish_result or R(
+            "verified-write", "independent-exact-readback-confirmed",
+            attempts=1, verified=True)
 
     monkeypatch.setattr(
         challenge_revision, "decide_from_owner_review_comment", decide)
@@ -154,17 +131,15 @@ def test_dispatch_write_missing_env_keys_default_exact(tmp_path, monkeypatch):
     assert call["client_factory"] is client_factory
     assert call["independent_factory"] is independent_factory
     assert seen["decide"] == []
-    assert env.calls == [
+    assert env.sentinel_calls == [
         (MODE_ENV, "off"), (JOURNAL_ENV, ""), (POLICY_ENV, "off"),
         ("GITHUB_EVENT_NAME", ""), ("GITHUB_REF", ""),
         ("GITHUB_WORKFLOW_REF", ""), ("GITHUB_RUN_ATTEMPT", "")]
 
 
 def test_dispatch_write_present_env_values_exact(tmp_path, monkeypatch):
-    seen = _dispatch_fakes(monkeypatch, publish_result={
-        "status": "blocked", "reason_code": "challenge-update-policy-off",
-        "write_attempts": 0, "readback_verified": False,
-        "activation_authorized": False, "usage_count_authorized": False})
+    seen = _dispatch_fakes(monkeypatch, publish_result=R(
+        "blocked", "challenge-update-policy-off"))
     env = RecordingEnv(wiring_env(tmp_path, policy="preauthorized"))
     env.update({"GITHUB_WORKFLOW_REF": "wf-ref", "GITHUB_RUN_ATTEMPT": "1"})
     event = {"comment": {"id": 79, "body":
@@ -206,7 +181,7 @@ def test_dispatch_review_decisions_exact(tmp_path, monkeypatch,
     assert call["comment_id"] == 101
     assert call["decision"] == decision
     assert seen["publish"] == []
-    assert env.calls == [
+    assert env.sentinel_calls == [
         (MODE_ENV, "off"), (JOURNAL_ENV, ""), (POLICY_ENV, "off")]
 
 
@@ -221,7 +196,7 @@ def test_dispatch_review_revoked_policy_missing_defaults_off(
         "state": "decided", "reason_code": "owner-review-verified",
         "write_attempts": 0}
     assert seen["decide"][0]["decision"] == "revoked"
-    assert env.calls == [
+    assert env.sentinel_calls == [
         (MODE_ENV, "off"), (JOURNAL_ENV, ""), (POLICY_ENV, "off")]
 
 
@@ -331,7 +306,7 @@ def test_dispatch_disabled_exact(tmp_path, monkeypatch, values):
     assert dispatch_owner_comment(event, env) == {
         "state": "disabled", "write_attempts": 0}
     assert seen["decide"] == [] and seen["publish"] == []
-    assert env.calls == [(MODE_ENV, "off")]
+    assert env.sentinel_calls == [(MODE_ENV, "off")]
     assert not (tmp_path / "private").exists()
 
 
@@ -642,11 +617,9 @@ def test_reconcile_happy_exact_kwargs_and_audit(
         monkeypatch)
     assert challenge_revision._reconcile_claimed(
         fake_journal, SLOT, p, prior, policy=policy,
-        independent_factory=factory) == {
-        "status": "verified-existing",
-        "reason_code": "challenge-update-reconciled", "write_attempts": 1,
-        "readback_verified": True, "activation_authorized": False,
-        "usage_count_authorized": False}
+        independent_factory=factory) == R(
+        "verified-existing", "challenge-update-reconciled",
+        attempts=1, verified=True)
     assert calls["entry_for"] == ["req-42"]
     assert calls["independent"] == ["req-42"]
     assert calls["source"] == [(reader, {
@@ -753,7 +726,7 @@ def test_reconcile_prior_missing_request_id_returns_none(monkeypatch):
 def test_sink_off_default_exact(tmp_path, values):
     env = RecordingEnv(values)
     assert challenge_sink_from_env(env) == ("off", None)
-    assert env.calls == [(MODE_ENV, "off")]
+    assert env.sentinel_calls == [(MODE_ENV, "off")]
     assert not (tmp_path / "private").exists()
 
 
@@ -764,7 +737,7 @@ def test_sink_unsupported_mode_exact(mode):
     with pytest.raises(ChallengeWiringInvalid,
                        match="^lesson-challenge-mode-unsupported$"):
         challenge_sink_from_env(env)
-    assert env.calls == [(MODE_ENV, "off")]
+    assert env.sentinel_calls == [(MODE_ENV, "off")]
 
 
 @pytest.mark.parametrize("values", [
@@ -778,7 +751,7 @@ def test_sink_journal_dir_required_exact(values):
     with pytest.raises(ChallengeWiringInvalid,
                        match="^lesson-challenge-journal-dir-required$"):
         challenge_sink_from_env(env)
-    assert env.calls == [(MODE_ENV, "off"), (JOURNAL_ENV, "")]
+    assert env.sentinel_calls == [(MODE_ENV, "off"), (JOURNAL_ENV, "")]
 
 
 def test_sink_lazy_stages_exact_and_replays(tmp_path):
@@ -991,10 +964,8 @@ def test_replay_happy_exact_kwargs_verified_existing(
         monkeypatch, receipt_status=receipt_status)
     assert challenge_revision._recorded_replay(
         fake_journal, SLOT, p, prior, policy=policy,
-        independent_factory=factory) == {
-        "status": "verified-existing", "reason_code": "verified-existing",
-        "write_attempts": 0, "readback_verified": True,
-        "activation_authorized": False, "usage_count_authorized": False}
+        independent_factory=factory) == R(
+        "verified-existing", "verified-existing", verified=True)
     assert calls["independent"] == ["req-42"]
     (receipt, proof_factory, proof_kwargs), = calls["proof"]
     assert receipt is prior["receipt"]
@@ -1122,17 +1093,13 @@ def test_replay_source_revision_and_unchecked_audit_fields(monkeypatch):
 def test_verified_write_then_verified_existing_replay_exact(
         tmp_path, monkeypatch):
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
-    assert run(j, slot, ev, client) == {
-        "status": "verified-write",
-        "reason_code": "independent-exact-readback-confirmed",
-        "write_attempts": 1, "readback_verified": True,
-        "activation_authorized": False, "usage_count_authorized": False}
+    assert run(j, slot, ev, client) == R(
+        "verified-write", "independent-exact-readback-confirmed",
+        attempts=1, verified=True)
     assert client.calls.count("write") == 1
     assert run(j, slot, ev, client,
-               independent=lambda _id: reader_for(client)) == {
-        "status": "verified-existing", "reason_code": "verified-existing",
-        "write_attempts": 0, "readback_verified": True,
-        "activation_authorized": False, "usage_count_authorized": False}
+               independent=lambda _id: reader_for(client)) == R(
+        "verified-existing", "verified-existing", verified=True)
     assert client.calls.count("write") == 1
 
 

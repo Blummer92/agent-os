@@ -14,7 +14,6 @@ CI mutmut is the oracle; mutmut is never run locally.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
@@ -25,6 +24,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+from challenge_test_support import (  # noqa: E402
+    RecordingEnv as _RecordingEnviron, _digest,
+)
 from test_ckr2_challenge_journal import proposal  # noqa: E402
 
 from agent_os_execution_service.ckr6_production import journal as journal_module  # noqa: E402
@@ -46,11 +48,6 @@ CONTEXT = {"event_name": "issue_comment", "ref": "refs/heads/main",
 POLICY_OFF = {"status": "blocked", "reason_code": "challenge-update-policy-off",
               "write_attempts": 0, "readback_verified": False}
 SLOT = "lesson-challenge-" + "0" * 64
-
-
-def _digest(value) -> str:
-    return hashlib.sha256(json.dumps(
-        value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _iso(moment: datetime) -> str:
@@ -115,18 +112,6 @@ def test_challenge_entry_unserializable_exact_invalid_code(packet_id):
 
 
 # --- challenge_review_runner.main (neg2) ------------------------------------
-
-class _RecordingEnviron(dict):
-    """Records every get() call with its exact argument tuple."""
-
-    def __init__(self, values=()):
-        super().__init__(values)
-        self.calls = []
-
-    def get(self, key, *args):
-        self.calls.append((key, args))
-        return super().get(key, args[0] if args else None)
-
 
 def _saved_receipts(monkeypatch):
     saved = []

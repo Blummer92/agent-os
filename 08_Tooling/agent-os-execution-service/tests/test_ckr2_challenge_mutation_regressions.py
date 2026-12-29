@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+from challenge_test_support import R, REQUEST  # noqa: E402
 from test_ckr2_challenge_journal import journal, proposal  # noqa: E402
 from test_ckr2_challenge_revision import NOW, REPO, prepare, reader_for, run  # noqa: E402
 from test_ckr2_challenge_wiring import env as wiring_env  # noqa: E402
@@ -27,9 +28,6 @@ from agent_os_execution_service.ckr6_production.journal import (  # noqa: E402
     JournalUnavailable,
 )
 from scripts.agent_os_notion_lessons_write import admission, challenge_revision  # noqa: E402
-
-REQUEST = SimpleNamespace(repository=REPO, issue_number=4518)
-
 
 # --- wiring exact shapes / codes -------------------------------------------
 
@@ -134,20 +132,15 @@ def test_recorded_replay_audit_tamper_refused(tmp_path, monkeypatch, field, valu
     j, slot, ev, client = _recorded(tmp_path, monkeypatch)
     _tamper_update(tmp_path, lambda e: e["audit"].__setitem__(field, value))
     result = run(j, slot, ev, client)
-    assert result == {"status": "blocked",
-                      "reason_code": "challenge-update-replay-conflict",
-                      "write_attempts": 0, "readback_verified": False,
-                      "activation_authorized": False,
-                      "usage_count_authorized": False}, result
+    assert result == R("blocked",
+                       "challenge-update-replay-conflict"), result
     assert client.calls.count("write") == 1
 
 
 def test_recorded_replay_exact_result_and_proof_variants(tmp_path, monkeypatch):
     j, slot, ev, client = _recorded(tmp_path, monkeypatch)
-    assert run(j, slot, ev, client) == {
-        "status": "verified-existing", "reason_code": "verified-existing",
-        "write_attempts": 0, "readback_verified": True,
-        "activation_authorized": False, "usage_count_authorized": False}
+    assert run(j, slot, ev, client) == R(
+        "verified-existing", "verified-existing", verified=True)
     for proof in ({"read_performed": False, "status": "verified-current-state"},
                   {"read_performed": True, "status": "no-new-write"},
                   {"read_performed": True, "status": "unverified"}):
@@ -768,11 +761,9 @@ def test_reconcile_exact_result_and_audit(tmp_path, monkeypatch):
         "What To Do Next Time", GUIDANCE)
     client.page["last_edited_time"] = "2026-12-29T00:00:00.000Z"
     result = run(j, slot, ev, client)
-    assert result == {"status": "verified-existing",
-                      "reason_code": "challenge-update-reconciled",
-                      "write_attempts": 1, "readback_verified": True,
-                      "activation_authorized": False,
-                      "usage_count_authorized": False}, result
+    assert result == R("verified-existing",
+                       "challenge-update-reconciled",
+                       attempts=1, verified=True), result
     assert client.calls.count("write") == 0
     saved = j.read_challenge_update(slot)
     assert saved["state"] == "recorded"
@@ -859,11 +850,9 @@ def test_grant_boundaries_and_distinct_codes(tmp_path, monkeypatch):
 def test_publish_exact_results_and_audit(tmp_path, monkeypatch):
     j, slot, ev, client = prepare(tmp_path, monkeypatch)
     result = run(j, slot, ev, client)
-    assert result == {"status": "verified-write",
-                      "reason_code": "independent-exact-readback-confirmed",
-                      "write_attempts": 1, "readback_verified": True,
-                      "activation_authorized": False,
-                      "usage_count_authorized": False}, result
+    assert result == R(
+        "verified-write", "independent-exact-readback-confirmed",
+        attempts=1, verified=True), result
     saved = j.read_challenge_update(slot)
     assert saved["state"] == "recorded"
     assert saved["comment_id"] == 100
