@@ -109,7 +109,7 @@ REASONS = frozenset((
     "challenge-update-readback-unconfirmed", "challenge-update-replay-conflict",
     "challenge-update-replay-readback-unconfirmed",
     "challenge-update-unavailable", "challenge-update-writer-unconfirmed",
-    "challenge-independent-reader-not-distinct",
+    "challenge-independent-reader-not-distinct", "challenge-grant-invalid-transport", "challenge-grant-invalid-owner-comment", "challenge-grant-invalid-owner-command", "challenge-grant-binding-invalid", "challenge-grant-scope-invalid", "challenge-grant-owner-comment-changed", "challenge-grant-expired", "challenge-review-wrong-issue", "challenge-review-bad-issue-identity", "challenge-update-private-preview-location", "challenge-update-invalid-arguments", "challenge-update-oversized-owner-event", "challenge-update-invalid-owner-event",
     "challenge-update-reconciled",
     "independent-exact-readback-confirmed", "owner-review-verified",
     "verified-existing",

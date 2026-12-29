@@ -66,7 +66,7 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
                 or context.get("run_attempt") not in (None, "", "1")
                 or (event.get("repository", {}).get("full_name"),
                     event.get("repository", {}).get("id")) != (REPOSITORY, REPOSITORY_ID)):
-            raise ValueError("invalid transport")
+            raise WriteBlocked("challenge-grant-invalid-transport")
         issue = event["issue"]
         comment = event["comment"]
         if (type(issue.get("number")) is not int or issue["number"] < 1
@@ -75,18 +75,18 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
                 or type(comment.get("id")) is not int or comment["id"] < 1
                 or not is_owner(comment.get("user", {}))
                 or comment.get("created_at") != comment.get("updated_at")):
-            raise ValueError("invalid owner comment")
+            raise WriteBlocked("challenge-grant-invalid-owner-comment")
         body = comment.get("body")
         if type(body) is not str or not body.startswith(CHALLENGE_WRITE_COMMAND) or len(body) > 512:
-            raise ValueError("invalid owner command")
+            raise WriteBlocked("challenge-grant-invalid-owner-command")
         parts = body[len(CHALLENGE_WRITE_COMMAND):].split(" ")
         if len(parts) != 5 or parts[0] != slot or parts[1] != _digest(proposal):
-            raise ValueError("challenge binding invalid")
+            raise WriteBlocked("challenge-grant-binding-invalid")
         request_id, lesson_id, revision = parts[2:]
         if (re.fullmatch("[a-z0-9][a-z0-9-]{0,79}", request_id) is None
                 or LESSON_ID.fullmatch(lesson_id) is None
                 or revision != proposal.get("source_revision")):
-            raise ValueError("reviewed scope invalid")
+            raise WriteBlocked("challenge-grant-scope-invalid")
         # Use the canonical GitHub account and exact immutable comment, not an
         # actor, body, source URL or approval asserted by the model.
         canonical_issue = _get("/issues/" + str(issue["number"]))
@@ -101,12 +101,14 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
                 or canonical.get("created_at") != comment["created_at"]
                 or canonical.get("updated_at") != comment["updated_at"]
                 or not is_owner(canonical.get("user", {}))):
-            raise ValueError("owner comment changed")
+            raise WriteBlocked("challenge-grant-owner-comment-changed")
         created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
         if (created.tzinfo is None or now.tzinfo is None
                 or created > now + timedelta(minutes=1)
                 or now > created + GRANT_LIFETIME):
-            raise ValueError("grant expired")
+            raise WriteBlocked("challenge-grant-expired")
+    except WriteBlocked:
+        raise
     except Exception:
         raise WriteBlocked("challenge-owner-grant-unverified") from None
     return AdmittedRequest(comment["id"], lesson_id, revision,
@@ -192,11 +194,11 @@ def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
         issue_url = comment.get("issue_url")
         if (type(issue_url) is not str
                 or not issue_url.startswith("https://api.github.com/repos/" + REPOSITORY + "/issues/")):
-            raise ValueError("wrong review issue")
+            raise WriteBlocked("challenge-review-wrong-issue")
         issue_number = issue_url.rsplit("/", 1)[1]
         if (re.fullmatch("[1-9][0-9]*", issue_number) is None
                 or int(issue_number) != proposal.get("issue_number")):
-            raise ValueError("bad issue identity")
+            raise WriteBlocked("challenge-review-bad-issue-identity")
         issue = _get("/issues/" + issue_number)
         created = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
         valid = (comment.get("id") == comment_id
@@ -208,6 +210,8 @@ def verify_review_comment(slot: str, proposal: dict, reviewer: str, *,
                  and created.tzinfo is not None
                  and created <= now + timedelta(minutes=1)
                  and now <= created + GRANT_LIFETIME)
+    except WriteBlocked:
+        raise
     except Exception:
         raise WriteBlocked("challenge-owner-review-unverified") from None
     if not valid:

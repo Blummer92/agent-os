@@ -166,7 +166,7 @@ def _codes_in(tree):
                 fname = node.func.attr
             else:
                 fname = None
-            if fname in ("WriteBlocked", "ValueError") and node.args:
+            if fname in ("WriteBlocked", "ValueError", "_RunnerBlocked") and node.args:
                 arg = node.args[0]
                 if isinstance(arg, ast.Constant) and type(arg.value) is str:
                     codes.add(arg.value)

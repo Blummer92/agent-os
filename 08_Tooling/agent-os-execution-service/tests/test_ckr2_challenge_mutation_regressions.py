@@ -295,7 +295,7 @@ def test_runner_decide_forwarding_exact(tmp_path, monkeypatch, action, decision)
     assert runner.main(["--action", action, "--slot", "slot-1",
                         "--output", str(out)]) == 1
     assert saved[-1][1] == {"status": "blocked",
-        "reason_code": "challenge-update-unavailable",
+        "reason_code": "challenge-update-invalid-arguments",
         "write_attempts": 0, "readback_verified": False}
 
 
@@ -323,12 +323,14 @@ def test_runner_publish_context_forwarding_exact(tmp_path, monkeypatch):
     assert seen["context"] == {"event_name": "issue_comment",
         "ref": "refs/heads/main", "workflow_ref": "wf@refs/heads/main",
         "run_attempt": "1"}
-    for payload in ('[1,2]', 'x' * (runner.MAX_EVENT_BYTES + 1)):
+    for payload, code in (('[1,2]', "challenge-update-invalid-owner-event"),
+                          ('x' * (runner.MAX_EVENT_BYTES + 1),
+                           "challenge-update-oversized-owner-event")):
         event_file.write_text(payload)
         assert runner.main(["--action", "publish", "--slot", "slot-9",
                             "--owner-event", str(event_file),
                             "--output", str(out)]) == 1
-        assert saved[-1][1]["reason_code"] == "challenge-update-unavailable"
+        assert saved[-1][1]["reason_code"] == code
     assert runner.main(["--action", "publish", "--slot", "slot-9",
                         "--output", str(out)]) == 1
 
@@ -355,6 +357,8 @@ def test_runner_inspect_preview_guards_exact(tmp_path, monkeypatch):
     outside = tmp_path.parent / "outside.json"
     assert runner.main(["--action", "inspect", "--slot", "slot-2",
                         "--output", str(outside)]) == 1
+    assert saved[-1][1]["reason_code"] == \
+        "challenge-update-private-preview-location"
     link = tmp_path / "link.json"
     link.symlink_to(out)
     assert runner.main(["--action", "inspect", "--slot", "slot-2",
@@ -364,7 +368,9 @@ def test_runner_inspect_preview_guards_exact(tmp_path, monkeypatch):
     os.chmod(tmp_path, 0o755)
     assert runner.main(["--action", "inspect", "--slot", "slot-2",
                         "--output", str(out)]) == 1
-    assert saved[-1][1]["reason_code"] == "challenge-update-unavailable"
+    assert saved[-1][1]["reason_code"] in (
+        "challenge-update-private-preview-location",
+        "challenge-update-unavailable")
 
 
 # --- owner grant tamper matrix ----------------------------------------------
@@ -415,7 +421,7 @@ def test_owner_grant_context_and_event_tamper_refused(tmp_path, monkeypatch):
         sub.mkdir()
         result, client = _grant_result(sub, monkeypatch, mutate, context)
         assert result["status"] == "blocked", (index, result)
-        assert result["reason_code"] == "challenge-owner-grant-unverified", index
+        assert result["reason_code"].startswith("challenge-grant-"), (index, result)
         assert client.calls.count("write") == 0, index
 
 
@@ -574,3 +580,361 @@ def test_challenge_entry_validation_matrix(tmp_path):
     with pytest.raises(JournalUnavailable, match="^lesson-challenge-oversized$"):
         big.stage_lesson_challenges(REQUEST, (proposal(
             packet_id="x" * 70000),))
+
+
+def test_release_recorded_and_readback_failure_exact(tmp_path, monkeypatch):
+    j, slot, ev, client = _recorded(tmp_path, monkeypatch)
+    saved = j.read_challenge_update(slot)
+    with pytest.raises(JournalUnavailable, match="^challenge-update-conflict$"):
+        j.release_challenge_update_claim(
+            slot, comment_id=saved["comment_id"], request_id=saved["request_id"],
+            original_revision=saved["original_revision"], reason="x-refused")
+    # Readback mismatch after release write is unconfirmed, exact code.
+    j2 = journal(tmp_path / "second")
+    p = proposal()
+    j2.stage_lesson_challenges(REQUEST, (p,))
+    (slot2,), _ = j2.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(
+        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    j2.decide_lesson_challenge(slot2, expected_proposal_sha256=digest,
+                               decision="approved", reviewer="owner")
+    args = dict(comment_id=7, request_id="r", original_revision=p["source_revision"])
+    assert j2.claim_challenge_update_once(slot2, **args) == "claimed"
+    original_read = j2._read_json
+    calls = []
+    def flaky(name, **kw):
+        calls.append(name)
+        value = original_read(name, **kw)
+        return {**value, "state": "claimed"} if len(calls) > 1 else value
+    monkeypatch.setattr(j2, "_read_json", flaky)
+    with pytest.raises(JournalUnavailable,
+                       match="^challenge-update-readback-unconfirmed$"):
+        j2.release_challenge_update_claim(slot2, **args, reason="x-refused")
+
+
+def test_verify_review_comment_boundaries_and_issue_url(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch, review="pending")
+    proposal_doc = j.read_lesson_challenge(slot)["proposal"]
+    digest = hashlib.sha256(json.dumps(
+        proposal_doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    original = challenge_revision._get
+    def variant(comment=None, issue=None):
+        def get(path):
+            value = original(path)
+            if path == "/issues/comments/101":
+                value = {**value,
+                         "body": f"/agent-os lesson-review {slot} {digest} approved"}
+                value.update(comment or {})
+            if path == "/issues/4518":
+                value = {**value, **(issue or {})}
+            return value
+        return get
+    def verify(now=NOW):
+        return challenge_revision.verify_review_comment(
+            slot, proposal_doc, "github-comment:101",
+            decision="approved", now=now)
+    edge_future = (NOW + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
+    monkeypatch.setattr(challenge_revision, "_get", variant(
+        {"created_at": edge_future, "updated_at": edge_future}))
+    assert verify() == "github-comment:101"
+    created = NOW.isoformat().replace("+00:00", "Z")
+    monkeypatch.setattr(challenge_revision, "_get", variant(
+        {"created_at": created, "updated_at": created}))
+    assert verify(now=NOW + timedelta(hours=24)) == "github-comment:101"
+    with pytest.raises(admission.WriteBlocked,
+                       match="^challenge-owner-review-unverified$"):
+        verify(now=NOW + timedelta(hours=24, seconds=1))
+    for comment, code in (
+            ({"issue_url": None}, "challenge-review-wrong-issue"),
+            ({"issue_url": 4518}, "challenge-review-wrong-issue"),
+            ({"issue_url": "https://api.github.com/repos/evil/agent-os/issues/4518"},
+             "challenge-review-wrong-issue"),
+            ({"issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/0"},
+             "challenge-review-bad-issue-identity"),
+            ({"issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/04518"},
+             "challenge-review-bad-issue-identity"),
+            ({"issue_url": "https://api.github.com/repos/Blummer92/agent-os/issues/999"},
+             "challenge-review-bad-issue-identity"),
+            ({"user": None}, "challenge-owner-review-unverified"),
+            ({"user": {}}, "challenge-owner-review-unverified"),
+            ({"created_at": "not-a-date", "updated_at": "not-a-date"},
+             "challenge-owner-review-unverified")):
+        monkeypatch.setattr(challenge_revision, "_get", variant(comment))
+        with pytest.raises(admission.WriteBlocked, match=f"^{code}$"):
+            verify()
+
+
+def test_independent_reader_tokenless_and_list_forwarding(tmp_path):
+    writer = SimpleNamespace(_token="writer-secret")
+    reader = SimpleNamespace(_token=None)
+    assert challenge_revision._independent_client(
+        lambda _rid: reader, "req", writer_client=writer) is reader
+    assert challenge_revision._independent_client(
+        lambda _rid: SimpleNamespace(), "req", writer_client=writer) is not None
+    mode, sink = challenge_sink_from_env(wiring_env(tmp_path))
+    for index in range(3):
+        sink(SimpleNamespace(repository=REPO), (proposal(packet_id=f"p{index}"),))
+    page = list_lesson_challenges(wiring_env(tmp_path), limit=2)
+    assert page["state"] == "listed" and len(page["slots"]) == 2
+    assert page["more"] is True
+    rest = list_lesson_challenges(wiring_env(tmp_path), limit=2,
+                                  after=page["slots"][-1])
+    assert len(rest["slots"]) == 1 and rest["more"] is False
+    assert rest["slots"][0] not in page["slots"]
+
+
+def _approved_journal(tmp_path):
+    j = journal(tmp_path)
+    p = proposal()
+    j.stage_lesson_challenges(REQUEST, (p,))
+    (slot,), _ = j.lesson_challenge_page()
+    digest = hashlib.sha256(json.dumps(
+        p, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    j.decide_lesson_challenge(slot, expected_proposal_sha256=digest,
+                              decision="approved", reviewer="owner")
+    return j, slot, p
+
+
+def test_claim_exact_codes_shapes_and_tamper(tmp_path, monkeypatch):
+    j, slot, p = _approved_journal(tmp_path)
+    args = dict(comment_id=9, request_id="req-1",
+                original_revision=p["source_revision"])
+    for change in ({"comment_id": 0}, {"comment_id": "9"}, {"comment_id": True},
+                   {"request_id": "Bad"}, {"request_id": ""},
+                   {"request_id": "x" * 81}, {"original_revision": ""},
+                   {"original_revision": 1}):
+        with pytest.raises(JournalUnavailable,
+                           match="^challenge-update-grant-invalid$"):
+            j.claim_challenge_update_once(slot, **{**args, **change})
+    assert j.claim_challenge_update_once(
+        slot, **{**args, "request_id": "x" * 80}) == "claimed"
+    saved = j.read_challenge_update(slot)
+    assert saved["state"] == "claimed" and saved["comment_id"] == 9
+    assert saved["request_id"] == "x" * 80
+    assert j.claim_challenge_update_once(
+        slot, **{**args, "request_id": "x" * 80}) == "uncertain"
+    with pytest.raises(JournalUnavailable, match="^challenge-update-conflict$"):
+        j.claim_challenge_update_once(slot, **args)
+    # Pending review cannot claim.
+    j2 = journal(tmp_path / "pending")
+    j2.stage_lesson_challenges(REQUEST, (proposal(),))
+    (slot2,), _ = j2.lesson_challenge_page()
+    with pytest.raises(JournalUnavailable,
+                       match="^challenge-update-review-not-approved$"):
+        j2.claim_challenge_update_once(slot2, **args)
+    # Tampered saved shapes conflict instead of re-arming.
+    path, = (tmp_path / "private").glob("challenge-update-*.json")
+    entry = json.loads(path.read_text())
+    for mutate in (lambda e: e.update(extra=1),
+                   lambda e: e.update(state="bogus"),
+                   lambda e: e.update(state="recorded"),
+                   lambda e: e.update(state="recorded", receipt=[], audit={}),
+                   lambda e: e.pop("comment_id")):
+        tampered = json.loads(json.dumps(entry))
+        mutate(tampered)
+        path.write_text(json.dumps(tampered, sort_keys=True,
+                                   separators=(",", ":")))
+        with pytest.raises(JournalUnavailable,
+                           match="^challenge-update-conflict$"):
+            j.claim_challenge_update_once(
+                slot, **{**args, "request_id": "x" * 80})
+    path.write_text(json.dumps(entry, sort_keys=True, separators=(",", ":")))
+    # Readback failure after claim write is unconfirmed.
+    j3, slot3, _p3 = _approved_journal(tmp_path / "third")
+    original_read = j3._read_json
+    calls = []
+    def flaky(name, **kw):
+        value = original_read(name, **kw)
+        if name.startswith("challenge-update-"):
+            calls.append(name)
+            if len(calls) > 1:
+                return {**value, "state": "recorded"}
+        return value
+    monkeypatch.setattr(j3, "_read_json", flaky)
+    with pytest.raises(JournalUnavailable,
+                       match="^challenge-update-readback-unconfirmed$"):
+        j3.claim_challenge_update_once(slot3, **args)
+
+
+def test_reconcile_exact_result_and_audit(tmp_path, monkeypatch):
+    # Ambiguous claim, page already applied: reconcile records, no PATCH.
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION
+    assert j.claim_challenge_update_once(
+        slot, comment_id=100, request_id=REQUEST_ID,
+        original_revision=REVISION) == "claimed"
+    from test_ckr2_challenge_revision import _prop
+    client.page["properties"]["What To Do Next Time"] = _prop(
+        "What To Do Next Time", GUIDANCE)
+    client.page["last_edited_time"] = "2026-12-29T00:00:00.000Z"
+    result = run(j, slot, ev, client)
+    assert result == {"status": "verified-existing",
+                      "reason_code": "challenge-update-reconciled",
+                      "write_attempts": 1, "readback_verified": True,
+                      "activation_authorized": False,
+                      "usage_count_authorized": False}, result
+    assert client.calls.count("write") == 0
+    saved = j.read_challenge_update(slot)
+    assert saved["state"] == "recorded"
+    assert saved["audit"]["reconciled"] is True
+    assert saved["audit"]["after"]["What To Do Next Time"] == GUIDANCE
+    assert saved["receipt"]["status"] == "persisted"
+
+
+def test_runner_env_defaults_argparse_and_save_failure(tmp_path, monkeypatch):
+    saved = []
+    monkeypatch.setattr(runner, "_save_receipt",
+                        lambda path, result: saved.append(result) or True)
+    for key in (runner.POLICY_ENV, runner.JOURNAL_ENV, "GITHUB_EVENT_NAME",
+                "GITHUB_REF", "GITHUB_WORKFLOW_REF", "GITHUB_RUN_ATTEMPT",
+                runner.DATA_SOURCE_ENV):
+        monkeypatch.delenv(key, raising=False)
+    out = tmp_path / "out.json"
+    assert runner.main(["--action", "publish", "--slot", "s",
+                        "--output", str(out)]) == 1
+    assert saved[-1]["reason_code"] == "challenge-update-policy-off"
+    monkeypatch.setenv(runner.POLICY_ENV, "ask-owner")
+    monkeypatch.setenv(runner.JOURNAL_ENV, str(tmp_path))
+    seen = {}
+    monkeypatch.setattr(runner, "publish_approved_challenge",
+                        lambda j, slot, ev, **kw: seen.update(kw) or
+                        {"status": "blocked", "reason_code": "x",
+                         "write_attempts": 0, "readback_verified": False})
+    event_file = tmp_path / "event.json"
+    event_file.write_text("{}")
+    assert runner.main(["--action", "publish", "--slot", "s",
+                        "--owner-event", str(event_file),
+                        "--output", str(out)]) == 1
+    assert seen["context"] == {"event_name": "", "ref": "",
+                               "workflow_ref": "", "run_attempt": ""}
+    assert seen["policy"] == "ask-owner"
+    for argv in (["--action", "bogus", "--slot", "s", "--output", str(out)],
+                 ["--action", "publish", "--output", str(out)],
+                 ["--action", "publish", "--slot", "s"]):
+        with pytest.raises(SystemExit) as excinfo:
+            runner.main(argv)
+        assert excinfo.value.code == 2
+    monkeypatch.setattr(runner, "_save_receipt", lambda path, result: False)
+    monkeypatch.setattr(runner, "decide_from_owner_review_comment",
+                        lambda *a, **kw: "decided")
+    assert runner.main(["--action", "reject", "--slot", "s",
+                        "--owner-comment-id", "1", "--output", str(out)]) == 1
+
+
+def test_grant_boundaries_and_distinct_codes(tmp_path, monkeypatch):
+    from copy import deepcopy
+    # Exact lifetime boundaries remain valid grants.
+    j, slot, ev, client = prepare(tmp_path / "a", monkeypatch)
+    assert run(j, slot, ev, client, now=NOW + timedelta(hours=24))["status"] \
+        == "verified-write"
+    j, slot, ev, client = prepare(tmp_path / "b", monkeypatch)
+    future = (NOW + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
+    ev2 = deepcopy(ev)
+    ev2["comment"]["created_at"] = future
+    ev2["comment"]["updated_at"] = future
+    # Canonical reread still returns the original timestamps: changed.
+    result = run(j, slot, ev2, client)
+    assert result["reason_code"] == "challenge-grant-owner-comment-changed"
+    cases = [
+        (lambda e: e.update(action="edited"), "challenge-grant-invalid-transport"),
+        (lambda e: e["issue"].update(number=0),
+         "challenge-grant-invalid-owner-comment"),
+        (lambda e: e["comment"].update(body="x" * 513),
+         "challenge-grant-invalid-owner-command"),
+        (lambda e: e["comment"].update(
+            body=e["comment"]["body"] + " extra"),
+         "challenge-grant-binding-invalid"),
+        (lambda e: e["comment"].update(
+            body=e["comment"]["body"].replace("LL-93", "LL-0")),
+         "challenge-grant-scope-invalid"),
+    ]
+    for index, (mutate, code) in enumerate(cases):
+        sub = tmp_path / f"c{index}"
+        sub.mkdir()
+        result, client = _grant_result(sub, monkeypatch, mutate)
+        assert result["reason_code"] == code, (index, result)
+        assert client.calls.count("write") == 0
+
+
+def test_publish_exact_results_and_audit(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    result = run(j, slot, ev, client)
+    assert result == {"status": "verified-write",
+                      "reason_code": "independent-exact-readback-confirmed",
+                      "write_attempts": 1, "readback_verified": True,
+                      "activation_authorized": False,
+                      "usage_count_authorized": False}, result
+    saved = j.read_challenge_update(slot)
+    assert saved["state"] == "recorded"
+    assert saved["comment_id"] == 100
+    assert saved["audit"]["lesson_id"] == "LL-93"
+    assert saved["audit"]["source_preview_digest"] == "a" * 64
+    assert saved["receipt"]["status"] in ("persisted", "unchanged")
+    # Policy off blocks before any write, exact shape.
+    j2, slot2, ev2, client2 = prepare(tmp_path / "off", monkeypatch)
+    blocked = run(j2, slot2, ev2, client2, policy="off")
+    assert blocked["status"] == "blocked" and blocked["write_attempts"] == 0
+    assert blocked["readback_verified"] is False
+    assert client2.calls.count("write") == 0
+    # Pending review blocks publish.
+    j3, slot3, ev3, client3 = prepare(tmp_path / "pending", monkeypatch,
+                                      review="pending")
+    pending = run(j3, slot3, ev3, client3)
+    assert pending["status"] == "blocked" and pending["write_attempts"] == 0
+    assert client3.calls.count("write") == 0
+
+
+def test_dispatch_exact_routing_and_forwarding(tmp_path, monkeypatch):
+    from agent_os_execution_service.ckr6_production import challenge_wiring as wiring
+    env = wiring_env(tmp_path, policy="ask-owner")
+    env.update({"GITHUB_EVENT_NAME": "issue_comment", "GITHUB_REF": "refs/heads/main",
+                "GITHUB_WORKFLOW_REF": "wf", "GITHUB_RUN_ATTEMPT": "1"})
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "hello"}}, env) == {"state": "ignored",
+                                                 "write_attempts": 0}
+    assert wiring.dispatch_owner_comment("nope", env) == {
+        "state": "ignored", "write_attempts": 0}
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "/agent-os lesson-review only-two"}}, env) == {
+        "state": "blocked", "reason_code": "challenge-review-command-invalid",
+        "write_attempts": 0}
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "/agent-os lesson-review s d bogus"}}, env) == {
+        "state": "blocked", "reason_code": "challenge-review-command-invalid",
+        "write_attempts": 0}
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "/agent-os lesson-challenge-write a b"}}, env) == {
+        "state": "blocked", "reason_code": "challenge-owner-grant-unverified",
+        "write_attempts": 0}
+    off_env = wiring_env(tmp_path, policy="off")
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "/agent-os lesson-review s d approved",
+                     "id": 5}}, off_env) == {
+        "state": "blocked", "reason_code": "challenge-update-policy-off",
+        "write_attempts": 0}
+    seen = {}
+    monkeypatch.setattr(challenge_revision, "decide_from_owner_review_comment",
+                        lambda j, slot, **kw: seen.update(slot=slot, **kw) or "decided")
+    assert wiring.dispatch_owner_comment(
+        {"comment": {"body": "/agent-os lesson-review slot-1 digest rejected",
+                     "id": 77}}, off_env) == {
+        "state": "decided", "reason_code": "owner-review-verified",
+        "write_attempts": 0}
+    assert seen == {"slot": "slot-1", "comment_id": 77, "decision": "rejected"}
+    monkeypatch.setattr(challenge_revision, "publish_approved_challenge",
+                        lambda j, slot, ev, **kw: seen.update(
+                            slot=slot, event=ev, **kw) or
+                        {"status": "verified-write", "reason_code": "r",
+                         "write_attempts": 1, "readback_verified": True})
+    event = {"comment": {"body": "/agent-os lesson-challenge-write slot-2 d req LL-93 rev",
+                         "id": 78}}
+    assert wiring.dispatch_owner_comment(event, env) == {
+        "state": "verified-write", "status": "verified-write",
+        "reason_code": "r", "write_attempts": 1, "readback_verified": True}
+    assert seen["slot"] == "slot-2" and seen["event"] is event
+    assert seen["policy"] == "ask-owner"
+    assert seen["context"] == {"event_name": "issue_comment",
+                               "ref": "refs/heads/main", "workflow_ref": "wf",
+                               "run_attempt": "1"}
+    assert wiring.dispatch_owner_comment(event, wiring_env(tmp_path, mode="off")) == {
+        "state": "disabled", "write_attempts": 0}

@@ -31,6 +31,10 @@ class _PrivateChallengeReader(LessonsReadback):
         )
 
 
+class _RunnerBlocked(Exception):
+    """Finite reason code carried into the blocked receipt."""
+
+
 POLICY_ENV = "AGENT_OS_LESSON_CHALLENGE_POLICY"
 JOURNAL_ENV = "AGENT_OS_LESSON_CHALLENGE_JOURNAL_DIR"
 
@@ -72,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
                     or args.output.parent.resolve() != Path(directory).resolve()
                     or st.st_uid != os.geteuid()
                     or stat.S_IMODE(st.st_mode) & 0o077):
-                raise ValueError("private preview location invalid")
+                raise _RunnerBlocked("challenge-update-private-preview-location")
             preview = private_review_preview(
                 journal, args.slot,
                 source_reader=_PrivateChallengeReader(
@@ -81,14 +85,14 @@ def main(argv: list[str] | None = None) -> int:
             result = {"status": "previewed", **preview}
         elif args.action == "publish":
             if args.owner_event is None or args.owner_comment_id is not None:
-                raise ValueError("invalid arguments")
+                raise _RunnerBlocked("challenge-update-invalid-arguments")
             with args.owner_event.open("rb") as stream:
                 raw = stream.read(MAX_EVENT_BYTES + 1)
             if len(raw) > MAX_EVENT_BYTES:
-                raise ValueError("oversized owner event")
+                raise _RunnerBlocked("challenge-update-oversized-owner-event")
             event = json.loads(raw)
             if type(event) is not dict:
-                raise ValueError("invalid owner event")
+                raise _RunnerBlocked("challenge-update-invalid-owner-event")
             context = {
                 "event_name": os.environ.get("GITHUB_EVENT_NAME", ""),
                 "ref": os.environ.get("GITHUB_REF", ""),
@@ -100,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             if args.owner_event is not None or type(args.owner_comment_id) is not int:
-                raise ValueError("invalid arguments")
+                raise _RunnerBlocked("challenge-update-invalid-arguments")
             outcome = decide_from_owner_review_comment(
                 journal, args.slot, comment_id=args.owner_comment_id,
                 decision={"approve": "approved", "reject": "rejected",
@@ -108,6 +112,9 @@ def main(argv: list[str] | None = None) -> int:
             )
             result = {"status": outcome, "reason_code": "owner-review-verified",
                       "write_attempts": 0, "readback_verified": True}
+    except _RunnerBlocked as exc:
+        result = {"status": "blocked", "reason_code": str(exc),
+                  "write_attempts": 0, "readback_verified": False}
     except Exception:
         result = {"status": "blocked", "reason_code": "challenge-update-unavailable",
                   "write_attempts": 0, "readback_verified": False}
