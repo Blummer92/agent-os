@@ -20,7 +20,8 @@ from .admission import (AdmittedRequest, WriteBlocked, is_owner, _get,
 from .catalog import LESSON_ID, entry_for
 from .live import LiveLessonsClient
 from .verify_live_write import verify_persisted_write
-from .writer import _duplicate_sources, _find_lesson_id, _lesson_id, _page, _values, execute
+from .writer import (_create_protected_fields_safe, _duplicate_sources,
+                     _find_lesson_id, _lesson_id, _page, _values, execute)
 
 # Owner can delete/edit the source comment to revoke before the PATCH.
 # No indefinitely valid "autowrite" switch is accepted.
@@ -106,7 +107,7 @@ def _owner_grant(event: dict, *, context: dict, now: datetime,
 
 
 def _source(client: Any, *, lesson_id: str, source_revision: str,
-            source_refs: tuple[str, ...]) -> tuple[str, str, str]:
+            source_refs: tuple[str, ...], require_dormant: bool) -> tuple[str, str, str]:
     """Read the unique canonical Notion source record and original text."""
     source_id = client.verify_binding()
     match = LESSON_ID.fullmatch(lesson_id)
@@ -122,6 +123,8 @@ def _source(client: Any, *, lesson_id: str, source_revision: str,
         raise WriteBlocked("challenge-lesson-identity-invalid")
     if current["last_edited_time"] != source_revision:
         raise WriteBlocked("challenge-source-revision-stale")
+    if require_dormant and not _create_protected_fields_safe(current, require_new=True):
+        raise WriteBlocked("challenge-dormant-state-required")
     primary, supporting = _duplicate_sources(current)
     if (not source_refs or
             not set(source_refs).issubset({primary} | set(supporting))):
@@ -257,12 +260,14 @@ def publish_approved_challenge(
                     or audit.get("page_id") != receipt.get("page_id")
                     or type(audit.get("source_id")) is not str
                     or audit.get("source_refs") != list(refs)
-                    or audit.get("after") != {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]}):
+                    or audit.get("after") != {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]}
+                or audit.get("dormant_required") is not (policy == "preauthorized")):
                 raise WriteBlocked("challenge-update-replay-conflict")
             factory = independent_factory or (lambda request_id: LiveLessonsClient(request_id))
             proof = verify_persisted_write(
                 receipt, factory, expected_request_id=request.request_id,
                 require_independent_read=True, expected_source_id=audit.get("source_id"),
+                require_dormant=(policy == "preauthorized"),
             )
             if (proof.get("read_performed") is not True
                     or (receipt.get("status") == "persisted" and
@@ -276,6 +281,7 @@ def publish_approved_challenge(
         page_id, source_id, original = _source(
             client, lesson_id=proposal["lesson_id"],
             source_revision=proposal["source_revision"], source_refs=refs,
+            require_dormant=(policy == "preauthorized"),
         )
         if original == proposed[_GUIDANCE_FIELD]:
             raise WriteBlocked("challenge-no-diff-to-publish")
@@ -312,6 +318,7 @@ def publish_approved_challenge(
         proof = verify_persisted_write(
             receipt, factory, expected_request_id=request.request_id,
             require_independent_read=True, expected_source_id=source_id,
+            require_dormant=(policy == "preauthorized"),
         )
         if (proof.get("read_performed") is not True
                 or (receipt["status"] == "persisted" and proof.get("status") != "verified-current-state")
@@ -330,6 +337,7 @@ def publish_approved_challenge(
                 "before": {_GUIDANCE_FIELD: original},
                 "after": {_GUIDANCE_FIELD: proposed[_GUIDANCE_FIELD]},
                 "owner_comment_id": request.comment_id,
+                "dormant_required": policy == "preauthorized",
             },
         )
         return _result("verified-write" if receipt["status"] == "persisted"
