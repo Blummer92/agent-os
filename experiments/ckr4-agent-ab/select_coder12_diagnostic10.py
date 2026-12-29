@@ -44,12 +44,12 @@ CUSTOM = (
         "it can yield a reusable learning candidate."
     ),
     (
-        "over-budget-canonical-references-fail-closed",
-        "if canonical_refs is None or future_hints is None:",
-        "is None", "is not None",
-        "test_regression_ref_over_ckr5_budget_fails_closed",
-        "The producer must refuse excessive canonical evidence references "
-        "without constructing a reusable observation."
+        "structured-review-type-safety",
+        "if type(outcome) is not StructuredLearningOutcome:",
+        "is not", "is",
+        "test_substantive_review_finding_reaches_ckr5_without_redefining_finding_semantics",
+        "A substantive qualified review finding must be normalized into "
+        "a bounded lesson observation rather than rejected."
     ),
 )
 
