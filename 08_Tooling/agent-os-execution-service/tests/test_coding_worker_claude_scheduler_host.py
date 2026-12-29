@@ -440,7 +440,7 @@ def test_verified_challenge_is_delivered_only_to_private_owner_sink(monkeypatch,
     received = []
     host, receipts, calls = _host(
         challenge_mode="request-review",
-        challenge_sink=lambda request, proposals: received.append((request, proposals)),
+        challenge_sink=lambda request, proposals: (calls.append("review"), received.append((request, proposals))),
     )
     class Session:
         session_id = "session-received"
@@ -475,6 +475,7 @@ def test_verified_challenge_is_delivered_only_to_private_owner_sink(monkeypatch,
     result = host._invoke_native(host.request, host.invocation.native_invocation, launch, Session())
     assert result is not None
     assert calls.count("write") == 1
+    assert calls.index("review") < calls.index("write")
     assert len(received) == 1
     assert received[0][0] is host.request
     assert received[0][1][0]["lesson_id"] == "LL-43"
@@ -503,5 +504,76 @@ def test_unavailable_private_lesson_review_sink_holds_the_claim(monkeypatch):
     with pytest.raises(ExternalExecutionOutcomeUncertain, match="lesson-review-handoff-unconfirmed"):
         host._invoke_native(host.request, host.invocation.native_invocation,
                             SimpleNamespace(model="claude-test", socket_path="/tmp/not-used"), Session())
-    # The original worker receipt was written before the optional review stage.
+    # No durable receipt may exist unless the configured challenge handoff
+    # succeeded; otherwise read-only Scheduler recovery would settle the
+    # worker and permanently discard the unreviewed model critique.
+    assert calls.count("write") == 0
+    assert receipts == {}
+
+
+def test_no_challenge_needs_no_private_review_and_can_save_receipt(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as owner
+
+    queued = []
+    host, receipts, calls = _host(
+        challenge_mode="request-review",
+        challenge_sink=lambda *args: queued.append(args),
+    )
+    class Session:
+        session_id = "s"
+        challenge_proposals = ()
+        def verify_stream(self, *_a, **_k):
+            return b'{"result":"{}","is_error":false}', {"schema": "agent-os/lesson-session/v1"}
+
+    monkeypatch.setattr(owner, "lesson_endpoint", lambda *_: nullcontext())
+    monkeypatch.setattr(owner, "run_bounded_posix_process",
+                        lambda *_a, **_k: _process_result())
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: verified_result(host.request, files_changed=()))
+    result = host._invoke_native(
+        host.request, host.invocation.native_invocation,
+        SimpleNamespace(model="claude-test", socket_path="/tmp/not-used"),
+        Session(),
+    )
+    assert queued == []
     assert calls.count("write") == 1
+    assert receipts[host.request.request_id] == result
+
+
+def test_original_receipt_failure_does_not_repeat_an_already_queued_review(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from agent_os_execution_service import coding_worker_claude_scheduler_host as owner
+
+    calls = []
+    def sink(_request, proposals):
+        calls.append("review")
+        assert proposals[0]["lesson_id"] == "LL-43"
+
+    host, receipts, _ = _host(
+        challenge_mode="request-review", challenge_sink=sink,
+        writer=lambda *args: (_ for _ in ()).throw(OSError("receipt disk failed")),
+    )
+    class Session:
+        session_id = "s"
+        challenge_proposals = ({"lesson_id": "LL-43"},)
+        def verify_stream(self, *_a, **_k):
+            return b'{"result":"{}","is_error":false}', {"schema": "agent-os/lesson-session/v1"}
+
+    monkeypatch.setattr(owner, "lesson_endpoint", lambda *_: nullcontext())
+    monkeypatch.setattr(owner, "run_bounded_posix_process",
+                        lambda *_a, **_k: _process_result())
+    monkeypatch.setattr(owner, "normalize_claude_coding_worker_result",
+                        lambda **_k: verified_result(host.request, files_changed=()))
+    with pytest.raises(ExternalExecutionOutcomeUncertain, match="coding-worker-receipt-unconfirmed"):
+        host._invoke_native(
+            host.request, host.invocation.native_invocation,
+            SimpleNamespace(model="claude-test", socket_path="/tmp/not-used"),
+            Session(),
+        )
+    # Review may already be durably queued; a subsequent owner-controlled
+    # recovery must deduplicate by immutable request + lesson identity.
+    assert calls == ["review"]
+    assert receipts == {}
