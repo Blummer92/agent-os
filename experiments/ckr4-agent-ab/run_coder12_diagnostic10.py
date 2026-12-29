@@ -169,7 +169,11 @@ def validate_manifest(manifest: dict, head: str) -> None:
             or manifest.get("status") != "qualified-development-only"
             or manifest.get("prior_coder12_tasks_reused") is not False
             or len(manifest.get("tasks", [])) != 10
-            or manifest.get("protocols") != list(PROTOCOLS)):
+            or manifest.get("protocols") != list(PROTOCOLS)
+            or manifest.get("dev_cases_reclassified_from_90_case_future_pool")
+                != [5, 6, 8, 9, 11, 13, 14]
+            or manifest.get("untouched_100_case_future_pool_size") != 83
+            or manifest.get("removed_from_confirmatory_pool") is not True):
         raise ValueError("diagnostic10-manifest-or-head-unqualified")
 
 
