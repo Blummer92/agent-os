@@ -9,8 +9,13 @@ a new task, provide a recovery retry, or accept worker assertions as QA.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from copy import deepcopy
+from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import partial
+import secrets
 
+from workflow_scheduler.execution.claude_code_executor_adapter import ClaudeLessonLaunch
 from workflow_scheduler.execution.external_outcome import ExternalExecutionOutcomeUncertain
 from workflow_scheduler.execution.posix_process_adapter import (
     MAX_ARGUMENT_BYTES,
@@ -21,9 +26,16 @@ from workflow_scheduler.execution.posix_process_adapter import (
 from .coding_worker_claude_adapter import (
     build_claude_coding_worker_invocation,
     normalize_claude_coding_worker_result,
+    refused_admission_result,
 )
 from .coding_worker_contract import CodingWorkerRequest, CodingWorkerResult
+from .coding_worker_lesson_session import (
+    EVIDENCE_SCHEMA, LessonSession, LessonSessionRefused, LessonTask, lesson_endpoint,
+)
 from .scheduler_coding_worker_adapter import GovernedCodingWorkerTaskAdapter
+
+# A lesson launch prints every event, including the files the worker read.
+_MAX_LESSON_OUTPUT_BYTES = 8 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +75,8 @@ class ProtectedClaudeCodingWorkerHost:
         timeout_seconds: float = 120.0,
         max_turns: int = 8,
         environment: dict[str, str] | None = None,
+        lesson_challenge_review_sink: Callable[[CodingWorkerRequest, tuple[dict[str, object], ...]], None] | None = None,
+        lesson_challenge_mode: str = "off",
     ) -> None:
         if type(request) is not CodingWorkerRequest:
             raise TypeError("exact CodingWorkerRequest required")
@@ -75,6 +89,17 @@ class ProtectedClaudeCodingWorkerHost:
             or any(type(key) is not str or type(value) is not str for key, value in environment.items())
         ):
             raise TypeError("environment must be a protected-host string mapping")
+        # An explicit owner-installed *durable private review* port is required
+        # to retain agent critiques. This is not a Notion write credential;
+        # model content can never select the mode or install the port.
+        if type(lesson_challenge_mode) is not str or lesson_challenge_mode not in ("off", "request-review"):
+            raise ValueError("lesson-challenge-mode-unsupported")
+        if lesson_challenge_mode == "request-review" and not callable(lesson_challenge_review_sink):
+            raise ValueError("lesson-challenge-review-sink-required")
+        if lesson_challenge_mode == "off" and lesson_challenge_review_sink is not None:
+            raise ValueError("lesson-challenge-review-mode-required")
+        self._lesson_challenge_mode = lesson_challenge_mode
+        self._lesson_challenge_review_sink = lesson_challenge_review_sink
         self.request = request
         self._receipt_writer = receipt_writer
         self._receipt_reader = receipt_reader
@@ -110,24 +135,30 @@ class ProtectedClaudeCodingWorkerHost:
         measure_native_argv(native.argv, native.prompt)
 
     def _build_invocation(self, *, advisory_context: str | None = None,
-                          implementation_packet: Mapping[str, object] | None = None):
+                          implementation_packet: Mapping[str, object] | None = None,
+                          lesson: ClaudeLessonLaunch | None = None):
         settings = dict(self._launch_settings)
         if advisory_context is not None:
             settings["advisory_context"] = advisory_context
         if implementation_packet is not None:
             settings["implementation_packet"] = dict(implementation_packet)
-        invocation = build_claude_coding_worker_invocation(**settings)
+        invocation = build_claude_coding_worker_invocation(**settings, lesson=lesson)
         self._check_native_limits(invocation.native_invocation)
         return invocation
 
     def guided_launcher(self, request: CodingWorkerRequest, carriage: object,
-                        *, failure: object | None = None):
+                        *, failure: object | None = None,
+                        lesson: tuple[Callable[[], LessonTask], Callable] | None = None):
         """The ONE existing Claude guided launcher, also for verified CI REPAIR.
 
         CKR6 Scheduler independently verifies the prompt and records its
         text-free guidance identity before the one-use launch. A trusted
         failed-attempt record may add bounded diagnostic data; it never
         grants scope or execution authority.
+
+        ``lesson`` is the admitted task and the canonical lesson read. With it,
+        the worker must also assess these lessons itself, in the same session,
+        before the host lets it edit.
         """
         from .ckr6_scheduler_dispatch import GuidanceCarriage
         if (request is not self.request or type(carriage) is not GuidanceCarriage
@@ -163,23 +194,51 @@ class ProtectedClaudeCodingWorkerHost:
         baseline = self._workspace_reader(request)
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ValueError("coding-worker-checkout-not-clean")
+        session = launch = None
+        if lesson is not None:
+            read_task, execute_read = lesson
+            try:
+                task = read_task()
+            except Exception:
+                raise ValueError("guided-Claude-lesson-task-unavailable") from None
+            # The continuation's approved task is a host capability, not
+            # worker input. Reject a changed grant BEFORE building a runnable
+            # launch; the session tools must recheck it during execution.
+            try:
+                task.require_current()
+            except Exception:
+                raise ValueError("guided-Claude-lesson-task-not-current") from None
+            session = LessonSession(task=task, guidance=carriage.guidance, attempt=request.request_id,
+                                    execute_read=execute_read)
+            launch = ClaudeLessonLaunch(
+                session_id=session.session_id, model=(self._environment or {}).get("ANTHROPIC_MODEL", ""),
+                socket_path=f"/tmp/agent-os-lesson-{secrets.token_hex(8)}/s")
         native = self._build_invocation(
             advisory_context=carriage.context,
-            implementation_packet=packet,
+            implementation_packet=packet, lesson=launch,
         ).native_invocation
         from .coding_worker_handoff_budget import verify_guided_native_handoff
         verify_guided_native_handoff(
             native.argv, native.prompt, verified_advisory_context=carriage.context,
         )
-        return native.prompt, lambda: self._invoke_native(request, native)
+        if session is None:
+            return native.prompt, lambda: self._invoke_native(request, native)
+        return native.prompt, lambda: self._invoke_native(request, native, launch, session)
 
-    def trusted_scheduler_ports(self, lesson_reader: object) -> dict[str, object]:
+    def trusted_scheduler_ports(self, lesson_reader: object, *,
+                                lesson_task: Callable[[], LessonTask]) -> dict[str, object]:
         """Install already-canonical host reads into either existing Scheduler route.
 
         This returns callbacks, not a worker dispatch or any new authority.
         No provider execution occurs until the Scheduler reserves a single-use
         claim and independently verifies the generated prompt.
+
+        ``lesson_task`` is required: every guided launch is a locked lesson
+        session, never a silently unlocked one. A signed ``not-needed``
+        still starts through ``provider_invoke``.
         """
+        if not callable(lesson_task):
+            raise TypeError("lesson-task-required")
         from .lesson_reader_composition import SelectedLessonRowReader
         if type(lesson_reader) is not SelectedLessonRowReader:
             raise TypeError("canonical-selected-lesson-reader-required")
@@ -188,7 +247,8 @@ class ProtectedClaudeCodingWorkerHost:
             "verify_result": self._verify,
             "read_result": self._receipt_reader,
             "guidance_reader": lesson_reader,
-            "guided_launcher": self.guided_launcher,
+            "guided_launcher": partial(
+                self.guided_launcher, lesson=(lesson_task, lesson_reader.execute_read)),
         }
 
     def _readback_identity(self, observation: object) -> bool:
@@ -208,7 +268,9 @@ class ProtectedClaudeCodingWorkerHost:
     def _invoke(self, request: CodingWorkerRequest) -> CodingWorkerResult:
         return self._invoke_native(request, self.invocation.native_invocation)
 
-    def _invoke_native(self, request: CodingWorkerRequest, native) -> CodingWorkerResult:
+    def _invoke_native(self, request: CodingWorkerRequest, native,
+                       launch: ClaudeLessonLaunch | None = None,
+                       session: LessonSession | None = None) -> CodingWorkerResult:
         if request is not self.request:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-request-mismatch")
         # This read is after the Scheduler's durable dispatch reservation.
@@ -217,14 +279,15 @@ class ProtectedClaudeCodingWorkerHost:
         if not self._readback_identity(baseline) or baseline.changed_paths:
             raise ExternalExecutionOutcomeUncertain("coding-worker-host-preflight-unconfirmed")
         try:
-            outcome = run_bounded_posix_process(
-                native.argv,
-                cwd=native.working_directory,
-                env=self._environment,
-                timeout_seconds=self._timeout_seconds,
-                max_output_bytes=65_536,
-                stdin_bytes=native.prompt.encode("utf-8"),
-            )
+            with nullcontext() if session is None else lesson_endpoint(session, launch.socket_path):
+                outcome = run_bounded_posix_process(
+                    native.argv,
+                    cwd=native.working_directory,
+                    env=self._environment,
+                    timeout_seconds=self._timeout_seconds,
+                    max_output_bytes=65_536 if session is None else _MAX_LESSON_OUTPUT_BYTES,
+                    stdin_bytes=native.prompt.encode("utf-8"),
+                )
         except Exception:
             # An error after attempted spawn can conceal live side effects.
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-outcome-uncertain") from None
@@ -247,18 +310,72 @@ class ProtectedClaudeCodingWorkerHost:
         # answer to this request, yet it may have edited files.
         if outcome.return_code == 0 and outcome.stdin_delivered is not True:
             raise ExternalExecutionOutcomeUncertain("coding-worker-native-prompt-undelivered")
+        stdout, evidence, refused = outcome.stdout_text.encode("utf-8"), (), None
+        if session is not None and outcome.return_code != 0:
+            stdout = b""  # events, not a result; the exit status alone classifies this failure
+            # Retain text-free lesson evidence so audit can distinguish
+            # locked-then-crashed from never-assessed (F-09). Challenges from
+            # this unverified stream are counted, never sunk as verified.
+            evidence = ({"schema": EVIDENCE_SCHEMA, "outcome": "execution-failure",
+                         "session_id": session.session_id,
+                         "exit_code": outcome.return_code,
+                         "unverified_challenge_count": len(session.challenge_proposals)},)
+        elif session is not None:
+            try:
+                stdout, delivered = session.verify_stream(
+                    stdout, model=launch.model, version=native.observed_version)
+                evidence = (delivered,)
+            except LessonSessionRefused as refusal:
+                refused = str(refusal)
+                evidence = ({"schema": EVIDENCE_SCHEMA, "outcome": "refused", "reason": refused,
+                             "session_id": session.session_id},)
+                # Only an untouched checkout proves that the refusal held. Files
+                # changed without a verified admission keep the original claim.
+                observed = self._workspace_reader(request)
+                if not self._readback_identity(observed) or observed.changed_paths:
+                    raise ExternalExecutionOutcomeUncertain("coding-worker-unadmitted-changes") from None
         try:
-            result = normalize_claude_coding_worker_result(
+            result = refused_admission_result(
+                request=request, invocation_id=native.invocation_id, reason=refused,
+            ) if refused is not None else normalize_claude_coding_worker_result(
                 request=request,
                 invocation_id=native.invocation_id,
                 exit_code=outcome.return_code,
-                stdout=outcome.stdout_text.encode("utf-8"),
+                stdout=stdout,
                 stderr=outcome.stderr_text.encode("utf-8"),
                 timed_out=outcome.timeout_observed,
             )
-            # The host receipt is committed BEFORE Scheduler stage settlement.
-            # Losing its acknowledgment leaves the original claim held.
-            self._receipt_writer(request, result)
+        except Exception:
+            raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
+        if (session is not None and outcome.return_code == 0 and refused is None
+                and self._lesson_challenge_mode == "off" and session.challenge_proposals
+                and evidence):
+            # F-08: a verified challenge with no sink configured must not
+            # vanish silently; record the drop in the receipt evidence.
+            # The durable sink itself is #4518 scope, not claimed here.
+            evidence = ({**evidence[0],
+                         "lesson_challenges_dropped": len(session.challenge_proposals),
+                         "lesson_challenges_drop_reason": "challenge-sink-not-configured"},)
+        if (session is not None and outcome.return_code == 0
+                and self._lesson_challenge_mode == "request-review"):
+            # Exact CKR2/receiving-session verification has already occurred.
+            # Keep model text out of the canonical text-free worker receipt.
+            # Only the owner-provided private queue can retain the critique.
+            critiques = session.challenge_proposals
+            if critiques:
+                try:
+                    self._lesson_challenge_review_sink(request, tuple(deepcopy(item) for item in critiques))
+                except Exception:
+                    # Do not quietly drop an owner's requested review while
+                    # claiming successful delivery. The sink must be durable,
+                    # idempotent and independently revision-check before edits.
+                    raise ExternalExecutionOutcomeUncertain("lesson-review-handoff-unconfirmed") from None
+        # A claim can be reconciled from its durable worker receipt even if
+        # Scheduler settlement loses its acknowledgment. Consequently, the
+        # optional-but-configured review handoff MUST finish first: otherwise
+        # reconciliation could settle a worker whose critique was discarded.
+        try:
+            self._receipt_writer(request, result, *evidence)
         except Exception:
             raise ExternalExecutionOutcomeUncertain("coding-worker-receipt-unconfirmed") from None
         return result

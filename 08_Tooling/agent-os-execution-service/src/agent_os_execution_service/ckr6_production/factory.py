@@ -34,8 +34,8 @@ from ..lesson_reader_composition import (
     bind_existing_lesson_catalogue, bind_selected_lesson_row_reader, resolve_lesson_read_route,
 )
 from .config import (
-    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, _is_private_directory,
-    _open_trusted_regular, load_config,
+    PROVIDER_CREDENTIAL_ENV, Ckr6Mode, ConfigError, ModeSwitch, ProductionConfig, ProviderSettings,
+    _is_private_directory, _open_trusted_regular, load_config,
 )
 from .debugging import VerifiedDebuggingFailure, verify_debugging_failure
 from .ci_failure_source import TrustedCIFailureSource
@@ -64,9 +64,10 @@ class ProductionCkr6Service:
     ci_failure_source: TrustedCIFailureSource | None = None
 
     def host(self, *, read_verified_learning_outcome=None, read_existing_lessons=None,
-             read_verified_learning_head=None, **kwargs: Any):
+             read_verified_learning_head=None, load_lesson_reviewer=None, **kwargs: Any):
         from .host import TrustedCoderHost
         from .learning import EngineeringLearningIntake
+        from .lesson_review import RuleReview
 
         # Only the protected composition may install the outcome reader.
         # Configuration or worker output cannot assert evidence by itself.
@@ -80,6 +81,10 @@ class ProductionCkr6Service:
             read_verified_learning_outcome is None or not callable(read_verified_learning_head)
         ):
             raise ValueError("learning-head-verifier-composition-invalid")
+        if load_lesson_reviewer is not None and (
+            read_verified_learning_outcome is None or not callable(load_lesson_reviewer)
+        ):
+            raise ValueError("learning-reviewer-composition-invalid")
         if read_verified_learning_outcome is not None:
             # Never let a QA producer supply its own existing-lesson set.
             # Production may install the canonical, bounded Notion reader.
@@ -97,6 +102,8 @@ class ProductionCkr6Service:
                 read_existing_lessons=read_existing_lessons,
                 read_staged=stage.read_staged_learning,
                 read_verified_head=read_verified_learning_head,
+                review_rule=None if load_lesson_reviewer is None else RuleReview(
+                    load_lesson_reviewer, self.transport, stage.claim_rule_review),
             )
         return TrustedCoderHost(self, **kwargs)
 
@@ -141,8 +148,11 @@ def _prepare_metrics_directory(config: ProductionConfig) -> None:
 
 
 def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpProviderBackend:
-    settings = config.provider
-    assert settings is not None
+    assert config.provider is not None
+    return http_provider_backend(config.provider, env[PROVIDER_CREDENTIAL_ENV])
+
+
+def http_provider_backend(settings: ProviderSettings, credential: str) -> HttpProviderBackend:
     parts = urlsplit(settings.base_url)
     port = parts.port
     try:
@@ -162,7 +172,7 @@ def _provider_backend(config: ProductionConfig, env: Mapping[str, str]) -> HttpP
             except UnicodeDecodeError:
                 ca_data = raw_ca  # DER format
         return HttpProviderBackend(
-            parts.hostname, 443 if port is None else port, env[PROVIDER_CREDENTIAL_ENV],
+            parts.hostname, 443 if port is None else port, credential,
             timeout=settings.timeout_seconds, scheme="https", wire=settings.wire, model=settings.model,
             max_tokens=settings.max_tokens, max_response_bytes=settings.max_response_bytes,
             ca_data=ca_data, base_path=parts.path.rstrip("/"))

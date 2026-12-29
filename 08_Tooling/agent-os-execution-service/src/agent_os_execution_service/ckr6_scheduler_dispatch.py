@@ -29,6 +29,17 @@ class CodingDispatchBlocked(ValueError):
     """A bounded refusal, never a substitute for a coding result."""
 
 
+# A repair launch does not yet assess its lessons in its own session before it may
+# edit, as an ordinary launch must. Change this only together with that lock.
+# Deliberately not a setting.
+REPAIR_HAS_LESSON_LOCK = False
+
+
+def _require_repair_lock() -> None:
+    if not REPAIR_HAS_LESSON_LOCK:
+        raise CodingDispatchBlocked("ckr6-repair-disabled-without-lesson-lock")
+
+
 def require_protected_scheduler_store(repository: object) -> None:
     """Use an existing private on-disk SQLite store, never a runner default.
 
@@ -816,6 +827,7 @@ def run_verified_ci_repair_stage(
     Failures after reserved dispatch stay uncertain, never launch a second
     repair. The protected host owns worker workspace readback and receipts.
     """
+    _require_repair_lock()
     from .coding_worker_contract import CodingWorkerOperation
     from .coding_worker_claude_scheduler_host import ProtectedClaudeCodingWorkerHost
     from .ckr6_production.debugging import VerifiedDebuggingFailure
@@ -974,6 +986,7 @@ def bind_ci_repair_runner(
     task, not any values from PR files, model output, or GitHub comments.
     This is reused by the sole public CI callback on TrustedCoderHost.
     """
+    _require_repair_lock()
     if not all(callable(port) for port in (
         read_existing_repair, verify_current_failure, guidance_reader
     )):

@@ -4,7 +4,12 @@ specification {
 model {
   outcome = component 'Protected engineering evidence (deployed producer absent)'
   host = component 'Installed Coder host post-task hook (protected outcome source not deployed)'
-  staged = component 'Private durable journal (advisory stage; no publisher consumer)'
+  staged = component 'Private durable journal (advisory stage)'
+  regression = component 'Independent regression evidence (blocked: no trusted collector; the QA lane sends none)'
+  reviewerFile = component 'Owner-installed reviewer file: automatic (default), manual or none (not deployed)'
+  reviewer = component 'Independent lesson reviewer: other model and credential than the worker (no real call made)'
+  policy = component 'Owner-installed standing policy file (not deployed; removing it revokes)'
+  ports = component 'Publisher ports: policy, grant and qualification (default off)'
   intent = component 'Digest-bound intent after independent dormant readback (no write authority)'
   candidate = component 'CKR5 / CKR7 proposals (existing, advisory)'
   writer = component 'Protected reviewed-catalog Notion writer (existing)'
@@ -12,22 +17,40 @@ model {
   observer = component 'Independent live page observer (opt-in exact active readback)'
   checks = component 'CKR11 normalizer + CKR2 reviewed cases (existing owners)'
   gated = component 'Activation writer (blocked: no standing authority)'
+  owner = component 'Owner ticks Surface Before Work by hand'
+  witness = component 'Activation witness command (read-only; not deployed)'
+  activations = component 'Owner-installed activations file (not deployed)'
+  barrier = component 'Shared lesson read route: unwitnessed managed rows read as dormant'
   task = component 'Later Coder task discovery and use (not proved)'
   host -> outcome 'independent authenticated source required'
   host -> candidate 'exact session and source binding; no worker prose'
   candidate -> staged 'stable event key; lock + atomic commit; deny conflicting replay'
+  regression -> outcome 'not connected; would sit inside the signed QA record'
+  host -> reviewerFile 'read for each review; invalid means nothing is staged'
+  host -> reviewer 'switched off in source until the evidence is independent'
+  reviewer -> candidate 'one rule for one proven test, or no lesson'
+  ports -> policy 'read for every answer'
+  ports -> staged 'read-only; exact accepted review'
+  writer -> ports 'current policy, exact grant and reviewed cases before one create'
   writer -> intent 'verified dormant readback; emit blocked disposition only'
   candidate -> writer 'reviewed catalog enrollment only'
   writer -> notion 'governed dormant publication'
   observer -> notion 'read-only exact page witness'
   observer -> checks 'actual row, inside verified receipt and catalog bounds'
+  owner -> notion 'manual activation; new revision'
+  witness -> notion 'read-only exact active page'
+  witness -> checks 'reviewed positive and hard-negative cases'
+  owner -> activations 'installs or removes the printed witness'
+  barrier -> activations 'read on every query; unreadable means blocked'
+  barrier -> notion 'canonical read'
+  task -> barrier 'every selection, session and launch read'
 }
 views {
   view activationBoundary {
-    include *
     title 'Governed learning: verified source edges only'
-    style gated { color red }
-    style outcome, host, staged, intent, task { color amber }
-    style observer { color green }
+    include *
+    style gated, regression { color red }
+    style outcome, host, staged, intent, task, witness, activations, reviewerFile, reviewer, policy, ports { color amber }
+    style observer, barrier { color green }
   }
 }

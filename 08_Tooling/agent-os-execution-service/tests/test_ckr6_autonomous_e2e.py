@@ -1870,6 +1870,29 @@ def test_producer_local_error_does_not_clear_dispatch_intent(world, monkeypatch)
     assert world.run_producer().state == "awaiting-independent-aggregate"
 
 
+def test_a_refused_evaluation_is_asked_again_a_bounded_number_of_times(world, monkeypatch):
+    """Evidence can be repaired, but a refusal never admits and never loops for ever."""
+    from agent_os_execution_service.ckr6_production import autonomous_runner as runner
+
+    registered(world)
+
+    def refused(**kwargs):
+        raise runner.DirectCkr6Blocked("ckr6-direct-evaluation-incomplete")
+
+    monkeypatch.setattr(runner, "produce_direct_head", refused)
+    runs = 0
+    for _ in range(30):
+        world.host.reconcile()
+        if world.gh.dispatches:
+            runs += 1
+            assert world.run_producer("failure").state == "retry-pending"
+        with pytest.raises(Exception):
+            world.host.verify_coding_head(PR, A)
+        world.tick(3600)
+    assert runs == world.host._max_attempts and world.gh.success_heads() == []
+    assert world.host.reconcile()[0].state == "blocked"
+
+
 def test_unknown_producer_failure_keeps_dispatch_intent_blocked(world, monkeypatch):
     from agent_os_execution_service.ckr6_production import autonomous_runner as runner
 

@@ -20,7 +20,7 @@ import pytest
 
 from agent_os_execution_service import ckr6_github_bridge as bridge
 from agent_os_execution_service import lesson_learning_loop as loop
-from agent_os_execution_service.lesson_learning_metrics import derive_lesson_metrics
+from agent_os_execution_service.lesson_learning_metrics import derive_lesson_metrics, verified_lesson_application_events
 
 REVISION = "2026-09-07T23:11:07.594Z"
 LESSON = "LL-73"
@@ -188,3 +188,74 @@ def test_no_automatic_notion_usage_count_write_path_exists():
     metrics = derive_lesson_metrics({})
     assert "usage_count" not in metrics
     assert "Usage Count" not in str(metrics)
+
+
+def test_verified_material_use_is_one_event_per_lesson_and_mission():
+    """Two different PR missions count twice; re-posting one receipt does not."""
+    a = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=500)
+    b = bridge.serialize_ckr6_result_comment(sufficient_result(2077), request_comment_id=600)
+    comments = {
+        3971: [_comment(501, a), _comment(502, loop.serialize_receipt_comment(receipt()))],
+        2077: [
+            _comment(601, b),
+            _comment(602, loop.serialize_receipt_comment(
+                receipt(ckr6_result_comment_id=601, task_ref=PR_B))),
+        ],
+    }
+    first = verified_lesson_application_events(comments)
+    assert len(first) == 2
+    assert {(e["lesson_id"], e["task_ref"]) for e in first} == {
+        (LESSON, PR_A), (LESSON, PR_B)
+    }
+    comments[3971].append(_comment(503, loop.serialize_receipt_comment(receipt())))
+    assert verified_lesson_application_events(comments) == first
+
+
+def test_selected_or_skipped_lessons_create_zero_usage_events():
+    ckr6 = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=500)
+    assert verified_lesson_application_events({3971: [_comment(501, ckr6)]}) == ()
+    skipped = receipt(disposition="skipped", reason_code="not-relevant-to-task",
+                      decision="Lesson was not applied.")
+    comments = {3971: [_comment(501, ckr6),
+                        _comment(502, loop.serialize_receipt_comment(skipped))]}
+    assert verified_lesson_application_events(comments) == ()
+
+
+def test_forged_owner_and_wrong_revision_never_create_usage_events():
+    ckr6 = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=500)
+    untrusted = _comment(502, loop.serialize_receipt_comment(receipt()))
+    untrusted["user"] = {"login": "random-user", "id": 999}
+    wrong_revision = _comment(503, loop.serialize_receipt_comment(
+        receipt(source_revision="2026-12-29T00:00:00.000Z")))
+    comments = {3971: [_comment(501, ckr6), untrusted, wrong_revision]}
+    assert verified_lesson_application_events(comments) == ()
+
+
+def test_two_receipts_for_one_mission_count_as_one_event_even_with_new_result():
+    ckr6a = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=500)
+    ckr6b = bridge.serialize_ckr6_result_comment(sufficient_result(3971), request_comment_id=600)
+    comments = {3971: [
+        _comment(501, ckr6a),
+        _comment(601, ckr6b),
+        _comment(502, loop.serialize_receipt_comment(receipt())),
+        _comment(602, loop.serialize_receipt_comment(receipt(ckr6_result_comment_id=601))),
+    ]}
+    events = verified_lesson_application_events(comments)
+    assert len(events) == 1
+    assert events[0]["lesson_id"] == LESSON
+    assert events[0]["task_ref"] == PR_A
+
+
+def test_usage_event_projection_never_authorizes_a_notion_write():
+    events = verified_lesson_application_events({})
+    assert events == ()
+    # Owner-approved counter reconciliation remains a separate privileged
+    # destination: neither a user-provided marker nor these metrics can write.
+    repo = Path(__file__).resolve().parents[1]
+    for relative in (
+        "src/agent_os_execution_service/lesson_learning_loop.py",
+        "src/agent_os_execution_service/lesson_learning_metrics.py",
+    ):
+        text = (repo / relative).read_text(encoding="utf-8")
+        assert "NOTION_TOKEN" not in text
+        assert "PATCH /pages" not in text
