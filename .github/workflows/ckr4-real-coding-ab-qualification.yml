@@ -54,11 +54,23 @@ jobs:
           python experiments/ckr4-agent-ab/preflight.py --offline \
             --expected-sha "$EXPECTED" \
             --report "$RUNNER_TEMP/ckr4-agent-ab-offline.json"
+      - name: Freeze counterbalanced unrun C/D plan (no provider)
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          SEED="$(openssl rand -hex 16)"
+          python experiments/ckr4-agent-ab/gate_cd_contract.py --offline \
+            --qualification "$RUNNER_TEMP/ckr4-agent-ab-offline.json" \
+            --expected-sha "$EXPECTED" --seed "$SEED" \
+            --report "$RUNNER_TEMP/ckr4-gate-cd-unrun-plan.json"
       - name: Save text-free offline report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ckr4-real-agent-ab-offline-${{ github.run_id }}
-          path: ${{ runner.temp }}/ckr4-agent-ab-offline.json
+          path: |
+            ${{ runner.temp }}/ckr4-agent-ab-offline.json
+            ${{ runner.temp }}/ckr4-gate-cd-unrun-plan.json
           if-no-files-found: error
           retention-days: 14
