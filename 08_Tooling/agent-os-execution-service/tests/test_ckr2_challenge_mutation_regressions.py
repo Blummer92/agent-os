@@ -1107,3 +1107,87 @@ def test_recorded_replay_proof_kwargs_exact(tmp_path, monkeypatch):
                         lambda *a, **kw: {"read_performed": True,
                                           "status": "no-new-write"})
     assert run(j, slot, ev, client)["status"] == "verified-existing"
+
+
+def test_release_readback_canonical_required(tmp_path, monkeypatch):
+    j, slot, p = _approved_journal(tmp_path)
+    args = dict(comment_id=9, request_id="req-1",
+                original_revision=p["source_revision"])
+    assert j.claim_challenge_update_once(slot, **args) == "claimed"
+    original_write = j._write
+    def pretty_write(name, entry):
+        original_write(name, entry)
+        path, = (tmp_path / "private").glob("challenge-update-*.json")
+        path.write_text(json.dumps(entry, indent=2))
+    monkeypatch.setattr(j, "_write", pretty_write)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.release_challenge_update_claim(slot, **args, reason="x-refused")
+
+
+def test_runner_argparse_and_event_boundary_exact(tmp_path, monkeypatch, capsys):
+    saved = _runner_env(monkeypatch, tmp_path)
+    out = tmp_path / "out.json"
+    with pytest.raises(SystemExit) as excinfo:
+        runner.main(["--slot", "s", "--output", str(out)])
+    assert excinfo.value.code == 2
+    with pytest.raises(SystemExit):
+        runner.main(["--help"])
+    assert "Private opt-in host adapter" in capsys.readouterr().out
+    seen = {}
+    monkeypatch.setattr(runner, "publish_approved_challenge",
+                        lambda j, slot, ev, **kw: seen.update(
+                            journal=j, slot=slot) or {"status": "blocked"})
+    event_file = tmp_path / "event.json"
+    payload = json.dumps({"pad": ""})
+    payload = json.dumps({"pad": "x" * (runner.MAX_EVENT_BYTES - len(payload))})
+    assert len(payload.encode()) == runner.MAX_EVENT_BYTES
+    event_file.write_text(payload)
+    assert runner.main(["--action", "publish", "--slot", "s",
+                        "--owner-event", str(event_file),
+                        "--output", str(out)]) == 1
+    assert seen["journal"] is not None and seen["slot"] == "s"
+    assert runner.main(["--action", "publish", "--slot", "s",
+                        "--owner-event", str(event_file),
+                        "--owner-comment-id", "3",
+                        "--output", str(out)]) == 1
+    assert saved[-1][1]["reason_code"] == "challenge-update-invalid-arguments"
+
+
+def test_reconcile_receipt_reason_and_proof_kwargs(tmp_path, monkeypatch):
+    j, slot, ev, client = prepare(tmp_path, monkeypatch)
+    from test_ckr2_challenge_revision import GUIDANCE, REQUEST_ID, REVISION, _prop
+    assert j.claim_challenge_update_once(
+        slot, comment_id=100, request_id=REQUEST_ID,
+        original_revision=REVISION) == "claimed"
+    client.page["properties"]["What To Do Next Time"] = _prop(
+        "What To Do Next Time", GUIDANCE)
+    client.page["last_edited_time"] = "2026-12-29T00:00:00.000Z"
+    seen = {}
+    def proof(receipt, factory, **kw):
+        seen.update(receipt=dict(receipt), **kw)
+        return {"read_performed": True, "status": "verified-current-state"}
+    monkeypatch.setattr(challenge_revision, "verify_persisted_write", proof)
+    result = run(j, slot, ev, client)
+    assert result["reason_code"] == "challenge-update-reconciled"
+    assert seen["receipt"]["reason_code"] == "challenge-update-reconciled"
+    assert seen["receipt"]["write_attempts"] == 1
+    assert seen["receipt"]["readback_verified"] is True
+    assert seen["expected_request_id"] == REQUEST_ID
+    assert seen["require_independent_read"] is True
+    assert seen["require_dormant"] is False
+    assert seen["expected_source_id"] == j.read_challenge_update(slot)["audit"]["source_id"]
+
+
+def test_claim_readback_canonical_required(tmp_path, monkeypatch):
+    j, slot, p = _approved_journal(tmp_path)
+    args = dict(comment_id=9, request_id="req-1",
+                original_revision=p["source_revision"])
+    original_write = j._write
+    def pretty_write(name, entry):
+        original_write(name, entry)
+        if name.startswith("challenge-update-"):
+            path, = (tmp_path / "private").glob("challenge-update-*.json")
+            path.write_text(json.dumps(entry, indent=2))
+    monkeypatch.setattr(j, "_write", pretty_write)
+    with pytest.raises(JournalUnavailable, match="^journal-entry-corrupt$"):
+        j.claim_challenge_update_once(slot, **args)
